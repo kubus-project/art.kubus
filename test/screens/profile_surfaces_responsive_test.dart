@@ -8,9 +8,12 @@ import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/widgets/artist_badge.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
-import 'package:art_kubus/widgets/detail/profile_relationship_actions.dart';
-import 'package:art_kubus/widgets/detail/profile_utility_actions.dart';
 import 'package:art_kubus/widgets/institution_badge.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/profile/profile_facts.dart';
+import 'package:art_kubus/widgets/profile/profile_page_body.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/profile/profile_owner_identity.dart';
 import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
@@ -113,15 +116,24 @@ void main() {
     ),
   };
 
-  group('every public profile surface uses the canonical identity block', () {
+  group('every profile surface uses its canonical identity', () {
     for (final surface in ProfileSurface.values) {
-      testWidgets('$surface renders ProfileIdentityBlock', (tester) async {
+      final owner = _ownerSurfaces.contains(surface);
+      testWidgets(
+          '$surface renders '
+          '${owner ? 'ProfileIdentityBlock' : 'ProfileFactsIdentity'}',
+          (tester) async {
         await pumpProfileSurface(
           tester,
           surface: surface,
           size: _defaultSizeFor(surface),
         );
-        expect(find.byType(ProfileIdentityBlock), findsWidgets);
+        if (owner) {
+          expect(find.byType(ProfileIdentityBlock), findsWidgets);
+        } else {
+          expect(find.byType(ProfileFactsIdentity), findsOneWidget);
+          expect(find.byType(ProfileIdentityBlock), findsNothing);
+        }
       });
     }
   });
@@ -152,11 +164,7 @@ void main() {
             user: entry.value,
             size: Size(width, 1000),
           );
-          _assertHandleIntegrity(
-            tester,
-            entry.value,
-            allowVisuallyHidden: width >= 1440,
-          );
+          _assertHandleIntegrity(tester, entry.value);
         });
 
         testWidgets('community overlay • ${entry.key} @ ${width.toInt()}', (
@@ -216,9 +224,13 @@ void main() {
       publicEntityView: true,
     );
 
-    final context = tester.element(find.byType(ProfileIdentityBlock).first);
+    final context = tester.element(find.byType(ProfileFactsIdentity));
     final l10n = AppLocalizations.of(context)!;
     expect(find.text(l10n.userProfileTitle), findsNothing);
+    expect(
+        _inIdentity(find.textContaining(l10n.peopleRoleArtist)), findsNothing);
+    expect(_inIdentity(find.textContaining(l10n.peopleRoleInstitution)),
+        findsNothing);
     expect(find.text(l10n.settingsRoleArtistTitle), findsNothing);
     expect(find.text(l10n.settingsRoleInstitutionTitle), findsNothing);
   });
@@ -259,10 +271,13 @@ void main() {
         final avatar =
             tester.widget<AvatarWidget>(find.byType(AvatarWidget).first);
         expect(avatar.avatarUrl, avatarUrl);
-        expect(find.byType(ArtistBadge), findsOneWidget);
+        // The role is said once, in words, with no badge or eyebrow beside it.
+        expect(find.byType(ArtistBadge), findsNothing);
         final l10n = AppLocalizations.of(
-          tester.element(find.byType(ProfileIdentityBlock).first),
+          tester.element(find.byType(ProfileFactsIdentity)),
         )!;
+        expect(_inIdentity(find.textContaining(l10n.peopleRoleArtist)),
+            findsOneWidget);
         expect(find.text(l10n.settingsRoleArtistTitle), findsNothing);
         expect(find.text('Profile artwork fixture'), findsWidgets);
       });
@@ -328,6 +343,18 @@ void main() {
             size: Size(width, 1000),
             user: variants['long name + long handle'],
           );
+          if (surface == ProfileSurface.mobilePublic) {
+            final avatar = tester.getRect(_publicAvatar);
+            final name = tester.getRect(_publicName);
+            expect(avatar.left, closeTo(KubusGrid.forWidth(width).gutter, 0.5),
+                reason: '$surface width=$width');
+            expect(name.left, closeTo(avatar.right + KubusSpace.s13, 0.5),
+                reason: '$surface width=$width');
+            expect(name.top, lessThan(avatar.bottom),
+                reason: '$surface width=$width');
+            expectNoUnexpectedRenderErrors();
+            continue;
+          }
           final avatar = tester.getRect(
             find.byKey(const ValueKey<String>('profile-hero-avatar-mount')),
           );
@@ -375,6 +402,25 @@ void main() {
           size: const Size(393, 1100),
           user: variants['artist'],
         );
+        if (surface == ProfileSurface.mobilePublic) {
+          final follow = tester.getRect(find.byKey(_followKey));
+          final message = tester.getRect(find.byKey(_messageKey));
+          final group = <Rect>[
+            tester.getRect(_publicAvatar),
+            tester.getRect(_publicName),
+            tester.getRect(_inIdentity(find.textContaining('@'))),
+          ];
+          for (final rect in group) {
+            expect(follow.top, greaterThan(rect.bottom),
+                reason: '$surface actions have their own run');
+          }
+          expect(follow.left, closeTo(KubusGrid.forWidth(393).gutter, 0.5));
+          expect(message.center.dy, closeTo(follow.center.dy, 0.5));
+          expect(message.right,
+              closeTo(393 - KubusGrid.forWidth(393).gutter, 0.5));
+          expectNoUnexpectedRenderErrors();
+          continue;
+        }
         final hero = find
             .ancestor(
               of: find.byKey(
@@ -391,9 +437,7 @@ void main() {
               )
               .first,
         );
-        final actions = surface == ProfileSurface.mobileOwner
-            ? find.byType(ProfileOwnerActions)
-            : find.byType(ProfileRelationshipActions);
+        final actions = find.byType(ProfileOwnerActions);
         expect(actions, findsOneWidget, reason: '$surface');
         expect(
           tester.getRect(actions).top,
@@ -420,6 +464,28 @@ void main() {
             user: variants['long name + long handle'],
           );
           _assertHandleIntegrity(tester, variants['long name + long handle']!);
+          if (surface == ProfileSurface.mobilePublic) {
+            // At 200% the visitor's page puts the name under the picture, so
+            // it has the whole measure.
+            final gutter = KubusGrid.forWidth(width).gutter;
+            final avatar = tester.getRect(_publicAvatar);
+            final name = tester.getRect(_publicName);
+            expect(avatar.width, width < 360 ? 89 : 134,
+                reason: '$surface width=$width');
+            expect(avatar.left, closeTo(gutter, 0.5));
+            expect(name.left, closeTo(gutter, 0.5),
+                reason: '$surface width=$width at 200%');
+            expect(name.top, closeTo(avatar.bottom + KubusSpace.s13, 0.5),
+                reason: '$surface width=$width at 200%');
+            expect(name.right, lessThanOrEqualTo(width - gutter + 0.5));
+            for (final key in <Key>[_followKey, _messageKey]) {
+              final size = tester.getSize(find.byKey(key));
+              expect(size.height, greaterThanOrEqualTo(44));
+              expect(size.width, greaterThanOrEqualTo(44));
+            }
+            expectNoUnexpectedRenderErrors();
+            continue;
+          }
           final avatar = tester.getRect(
             find.byKey(const ValueKey<String>('profile-hero-avatar-mount')),
           );
@@ -461,6 +527,17 @@ void main() {
           surface: surface,
           size: const Size(1024, 1000),
         );
+        if (surface == ProfileSurface.desktopPublic) {
+          final avatar = tester.getRect(_publicAvatar);
+          final name = tester.getRect(_publicName);
+          expect(avatar.left, closeTo(KubusGrid.forWidth(1024).readingX, 0.5));
+          expect(name.left, closeTo(avatar.right + KubusSpace.s13, 0.5));
+          expect((name.top - avatar.top).abs(), lessThan(48));
+          final follow = tester.getRect(find.byKey(_followKey));
+          expect(follow.top, greaterThan(avatar.bottom));
+          expectNoUnexpectedRenderErrors();
+          continue;
+        }
         final avatar = tester.getRect(
           find.byKey(const ValueKey<String>('profile-hero-avatar-mount')),
         );
@@ -497,18 +574,15 @@ void main() {
         tester,
         surface: ProfileSurface.communityOverlay,
         size: const Size(1024, 900),
+        user: ProfileFixtures.user()
+            .copyWith(walletAddress: ProfileFixtures.wallet),
       );
 
-      final toolbars = find.byType(ProfileUtilityActions);
-      expect(toolbars, findsWidgets);
-
-      final buttons = find.descendant(
-        of: toolbars.first,
-        matching: find.byType(InkWell),
-      );
-      expect(buttons, findsWidgets);
-      for (final element in buttons.evaluate()) {
-        final size = tester.getSize(find.byWidget(element.widget));
+      final buttons = _headActions;
+      // Close, share and more.
+      expect(buttons, findsAtLeastNWidgets(3));
+      for (var index = 0; index < buttons.evaluate().length; index++) {
+        final size = tester.getSize(buttons.at(index));
         expect(size.width, greaterThanOrEqualTo(44.0));
         expect(size.height, greaterThanOrEqualTo(44.0));
       }
@@ -523,24 +597,26 @@ void main() {
         size: const Size(390, 900),
       );
 
-      final actions = find.byType(ProfileRelationshipActions);
-      expect(actions, findsOneWidget);
-
-      final follow = find.textContaining('Follow');
-      final message = find.textContaining('Message');
-      expect(follow, findsWidgets);
-      expect(message, findsWidgets);
+      final follow = find.byKey(_followKey);
+      final message = find.byKey(_messageKey);
+      expect(follow, findsOneWidget);
+      expect(message, findsOneWidget);
+      expect(find.textContaining('Follow'), findsWidgets);
+      expect(find.textContaining('Message'), findsWidgets);
       expect(
-        tester.getRect(follow.first).left,
-        lessThan(tester.getRect(message.first).left),
+        tester.getRect(follow).left,
+        lessThan(tester.getRect(message).left),
       );
 
-      // Relationship actions sit above the identity's stats block.
-      final identity = tester.getRect(find.byType(ProfileIdentityBlock).first);
-      expect(tester.getRect(actions).top, greaterThan(identity.top));
+      // Relationship actions sit below the name and above the statistics.
+      expect(tester.getRect(follow).top,
+          greaterThan(tester.getRect(_publicName).bottom));
+      final statistics = tester.getRect(find.byType(ProfileFactsStatistics));
+      expect(tester.getRect(follow).bottom, lessThan(statistics.top));
+      expect(tester.getRect(message).bottom, lessThan(statistics.top));
     });
 
-    testWidgets('mobile identity exposes its role once on the avatar', (
+    testWidgets('mobile identity exposes its role once, in words', (
       tester,
     ) async {
       await pumpProfileSurface(
@@ -551,33 +627,56 @@ void main() {
       );
       expect(find.byType(ArtistBadge), findsNothing);
       expect(find.byType(InstitutionBadge), findsNothing);
-      final badge = find.byKey(
-        const ValueKey<String>('profile-avatar-role-badge'),
-      );
-      expect(badge, findsOneWidget);
-      expect(
-          find.descendant(
-              of: badge, matching: find.byIcon(Icons.account_balance_rounded)),
+      expect(find.byKey(const ValueKey<String>('profile-avatar-role-badge')),
+          findsNothing);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ProfileFactsIdentity)),
+      )!;
+      final roles = '${l10n.peopleRoleArtist} \u00b7 '
+          '${l10n.peopleRoleInstitution}';
+      expect(_inIdentity(find.textContaining(roles)), findsOneWidget);
+      expect(_inIdentity(find.textContaining(l10n.peopleRoleArtist)),
           findsOneWidget);
-      expect(
-          find.descendant(
-              of: badge, matching: find.byIcon(Icons.brush_rounded)),
+      expect(_inIdentity(find.textContaining(l10n.peopleRoleInstitution)),
           findsOneWidget);
+
+      // A screen reader hears the name, that it is verified, and the roles.
       final semantics = tester.ensureSemantics();
-      expect(
-          find.bySemanticsLabel(
-              RegExp(r'^Artist, Institution(?:, Verified)?$')),
-          findsOneWidget);
+      final spoken = tester.getSemantics(_publicName).label;
+      expect(spoken, contains(variants['artist+institution']!.name));
+      expect(spoken, contains(l10n.peopleVerifiedLabel));
+      expect(spoken, contains(roles));
+      expect(roles.allMatches(spoken), hasLength(1));
       semantics.dispose();
-      final identity = tester.widget<ProfileIdentityBlock>(
-        find.byType(ProfileIdentityBlock).first,
-      );
-      expect(identity.isArtist, isTrue);
-      expect(identity.isInstitution, isTrue);
-      expect(identity.showRoleBadges, isFalse);
+      expect(
+          find.descendant(
+              of: find.byType(ProfileFactsIdentity),
+              matching: find.byWidgetPredicate((widget) =>
+                  widget is KubusIcon && widget.glyph == KubusGlyph.verified)),
+          findsOneWidget);
     });
   });
 }
+
+const _followKey = ValueKey<String>('profile-follow-button');
+const _messageKey = ValueKey<String>('profile-message-button');
+
+const _ownerSurfaces = <ProfileSurface>{
+  ProfileSurface.mobileOwner,
+  ProfileSurface.desktopOwner,
+  ProfileSurface.desktopOwnerInShell,
+};
+
+Finder _inIdentity(Finder matching) =>
+    find.descendant(of: find.byType(ProfileFactsIdentity), matching: matching);
+
+final Finder _publicAvatar = _inIdentity(find.byType(AvatarWidget));
+final Finder _publicName =
+    _inIdentity(find.byKey(const ValueKey<String>('profile_display_name')));
+
+/// The page's own head actions (close, share, analytics, more).
+final Finder _headActions = find.descendant(
+    of: find.byType(ProfilePageBody), matching: find.byType(HomeSquare));
 
 class _CapturingNavigatorObserver extends NavigatorObserver {
   int pushCount = 0;
@@ -636,22 +735,11 @@ Size _defaultSizeFor(ProfileSurface surface) {
 
 /// The handle, when the fixture has a displayable one, must be present, whole,
 /// and free of ellipsis truncation.
-void _assertHandleIntegrity(
-  WidgetTester tester,
-  User user, {
-  bool allowVisuallyHidden = false,
-}) {
+void _assertHandleIntegrity(WidgetTester tester, User user) {
   expectNoUnexpectedRenderErrors();
 
   final expected = '@${user.username}';
   final finder = find.text(expected);
-  if (allowVisuallyHidden) {
-    final semantics = tester.getSemantics(
-      find.byType(ProfileIdentityBlock).first,
-    );
-    expect(semantics.label, contains(expected));
-    return;
-  }
   expect(finder, findsWidgets, reason: 'expected the full handle $expected');
 
   for (final element in finder.evaluate()) {
@@ -664,9 +752,7 @@ void _assertHandleIntegrity(
   }
 
   // The complete handle must also reach assistive technology.
-  final semantics = tester.getSemantics(
-    find.byType(ProfileIdentityBlock).first,
-  );
+  final semantics = tester.getSemantics(finder.first);
   expect(semantics.label, contains(expected));
 }
 
@@ -676,15 +762,18 @@ void _assertHandleDoesNotShareWidthWithActions(WidgetTester tester, User user) {
   if (handleFinder.evaluate().isEmpty) return;
 
   final handle = tester.getRect(handleFinder.first);
-  final toolbar = find.byType(ProfileUtilityActions);
-  expect(toolbar, findsWidgets);
+  final actions = _headActions;
+  expect(actions, findsWidgets);
 
-  for (final element in toolbar.evaluate()) {
-    final rect = tester.getRect(find.byWidget(element.widget));
+  // Where the identity's words start: actions on the same line must stand
+  // wholly in the column before them, so they take none of the handle's width.
+  final words = tester.getRect(_publicName).left;
+  for (var index = 0; index < actions.evaluate().length; index++) {
+    final rect = tester.getRect(actions.at(index));
     final verticallyOverlaps =
         rect.top < handle.bottom && rect.bottom > handle.top;
     expect(
-      verticallyOverlaps,
+      verticallyOverlaps && rect.right > words,
       isFalse,
       reason: 'utility actions must not sit on the handle line '
           '(handle=$handle, actions=$rect)',

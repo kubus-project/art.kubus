@@ -41,6 +41,8 @@ class ProfileArtworkSections {
     this.documented = const <Map<String, dynamic>>[],
     this.authoredTotal,
     this.documentedTotal,
+    this.authoredUnavailable = false,
+    this.documentedUnavailable = false,
   });
 
   /// Artworks the profile authored; credited to this wallet.
@@ -54,6 +56,8 @@ class ProfileArtworkSections {
 
   /// Full documented total, or null when the backend did not honour the scope.
   final int? documentedTotal;
+  final bool authoredUnavailable;
+  final bool documentedUnavailable;
 }
 
 class ProfilePackageService {
@@ -261,7 +265,9 @@ class ProfilePackageService {
         if (_extendedInvalidatedSince(wallet, invalidationEpoch)) {
           return null;
         }
-        _storeExtendedPackage(wallet, extended);
+        final preserved = _preserveUnavailableLists(cached, extended);
+        _storeExtendedPackage(wallet, preserved);
+        return preserved;
       }
       return extended;
     } finally {
@@ -275,6 +281,41 @@ class ProfilePackageService {
         _extendedInFlight.remove(inFlightKey);
       }
     }
+  }
+
+  static ProfileExtendedPackage _preserveUnavailableLists(
+    ProfileExtendedPackage? previous,
+    ProfileExtendedPackage read,
+  ) {
+    if (previous == null) return read;
+    return ProfileExtendedPackage(
+      initialPosts: read.postsUnavailable || read.initialPosts == null
+          ? previous.initialPosts
+          : read.initialPosts,
+      postsUnavailable: read.postsUnavailable,
+      artistArtworks: read.authoredArtworksUnavailable
+          ? previous.artistArtworks
+          : read.artistArtworks,
+      documentedArtworks: read.documentedArtworksUnavailable
+          ? previous.documentedArtworks
+          : read.documentedArtworks,
+      authoredArtworksTotal: read.authoredArtworksUnavailable
+          ? previous.authoredArtworksTotal
+          : read.authoredArtworksTotal,
+      documentedArtworksTotal: read.documentedArtworksUnavailable
+          ? previous.documentedArtworksTotal
+          : read.documentedArtworksTotal,
+      authoredArtworksUnavailable: read.authoredArtworksUnavailable,
+      documentedArtworksUnavailable: read.documentedArtworksUnavailable,
+      artistCollections: read.collectionsUnavailable
+          ? previous.artistCollections
+          : read.artistCollections,
+      collectionsUnavailable: read.collectionsUnavailable,
+      artistEvents:
+          read.eventsUnavailable ? previous.artistEvents : read.artistEvents,
+      eventsUnavailable: read.eventsUnavailable,
+      fetchedAt: read.fetchedAt,
+    );
   }
 
   static Future<ProfilePackage?> loadPublicProfilePackage(
@@ -782,13 +823,17 @@ class ProfilePackageService {
     final showcase = results[1] as _ProfileShowcasePayload;
     return ProfileExtendedPackage(
       initialPosts: results[0] as List<CommunityPost>?,
+      postsUnavailable: includePosts && results[0] == null,
       artistArtworks: showcase.artworks,
       documentedArtworks: showcase.documentedArtworks,
       authoredArtworksTotal: showcase.authoredArtworksTotal,
       documentedArtworksTotal: showcase.documentedArtworksTotal,
       authoredArtworksUnavailable: showcase.authoredArtworksUnavailable,
+      documentedArtworksUnavailable: showcase.documentedArtworksUnavailable,
       artistCollections: showcase.collections,
+      collectionsUnavailable: showcase.collectionsUnavailable,
       artistEvents: showcase.events,
+      eventsUnavailable: showcase.eventsUnavailable,
       fetchedAt: DateTime.now(),
     );
   }
@@ -844,7 +889,7 @@ class ProfilePackageService {
       if (kDebugMode) {
         debugPrint('ProfilePackageService._loadInitialPosts: $e');
       }
-      return const <CommunityPost>[];
+      return null;
     }
   }
 
@@ -886,11 +931,16 @@ class ProfilePackageService {
       return const ProfileArtworkSections();
     }
 
-    final authoredFuture = api.getProfileArtworks(
-      linkedWallet.isNotEmpty ? linkedWallet : walletAddress,
-      relationship: 'authored',
-      limit: limit,
-    );
+    final authoredFuture = api
+        .getProfileArtworks(
+          linkedWallet.isNotEmpty ? linkedWallet : walletAddress,
+          relationship: 'authored',
+          limit: limit,
+        )
+        .then<ProfileArtworksPage?>(
+          (page) => page,
+          onError: (_) => null,
+        );
     // A documented-scope failure must not hide the authored showcase.
     final documentedFuture = api
         .getProfileArtworks(
@@ -905,6 +955,21 @@ class ProfilePackageService {
 
     final authored = await authoredFuture;
     final documented = await documentedFuture;
+    if (authored == null) {
+      // Works that did not load must not hide the public art that did.
+      final documentedRead =
+          documented != null && documented.relationshipHonoured;
+      return ProfileArtworkSections(
+        documented: documentedRead
+            ? documented.items
+                .map((item) => Map<String, dynamic>.from(item))
+                .toList(growable: false)
+            : const <Map<String, dynamic>>[],
+        documentedTotal: documentedRead ? documented.total : null,
+        authoredUnavailable: true,
+        documentedUnavailable: documented == null,
+      );
+    }
     final scopeHonoured = authored.relationshipHonoured;
     final documentedHonoured =
         scopeHonoured && documented != null && documented.relationshipHonoured;
@@ -920,6 +985,7 @@ class ProfilePackageService {
           : const <Map<String, dynamic>>[],
       authoredTotal: scopeHonoured ? authored.total : null,
       documentedTotal: documentedHonoured ? documented.total : null,
+      documentedUnavailable: documented == null,
     );
   }
 
@@ -938,12 +1004,18 @@ class ProfilePackageService {
       ).then<ProfileArtworkSections?>((value) => value,
           onError: (_, __) => null);
       final collectionsFuture = api
-          .getCollections(walletAddress: walletAddress, limit: 6)
-          .then<List<Map<String, dynamic>>>((value) => value,
-              onError: (_, __) => const <Map<String, dynamic>>[]);
+          .getCollectionsForProfile(walletAddress: walletAddress, limit: 6)
+          .then<List<Map<String, dynamic>>?>(
+            (value) => value,
+            onError: (_, __) => null,
+          );
       final eventsFuture = isCreator
-          ? api.listEvents(limit: 100).then((value) => value,
-              onError: (_, __) => const <Map<String, dynamic>>[])
+          ? api
+              .listEventsForProfile(limit: 100)
+              .then<List<Map<String, dynamic>>?>(
+                (value) => value,
+                onError: (_, __) => null,
+              )
           : Future.value(const <Map<String, dynamic>>[]);
 
       final results = await Future.wait<dynamic>([
@@ -954,7 +1026,8 @@ class ProfilePackageService {
 
       final sections = results[0] as ProfileArtworkSections?;
 
-      final events = (results[2] as List<Map<String, dynamic>>)
+      final rawEvents = results[2] as List<Map<String, dynamic>>?;
+      final events = (rawEvents ?? const <Map<String, dynamic>>[])
           .where((event) => profileEventBelongsToWallet(event, walletAddress))
           .take(6)
           .map((event) => Map<String, dynamic>.from(event))
@@ -966,8 +1039,14 @@ class ProfilePackageService {
             sections?.documented ?? const <Map<String, dynamic>>[],
         authoredArtworksTotal: sections?.authoredTotal,
         documentedArtworksTotal: sections?.documentedTotal,
-        authoredArtworksUnavailable: sections == null,
-        collections: (results[1] as List<Map<String, dynamic>>)
+        authoredArtworksUnavailable:
+            sections?.authoredUnavailable ?? (sections == null),
+        documentedArtworksUnavailable:
+            sections?.documentedUnavailable ?? (sections == null),
+        collectionsUnavailable: results[1] == null,
+        eventsUnavailable: isCreator && rawEvents == null,
+        collections: ((results[1] as List<Map<String, dynamic>>?) ??
+                const <Map<String, dynamic>>[])
             .map((item) => Map<String, dynamic>.from(item))
             .toList(growable: false),
         events: events,
@@ -976,7 +1055,12 @@ class ProfilePackageService {
       if (kDebugMode) {
         debugPrint('ProfilePackageService._loadShowcase: $e');
       }
-      return const _ProfileShowcasePayload();
+      return _ProfileShowcasePayload(
+        authoredArtworksUnavailable: true,
+        documentedArtworksUnavailable: true,
+        collectionsUnavailable: true,
+        eventsUnavailable: isCreator,
+      );
     }
   }
 
@@ -1157,8 +1241,11 @@ class _ProfileShowcasePayload {
     this.authoredArtworksTotal,
     this.documentedArtworksTotal,
     this.authoredArtworksUnavailable = false,
+    this.documentedArtworksUnavailable = false,
     this.collections = const <Map<String, dynamic>>[],
+    this.collectionsUnavailable = false,
     this.events = const <Map<String, dynamic>>[],
+    this.eventsUnavailable = false,
   });
 
   final List<Map<String, dynamic>> artworks;
@@ -1166,6 +1253,9 @@ class _ProfileShowcasePayload {
   final int? authoredArtworksTotal;
   final int? documentedArtworksTotal;
   final bool authoredArtworksUnavailable;
+  final bool documentedArtworksUnavailable;
   final List<Map<String, dynamic>> collections;
+  final bool collectionsUnavailable;
   final List<Map<String, dynamic>> events;
+  final bool eventsUnavailable;
 }

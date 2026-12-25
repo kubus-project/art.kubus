@@ -9,6 +9,7 @@ class ProfileArtworkShowcaseData {
   final String title;
   final String subtitle;
   final String? imageUrl;
+  final String? maker;
   final int likesCount;
 
   const ProfileArtworkShowcaseData({
@@ -16,6 +17,7 @@ class ProfileArtworkShowcaseData {
     required this.title,
     required this.subtitle,
     required this.imageUrl,
+    this.maker,
     required this.likesCount,
   });
 
@@ -42,6 +44,12 @@ class ProfileArtworkShowcaseData {
     final documentedArtist = data['relationship'] == 'documented'
         ? data['artistName']?.toString().trim()
         : null;
+    final maker = _firstNonEmptyNullable([
+      documentedArtist,
+      parsed?.artist,
+      data['artistName'],
+      data['artist'],
+    ]);
     final subtitle = _firstNonEmpty([
       documentedArtist,
       parsed?.category,
@@ -74,6 +82,7 @@ class ProfileArtworkShowcaseData {
       title: title,
       subtitle: subtitle,
       imageUrl: MediaUrlResolver.resolveDisplayUrl(imageUrl),
+      maker: maker,
       likesCount: parsed?.likesCount ??
           _readInt(data, const [
             'likesCount',
@@ -92,7 +101,7 @@ class ProfileCollectionShowcaseData {
   final String? id;
   final String title;
   final String? imageUrl;
-  final int artworkCount;
+  final int? artworkCount;
   final String? description;
 
   const ProfileCollectionShowcaseData({
@@ -124,7 +133,7 @@ class ProfileCollectionShowcaseData {
         'imageUrl',
         'image_url',
       ])),
-      artworkCount: _readInt(data, const [
+      artworkCount: _readNullableInt(data, const [
         'artworkCount',
         'artwork_count',
         'artworksCount',
@@ -298,4 +307,30 @@ int _readInt(
     }
   }
   return 0;
+}
+
+int? _readNullableInt(
+  Map<String, dynamic> data,
+  List<String> keys, {
+  List<String> nestedMaps = const [],
+}) {
+  int? parse(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '');
+  }
+
+  for (final key in keys) {
+    final value = parse(data[key]);
+    if (value != null) return value;
+  }
+  for (final mapKey in nestedMaps) {
+    final nested = data[mapKey];
+    if (nested is! Map) continue;
+    for (final key in keys) {
+      final value = parse(nested[key]);
+      if (value != null) return value;
+    }
+  }
+  return null;
 }

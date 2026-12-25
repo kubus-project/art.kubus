@@ -4,362 +4,166 @@ import '../../l10n/app_localizations.dart';
 import '../../models/community_group.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
-import '../../utils/media_url_resolver.dart';
-import '../common/kubus_flat_link.dart';
+import '../../utils/kubus_date_format.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_glyph.dart';
-
-enum CommunityGroupCardVariant {
-  mobile,
-  desktop,
-}
+import '../common/kubus_pressable.dart';
+import '../home/home_parts.dart' show HomeLink, HomePhoto;
+import '../inline_loading.dart';
 
 class CommunityGroupCard extends StatelessWidget {
   const CommunityGroupCard({
     super.key,
     required this.group,
-    required this.accentColor,
-    required this.variant,
     required this.onOpenGroupFeed,
     this.onToggleMembership,
     this.isMembershipActionInFlight = false,
-    this.timeAgoBuilder,
   });
 
   final CommunityGroupSummary group;
-  final Color accentColor;
-  final CommunityGroupCardVariant variant;
   final VoidCallback onOpenGroupFeed;
   final VoidCallback? onToggleMembership;
   final bool isMembershipActionInFlight;
-  final String Function(DateTime dateTime)? timeAgoBuilder;
-
-  bool get _isMobile => variant == CommunityGroupCardVariant.mobile;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
+    final roles = KubusColorRoles.of(context);
+    final groupName =
+        group.name.trim().isEmpty ? l10n.commonGroup : group.name.trim();
+    final visibility = group.isPublic ? l10n.commonPublic : l10n.commonPrivate;
+    final facts = group.memberCount > 0
+        ? '$visibility · ${l10n.commonMembersCount(group.memberCount)}'
+        : visibility;
+    final about = _about(l10n);
+    final actionBelow = MediaQuery.textScalerOf(context).scale(15) > 20;
 
-    if (_isMobile) return _buildFlat(context, l10n);
+    Widget membership() {
+      if (group.isOwner || onToggleMembership == null) {
+        return Text(
+          _membershipLabel(l10n),
+          style: KubusFamilyType.of(context).control,
+        );
+      }
+      if (isMembershipActionInFlight) {
+        return InlineLoading.square(
+          size: 20,
+          tileSize: 4,
+          color: roles.active,
+          semanticLabel: l10n.commonLoading,
+        );
+      }
+      return HomeLink(
+        _membershipLabel(l10n),
+        onToggleMembership!,
+        icon: group.isMember ? KubusGlyph.check : KubusGlyph.add,
+        start: true,
+        semanticLabel: '${_membershipLabel(l10n)} $groupName',
+      );
+    }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? scheme.surface
-            : Colors.white,
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        border: Border.all(
-          color: scheme.outline.withValues(alpha: 0.1),
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onOpenGroupFeed,
-          borderRadius: BorderRadius.circular(KubusRadius.md),
-          child: Padding(
-            padding: const EdgeInsets.all(KubusSpacing.md),
-            child: Row(
+    final openGroup = KubusPressable(
+      label: [groupName, facts, if (about != null) about].join(', '),
+      onPressed: onOpenGroupFeed,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox.square(
+            dimension: 48,
+            child: HomePhoto(group.coverImage, glyph: KubusGlyph.community),
+          ),
+          const SizedBox(width: KubusSpace.s13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _GroupAvatar(group: group, accentColor: accentColor),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        group.name,
-                        style: KubusTextStyles.sectionTitle.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: scheme.onSurface,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (group.description?.isNotEmpty == true) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          group.description!,
-                          style: KubusTextStyles.sectionSubtitle.copyWith(
-                            color: scheme.onSurface.withValues(alpha: 0.6),
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.people_outline,
-                            size: 14,
-                            color: scheme.onSurface.withValues(alpha: 0.5),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            l10n.desktopCommunityGroupMembersLabel(
-                              group.memberCount,
-                            ),
-                            style: KubusTextStyles.navMetaLabel.copyWith(
-                              color: scheme.onSurface.withValues(alpha: 0.5),
-                            ),
-                          ),
-                          if (group.latestPost?.createdAt != null) ...[
-                            const SizedBox(width: 16),
-                            Icon(
-                              Icons.chat_bubble_outline,
-                              size: 14,
-                              color: scheme.onSurface.withValues(alpha: 0.5),
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                l10n.desktopCommunityLatestLabel(
-                                  _formatTimeAgo(group.latestPost!.createdAt!),
-                                ),
-                                style: KubusTextStyles.navMetaLabel.copyWith(
-                                  color:
-                                      scheme.onSurface.withValues(alpha: 0.5),
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
+                Text(
+                  groupName,
+                  style: KubusTextStyles.flatListHead.copyWith(
+                    color: roles.foreground,
                   ),
                 ),
-                if (!_isMobile) ...[
-                  const SizedBox(width: KubusSpacing.md),
-                  ElevatedButton.icon(
-                    onPressed: group.isOwner ||
-                            isMembershipActionInFlight ||
-                            onToggleMembership == null
-                        ? null
-                        : onToggleMembership,
-                    icon: Icon(
-                      group.isMember ? Icons.check : Icons.group_add,
-                      size: 16,
-                    ),
-                    label: Text(_membershipLabel(l10n)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor:
-                          group.isMember ? scheme.surface : accentColor,
-                      foregroundColor:
-                          group.isMember ? scheme.onSurface : scheme.onPrimary,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      textStyle: KubusTypography.textTheme.labelMedium,
+                const SizedBox(height: KubusSpace.s8),
+                Text(
+                  facts,
+                  style: KubusTypography.content(
+                    fontSize: 15,
+                    height: 1.45,
+                    color: roles.foregroundMuted,
+                  ),
+                ),
+                if (about != null) ...[
+                  const SizedBox(height: KubusSpace.s8),
+                  Text(
+                    about,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: KubusTypography.content(
+                      fontSize: 15,
+                      height: 1.45,
+                      color: roles.foreground,
                     ),
                   ),
                 ],
-                const SizedBox(width: 8),
-                Icon(
-                  Icons.chevron_right,
-                  color: scheme.onSurface.withValues(alpha: 0.3),
-                ),
               ],
             ),
           ),
-        ),
+        ],
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: openGroup),
+              if (!actionBelow) ...[
+                const SizedBox(width: KubusSpace.s13),
+                membership(),
+              ],
+            ],
+          ),
+          if (actionBelow)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: 48 + KubusSpace.s13,
+                top: KubusSpace.s8,
+              ),
+              child: membership(),
+            ),
+        ],
       ),
     );
   }
 
-  /// The phone Feed's Groups section: plain lines on the ground, no tile,
-  /// border, radius, chip or fill. Controls are text links with a 48 px target.
-  Widget _buildFlat(BuildContext context, AppLocalizations l10n) {
-    final roles = KubusColorRoles.of(context);
-    final canToggle = !(group.isOwner ||
-        isMembershipActionInFlight ||
-        onToggleMembership == null);
-    // Contract 4.2: no text below 15 px, so meta, body and links share the
-    // flat post's 15 px content styles.
-    TextStyle muted() => KubusTypography.content(
-          fontSize: 15,
-          height: 1.45,
-          color: roles.foregroundMuted,
-        );
-    // At a large text size the action would squeeze the name beside it to a
-    // few letters, so it moves under the group with the other link.
-    final actionBelow = MediaQuery.textScalerOf(context).scale(15) > 20;
-    Widget membership(EdgeInsetsGeometry padding) => KubusFlatLink(
-          onPressed: canToggle ? onToggleMembership : null,
-          glyph: group.isMember ? KubusGlyph.check : KubusGlyph.add,
-          label: _membershipLabel(l10n),
-          padding: padding,
-        );
-    // One node per group: its lines, then its two links.
-    return Semantics(
-      container: true,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: KubusSpacing.xl),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        group.name,
-                        style: KubusTextStyles.flatListHead.copyWith(
-                          color: roles.foreground,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        group.description?.isNotEmpty == true
-                            ? group.description!
-                            : l10n.communityGroupNoDescription,
-                        style: muted(),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                if (!actionBelow) ...[
-                  const SizedBox(width: KubusSpacing.sm),
-                  // Its label ends on the column's edge.
-                  membership(
-                    const EdgeInsets.only(left: KubusSpacing.sm + 4),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: KubusSpacing.xs),
-            Wrap(
-              spacing: KubusSpacing.md,
-              runSpacing: KubusSpacing.xs,
-              children: [
-                Text(
-                  group.isPublic ? l10n.commonPublic : l10n.commonPrivate,
-                  style: muted(),
-                ),
-                Text(l10n.commonMembersCount(group.memberCount),
-                    style: muted()),
-              ],
-            ),
-            if (group.latestPost != null) ...[
-              const SizedBox(height: KubusSpacing.md),
-              Text(
-                l10n.communityGroupLatestPostLabel,
-                style: muted().copyWith(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                group.latestPost?.content?.isNotEmpty == true
-                    ? group.latestPost!.content!
-                    : '-',
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: KubusTypography.content(
-                  fontSize: 15,
-                  height: 1.45,
-                  color: roles.foreground,
-                ),
-              ),
-              if (group.latestPost?.createdAt != null) ...[
-                const SizedBox(height: 4),
-                Text(_formatTimeAgo(group.latestPost!.createdAt!),
-                    style: muted()),
-              ],
-            ],
-            const SizedBox(height: KubusSpacing.xs),
-            if (actionBelow) membership(EdgeInsets.zero),
-            KubusFlatLink(
-              onPressed: onOpenGroupFeed,
-              glyph: KubusGlyph.comment,
-              label: l10n.communityOpenGroupFeedButton,
-              padding: EdgeInsets.zero,
-            ),
-          ],
-        ),
-      ),
-    );
+  /// What helps at this row: a member sees what is new in the group, everybody
+  /// else what the group is about. Where one is missing the other stands.
+  String? _about(AppLocalizations l10n) {
+    final post = group.latestPost;
+    final said = post?.content?.trim() ?? '';
+    final at = post?.createdAt;
+    final latest = said.isEmpty
+        ? ''
+        : at == null
+            ? said
+            : '${KubusDateFormat.relative(l10n, at)} · $said';
+    final description = group.description?.trim() ?? '';
+    final lines = group.isMember || group.isOwner
+        ? [latest, description]
+        : [description, latest];
+    for (final line in lines) {
+      if (line.isNotEmpty) return line;
+    }
+    return null;
   }
 
   String _membershipLabel(AppLocalizations l10n) {
     if (group.isOwner) return l10n.commonOwner;
     if (group.isMember) return l10n.commonJoined;
     return l10n.commonJoin;
-  }
-
-  String _formatTimeAgo(DateTime dateTime) {
-    if (timeAgoBuilder != null) {
-      return timeAgoBuilder!(dateTime);
-    }
-
-    final now = DateTime.now();
-    final difference = now.difference(dateTime);
-
-    if (difference.inDays >= 365) {
-      return '${(difference.inDays / 365).floor()}y ago';
-    }
-    if (difference.inDays >= 30) {
-      return '${(difference.inDays / 30).floor()}mo ago';
-    }
-    if (difference.inDays >= 7) {
-      return '${(difference.inDays / 7).floor()}w ago';
-    }
-    if (difference.inDays > 0) {
-      return '${difference.inDays}d ago';
-    }
-    if (difference.inHours > 0) {
-      return '${difference.inHours}h ago';
-    }
-    if (difference.inMinutes > 0) {
-      return '${difference.inMinutes}m ago';
-    }
-    return 'Just now';
-  }
-}
-
-class _GroupAvatar extends StatelessWidget {
-  const _GroupAvatar({
-    required this.group,
-    required this.accentColor,
-  });
-
-  final CommunityGroupSummary group;
-  final Color accentColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 56,
-      height: 56,
-      decoration: BoxDecoration(
-        color: accentColor.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-      ),
-      child: MediaUrlResolver.resolveDisplayUrl(group.coverImage) != null
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(KubusRadius.md),
-              child: Image.network(
-                MediaUrlResolver.resolveDisplayUrl(group.coverImage)!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Icon(
-                  Icons.groups,
-                  color: accentColor,
-                  size: 28,
-                ),
-              ),
-            )
-          : Icon(
-              Icons.groups,
-              color: accentColor,
-              size: 28,
-            ),
-    );
   }
 }

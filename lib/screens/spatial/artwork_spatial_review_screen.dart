@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
@@ -14,12 +16,17 @@ import '../../services/backend_api_service.dart';
 import '../../services/kubus_node_service.dart';
 import '../../services/spatial_device_class.dart';
 import '../../services/spatial_web_delivery.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/node_state_presentation.dart';
 import '../../utils/spatial_review_action.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/common/kubus_check_square.dart';
 import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/creator/flat/creator_fields.dart';
+import '../../widgets/kubus_button.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../../widgets/spatial/spatial_viewer.dart';
 import '../../widgets/creator/flat/unsaved_guard.dart';
@@ -90,6 +97,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   bool _readFailed = false;
   bool _previewFailed = false;
   bool _formEdited = false;
+  bool _placementOpen = false;
 
   /// The backend refused the submission because it does not name both variants
   /// as reviewed. The failure then says to open both again, and the variants
@@ -723,13 +731,15 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     return [
       if (light)
         Padding(
-          padding: const EdgeInsets.only(top: KubusSpacing.sm),
+          padding: const EdgeInsets.only(bottom: KubusSpace.s13),
           child: Semantics(
               liveRegion: true,
               child: Text(l10n.spatialReviewLightweightNotice)),
         ),
-      SizedBox(
-          height: 370,
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: AspectRatio(
+          aspectRatio: 4 / 5,
           child: builder != null
               ? KeyedSubtree(
                   key: ValueKey(viewerKey),
@@ -742,11 +752,19 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                   onPrivatePreviewResult: onResult,
                   posterUrl: widget.posterUrl,
                   content: content,
-                )),
+                ),
+        ),
+      ),
       if (_previewFailed)
-        Semantics(
-          liveRegion: true,
-          child: Text(l10n.spatialReviewPreviewUnavailable),
+        Padding(
+          padding: const EdgeInsets.only(top: KubusSpace.s13),
+          child: Semantics(
+            liveRegion: true,
+            child: HomeMessage(
+              l10n.commonDidNotLoad,
+              retry: () => _showVariant(light),
+            ),
+          ),
         ),
       if (companion != null) _variantControl(l10n, companion, light),
     ];
@@ -760,53 +778,89 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
     SpatialUploadDraft companion,
     bool lightweightShown,
   ) {
-    final fullChip = ChoiceChip(
-      label: Text(l10n.spatialReviewVariantFull(
-          NodeStatePresentation.formatBytes(_draft.sizeBytes))),
-      selected: !lightweightShown,
-      onSelected: (_) => _showVariant(false),
+    final choice = CreatorChoice<String>(
+      key: const ValueKey('spatial-review-variant-lightweight'),
+      label: l10n.spatialReviewPreview,
+      options: [
+        (
+          _variantFull,
+          l10n.spatialReviewVariantFull(
+              NodeStatePresentation.formatBytes(_draft.sizeBytes)),
+        ),
+        (
+          _variantLightweight,
+          l10n.spatialReviewVariantLightweight(
+              NodeStatePresentation.formatBytes(companion.sizeBytes)),
+        ),
+      ],
+      selected: lightweightShown ? _variantLightweight : _variantFull,
+      onSelected: (variant) => _showVariant(
+        variant == _variantLightweight,
+      ),
+      onSelectedAgain: () => _showVariant(lightweightShown),
+      help: _constrained
+          ? l10n.spatialLoadFullQualitySemantics
+          : l10n.spatialReviewVariantExplainer,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: KubusSpacing.sm),
-        Wrap(
-          spacing: KubusSpacing.sm,
-          runSpacing: KubusSpacing.sm,
-          children: [
-            // On a constrained device the full file is the larger download. Its
-            // option keeps the explanation the old load button carried. The
-            // tooltip is for hover and long press only, so the same sentence
-            // also joins the option's accessible label: a screen reader user
-            // hears that this is the larger download with the choice, not only
-            // when the tooltip is shown.
-            if (_constrained)
-              MergeSemantics(
-                child: Semantics(
-                  label: l10n.spatialLoadFullQualitySemantics,
-                  child: Tooltip(
-                      message: l10n.spatialLoadFullQualitySemantics,
-                      child: fullChip),
-                ),
-              )
-            else
-              fullChip,
-            ChoiceChip(
-              label: Text(l10n.spatialReviewVariantLightweight(
-                  NodeStatePresentation.formatBytes(companion.sizeBytes))),
-              selected: lightweightShown,
-              onSelected: (_) => _showVariant(true),
+        const SizedBox(height: KubusSpace.s13),
+        if (_constrained)
+          Tooltip(message: l10n.spatialLoadFullQualitySemantics, child: choice)
+        else
+          choice,
+      ],
+    );
+  }
+
+  Widget _checkRow({
+    required Key key,
+    required bool value,
+    required bool enabled,
+    required String label,
+    Widget? detail,
+    required ValueChanged<bool> onChanged,
+  }) {
+    final type = KubusFamilyType.of(context);
+    final lineHeight =
+        MediaQuery.textScalerOf(context).scale(type.body.fontSize ?? 17) *
+            (type.body.height ?? 1);
+    return Semantics(
+      checked: value,
+      enabled: enabled,
+      label: label,
+      onTap: enabled ? () => onChanged(!value) : null,
+      child: ExcludeSemantics(
+        child: InkWell(
+          key: key,
+          onTap: enabled ? () => onChanged(!value) : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(
+                        // Smaller system text makes the line lower than the square.
+                        top: math.max(0, (lineHeight - 24) / 2)),
+                    child: KubusCheckSquare(value: value, enabled: enabled),
+                  ),
+                  const SizedBox(width: KubusSpace.s13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [Text(label), if (detail != null) detail],
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: KubusSpacing.sm),
-          child: Text(
-            l10n.spatialReviewVariantExplainer,
-            style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
-      ],
+      ),
     );
   }
 
@@ -814,6 +868,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   Widget build(BuildContext context) {
     context.watch<ProfileProvider?>();
     final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
     final details = _details;
     final prior = details?['submission'] as Map<String, dynamic>?;
     final markers =
@@ -850,301 +905,350 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
         missingReason = l10n.spatialReviewNeedPreview;
       }
     }
-    return CreatorUnsavedGuard(
-        dirty: _formEdited,
-        child: Scaffold(
-          appBar: AppBar(title: Text(l10n.spatialReviewTitle)),
-          body: !_readable
-              ? Center(child: Text(l10n.spatialAccountSignInRequired))
-              : _readFailed && details == null
-                  ? _candidateChanged
-                      // Why the review closed is said even when reading it
-                      // again fails: the artist has to open both versions anew.
-                      ? ListView(
-                          padding: const EdgeInsets.all(KubusSpacing.lg),
-                          children: [
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(l10n.spatialReviewCandidateChanged),
-                            ),
-                            const SizedBox(height: KubusSpacing.md),
-                            HomeMessage(l10n.commonDidNotLoad, retry: _refresh),
-                          ],
-                        )
-                      : HomeMessage(l10n.commonDidNotLoad, retry: _refresh)
-                  : ListView(
-                      padding: const EdgeInsets.all(KubusSpacing.lg),
-                      children: [
-                        if (details?['artworkTitle'] case final String title)
-                          Text(title,
-                              style: Theme.of(context).textTheme.titleLarge),
-                        if (!_reloadDraft) Text(_draft.fileName),
-                        if (status != null)
-                          Semantics(liveRegion: true, child: Text(status)),
-                        if (prior?['decisionNote'] case final String note
-                            when note.isNotEmpty)
-                          Text(note),
-                        if (_busy) const InlineLoading(height: 4),
-                        if (_failed)
-                          Text(_readFailed
-                              ? l10n.commonDidNotLoad
-                              : _variantsRefused
-                                  ? l10n.spatialReviewVariantsNotReviewed
-                                  : l10n.spatialReviewFailed),
-                        if (_candidateChanged)
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(l10n.spatialReviewCandidateChanged),
-                          ),
-                        Wrap(spacing: KubusSpacing.sm, children: [
-                          if (node != null)
-                            OutlinedButton(
-                                onPressed: _busy || details == null
-                                    ? null
-                                    : () => setState(() {
-                                          _showPreview = !_showPreview;
-                                          _previewFailed = false;
-                                          // A request for the view that was closed must
-                                          // not count once the preview is open again.
-                                          _previewAttempt++;
-                                        }),
-                                child: Text(_showPreview
-                                    ? l10n.spatialReviewClosePreview
-                                    : l10n.spatialReviewPreview)),
-                          TextButton(
-                              onPressed: _busy ? null : _refresh,
-                              child: Text(_readFailed
-                                  ? l10n.commonRetry
-                                  : l10n.spatialReviewRefresh)),
-                        ]),
-                        if (prior != null &&
-                            (state == 'information_required' ||
-                                state == 'withdrawn' ||
-                                prior['deliveryState'] == 'published' ||
-                                prior['deliveryState'] == 'held'))
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: OutlinedButton(
-                              onPressed:
-                                  _busy ? null : () => _newCandidate(prior),
-                              child: Text(l10n.spatialReviewNewCandidate),
-                            ),
-                          ),
-                        if (_showPreview && node != null && details != null)
-                          ..._previewSection(l10n, node, prior),
-                        if (editable && !_isGrantReady(details))
-                          Text(l10n.spatialReviewGrantRequired),
-                        if (editable && _isGrantReady(details))
-                          Form(
-                              key: _form,
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const SizedBox(height: KubusSpacing.md),
-                                    DropdownButtonFormField<String>(
-                                      key: ValueKey(_markerId),
-                                      initialValue: markers.any((marker) =>
-                                              marker['id'] == _markerId)
-                                          ? _markerId
-                                          : null,
-                                      decoration: InputDecoration(
-                                          labelText: l10n.spatialReviewMarker),
-                                      isExpanded: true,
-                                      items: [
-                                        for (final marker in markers)
-                                          DropdownMenuItem(
-                                              value: marker['id'] as String,
-                                              child: Text(
-                                                  (marker['name'] as String?) ??
-                                                      marker['id'] as String))
-                                      ],
-                                      onChanged: _busy
-                                          ? null
-                                          : (value) => setState(() {
-                                                _markerId = value;
-                                                _formEdited = true;
-                                              }),
-                                    ),
-                                    TextButton.icon(
-                                      onPressed: _busy
-                                          ? null
-                                          : () async {
-                                              final now = DateTime.now();
-                                              final date = await showDatePicker(
-                                                  context: context,
-                                                  initialDate:
-                                                      _captureDate ?? now,
-                                                  firstDate: DateTime(1900),
-                                                  lastDate: now);
-                                              if (!context.mounted ||
-                                                  !_readable ||
-                                                  date == null) {
-                                                return;
-                                              }
-                                              final time = await showTimePicker(
-                                                context: context,
-                                                initialTime:
-                                                    TimeOfDay.fromDateTime(
-                                                        _captureDate ?? now),
-                                              );
-                                              if (!mounted ||
-                                                  !_readable ||
-                                                  time == null) {
-                                                return;
-                                              }
-                                              setState(() {
-                                                _captureDate = DateTime(
-                                                  date.year,
-                                                  date.month,
-                                                  date.day,
-                                                  time.hour,
-                                                  time.minute,
-                                                );
-                                                _formEdited = true;
-                                              });
-                                            },
-                                      icon: const Icon(
-                                          Icons.calendar_today_outlined),
-                                      label: Text(_captureDate == null
-                                          ? l10n.spatialReviewDate
-                                          : '${MaterialLocalizations.of(context).formatMediumDate(_captureDate!)} · ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(_captureDate!))}'),
-                                    ),
-                                    // The fields below are read as the submission is
-                                    // built, so they are read-only while it is sent: an
-                                    // edit made then would not be in the request, and
-                                    // would be lost once the backend accepts it.
-                                    TextFormField(
-                                        controller: _attribution,
-                                        readOnly: _busy,
-                                        onChanged: (_) =>
-                                            setState(() => _formEdited = true),
-                                        maxLength: 160,
-                                        decoration: InputDecoration(
-                                            labelText:
-                                                l10n.spatialReviewAttribution)),
-                                    ExpansionTile(
-                                      tilePadding: EdgeInsets.zero,
-                                      title: Text(l10n.spatialReviewPlacement),
-                                      children: [
-                                        TextFormField(
-                                          controller: _placement,
-                                          readOnly: _busy,
-                                          maxLines: 3,
-                                          onChanged: (_) => setState(
-                                              () => _formEdited = true),
-                                          decoration: InputDecoration(
-                                              helperText: l10n
-                                                  .spatialReviewPlacementHelp),
-                                          validator: (value) => value == null ||
-                                                  value.trim().isEmpty ||
-                                                  _newPlacement(value) != null
-                                              ? null
-                                              : l10n
-                                                  .spatialReviewPlacementInvalid,
-                                        ),
-                                      ],
-                                    ),
-                                    TextFormField(
-                                        controller: _summary,
-                                        readOnly: _busy,
-                                        maxLength: 2000,
-                                        maxLines: 3,
-                                        onChanged: (_) =>
-                                            setState(() => _formEdited = true),
-                                        validator: (value) => value == null ||
-                                                value.trim().isEmpty
-                                            ? l10n.spatialReviewRequiredField
-                                            : null,
-                                        decoration: InputDecoration(
-                                            labelText:
-                                                l10n.spatialReviewEvidence)),
-                                    TextFormField(
-                                        controller: _document,
-                                        readOnly: _busy,
-                                        maxLength: 128,
-                                        onChanged: (_) =>
-                                            setState(() => _formEdited = true),
-                                        validator: (value) => value == null ||
-                                                value.trim().isEmpty
-                                            ? l10n.spatialReviewRequiredField
-                                            : null,
-                                        decoration: InputDecoration(
-                                            labelText:
-                                                l10n.spatialReviewDocument)),
-                                    CheckboxListTile(
-                                      contentPadding: EdgeInsets.zero,
-                                      value: _confirmed,
-                                      onChanged: _busy
-                                          ? null
-                                          : (value) => setState(() {
-                                                _confirmed = value == true;
-                                                _formEdited = true;
-                                              }),
-                                      title: Text(l10n.spatialReviewConfirm),
-                                      subtitle: companion == null
-                                          ? null
-                                          : Text(l10n
-                                              .spatialReviewVariantsConfirmed(
-                                                  NodeStatePresentation
-                                                      .formatBytes(
-                                                          _draft.sizeBytes),
-                                                  NodeStatePresentation
-                                                      .formatBytes(companion
-                                                          .sizeBytes))),
-                                    ),
-                                    if (_requiresProcessingConsent)
-                                      CheckboxListTile(
-                                        contentPadding: EdgeInsets.zero,
-                                        value: _processingConsentConfirmed,
-                                        onChanged:
-                                            _busy || _candidateDigest == null
-                                                ? null
-                                                : (value) => setState(() {
-                                                      _processingConsentDigest =
-                                                          value == true
-                                                              ? _candidateDigest
-                                                              : null;
-                                                      _formEdited = true;
-                                                    }),
-                                        title: Text(l10n
-                                            .spatialReviewProcessingConsentTitle),
-                                        subtitle: KubusFamilyBrandText(l10n
-                                            .spatialReviewProcessingConsent),
-                                      ),
-                                    KubusFamilyBrandText(
-                                        l10n.spatialReviewPublicConsequences),
-                                    if (!_variantsOpened)
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                            bottom: KubusSpacing.sm),
-                                        child: Text(
-                                            l10n.spatialReviewVariantsRequired),
-                                      ),
-                                    FilledButton(
-                                      onPressed: _busy ||
-                                              !_confirmed ||
-                                              !_processingConsentConfirmed ||
-                                              !_knownOrigin ||
-                                              !_isGrantReady(details) ||
-                                              !_captureWithinGrant(
-                                                  details, _captureDate) ||
-                                              !_variantsOpened ||
-                                              _submittedDigest == null ||
-                                              _markerId == null ||
-                                              _captureDate == null
-                                          ? null
-                                          : _submit,
-                                      child: Text(l10n.spatialReviewSubmit),
-                                    ),
-                                    if (missingReason != null)
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                            top: KubusSpacing.xs),
-                                        child: Text(missingReason),
-                                      ),
-                                  ])),
-                      ],
+    final Widget content = !_readable
+        ? Text(l10n.spatialAccountSignInRequired)
+        : _readFailed && details == null
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_candidateChanged)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(l10n.spatialReviewCandidateChanged),
                     ),
-        ));
+                  HomeMessage(l10n.commonDidNotLoad, retry: _refresh),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (details?['artworkTitle'] case final String title)
+                    Text(title, style: type.subheading),
+                  if (!_reloadDraft) Text(_draft.fileName),
+                  if (status != null)
+                    Semantics(liveRegion: true, child: Text(status)),
+                  if (prior?['decisionNote'] case final String note
+                      when note.isNotEmpty)
+                    Text(note),
+                  if (_busy) const InlineLoading(height: 4),
+                  if (_failed)
+                    Text(_readFailed
+                        ? l10n.commonDidNotLoad
+                        : _variantsRefused
+                            ? l10n.spatialReviewVariantsNotReviewed
+                            : l10n.spatialReviewFailed),
+                  if (_candidateChanged)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(l10n.spatialReviewCandidateChanged),
+                    ),
+                  const SizedBox(height: KubusSpace.s21),
+                  Wrap(
+                    spacing: KubusSpace.s21,
+                    runSpacing: KubusSpace.s8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (node != null)
+                        KubusButton(
+                          form: true,
+                          // One ink action: once the form stands below, that
+                          // is its submit.
+                          variant: editable && _isGrantReady(details)
+                              ? KubusButtonVariant.secondary
+                              : KubusButtonVariant.primary,
+                          label: _showPreview
+                              ? l10n.spatialReviewClosePreview
+                              : l10n.spatialReviewPreview,
+                          onPressed: _busy || details == null
+                              ? null
+                              : () => setState(() {
+                                    _showPreview = !_showPreview;
+                                    _previewFailed = false;
+                                    // A request for the view that was closed must
+                                    // not count once the preview is open again.
+                                    _previewAttempt++;
+                                  }),
+                        ),
+                      if (!_busy)
+                        HomeLink(
+                          _readFailed
+                              ? l10n.commonRetry
+                              : l10n.spatialReviewRefresh,
+                          () => unawaited(_refresh()),
+                          start: true,
+                        ),
+                    ],
+                  ),
+                  if (prior != null &&
+                      (state == 'information_required' ||
+                          state == 'withdrawn' ||
+                          prior['deliveryState'] == 'published' ||
+                          prior['deliveryState'] == 'held'))
+                    HomeLink(
+                      l10n.spatialReviewNewCandidate,
+                      () => unawaited(_newCandidate(prior)),
+                      start: true,
+                    ),
+                  if (_showPreview && node != null && details != null) ...[
+                    const SizedBox(height: KubusSpace.s21),
+                    ..._previewSection(l10n, node, prior),
+                  ],
+                  if (editable && !_isGrantReady(details)) ...[
+                    const SizedBox(height: KubusSpace.s21),
+                    Text(l10n.spatialReviewGrantRequired),
+                  ],
+                  if (editable && _isGrantReady(details))
+                    Padding(
+                      padding: const EdgeInsets.only(top: KubusSpace.s21),
+                      child: Form(
+                        key: _form,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: KubusSpace.s13),
+                            if (markers.isNotEmpty)
+                              CreatorChoice<String?>(
+                                label: l10n.spatialReviewMarker,
+                                options: [
+                                  for (final marker in markers)
+                                    (
+                                      marker['id'] as String,
+                                      (marker['name'] as String?) ??
+                                          marker['id'] as String,
+                                    ),
+                                ],
+                                selected: markers.any(
+                                        (marker) => marker['id'] == _markerId)
+                                    ? _markerId
+                                    : null,
+                                onSelected: _busy
+                                    ? null
+                                    : (value) => setState(() {
+                                          _markerId = value;
+                                          _formEdited = true;
+                                        }),
+                              ),
+                            const SizedBox(height: KubusSpace.s13),
+                            if (_captureDate != null) ...[
+                              CreatorLabel(l10n.spatialReviewDate),
+                              const SizedBox(height: KubusSpace.s8),
+                            ],
+                            KubusButton(
+                              key: const ValueKey('spatial-review-date'),
+                              form: true,
+                              variant: KubusButtonVariant.secondary,
+                              label: _captureDate == null
+                                  ? l10n.spatialReviewDate
+                                  : '${MaterialLocalizations.of(context).formatMediumDate(_captureDate!)} · ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(_captureDate!))}',
+                              onPressed: _busy
+                                  ? null
+                                  : () async {
+                                      final now = DateTime.now();
+                                      final date = await showDatePicker(
+                                          context: context,
+                                          initialDate: _captureDate ?? now,
+                                          firstDate: DateTime(1900),
+                                          lastDate: now);
+                                      if (!context.mounted ||
+                                          !_readable ||
+                                          date == null) {
+                                        return;
+                                      }
+                                      final time = await showTimePicker(
+                                        context: context,
+                                        initialTime: TimeOfDay.fromDateTime(
+                                            _captureDate ?? now),
+                                      );
+                                      if (!mounted ||
+                                          !_readable ||
+                                          time == null) {
+                                        return;
+                                      }
+                                      setState(() {
+                                        _captureDate = DateTime(
+                                          date.year,
+                                          date.month,
+                                          date.day,
+                                          time.hour,
+                                          time.minute,
+                                        );
+                                        _formEdited = true;
+                                      });
+                                    },
+                            ),
+                            const SizedBox(height: KubusSpace.s13),
+                            // These fields are read-only while a submission is sent.
+                            CreatorTextBox(
+                              controller: _attribution,
+                              readOnly: _busy,
+                              onChanged: (_) =>
+                                  setState(() => _formEdited = true),
+                              maxLength: 160,
+                              label: l10n.spatialReviewAttribution,
+                            ),
+                            const SizedBox(height: KubusSpace.s13),
+                            HomeLink(
+                              l10n.spatialReviewPlacement,
+                              () => setState(
+                                  () => _placementOpen = !_placementOpen),
+                              start: true,
+                            ),
+                            const SizedBox(height: KubusSpace.s13),
+                            if (_placementOpen)
+                              CreatorTextBox(
+                                controller: _placement,
+                                readOnly: _busy,
+                                maxLines: 3,
+                                onChanged: (_) =>
+                                    setState(() => _formEdited = true),
+                                helper: l10n.spatialReviewPlacementHelp,
+                                validator: (value) => value == null ||
+                                        value.trim().isEmpty ||
+                                        _newPlacement(value) != null
+                                    ? null
+                                    : l10n.spatialReviewPlacementInvalid,
+                                label: l10n.spatialReviewPlacement,
+                              ),
+                            const SizedBox(height: KubusSpace.s13),
+                            CreatorTextBox(
+                              controller: _summary,
+                              readOnly: _busy,
+                              maxLength: 2000,
+                              maxLines: 3,
+                              onChanged: (_) =>
+                                  setState(() => _formEdited = true),
+                              validator: (value) =>
+                                  value == null || value.trim().isEmpty
+                                      ? l10n.spatialReviewRequiredField
+                                      : null,
+                              label: l10n.spatialReviewEvidence,
+                            ),
+                            const SizedBox(height: KubusSpace.s13),
+                            CreatorTextBox(
+                              controller: _document,
+                              readOnly: _busy,
+                              maxLength: 128,
+                              onChanged: (_) =>
+                                  setState(() => _formEdited = true),
+                              validator: (value) =>
+                                  value == null || value.trim().isEmpty
+                                      ? l10n.spatialReviewRequiredField
+                                      : null,
+                              label: l10n.spatialReviewDocument,
+                            ),
+                            const SizedBox(height: KubusSpace.s13),
+                            _checkRow(
+                              key:
+                                  const ValueKey('spatial-review-rights-check'),
+                              value: _confirmed,
+                              enabled: !_busy,
+                              label: l10n.spatialReviewConfirm,
+                              detail: companion == null
+                                  ? null
+                                  : Text(l10n.spatialReviewVariantsConfirmed(
+                                      NodeStatePresentation.formatBytes(
+                                          _draft.sizeBytes),
+                                      NodeStatePresentation.formatBytes(
+                                          companion.sizeBytes))),
+                              onChanged: (value) => setState(() {
+                                _confirmed = value;
+                                _formEdited = true;
+                              }),
+                            ),
+                            if (_requiresProcessingConsent) ...[
+                              const SizedBox(height: KubusSpace.s13),
+                              _checkRow(
+                                key: const ValueKey(
+                                    'spatial-review-processing-check'),
+                                value: _processingConsentConfirmed,
+                                enabled: !_busy && _candidateDigest != null,
+                                label: l10n.spatialReviewProcessingConsentTitle,
+                                detail: KubusFamilyBrandText(
+                                    l10n.spatialReviewProcessingConsent),
+                                onChanged: (value) => setState(() {
+                                  _processingConsentDigest =
+                                      value ? _candidateDigest : null;
+                                  _formEdited = true;
+                                }),
+                              ),
+                            ],
+                            const SizedBox(height: KubusSpace.s13),
+                            KubusFamilyBrandText(
+                                l10n.spatialReviewPublicConsequences),
+                            if (!_variantsOpened)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.only(top: KubusSpace.s13),
+                                child: Text(l10n.spatialReviewVariantsRequired),
+                              ),
+                            const SizedBox(height: KubusSpace.s34),
+                            KubusButton(
+                              key: const ValueKey('spatial-review-submit'),
+                              form: true,
+                              label: l10n.spatialReviewSubmit,
+                              onPressed: _busy ||
+                                      !_confirmed ||
+                                      !_processingConsentConfirmed ||
+                                      !_knownOrigin ||
+                                      !_isGrantReady(details) ||
+                                      !_captureWithinGrant(
+                                          details, _captureDate) ||
+                                      !_variantsOpened ||
+                                      _submittedDigest == null ||
+                                      _markerId == null ||
+                                      _captureDate == null
+                                  ? null
+                                  : _submit,
+                            ),
+                            if (missingReason != null)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.only(top: KubusSpace.s8),
+                                child: markers.isEmpty
+                                    ? Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Expanded(
+                                              child: Text(
+                                                  l10n.spatialReviewNoMarker)),
+                                          HomeLink(
+                                            l10n.commonOpenMap,
+                                            () => Navigator.of(context)
+                                                .pushNamed('/explore'),
+                                            start: true,
+                                          ),
+                                        ],
+                                      )
+                                    : Text(missingReason),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              );
+    return CreatorUnsavedGuard(
+      dirty: _formEdited,
+      child: KubusPage(
+        title: l10n.spatialReviewWord,
+        place: KubusPlace.ar,
+        splitFrom: 761,
+        slivers: [
+          SliverToBoxAdapter(
+            child: Align(
+              alignment: AlignmentDirectional.topStart,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: DefaultTextStyle.merge(
+                  style: type.body,
+                  child: content,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

@@ -1,12 +1,18 @@
 import 'dart:convert';
 
+import 'package:art_kubus/screens/community/profile_people_screen.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
 import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/profile/profile_facts.dart';
+import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,6 +74,55 @@ void main() {
         showAchievements: true,
       );
 
+  // The visitor's page is measured by its parts, so a figure's label is never
+  // mistaken for the section that carries the same word.
+  final statistics = find.byType(ProfileFactsStatistics);
+  // The authored works wall: the public-art wall carries its own title.
+  final works = find.byWidgetPredicate(
+    (widget) => widget is ProfileArtworkWallSection && widget.title == null,
+  );
+  final activity = find.byType(ProfilePostsPreviewBlock);
+  final recognition = find.text(ProfileFixtures.achievementTitle);
+
+  const authored = <Map<String, dynamic>>[
+    <String, dynamic>{'id': 'order-work', 'title': 'Order work'},
+  ];
+
+  void expectPartOrder(
+    WidgetTester tester,
+    List<(String label, Finder part)> sections,
+  ) {
+    var previousTop = double.negativeInfinity;
+    var previousLabel = '';
+    for (final (label, part) in sections) {
+      expect(part, findsOneWidget, reason: '$label is not rendered');
+      final top = tester.getTopLeft(part).dy;
+      expect(
+        top,
+        greaterThan(previousTop),
+        reason: '$label (y=$top) must come after $previousLabel '
+            '(y=$previousTop)',
+      );
+      previousTop = top;
+      previousLabel = label;
+    }
+  }
+
+  List<(String, Finder)> artistOrder(User user) => [
+        ('identity', find.text(user.bio)),
+        ('statistics', statistics),
+        ('work', works),
+        ('activity', activity),
+        ('recognition', recognition),
+      ];
+
+  List<(String, Finder)> plainOrder(User user) => [
+        ('identity', find.text(user.bio)),
+        ('statistics', statistics),
+        ('activity', activity),
+        ('recognition', recognition),
+      ];
+
   group('public profile reads identity, statistics, work, posts, recognition',
       () {
     for (final canonical in const <bool>[false, true]) {
@@ -81,17 +136,11 @@ void main() {
           publicEntityView: canonical,
           user: user,
           posts: ProfileFixtures.posts(),
+          artistArtworks: authored,
           withAchievements: true,
           size: const Size(390, 9000),
         );
-        final l10n = l10nOf(tester);
-        expectOrder(tester, [
-          ('identity', user.bio),
-          ('statistics', l10n.userProfileFollowersStatLabel),
-          ('work', l10n.userProfileArtworksTitle),
-          ('activity', l10n.userProfilePostsTitle),
-          ('recognition', ProfileFixtures.achievementTitle),
-        ]);
+        expectPartOrder(tester, artistOrder(user));
       });
 
       testWidgets(
@@ -107,15 +156,9 @@ void main() {
           withAchievements: true,
           size: const Size(390, 9000),
         );
-        final l10n = l10nOf(tester);
-        expectOrder(tester, [
-          ('identity', user.bio),
-          ('statistics', l10n.userProfileFollowersStatLabel),
-          ('activity', l10n.userProfilePostsTitle),
-          ('recognition', ProfileFixtures.achievementTitle),
-        ]);
+        expectPartOrder(tester, plainOrder(user));
         // Not given empty artist bands.
-        expect(find.text(l10n.userProfileArtistHighlightsTitle), findsNothing);
+        expect(works, findsNothing);
       });
     }
 
@@ -129,17 +172,11 @@ void main() {
           publicEntityView: true,
           user: user,
           posts: ProfileFixtures.posts(),
+          artistArtworks: authored,
           withAchievements: true,
           size: Size(width, 9000),
         );
-        final l10n = l10nOf(tester);
-        expectOrder(tester, [
-          ('identity', user.bio),
-          ('statistics', l10n.userProfileFollowersStatLabel),
-          ('work', l10n.userProfileArtistPortfolioTitle),
-          ('activity', l10n.userProfilePostsTitle),
-          ('recognition', ProfileFixtures.achievementTitle),
-        ]);
+        expectPartOrder(tester, artistOrder(user));
       });
     }
 
@@ -150,20 +187,14 @@ void main() {
         surface: ProfileSurface.desktopPublic,
         user: user,
         posts: ProfileFixtures.posts(),
+        artistArtworks: authored,
         withAchievements: true,
         size: const Size(1024, 9000),
       );
-      final l10n = l10nOf(tester);
-      expectOrder(tester, [
-        ('identity', user.bio),
-        ('statistics', l10n.userProfileFollowersStatLabel),
-        ('work', l10n.userProfileArtistPortfolioTitle),
-        ('activity', l10n.userProfilePostsTitle),
-        ('recognition', ProfileFixtures.achievementTitle),
-      ]);
+      expectPartOrder(tester, artistOrder(user));
     });
 
-    testWidgets('desktop artist, in-app @ 1440 reads in the left pane',
+    testWidgets('desktop artist, in-app @ 1440 reads on the page grid',
         (tester) async {
       final user = artist();
       await pumpProfileSurface(
@@ -171,21 +202,36 @@ void main() {
         surface: ProfileSurface.desktopPublic,
         user: user,
         posts: ProfileFixtures.posts(),
+        artistArtworks: authored,
         withAchievements: true,
         size: const Size(1440, 9000),
       );
-      final l10n = l10nOf(tester);
-      final sections = [
-        ('identity', user.bio),
-        ('statistics', l10n.userProfileFollowersStatLabel),
-        ('work', l10n.userProfileArtistPortfolioTitle),
-        ('activity', l10n.userProfilePostsTitle),
-        ('recognition', ProfileFixtures.achievementTitle),
-      ];
-      expectOrder(tester, sections);
-      for (final (label, text) in sections) {
-        expect(at(tester, text).dx, inInclusiveRange(20, 370), reason: label);
+      expectPartOrder(tester, artistOrder(user));
+
+      // The identity starts on the title line; everything read below it starts
+      // on the reading line. Public art and posts share one row, 55 apart.
+      final grid = KubusGrid.forWidth(1440);
+      expect(tester.getTopLeft(find.byType(ProfileFactsIdentity)).dx,
+          closeTo(grid.titleX, 0.5));
+      for (final (label, part) in <(String, Finder)>[
+        ('identity', find.text(user.bio)),
+        ('statistics', statistics),
+        ('work', works),
+      ]) {
+        expect(tester.getTopLeft(part).dx, closeTo(grid.readingX, 0.5),
+            reason: label);
       }
+      final publicArt = tester.getRect(find.byWidgetPredicate((widget) =>
+          widget is ProfileArtworkWallSection && widget.title != null));
+      final posts = tester.getRect(activity);
+      expect(publicArt.left, closeTo(grid.readingX, 0.5));
+      expect(posts.top, closeTo(publicArt.top, 0.5));
+      // Posts are given their action row's reach on the left of their column.
+      expect(posts.left + CommunityPostCard.flatActionReach - publicArt.right,
+          closeTo(KubusSpace.s55, 0.5));
+      expect(tester.getTopLeft(recognition).dx,
+          greaterThanOrEqualTo(grid.readingX));
+      expect(posts.right, lessThanOrEqualTo(grid.readingX + 900));
     });
 
     testWidgets(
@@ -201,13 +247,8 @@ void main() {
         withAchievements: true,
         size: const Size(1440, 9000),
       );
-      final l10n = l10nOf(tester);
-      expectOrder(tester, [
-        ('identity', user.bio),
-        ('statistics', l10n.userProfileFollowersStatLabel),
-        ('activity', l10n.userProfilePostsTitle),
-        ('recognition', ProfileFixtures.achievementTitle),
-      ]);
+      expectPartOrder(tester, plainOrder(user));
+      expect(works, findsNothing);
     });
   });
 
@@ -383,13 +424,22 @@ void main() {
         expect(count, findsOneWidget);
         await tester.tap(count);
         await tester.pumpAndSettle();
-        final sheet = find.byType(BottomSheet);
-        expect(sheet, findsOneWidget,
+        // The list is a page of its own now, with the word as its title.
+        final page = find.byType(ProfilePeopleScreen);
+        expect(page, findsOneWidget,
             reason: 'Opening $label must show its people list');
-        expect(find.descendant(of: sheet, matching: find.textContaining(label)),
-            findsOneWidget);
-        await tester.tap(find.byTooltip('Close'));
+        expect(
+          find.descendant(
+            of: page,
+            matching: find.byWidgetPredicate(
+              (widget) => widget is KubusSquareTitle && widget.title == label,
+            ),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('page_back')));
         await tester.pumpAndSettle();
+        expect(page, findsNothing);
       }
       expect(peopleRequests, {'followers', 'following'});
     });

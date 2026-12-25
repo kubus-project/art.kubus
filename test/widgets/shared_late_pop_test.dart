@@ -13,6 +13,7 @@ import 'package:art_kubus/providers/platform_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/spatial_capture_provider.dart';
 import 'package:art_kubus/screens/art/ar_screen.dart';
+import 'package:art_kubus/screens/art/ar_marker_form.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
     as desktop;
@@ -247,6 +248,11 @@ void main() {
 
     profile.leave();
     await _frames(tester);
+    expect(
+      find.byType(ArArtworkLocationMarkerForm),
+      findsNothing,
+      reason: 'the account-bound marker form closes when its account leaves',
+    );
     upload.complete();
     await _frames(tester, 20);
 

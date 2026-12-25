@@ -45,8 +45,8 @@ void main() {
     // one has to be read before the count moves.
     const stated = <String, (int, String)>{
       'lib/screens/art/ar_screen.dart': (
-        7,
-        'toast tone: the notice maps this background to its error square; a file error; accent of a pressed like, not a destructive act'
+        2,
+        'toast tone: the notice maps this background to its error square'
       ),
       'lib/screens/auth/session_reauth_prompt.dart': (
         1,
@@ -129,12 +129,8 @@ void main() {
         'toast tone: the notice maps this background to its error square; outgoing direction of a transaction'
       ),
       'lib/screens/spatial/artwork_spatial_mask_review_screen.dart': (
-        4,
-        'text or mark of a failed or invalid state and of a mask not yet decided'
-      ),
-      'lib/screens/web3/artist/artwork_ar_manager_screen.dart': (
         1,
-        'text or mark of a failed or invalid state'
+        'mark of a mask not yet decided'
       ),
       'lib/screens/web3/dao/governance_hub.dart': (
         5,
@@ -262,10 +258,6 @@ void main() {
         1,
         'the opener of the confirmation, which closes with its session itself'
       ),
-      'lib/widgets/auth/contextual_activation_sheet.dart': (
-        1,
-        'the guest gate, it stays through signing in'
-      ),
       'lib/widgets/common/kubus_marker_overlay_card_footer.dart': (
         1,
         'public credits of a marker'
@@ -274,10 +266,6 @@ void main() {
       'lib/widgets/spatial/walk/walk_stage.dart': (
         1,
         'the size of a public download'
-      ),
-      'lib/widgets/map/panels/marker_composer_controls.dart': (
-        1,
-        'a choice list, nothing private'
       ),
       'lib/widgets/support/support_section.dart': (
         1,
@@ -311,6 +299,10 @@ void main() {
       'lib/screens/settings_screen_parts/settings_screen_p1.dart': (
         1,
         'disconnecting the wallet is part of signing out'
+      ),
+      'lib/widgets/auth/contextual_activation_sheet.dart': (
+        1,
+        'the guest gate, it belongs to signing in'
       ),
     };
     final optOut = RegExp(r'closesWithAccount:\s*false');

@@ -6,16 +6,18 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
+import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
+import 'package:art_kubus/screens/desktop/art/desktop_artwork_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/widgets/common/artwork_wall.dart';
 import 'package:art_kubus/widgets/community/community_art_discovery_feed.dart';
-import 'package:art_kubus/widgets/empty_state_card.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart'
+    show HomeLink, HomeMessage;
 import 'package:art_kubus/widgets/inline_loading.dart';
-import 'package:art_kubus/widgets/kubus_button.dart';
-import 'package:art_kubus/widgets/kubus_card.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -66,7 +68,6 @@ Future<CommunityArtDiscoveryProvider> _pump(
   List<Artwork> artworks = const [],
   Size physicalSize = const Size(900, 3000),
   double devicePixelRatio = 1,
-  bool flat = false,
   ArtDiscoverySources? sources,
   Future<void> Function()? onRefresh,
   bool waitForLoad = true,
@@ -85,7 +86,6 @@ Future<CommunityArtDiscoveryProvider> _pump(
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: CommunityArtDiscoveryFeed(
-            flat: flat,
             postBuilder: (context, post) =>
                 SizedBox(height: 24, child: Text(post.content)),
             onRefresh: onRefresh ?? () async {},
@@ -125,79 +125,90 @@ void main() {
     final image = tester.widget<Image>(find.byType(Image));
     expect(image.image, isA<ResizeImage>());
     final resized = image.image as ResizeImage;
-    expect(resized.width, greaterThan(0));
-    expect(resized.width, lessThanOrEqualTo(1170));
-    expect(resized.height, isNull);
+    // The wall's tile is taller than wide, so the one decode bound is the
+    // tile's height, at the screen's pixels.
+    final drawn = tester.getSize(find.byType(Image));
+    expect(drawn.height, greaterThan(drawn.width));
+    expect(resized.width, isNull);
+    expect(resized.height, (drawn.height * 3).ceil());
+    expect(resized.height, lessThanOrEqualTo(360 * 3));
   });
 
   testWidgets(
-      'the flat feed draws entries as plain lines: no card, square cover, no '
-      'icon or mono caption on the reason', (tester) async {
-    final artworks = [
-      Artwork(
-        id: 'discovery-artwork',
-        title: 'Light study',
-        artist: 'Mira',
-        description: '',
-        imageUrl: 'https://cdn.example.com/discovery-artwork.png',
-        position: const LatLng(0, 0),
-        rewards: 0,
-        createdAt: _now,
-      ),
-    ];
-    await _pump(tester, artworks: artworks);
-    expect(find.byType(KubusCard), findsOneWidget,
-        reason: 'the default look keeps its card (desktop)');
-    expect(
-      tester.widget<ClipRRect>(find.byType(ClipRRect).first).borderRadius,
-      isNot(BorderRadius.zero),
-    );
+    'Art works lead in ArtworkWall, credited to the artist, with no For you '
+    'line on the work',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(
+        tester,
+        physicalSize: const Size(390, 844),
+        // Alone in the feed: an old work ranks below a page of new posts.
+        sources: _sources(
+          0,
+          artworks: [
+            Artwork(
+              id: 'discovery-artwork',
+              title: 'Light study',
+              artist: 'Mira',
+              description: '',
+              imageUrl: 'https://cdn.example.com/discovery-artwork.png',
+              position: const LatLng(0, 0),
+              rewards: 0,
+              createdAt: _now.subtract(const Duration(days: 400)),
+            ),
+          ],
+        ),
+      );
 
-    await _pump(tester, artworks: artworks, flat: true);
-    expect(find.byType(KubusCard), findsNothing);
-    expect(find.text('Light study'), findsOneWidget);
-    expect(find.text('Mira'), findsOneWidget);
-    // An entry's title is a list head, 17/600, under the section's own head,
-    // 21/800 (contract 4.2), as in Groups.
-    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
-    for (final (head, size, weight) in <(String, double, FontWeight)>[
-      ('Light study', 17, FontWeight.w600),
-      (l10n.communityArtDiscoveryTitle, 21, FontWeight.w800),
-    ]) {
-      final style = tester.widget<Text>(find.text(head)).style!;
-      expect(style.fontSize, size, reason: head);
-      expect(style.fontWeight, weight, reason: head);
-    }
-    for (final clip in tester.widgetList<ClipRRect>(find.byType(ClipRRect))) {
-      expect(clip.borderRadius, BorderRadius.zero);
-    }
-    // The entry still opens its artwork: it is a tappable area.
+      final wall = tester.widget<ArtworkWall>(find.byType(ArtworkWall));
+      expect(wall.items, hasLength(1));
+      expect(wall.items.single.id, 'discovery-artwork');
+      expect(wall.items.single.credit, 'Mira');
+      expect(find.text('Light study'), findsOneWidget);
+      expect(find.text('Mira'), findsOneWidget);
+      final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+      expect(find.text(l10n.communityArtDiscoveryReasonForYou), findsNothing);
+      expectSpokenButton(tester, 'Light study, Mira');
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    },
+  );
+
+  testWidgets('a work without a picture uses its ArtworkWall drawing', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      physicalSize: const Size(390, 844),
+      sources: _sources(
+        0,
+        artworks: [
+          Artwork(
+            id: 'drawing-work',
+            title: 'Quiet room',
+            artist: '',
+            description: '',
+            imageUrl: '',
+            position: const LatLng(0, 0),
+            rewards: 0,
+            createdAt: _now.subtract(const Duration(days: 400)),
+          ),
+        ],
+      ),
+    );
+    final wall = tester.widget<ArtworkWall>(find.byType(ArtworkWall));
+    expect(wall.items.single.imageUrl, isNull);
     expect(
-      find.ancestor(
-          of: find.text('Light study'), matching: find.byType(InkWell)),
+      find.byKey(const ValueKey('artwork-wall-drawing:drawing-work:light')),
       findsOneWidget,
     );
-    // The reason is a plain content line: no icon, no Space Mono, at 15 px
-    // like every line of the flat feed (contract 4.2: no text below 15 px).
-    final reasons = tester.widgetList<Text>(find.byWidgetPredicate(
-        (w) => w is Text && (w.style?.fontSize == 15) && w.maxLines == 1));
-    expect(reasons, isNotEmpty);
-    for (final reason in reasons) {
-      expect(reason.style?.fontFamily ?? '', isNot(contains('Mono')));
-    }
-    for (final text in tester.widgetList<Text>(find.descendant(
-        of: find.byType(CommunityArtDiscoveryFeed),
-        matching: find.byType(Text)))) {
-      final size = text.style?.fontSize;
-      if (size == null) continue;
-      expect(size, greaterThanOrEqualTo(15), reason: '"${text.data}"');
-    }
-    expect(tester.takeException(), isNull);
+    expect(find.text('Quiet room'), findsOneWidget);
+    expect(find.text(''), findsNothing);
   });
 
-  testWidgets(
-      'an artwork and an exhibition are each read out once, with everything '
-      'they show', (tester) async {
+  testWidgets('artworks lead the wall, then ranked exhibition and post rows', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     Artwork artwork(String id, String title, String artist) => Artwork(
           id: id,
@@ -220,31 +231,54 @@ void main() {
       startsAt: starts,
       endsAt: ends,
     );
-    for (final flat in <bool>[true, false]) {
-      await _pump(
-        tester,
-        flat: flat,
-        sources: _sources(
-          0,
-          artworks: [
-            artwork('a1', 'Light study', 'Mira'),
-            artwork('a2', 'Wall notes', ' '),
-          ],
-          exhibitions: [exhibition],
+    final provider = await _pump(
+      tester,
+      physicalSize: const Size(900, 2000),
+      sources: _sources(
+        0,
+        artworks: [
+          artwork('a1', 'Light study', 'Mira'),
+          artwork('a2', 'Wall notes', ' '),
+        ],
+        exhibitions: [exhibition],
+        posts: () async => [_post(0)],
+      ),
+    );
+    final dates = MaterialLocalizations.of(
+      tester.element(find.byType(Scaffold)),
+    );
+    expectSpokenButton(tester, 'Light study, Mira');
+    expectSpokenButton(tester, 'Wall notes');
+    final exhibitionNode = spokenNodes(
+      tester,
+    ).singleWhere((node) => node.label.contains('River rooms'));
+    expect(exhibitionNode.label, contains(dates.formatMediumDate(starts)));
+    expect(exhibitionNode.label, contains(dates.formatMediumDate(ends)));
+    expect(exhibitionNode.label, contains('Cukrarna'));
+    final wall = tester.getRect(find.byType(ArtworkWall));
+    final exhibitionRow = tester.getRect(find.text('River rooms'));
+    final postRow = tester.getRect(find.text('post number 0'));
+    expect(exhibitionRow.top, greaterThanOrEqualTo(wall.bottom));
+    expect(postRow.top, greaterThanOrEqualTo(wall.bottom));
+    final rowItems = provider.items
+        .where((item) => item.kind != ArtDiscoveryKind.artwork)
+        .toList(growable: false);
+    expect(rowItems, hasLength(2));
+    final rowRects = [
+      for (final item in rowItems)
+        tester.getRect(
+          find.text(
+            item.kind == ArtDiscoveryKind.post
+                ? item.post!.content
+                : item.exhibition!.title,
+          ),
         ),
-      );
-      final dates =
-          MaterialLocalizations.of(tester.element(find.byType(Scaffold)));
-      expectSpokenButton(tester, 'Light study, Mira');
-      expectSpokenButton(tester, 'Wall notes');
-      expectSpokenButton(
-          tester,
-          'River rooms, ${dates.formatMediumDate(starts)} \u2013 '
-          '${dates.formatMediumDate(ends)}, Cukrarna');
-      expect(spokenNodes(tester).where((n) => n.label.contains('Light study')),
-          hasLength(1),
-          reason: 'flat: $flat');
-    }
+    ];
+    expect(rowRects[0].top, lessThan(rowRects[1].top));
+    expect(
+      spokenNodes(tester).where((n) => n.label.contains('Light study')),
+      hasLength(1),
+    );
     semantics.dispose();
   });
 
@@ -269,6 +303,79 @@ void main() {
     expect(find.text(l10n.communityArtDiscoveryLoadMore), findsNothing);
   });
 
+  testWidgets('a search finds an artwork below the first ranked page', (
+    tester,
+  ) async {
+    final artworks = [
+      for (var index = 0; index < 18; index++)
+        Artwork(
+          id: 'ranked-work-$index',
+          title: 'Ranked work $index',
+          artist: 'Artist $index',
+          description: '',
+          imageUrl: '',
+          position: const LatLng(0, 0),
+          rewards: 0,
+          createdAt: _now.subtract(const Duration(days: 400)),
+        ),
+    ];
+    final provider = await _pump(
+      tester,
+      sources: _sources(0, artworks: artworks),
+      matchesFor: (p) {
+        final lastArtwork = p.allItems.last.artwork!;
+        return (item) => item.artwork?.id == lastArtwork.id;
+      },
+    );
+
+    final lastArtwork = provider.allItems.last.artwork!;
+    expect(
+      provider.items.map((item) => item.id),
+      isNot(contains(lastArtwork.id)),
+    );
+    expect(find.text(lastArtwork.title), findsOneWidget);
+  });
+
+  testWidgets('Show more reveals the next ranked works page', (tester) async {
+    final artworks = [
+      for (var index = 0; index < 15; index++)
+        Artwork(
+          id: 'paged-work-$index',
+          title: 'Paged work $index',
+          artist: 'Artist $index',
+          description: '',
+          imageUrl: '',
+          position: const LatLng(0, 0),
+          rewards: 0,
+          createdAt: _now.subtract(const Duration(days: 400)),
+        ),
+    ];
+    final provider = await _pump(
+      tester,
+      sources: _sources(0, artworks: artworks),
+      matches: (item) => item.kind == ArtDiscoveryKind.artwork,
+    );
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+
+    expect(
+      tester.widget<ArtworkWall>(find.byType(ArtworkWall)).items,
+      hasLength(12),
+    );
+    expect(find.text(l10n.communityArtDiscoveryLoadMore), findsOneWidget);
+    await tester.tap(find.text(l10n.communityArtDiscoveryLoadMore));
+    await tester.pump();
+
+    expect(
+      provider.visibleItems((item) => item.kind == ArtDiscoveryKind.artwork),
+      hasLength(15),
+    );
+    expect(
+      tester.widget<ArtworkWall>(find.byType(ArtworkWall)).items,
+      hasLength(15),
+    );
+    expect(find.text(l10n.communityArtDiscoveryLoadMore), findsNothing);
+  });
+
   testWidgets('more matches than one page still offer Load more', (
     tester,
   ) async {
@@ -281,94 +388,68 @@ void main() {
     expect(find.text(l10n.communityArtDiscoveryLoadMore), findsOneWidget);
   });
 
-  testWidgets(
-      'the flat feed\'s links take the family link colour, as the Feed\'s '
-      'other links', (tester) async {
-    await _pump(
-      tester,
-      flat: true,
-      matches: (item) => item.post!.content.contains('post'),
-    );
+  testWidgets('the Art feed\'s Show more is an underlined family link', (
+    tester,
+  ) async {
+    await _pump(tester, matches: (item) => item.post!.content.contains('post'));
     final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
     final link = find.ancestor(
       of: find.text(l10n.communityArtDiscoveryLoadMore),
-      matching: find.byType(TextButton),
+      matching: find.byType(HomeLink),
     );
     expect(link, findsOneWidget);
-    final colour = tester
-        .widget<TextButton>(link)
-        .style!
-        .foregroundColor!
-        .resolve(<WidgetState>{});
-    expect(colour, KubusColorRoles.of(tester.element(link)).active);
+    expect(
+      tester.widget<HomeLink>(link).label,
+      l10n.communityArtDiscoveryLoadMore,
+    );
+    final text = find.descendant(
+      of: link,
+      matching: find.text(l10n.communityArtDiscoveryLoadMore),
+    );
+    final style = tester.widget<Text>(text).style!;
+    expect(style.color, KubusColorRoles.of(tester.element(text)).active);
+    expect(style.decoration, TextDecoration.underline);
   });
 
-  testWidgets(
-      'the flat feed\'s error and empty states are flat, with a square action '
-      'link that refreshes; the default keeps its card', (tester) async {
-    for (final (failed, flat) in <(bool, bool)>[
-      (true, true),
-      (false, true),
-      (true, false),
-      (false, false),
-    ]) {
+  testWidgets('a failed read shows one common Retry; empty follows success', (
+    tester,
+  ) async {
+    for (final failed in <bool>[true, false]) {
       var refreshes = 0;
       final provider = await _pump(
         tester,
         physicalSize: const Size(390, 844),
-        flat: flat,
-        sources: _sources(0,
-            posts: failed ? () async => throw Exception('down') : null),
+        sources: _sources(
+          0,
+          posts: failed ? () async => throw Exception('down') : null,
+        ),
         onRefresh: () async => refreshes++,
       );
       expect(provider.error != null, failed);
       final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
-      final state = find.byType(EmptyStateCard);
-      expect(state, findsOneWidget);
-      expect(
-          find.text(failed
-              ? l10n.communityArtDiscoveryErrorTitle
-              : l10n.communityArtDiscoveryEmptyTitle),
-          findsOneWidget);
+      expect(find.byType(HomeMessage), findsOneWidget);
+      if (failed) {
+        expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+        expect(find.text(l10n.commonRetry), findsOneWidget);
+        expect(find.text(l10n.communityArtDiscoveryErrorTitle), findsNothing);
+        // Nothing else stands beside the message: no area line, no empty text.
+        expect(find.text(l10n.communityArtDiscoveryEmptyTitle), findsNothing);
+        expect(find.byType(ArtworkWall), findsNothing);
+        final shown = tester
+            .widgetList<Text>(find.descendant(
+              of: find.byType(CommunityArtDiscoveryFeed),
+              matching: find.byType(Text),
+            ))
+            .map((text) => text.data ?? text.textSpan?.toPlainText())
+            .toSet();
+        expect(shown, {l10n.commonDidNotLoad, l10n.commonRetry});
+      } else {
+        expect(find.text(l10n.communityArtDiscoveryEmptyTitle), findsOneWidget);
+        expect(find.text(l10n.commonRefresh), findsOneWidget);
+        expect(find.text(l10n.commonRetry), findsNothing);
+      }
       final label = failed ? l10n.commonRetry : l10n.commonRefresh;
-      final boxes = tester
-          .widgetList<DecoratedBox>(
-              find.descendant(of: state, matching: find.byType(DecoratedBox)))
-          .map((box) => box.decoration)
-          .whereType<BoxDecoration>();
-      if (!flat) {
-        // Plan S4: the default look lost its card as well.
-        expect(boxes.any((box) => box.border != null), isFalse);
-        expect(find.descendant(of: state, matching: find.byType(TextButton)),
-            findsOneWidget);
-        continue;
-      }
-      expect(tester.widget<EmptyStateCard>(state).flat, isTrue);
-      for (final box in boxes) {
-        expect(box.border, isNull, reason: '$box');
-        expect(box.borderRadius ?? BorderRadius.zero, BorderRadius.zero);
-      }
-      for (final element in find
-          .descendant(of: state, matching: find.byType(RichText))
-          .evaluate()) {
-        if (element.findAncestorWidgetOfExactType<Icon>() != null) continue;
-        final text = (element.renderObject! as RenderParagraph).text;
-        expect(text.style?.fontSize, greaterThanOrEqualTo(15),
-            reason: '"${text.toPlainText()}"');
-      }
-      expect(find.byType(KubusButton), findsNothing);
-      final action = find.widgetWithText(TextButton, label);
-      expect(action, findsOneWidget);
-      expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
-      expect(tester.getSize(action).width, greaterThanOrEqualTo(48));
-      expect(
-          tester
-              .widget<TextButton>(action)
-              .style!
-              .shape!
-              .resolve(<WidgetState>{}),
-          const RoundedRectangleBorder());
-      await tester.tap(action);
+      await tester.tap(find.text(label));
       await tester.pump();
       expect(refreshes, 1);
       expect(tester.takeException(), isNull);
@@ -376,30 +457,36 @@ void main() {
   });
 
   testWidgets(
-      'the flat feed loads with square tiles in the active colour, as a fixed '
-      'square and not a strip', (tester) async {
-    final posts = Completer<List<CommunityPost>>();
-    final provider = await _pump(
-      tester,
-      physicalSize: const Size(390, 844),
-      flat: true,
-      sources: _sources(0, posts: () => posts.future),
-      waitForLoad: false,
-    );
-    expect(provider.loading, isTrue);
-    final loading = find.byType(InlineLoading);
-    expect(loading, findsOneWidget);
-    final size = tester.getSize(loading);
-    expect(size.width, size.height);
-    expect(size.width, lessThanOrEqualTo(48));
-    expect(tester.widget<InlineLoading>(loading).color,
-        KubusColorRoles.of(tester.element(loading)).active);
-    final clip = find.descendant(of: loading, matching: find.byType(ClipRRect));
-    expect(clip, findsOneWidget);
-    expect(tester.widget<ClipRRect>(clip).borderRadius, BorderRadius.zero);
-    posts.complete(const <CommunityPost>[]);
-    await tester.pump();
-  });
+    'the Art feed loads with square marks in the active colour, as a fixed '
+    'square and not a strip',
+    (tester) async {
+      final posts = Completer<List<CommunityPost>>();
+      final provider = await _pump(
+        tester,
+        physicalSize: const Size(390, 844),
+        sources: _sources(0, posts: () => posts.future),
+        waitForLoad: false,
+      );
+      expect(provider.loading, isTrue);
+      final loading = find.byType(InlineLoading);
+      expect(loading, findsOneWidget);
+      final size = tester.getSize(loading);
+      expect(size.width, size.height);
+      expect(size.width, lessThanOrEqualTo(48));
+      expect(
+        tester.widget<InlineLoading>(loading).color,
+        KubusColorRoles.of(tester.element(loading)).active,
+      );
+      final clip = find.descendant(
+        of: loading,
+        matching: find.byType(ClipRRect),
+      );
+      expect(clip, findsOneWidget);
+      expect(tester.widget<ClipRRect>(clip).borderRadius, BorderRadius.zero);
+      posts.complete(const <CommunityPost>[]);
+      await tester.pump();
+    },
+  );
 
   testWidgets('a search with no match says so instead of going blank', (
     tester,
@@ -483,4 +570,86 @@ void main() {
       );
     },
   );
+
+  testWidgets('a keyboard activation opens the artwork by its stable id', (
+    tester,
+  ) async {
+    final semanticsHandle = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final provider = CommunityArtDiscoveryProvider(pageSize: 12);
+    addTearDown(provider.dispose);
+    await provider.refresh(
+      _sources(
+        0,
+        artworks: [
+          Artwork(
+            id: 'stable-artwork-id',
+            title: 'Stable work',
+            artist: 'Mira',
+            description: '',
+            imageUrl: '',
+            position: const LatLng(0, 0),
+            rewards: 0,
+            createdAt: _now.subtract(const Duration(days: 400)),
+          ),
+        ],
+      ),
+    );
+    final artworkProvider = ArtworkProvider();
+    addTearDown(artworkProvider.dispose);
+    final pushed = <Widget>[];
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ArtworkProvider>.value(
+        value: artworkProvider,
+        child: ChangeNotifierProvider<CommunityArtDiscoveryProvider>.value(
+          value: provider,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: DesktopShellScope(
+              pushScreen: pushed.add,
+              popScreen: () {},
+              navigateToRoute: (_) {},
+              openNotifications: () {},
+              openFunctionsPanel: (_, {Widget? content}) {},
+              setFunctionsPanelContent: (_) {},
+              closeFunctionsPanel: () {},
+              canPop: false,
+              child: Scaffold(
+                body: CommunityArtDiscoveryFeed(
+                  postBuilder: (context, post) => Text(post.content),
+                  onRefresh: () async {},
+                  onUseMyLocation: () async {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final semanticsNode = tester.getSemantics(
+      find.bySemanticsLabel('Stable work, Mira'),
+    );
+    expect(semanticsNode.label, 'Stable work, Mira');
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    expect(pushed, hasLength(1));
+    final page = pushed.single as DesktopSubScreen;
+    expect(page.child, isA<DesktopArtworkDetailScreen>());
+    expect(
+      (page.child as DesktopArtworkDetailScreen).artworkId,
+      'stable-artwork-id',
+    );
+    semanticsHandle.dispose();
+  });
 }

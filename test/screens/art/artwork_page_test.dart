@@ -565,9 +565,10 @@ void main() {
       for (final id in ['join', 'like', 'save']) {
         await press(tester, id);
         await tester.pumpAndSettle();
-        expect(find.byType(BottomSheet), findsOneWidget);
-        Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+        expect(find.text('Not now'), findsOneWidget);
+        await tester.tap(find.text('Not now'));
         await tester.pumpAndSettle();
+        expect(find.text('Not now'), findsNothing);
         expect(find.byType(ArtworkName), findsOneWidget);
       }
       expect(p.calls.where((c) => c.contains(':')), isEmpty);
@@ -1493,7 +1494,7 @@ void main() {
     final story = tester.getRect(part('story'));
     final date = tester.getRect(part('date'));
     expect(date.left, closeTo(story.right + 21, 1));
-    final archive = tester.getRect(find.text('Spatial archive'));
+    final archive = tester.getRect(find.text('Model'));
     expect(archive.top - story.bottom, greaterThanOrEqualTo(89));
     expect(archive.left, closeTo(story.left, 1));
     expect(tester.takeException(), isNull);

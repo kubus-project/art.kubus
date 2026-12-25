@@ -1,33 +1,29 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../community/art_discovery.dart';
 import '../../community/community_interactions.dart';
 import '../../l10n/app_localizations.dart';
-import '../../models/artwork.dart';
 import '../../models/exhibition.dart';
 import '../../providers/community_art_discovery_provider.dart';
+import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/creator_shell_navigation.dart';
-import '../../utils/design_tokens.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_distance_format.dart';
+import '../../utils/kubus_entity_semantics.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
+import '../common/artwork_wall.dart';
 import '../common/kubus_cached_image.dart';
-import '../common/kubus_flat_link.dart';
-import '../common/kubus_flat_tap.dart';
-import '../empty_state_card.dart';
+import '../common/programme_cover_fallback.dart';
+import '../common/programme_relation_row.dart';
+import '../home/home_parts.dart' show HomeLink, HomeMessage;
 import '../inline_loading.dart';
-import '../kubus_button.dart';
-import '../kubus_card.dart';
 
-/// The Community Art tab: one scrollable discovery feed that mixes
-/// personalised, nearby and new-and-noteworthy entries, each with one small
-/// grounded context label and its canonical destination.
-///
-/// Posts are drawn by the host screen ([postBuilder]) so they keep the card,
-/// actions and navigation of that surface; artworks and exhibitions use the
-/// compact cards below.
+/// The Community Art tab: ranked artworks lead in the shared family wall,
+/// followed by the remaining exhibitions and posts in their ranked order.
 class CommunityArtDiscoveryFeed extends StatelessWidget {
   const CommunityArtDiscoveryFeed({
     super.key,
@@ -35,12 +31,12 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
     required this.onRefresh,
     required this.onUseMyLocation,
     this.matches,
-    this.padding = const EdgeInsets.all(KubusSpacing.lg),
+    this.padding = const EdgeInsets.all(KubusSpace.s21),
     this.maxContentWidth,
-    this.flat = false,
+    this.columnInset = 0,
   });
 
-  /// Builds the card for a post entry.
+  /// Builds a post row with the host screen's actions and navigation.
   final Widget Function(BuildContext context, CommunityPost post) postBuilder;
 
   /// Re-runs discovery (pull to refresh and the retry action).
@@ -57,102 +53,108 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
   /// Reading column cap for wide layouts.
   final double? maxContentWidth;
 
-  /// The phone Feed's flat look: entries are plain lines on the ground with
-  /// full-width square covers, no tile, border or radius, and the reason is a
-  /// plain content line instead of an icon and a mono caption.
-  final bool flat;
+  /// Steps everything but the posts in from the left, for a host whose post
+  /// row hangs its actions that far outside the column of its words.
+  final double columnInset;
+
+  Widget _onColumn(Widget child) => Padding(
+        padding: EdgeInsets.only(left: columnInset),
+        child: child,
+      );
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<CommunityArtDiscoveryProvider>();
     provider.loadWhenMissing(
-        () => context.mounted && provider.needsRefresh, onRefresh);
+      () => context.mounted && provider.needsRefresh,
+      onRefresh,
+    );
     final l10n = AppLocalizations.of(context)!;
-    // The filter runs over the whole ranked feed before the page is cut, so a
-    // lower-ranked match stays reachable through Load more.
     final shown = provider.visibleItems(matches);
     final filtering = matches != null;
+    final failed = provider.error != null;
 
+    final children = <Widget>[];
     if (provider.loading && provider.allItems.isEmpty) {
-      return Center(child: _FeedLoading(flat: flat, size: 40));
-    }
-
-    final children = <Widget>[
-      _DiscoveryHeader(
-        provider: provider,
-        onUseMyLocation: onUseMyLocation,
-        flat: flat,
-      ),
-      const SizedBox(height: KubusSpacing.md),
-      if (provider.error != null && provider.allItems.isEmpty)
-        EmptyStateCard(
-          flat: flat,
-          icon: Icons.cloud_off_outlined,
-          title: l10n.communityArtDiscoveryErrorTitle,
-          description: l10n.communityArtDiscoveryErrorBody,
-          showAction: true,
-          actionLabel: l10n.commonRetry,
-          onAction: onRefresh,
-        )
-      else if (shown.isEmpty && filtering)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: KubusSpacing.xl),
-          child: Center(
-            child: Text(
-              l10n.commonNoResultsFound,
-              style: flat
-                  ? _flatMetaStyle(context)
-                  : KubusTypography.textTheme.bodyMedium?.copyWith(
-                      color: KubusColorRoles.of(context).foregroundMuted,
-                    ),
-            ),
-          ),
-        )
-      else if (shown.isEmpty)
-        EmptyStateCard(
-          flat: flat,
-          icon: Icons.brush_outlined,
-          title: l10n.communityArtDiscoveryEmptyTitle,
-          description: l10n.communityArtDiscoveryEmptyBody,
-          showAction: true,
-          actionLabel: l10n.commonRefresh,
-          onAction: onRefresh,
-        )
-      else
-        for (final item in shown)
+      children.add(_onColumn(const _FeedLoading(size: 40)));
+    } else {
+      if (failed) {
+        children.add(
           Padding(
-            padding: const EdgeInsets.only(bottom: KubusSpacing.lg),
-            child: _DiscoveryEntry(
-              item: item,
-              postBuilder: postBuilder,
-              flat: flat,
+            padding: EdgeInsets.only(
+              left: columnInset,
+              bottom: KubusSpace.s21,
+            ),
+            child: HomeMessage(
+              l10n.commonDidNotLoad,
+              retry: () => unawaited(onRefresh()),
             ),
           ),
-      if (provider.hasMoreMatching(matches))
-        Padding(
-          padding: const EdgeInsets.only(bottom: KubusSpacing.lg),
-          child: Center(
-            child: flat
-                ? KubusFlatLink(
-                    onPressed: provider.loadMore,
-                    label: l10n.communityArtDiscoveryLoadMore,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: KubusSpacing.md,
-                    ),
-                  )
-                : KubusButton(
-                    onPressed: provider.loadMore,
-                    label: l10n.communityArtDiscoveryLoadMore,
-                    variant: KubusButtonVariant.secondary,
-                  ),
+        );
+      }
+
+      if (!failed || shown.isNotEmpty) {
+        children.add(
+          _onColumn(
+            _DiscoveryHeader(
+              provider: provider,
+              onUseMyLocation: onUseMyLocation,
+            ),
           ),
-        ),
-      if (provider.loading)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: KubusSpacing.lg),
-          child: Center(child: _FeedLoading(flat: flat)),
-        ),
-    ];
+        );
+        children.add(const SizedBox(height: KubusSpace.s21));
+      }
+
+      if (failed) {
+        if (shown.isNotEmpty) {
+          _addResults(children, context, provider, shown);
+        }
+      } else if (shown.isEmpty && filtering) {
+        children.add(
+          _onColumn(
+            Semantics(
+              container: true,
+              child: Text(
+                l10n.commonNoResultsFound,
+                style: KubusFamilyType.of(context).subheading,
+              ),
+            ),
+          ),
+        );
+      } else if (shown.isEmpty) {
+        children.add(
+          _onColumn(
+            HomeMessage(
+              l10n.communityArtDiscoveryEmptyTitle,
+              action: HomeLink(
+                l10n.commonRefresh,
+                () => unawaited(onRefresh()),
+                start: true,
+              ),
+            ),
+          ),
+        );
+      } else {
+        _addResults(children, context, provider, shown);
+      }
+
+      if (provider.hasMoreMatching(matches)) {
+        children.add(const SizedBox(height: KubusSpace.s21));
+        children.add(
+          _onColumn(
+            HomeLink(
+              l10n.communityArtDiscoveryLoadMore,
+              provider.loadMore,
+              start: true,
+            ),
+          ),
+        );
+      }
+      if (provider.loading) {
+        children.add(const SizedBox(height: KubusSpace.s21));
+        children.add(_onColumn(const _FeedLoading()));
+      }
+    }
 
     Widget list = ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -171,42 +173,109 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
     }
     return RefreshIndicator(onRefresh: onRefresh, child: list);
   }
+
+  void _addResults(
+    List<Widget> children,
+    BuildContext context,
+    CommunityArtDiscoveryProvider provider,
+    List<ArtDiscoveryItem> shown,
+  ) {
+    final artworks = shown
+        .where((item) => item.kind == ArtDiscoveryKind.artwork)
+        .toList(growable: false);
+    final rows = shown
+        .where((item) => item.kind != ArtDiscoveryKind.artwork)
+        .toList(growable: false);
+
+    if (artworks.isNotEmpty) {
+      children.add(
+        _onColumn(
+          ArtworkWall(
+            items: [for (final item in artworks) _wallItem(context, item)],
+            // Paging belongs to the ranked feed below the wall. This budget
+            // keeps the wall's local control from showing a second
+            // continuation link.
+            pageSize: provider.allItems.length + provider.pageSize,
+          ),
+        ),
+      );
+    }
+
+    if (rows.isNotEmpty) {
+      if (artworks.isNotEmpty) {
+        children.add(const SizedBox(height: KubusSpace.s55));
+      }
+      for (var index = 0; index < rows.length; index++) {
+        final item = rows[index];
+        children.add(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _onColumn(_ReasonLabel(item: item)),
+              switch (item.kind) {
+                ArtDiscoveryKind.post => postBuilder(context, item.post!),
+                ArtDiscoveryKind.exhibition =>
+                  _onColumn(_ExhibitionRow(item: item)),
+                ArtDiscoveryKind.artwork => const SizedBox.shrink(),
+              },
+            ],
+          ),
+        );
+        if (index < rows.length - 1) {
+          children.add(const SizedBox(height: KubusSpace.s34));
+        }
+      }
+    }
+  }
+
+  ArtworkWallItem _wallItem(BuildContext context, ArtDiscoveryItem item) {
+    final artwork = item.artwork!;
+    final artist = artwork.artist.trim();
+    return ArtworkWallItem(
+      id: item.id,
+      title: artwork.title,
+      credit: artist.isEmpty ? null : artist,
+      imageUrl: ArtworkMediaResolver.resolveCover(
+        artwork: artwork,
+        maxWidth: MediaUrlResolver.cardMaxWidth,
+      ),
+      onOpen: () => openArtwork(context, item.id, source: 'art_discovery'),
+      below: item.reason == ArtDiscoveryReason.forYou
+          ? null
+          : _WorkReason(item: item),
+    );
+  }
 }
 
 class _FeedLoading extends StatelessWidget {
-  const _FeedLoading({required this.flat, this.size = 20});
+  const _FeedLoading({this.size = 20});
 
-  final bool flat;
-
-  /// The edge of the flat tiles: larger while the whole section loads.
   final double size;
 
   @override
-  Widget build(BuildContext context) => flat
-      ? InlineLoading.square(
+  Widget build(BuildContext context) => Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: InlineLoading.square(
           size: size,
           tileSize: size > 20 ? 6 : 3,
-          color: KubusColorRoles.of(context).active,
+          color: KubusFamilyColors.of(context).active,
           semanticLabel: AppLocalizations.of(context)!.commonLoading,
-        )
-      : const InlineLoading(expand: false, tileSize: 4);
+        ),
+      );
 }
 
 class _DiscoveryHeader extends StatelessWidget {
   const _DiscoveryHeader({
     required this.provider,
     required this.onUseMyLocation,
-    this.flat = false,
   });
 
   final CommunityArtDiscoveryProvider provider;
   final Future<void> Function() onUseMyLocation;
-  final bool flat;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
     final location = provider.location;
     final subtitle = switch (location?.source) {
       ArtDiscoveryLocationSource.mapCenter ||
@@ -218,372 +287,158 @@ class _DiscoveryHeader extends StatelessWidget {
         l10n.communityArtDiscoverySubtitleSaved,
       null => l10n.communityArtDiscoverySubtitlePublic,
     };
+    final radius = l10n.commonDistanceKm(provider.radiusKm.round().toString());
+    final contextLine = location == null
+        ? subtitle
+        : '$subtitle \u00b7 ${l10n.communityArtDiscoveryWithin(radius)}';
     final usingDevice = location?.source == ArtDiscoveryLocationSource.device;
+    final showLocationAction = !usingDevice && !provider.loading;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          container: true,
-          header: true,
-          child: Text(
-            l10n.communityArtDiscoveryTitle,
-            style: (flat
-                    ? KubusTextStyles.flatSectionHead
-                    : KubusTextStyles.screenTitle)
-                .copyWith(color: roles.foreground),
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.xs),
-        // Its own node, read after the head.
-        Semantics(
-          container: true,
-          child: Text(
-            location == null
-                ? subtitle
-                : '$subtitle · ${l10n.communityArtDiscoveryWithin(l10n.commonDistanceKm(provider.radiusKm.round().toString()))}',
-            style: flat
-                ? _flatMetaStyle(context)
-                : KubusTypography.textTheme.bodySmall?.copyWith(
-                    color: roles.foregroundMuted,
-                  ),
-          ),
-        ),
-        if (!usingDevice) ...[
-          const SizedBox(height: KubusSpacing.sm),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: flat
-                ? KubusFlatLink(
-                    onPressed: provider.loading ? null : onUseMyLocation,
-                    label: l10n.communityArtDiscoveryUseMyLocation,
-                    icon: Icons.near_me_outlined,
-                  )
-                : KubusButton(
-                    onPressed: provider.loading ? null : onUseMyLocation,
-                    label: l10n.communityArtDiscoveryUseMyLocation,
-                    icon: Icons.near_me_outlined,
-                    variant: KubusButtonVariant.secondary,
-                  ),
-          ),
-        ],
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(1);
+        final words = Text(
+          contextLine,
+          style: KubusFamilyType.of(context).small,
+        );
+        if (!showLocationAction) return words;
+        final action = HomeLink(
+          l10n.communityArtDiscoveryUseMyLocation,
+          () => unawaited(onUseMyLocation()),
+          start: true,
+        );
+        if (scale >= 1.5 || constraints.maxWidth < 320) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              words,
+              const SizedBox(height: KubusSpace.s8),
+              action,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(child: words),
+            const SizedBox(width: KubusSpace.s13),
+            action,
+          ],
+        );
+      },
     );
   }
 }
 
-String _reasonLabel(
-  AppLocalizations l10n,
-  ArtDiscoveryReason reason,
-) =>
-    switch (reason) {
-      ArtDiscoveryReason.fromFollowed =>
-        l10n.communityArtDiscoveryReasonFollowed,
-      ArtDiscoveryReason.nearby => l10n.communityArtDiscoveryReasonNearby,
-      ArtDiscoveryReason.exhibition =>
-        l10n.communityArtDiscoveryReasonExhibition,
-      ArtDiscoveryReason.recentReview => l10n.communityArtDiscoveryReasonReview,
-      ArtDiscoveryReason.newArtwork =>
-        l10n.communityArtDiscoveryReasonNewArtwork,
-      ArtDiscoveryReason.communityDiscussion =>
-        l10n.communityArtDiscoveryReasonDiscussion,
-      ArtDiscoveryReason.forYou => l10n.communityArtDiscoveryReasonForYou,
-    };
-
-IconData _reasonIcon(ArtDiscoveryReason reason) => switch (reason) {
-      ArtDiscoveryReason.fromFollowed => Icons.person_outline,
-      ArtDiscoveryReason.nearby => Icons.place_outlined,
-      ArtDiscoveryReason.exhibition => Icons.museum_outlined,
-      ArtDiscoveryReason.recentReview => Icons.rate_review_outlined,
-      ArtDiscoveryReason.newArtwork => Icons.auto_awesome_outlined,
-      ArtDiscoveryReason.communityDiscussion => Icons.forum_outlined,
-      ArtDiscoveryReason.forYou => Icons.bookmark_border,
-    };
+String _reasonText(AppLocalizations l10n, ArtDiscoveryItem item) {
+  final reason = switch (item.reason) {
+    ArtDiscoveryReason.fromFollowed => l10n.communityArtDiscoveryReasonFollowed,
+    ArtDiscoveryReason.nearby => l10n.communityArtDiscoveryReasonNearby,
+    ArtDiscoveryReason.exhibition => l10n.communityArtDiscoveryReasonExhibition,
+    ArtDiscoveryReason.recentReview => l10n.communityArtDiscoveryReasonReview,
+    ArtDiscoveryReason.newArtwork => l10n.communityArtDiscoveryReasonNewArtwork,
+    ArtDiscoveryReason.communityDiscussion =>
+      l10n.communityArtDiscoveryReasonDiscussion,
+    ArtDiscoveryReason.forYou => l10n.communityArtDiscoveryReasonForYou,
+  };
+  final distance = item.reason == ArtDiscoveryReason.nearby
+      ? formatOptionalDistanceKm(l10n, item.distanceKm, away: true)
+      : null;
+  return distance == null ? reason : '$reason \u00b7 $distance';
+}
 
 class _ReasonLabel extends StatelessWidget {
-  const _ReasonLabel({required this.item, this.flat = false});
+  const _ReasonLabel({required this.item});
 
   final ArtDiscoveryItem item;
-  final bool flat;
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
-    final reason = _reasonLabel(l10n, item.reason);
-    final distanceKm = item.distanceKm;
-    final distance = item.reason == ArtDiscoveryReason.nearby
-        ? formatOptionalDistanceKm(l10n, distanceKm, away: true)
-        : null;
-    final text = distance == null ? reason : '$reason · $distance';
-    if (flat) {
-      // Content type, no icon, no mono caption.
-      // Its own node: the entry under it speaks for itself.
-      return Padding(
-        padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: KubusSpace.s8),
         child: Semantics(
           container: true,
-          // Whole at every text size: it is the only word on why this is here.
-          child: Text(text, style: _flatMetaStyle(context)),
+          child: Text(
+            _reasonText(AppLocalizations.of(context)!, item),
+            style: KubusFamilyType.of(context).small,
+          ),
         ),
       );
-    }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
-      child: Row(
-        children: [
-          Icon(
-            _reasonIcon(item.reason),
-            size: 14,
-            color: roles.foregroundMuted,
-          ),
-          const SizedBox(width: KubusSpacing.xs),
-          Flexible(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: KubusTypography.structural(
-                fontSize: 12,
-                color: roles.foregroundMuted,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
-class _DiscoveryEntry extends StatelessWidget {
-  const _DiscoveryEntry({
-    required this.item,
-    required this.postBuilder,
-    this.flat = false,
-  });
+class _WorkReason extends StatelessWidget {
+  const _WorkReason({required this.item});
 
   final ArtDiscoveryItem item;
-  final bool flat;
-  final Widget Function(BuildContext context, CommunityPost post) postBuilder;
 
   @override
-  Widget build(BuildContext context) {
-    final Widget body;
-    switch (item.kind) {
-      case ArtDiscoveryKind.post:
-        body = postBuilder(context, item.post!);
-      case ArtDiscoveryKind.artwork:
-        body = _ArtworkCard(artwork: item.artwork!, flat: flat);
-      case ArtDiscoveryKind.exhibition:
-        body = _ExhibitionCard(exhibition: item.exhibition!, flat: flat);
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _ReasonLabel(item: item, flat: flat),
-        body,
-      ],
-    );
-  }
-}
-
-class _CoverImage extends StatelessWidget {
-  const _CoverImage({
-    required this.url,
-    required this.label,
-    this.flat = false,
-  });
-
-  final String? url;
-  final String label;
-  final bool flat;
-
-  @override
-  Widget build(BuildContext context) {
-    final resolved = MediaUrlResolver.resolveDisplayUrl(
-      url,
-      maxWidth: MediaUrlResolver.cardMaxWidth,
-    );
-    return ClipRRect(
-      borderRadius:
-          flat ? BorderRadius.zero : BorderRadius.circular(KubusRadius.surface),
-      child: AspectRatio(
-        aspectRatio: 16 / 9,
-        child: KubusCachedImage(
-          imageUrl: resolved,
-          fit: BoxFit.cover,
-          decodeToDisplaySize: true,
-          semanticLabel: label,
-        ),
-      ),
-    );
-  }
-}
-
-class _ArtworkCard extends StatelessWidget {
-  const _ArtworkCard({required this.artwork, this.flat = false});
-
-  final Artwork artwork;
-  final bool flat;
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    final artist = artwork.artist.trim();
-    return _EntryFrame(
-      flat: flat,
-      label: [artwork.title, if (artist.isNotEmpty) artist].join(', '),
-      onTap: () => openArtwork(context, artwork.id, source: 'art_discovery'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _CoverImage(url: artwork.imageUrl, label: artwork.title, flat: flat),
-          const SizedBox(height: KubusSpacing.sm),
-          Text(
-            artwork.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: (flat
-                    ? KubusTextStyles.flatListHead
-                    : KubusTextStyles.screenTitle)
-                .copyWith(color: roles.foreground),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: KubusSpace.s8),
+        child: Semantics(
+          container: true,
+          child: Text(
+            _reasonText(AppLocalizations.of(context)!, item),
+            style: KubusFamilyType.of(context).small,
           ),
-          if (artist.isNotEmpty) ...[
-            const SizedBox(height: KubusSpacing.xxs),
-            Text(
-              artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: flat
-                  ? _flatMetaStyle(context)
-                  : KubusTypography.textTheme.bodySmall?.copyWith(
-                      color: roles.foregroundMuted,
-                    ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+        ),
+      );
 }
 
-class _ExhibitionCard extends StatelessWidget {
-  const _ExhibitionCard({required this.exhibition, this.flat = false});
+class _ExhibitionRow extends StatelessWidget {
+  const _ExhibitionRow({required this.item});
 
-  final Exhibition exhibition;
-  final bool flat;
+  final ArtDiscoveryItem item;
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    String? when;
-    final start = exhibition.startsAt;
-    final end = exhibition.endsAt;
-    if (start != null || end != null) {
-      final material = MaterialLocalizations.of(context);
-      when = [exhibition.startWall, exhibition.endWall]
-          .nonNulls
-          .map(material.formatMediumDate)
-          .join(' – ');
-    }
+    final exhibition = item.exhibition!;
+    final material = MaterialLocalizations.of(context);
+    final dates = [
+      exhibition.startWall,
+      exhibition.endWall,
+    ].nonNulls.map(material.formatMediumDate).join(' \u2013 ');
     final place = (exhibition.locationName ?? '').trim();
-    final facts = [
-      if (when != null) when,
-      if (place.isNotEmpty) place,
-    ];
-    final meta = facts.join(' · ');
-    assert(locale.isNotEmpty);
-    return _EntryFrame(
-      flat: flat,
-      label: [exhibition.title, ...facts].join(', '),
-      // Shell-aware: the desktop shell keeps its sidebar and header, mobile
-      // keeps a normal route.
-      onTap: () => CreatorShellNavigation.openExhibitionDetailWorkspace(
+    final lines = [if (dates.isNotEmpty) dates, if (place.isNotEmpty) place];
+    return ProgrammeRelationRow(
+      leading: _ExhibitionCover(exhibition: exhibition),
+      title: exhibition.title,
+      kind: KubusEntityKind.exhibition,
+      lines: lines,
+      onOpen: () => CreatorShellNavigation.openExhibitionDetailWorkspace(
         context,
         exhibitionId: exhibition.id,
         initialExhibition: exhibition,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if ((exhibition.coverUrl ?? '').trim().isNotEmpty) ...[
-            _CoverImage(
-              url: exhibition.coverUrl,
-              label: exhibition.title,
-              flat: flat,
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-          ],
-          Text(
-            exhibition.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: (flat
-                    ? KubusTextStyles.flatListHead
-                    : KubusTextStyles.screenTitle)
-                .copyWith(color: roles.foreground),
-          ),
-          if (meta.isNotEmpty) ...[
-            const SizedBox(height: KubusSpacing.xxs),
-            Text(
-              meta,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: flat
-                  ? _flatMetaStyle(context)
-                  : KubusTypography.textTheme.bodySmall?.copyWith(
-                      color: roles.foregroundMuted,
-                    ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }
 
-/// The tile around an artwork or exhibition entry: a [KubusCard] on desktop, a
-/// plain tappable area (no fill, border or radius) in the phone Feed. Either
-/// way it is spoken once, as one button called [label]: the cover and the
-/// lines under it repeat those words.
-class _EntryFrame extends StatelessWidget {
-  const _EntryFrame({
-    required this.flat,
-    required this.label,
-    required this.onTap,
-    required this.child,
-  });
+class _ExhibitionCover extends StatelessWidget {
+  const _ExhibitionCover({required this.exhibition});
 
-  final bool flat;
-  final String label;
-  final VoidCallback onTap;
-  final Widget child;
+  final Exhibition exhibition;
 
   @override
   Widget build(BuildContext context) {
-    if (flat) {
-      return KubusFlatTap(onTap: onTap, semanticLabel: label, child: child);
-    }
-    return MergeSemantics(
-      child: Semantics(
-        button: true,
-        label: label,
-        child: KubusCard(
-          onTap: onTap,
-          padding: const EdgeInsets.all(KubusSpacing.md),
-          child: ExcludeSemantics(child: child),
-        ),
-      ),
+    final url = MediaUrlResolver.resolveDisplayUrl(
+      exhibition.coverUrl,
+      maxWidth: ProgrammeRelationRow.leadingWidth.toInt(),
+    );
+    final cover = url == null
+        ? ProgrammeCoverFallback(
+            kind: ProgrammeCoverKind.exhibition,
+            recordId: exhibition.id,
+          )
+        : KubusCachedImage(
+            imageUrl: url,
+            width: ProgrammeRelationRow.leadingWidth,
+            height: ProgrammeRelationRow.leadingWidth,
+            fit: BoxFit.cover,
+            decodeToDisplaySize: true,
+            excludeFromSemantics: true,
+          );
+    return SizedBox.square(
+      dimension: ProgrammeRelationRow.leadingWidth,
+      child: cover,
     );
   }
 }
-
-/// The phone Feed's small text: no text below 15 px (contract 4.2), the muted
-/// role, as the flat post's meta lines.
-TextStyle _flatMetaStyle(BuildContext context) => KubusTypography.content(
-      fontSize: 15,
-      fontWeight: FontWeight.w400,
-      height: 1.45,
-      color: KubusColorRoles.of(context).foregroundMuted,
-    );

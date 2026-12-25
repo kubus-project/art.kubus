@@ -31,7 +31,11 @@ class MarkerManagementProvider extends ChangeNotifier {
   bool _initialized = false;
   bool _loading = false;
   String? _error;
+  bool _readFailed = false;
   List<ArtMarker> _markers = const <ArtMarker>[];
+
+  // Off the list already, while the server has not answered yet.
+  final Map<String, ArtMarker> _deleting = <String, ArtMarker>{};
 
   // Bumped on every account change. A /mine fetch started under the previous
   // account compares against it before writing its result.
@@ -45,9 +49,18 @@ class MarkerManagementProvider extends ChangeNotifier {
   final Map<String, Future<ArtMarker?>> _createInFlightByNonce =
       <String, Future<ArtMarker?>>{};
 
+  /// The marker as it stood, while its deletion waits for the server: its open
+  /// editor stays, so that a refusal can be said there.
+  ArtMarker? markerBeingDeleted(String? id) => _deleting[id];
+
   bool get initialized => _initialized;
   bool get isLoading => _loading;
+  bool get hasLoaded => _lastFetch != null;
   String? get error => _error;
+
+  /// The last read of the list failed. A failed write says so where it was
+  /// asked for and leaves the list as it is.
+  bool get readFailed => _readFailed;
   List<ArtMarker> get markers => List<ArtMarker>.unmodifiable(_markers);
 
   /// Merge a marker into the local list (used when markers are created/updated
@@ -71,6 +84,7 @@ class MarkerManagementProvider extends ChangeNotifier {
 
     _initialized = false;
     _error = null;
+    _readFailed = false;
     _markers = const <ArtMarker>[];
     _lastFetch = null;
     _inFlightRefresh = null;
@@ -93,7 +107,9 @@ class MarkerManagementProvider extends ChangeNotifier {
     _initialized = false;
     _loading = false;
     _error = null;
+    _readFailed = false;
     _markers = const <ArtMarker>[];
+    _deleting.clear();
     _lastFetch = null;
     _inFlightRefresh = null;
     notifyListeners();
@@ -137,6 +153,7 @@ class MarkerManagementProvider extends ChangeNotifier {
       if (_markers.isNotEmpty || _error != null) {
         _markers = const <ArtMarker>[];
         _error = null;
+        _readFailed = false;
         notifyListeners();
       }
       return;
@@ -155,6 +172,7 @@ class MarkerManagementProvider extends ChangeNotifier {
       final epoch = _identityEpoch;
       _loading = true;
       _error = null;
+      _readFailed = false;
       notifyListeners();
       try {
         final results = await _api.getMyArtMarkers().timeout(
@@ -165,7 +183,10 @@ class MarkerManagementProvider extends ChangeNotifier {
         _markers = results;
         _lastFetch = DateTime.now();
       } catch (e) {
-        if (epoch == _identityEpoch) _error = e.toString();
+        if (epoch == _identityEpoch) {
+          _error = e.toString();
+          _readFailed = true;
+        }
         if (kDebugMode) {
           debugPrint('MarkerManagementProvider: refresh failed: $e');
         }
@@ -561,6 +582,7 @@ class MarkerManagementProvider extends ChangeNotifier {
     if (!_markers.any((m) => m.id == id)) return false;
 
     // Optimistic removal.
+    _deleting[id] = _markers.firstWhere((m) => m.id == id);
     _markers = _markers.where((m) => m.id != id).toList(growable: false);
     _mapMarkerService.notifyMarkerDeleted(id);
     notifyListeners();
@@ -570,6 +592,7 @@ class MarkerManagementProvider extends ChangeNotifier {
           .deleteArtMarkerRecord(id)
           .timeout(const Duration(seconds: 20));
       if (epoch != _identityEpoch) return ok;
+      _deleting.remove(id);
       if (!ok) {
         _markers = before;
         _mapMarkerService.notifyMarkerUpserted(
@@ -583,6 +606,7 @@ class MarkerManagementProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       if (epoch != _identityEpoch) return false;
+      _deleting.remove(id);
       _error = e.toString();
       _markers = before;
       try {

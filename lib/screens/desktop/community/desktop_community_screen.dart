@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../../community/messages_screen.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../../widgets/home/home_following_section.dart';
+import '../../../widgets/home/home_parts.dart' show HomeMessage;
 import 'package:provider/provider.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../providers/themeprovider.dart';

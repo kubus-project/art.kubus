@@ -17,11 +17,15 @@ class UserActivityStatusLine extends StatefulWidget {
   final TextAlign textAlign;
   final TextStyle? textStyle;
 
+  /// Room around the line; it takes none while there is nothing to say.
+  final EdgeInsetsGeometry padding;
+
   const UserActivityStatusLine({
     super.key,
     required this.walletAddress,
     this.textAlign = TextAlign.start,
     this.textStyle,
+    this.padding = EdgeInsets.zero,
   });
 
   @override
@@ -90,8 +94,15 @@ class _UserActivityStatusLineState extends State<UserActivityStatusLine> {
 
   @override
   Widget build(BuildContext context) {
+    final line = _line(context);
+    return line == null
+        ? const SizedBox.shrink()
+        : Padding(padding: widget.padding, child: line);
+  }
+
+  Widget? _line(BuildContext context) {
     if (!AppConfig.isFeatureEnabled('presence')) {
-      return const SizedBox.shrink();
+      return null;
     }
 
     final l10n = AppLocalizations.of(context)!;
@@ -114,7 +125,7 @@ class _UserActivityStatusLineState extends State<UserActivityStatusLine> {
     final presenceEntry = presence;
     if (presenceEntry == null || presenceEntry.visible != true) {
       _stopToggleTimer();
-      return const SizedBox.shrink();
+      return null;
     }
 
     final p = presenceEntry;
@@ -133,7 +144,7 @@ class _UserActivityStatusLineState extends State<UserActivityStatusLine> {
     final lastSeenAt = p.lastSeenAt;
     if (lastSeenAt == null) {
       _stopToggleTimer();
-      return const SizedBox.shrink();
+      return null;
     }
 
     final timeAgo = _timeAgo(l10n, lastSeenAt);

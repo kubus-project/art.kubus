@@ -1052,6 +1052,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Contribute to the public art map';
 
   @override
+  String get activationGateAddMarkerTitle => 'Add a place to the map';
+
+  @override
+  String get activationGateClaimMarkerTitle => 'Claim this place';
+
+  @override
+  String get activationGateClaimInstitutionTitle => 'Claim this institution';
+
+  @override
   String activationGateGenericTitle(String action) {
     return 'Create a free account to $action';
   }
@@ -4684,7 +4693,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String mapMarkerDialogNoSubjectsAvailable(Object subjectType) {
-    return 'No $subjectType available. Create one first.';
+    return 'Nothing to link yet.';
   }
 
   @override
@@ -5487,7 +5496,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get arCreateMarkerFailedToast =>
-      'Failed to create AR marker. Please try again.';
+      'The AR marker was not created. Check your connection and that you can add one to this artwork, then try again.';
 
   @override
   String arShareText(Object title, Object artist) {
@@ -5915,6 +5924,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get userProfileJoinedRecentlyLabel => 'Joined recently';
+
+  @override
   String get userProfileMessageButtonLabel => 'Message';
 
   @override
@@ -5971,6 +5983,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userProfileFollowingStatLabel => 'Following';
+
+  @override
+  String get profileViewedFollowingCountLabel => 'Following';
 
   @override
   String get userProfileNoFollowersTitle => 'No followers yet';
@@ -10791,6 +10806,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Follow artists, institutions, and groups to see updates here.';
 
   @override
+  String get communityUpdatesSignIn => 'Sign in to see your updates.';
+
+  @override
   String get communityDiscoverEmptyTitle => 'Nothing to discover yet';
 
   @override
@@ -13060,7 +13078,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get manageMarkersTitle => 'Manage markers';
+  String get manageMarkersTitle => 'Markers';
 
   @override
   String get manageMarkersCardSubtitle =>
@@ -13072,6 +13090,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get manageMarkersSearchHint => 'Search markers';
+
+  @override
+  String get manageMarkersDrawingOnMap => 'Drawing on the map';
+
+  @override
+  String get manageMarkersNotLinked => 'Not linked. Choose one.';
+
+  @override
+  String manageMarkersDrawingNumber(int number) {
+    return 'Drawing $number';
+  }
 
   @override
   String get manageMarkersRefreshTooltip => 'Refresh';
@@ -13090,7 +13119,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get manageMarkersEmptySubtitle =>
-      'Create your first marker to place an AR experience on the map.';
+      'Put a work, a place or an event on the map.';
 
   @override
   String get manageMarkersSelectTitle => 'Select a marker';
@@ -14817,6 +14846,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get groupFeedSignInToPostLabel => 'Sign in to post.';
+
+  @override
+  String get communityOfflinePosting =>
+      'You are offline. Your post stays here.';
 
   @override
   String get groupFeedJoinToPostLabel => 'Join this group to post.';
@@ -17069,10 +17102,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Showing a lighter preview suited to this device.';
 
   @override
-  String get spatialReviewPreviewUnavailable =>
-      'The preview could not be loaded. You can try again.';
-
-  @override
   String get spatialQualityMobile => 'Optimised';
 
   @override
@@ -18458,6 +18487,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get peopleRoleInstitution => 'Institution';
 
   @override
+  String profilePeopleNotPublic(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count profiles are not public.',
+      one: '$count profile is not public.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get peopleVerifiedLabel => 'Verified';
 
   @override
@@ -18698,6 +18738,21 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get artworkEditArtistHelper =>
       'Who made the artwork: a person, group or collective. This is not the uploader or the photographer. Leave blank if unknown.';
+
+  @override
+  String get artworkEditArtistLockedHelper =>
+      'Locked while “I am the creator” is on. Turn it off to type a name.';
+
+  @override
+  String get artworkEditScaleInvalid =>
+      'Enter the scale as a number, for example 1 or 0.5.';
+
+  @override
+  String get artworkEditNoChanges => 'Nothing changed.';
+
+  @override
+  String get artworkEditSaveFailed =>
+      'Your changes were not saved. Your text and files are still here. Try again.';
 
   @override
   String get artworkDraftArtistHelper =>
@@ -19069,7 +19124,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contributionApplication => 'View application status';
 
   @override
-  String get arMarkerManagerTitle => 'AR Marker';
+  String get arMarkerManagerTitle => 'AR marker';
 
   @override
   String get arMarkerManagerSubtitle =>
@@ -19144,6 +19199,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get arMarkerManagerSavedToast => 'AR setup saved.';
+
+  @override
+  String get arMarkerManagerSaveFailedToast =>
+      'The AR setup was not saved. Your selection is still here. Try again.';
 
   @override
   String get promotionCheckoutOpenAppButton => 'Open app';
@@ -20180,6 +20239,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialUploadWord => 'Model';
 
   @override
+  String get spatialReviewWord => 'Preview';
+
+  @override
+  String get spatialMaskWord => 'Covered';
+
+  @override
+  String get spatialMaskCovered => 'Covered';
+
+  @override
   String get spatialPhotosWord => 'Photos';
 
   @override
@@ -20494,10 +20562,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewChooseOne => 'Cover this area to continue.';
-
-  @override
-  String get spatialMaskReviewLoadFailed =>
-      'The review could not be loaded. Try again.';
 
   @override
   String get spatialMaskReviewClosed =>

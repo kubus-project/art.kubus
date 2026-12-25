@@ -5,10 +5,10 @@ import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/pending_action_intent.dart';
 import '../../utils/activation_copy.dart';
-import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../auth_entry_controls.dart';
+import '../common/kubus_sheet.dart';
 import '../google_sign_in_button.dart';
+import '../home/home_parts.dart';
 import '../kubus_auth_method_button.dart';
 import '../kubus_button.dart';
 
@@ -28,200 +28,89 @@ Future<ActivationGateChoice> showContextualActivationSheet(
   required PendingActionTargetType? targetType,
   required String fallbackActionLabel,
 }) async {
-  final choice = await showModalBottomSheet<ActivationGateChoice>(
+  final l10n = AppLocalizations.of(context)!;
+  final choice = await showKubusSheet<ActivationGateChoice>(
     context: context,
-    backgroundColor: Colors.transparent,
-    isScrollControlled: true,
-    useSafeArea: false,
-    builder: (sheetContext) => _ContextualActivationSheet(
-      actionType: actionType,
-      targetType: targetType,
-      fallbackActionLabel: fallbackActionLabel,
-    ),
-  );
-  return choice ?? ActivationGateChoice.dismissed;
-}
-
-class _ContextualActivationSheet extends StatelessWidget {
-  const _ContextualActivationSheet({
-    required this.actionType,
-    required this.targetType,
-    required this.fallbackActionLabel,
-  });
-
-  final PendingActionType? actionType;
-  final PendingActionTargetType? targetType;
-  final String fallbackActionLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final media = MediaQuery.of(context);
-    final isWide = media.size.width >= 720;
-
-    final title = ActivationCopy.gateTitle(
+    closesWithAccount: false,
+    title: ActivationCopy.gateTitle(
       l10n,
       actionType: actionType,
       targetType: targetType,
       fallbackActionLabel: fallbackActionLabel,
-    );
+    ),
+    builder: (_) => _ActivationChoices(actionKept: actionType != null),
+  );
+  return choice ?? ActivationGateChoice.dismissed;
+}
 
-    final content = Padding(
-      padding: const EdgeInsets.fromLTRB(
-        KubusSpacing.lg,
-        KubusSpacing.md,
-        KubusSpacing.lg,
-        KubusSpacing.lg,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: KubusSpacing.md),
-              decoration: BoxDecoration(
-                color: scheme.onSurfaceVariant.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(KubusRadius.xs),
-              ),
-            ),
-          ),
-          Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurface,
-              ),
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          Text(
-            ActivationCopy.gateBody(l10n),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.lg),
-          if (AppConfig.isFeatureEnabled('googleAuth')) ...[
-            GoogleSignInButton(
-              isLoading: false,
-              colorScheme: scheme,
-              onPressed: () async => Navigator.of(context).pop(
-                ActivationGateChoice.google,
-              ),
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-          ],
-          if (AppConfig.isFeatureEnabled('emailAuth')) ...[
-            KubusAuthMethodButton(
-              label: l10n.activationGateContinueWithEmail,
-              leading: const KubusIcon(KubusGlyph.mail, size: 24),
-              variant: KubusButtonVariant.secondary,
-              onPressed: () => Navigator.of(context).pop(
-                ActivationGateChoice.email,
-              ),
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-          ],
-          if (AppConfig.enableWeb3 && AppConfig.enableWalletConnect) ...[
-            KubusAuthMethodButton(
-              label: l10n.authUseWalletInstead,
-              leading: const KubusIcon(KubusGlyph.wallet, size: 24),
-              variant: KubusButtonVariant.secondary,
-              onPressed: () => Navigator.of(context).pop(
-                ActivationGateChoice.wallet,
-              ),
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-          ],
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(
-              ActivationGateChoice.signIn,
-            ),
-            child: Text(l10n.activationGateHaveAccount),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(
-              ActivationGateChoice.dismissed,
-            ),
-            style: authTextActionStyle(
-              context,
-              text: KubusFamilyType.of(context).link,
-            ).copyWith(
-              minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
-            ),
-            child: Text(l10n.activationGateNotNow),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          Text(
-            l10n.activationGateKeepBrowsingHint,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
+class _ActivationChoices extends StatelessWidget {
+  const _ActivationChoices({required this.actionKept});
+
+  /// Whether the person pressed something that waits for the account.
+  final bool actionKept;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    void choose(ActivationGateChoice choice) =>
+        Navigator.of(context).pop(choice);
+
+    final methods = <Widget>[
+      if (AppConfig.isFeatureEnabled('googleAuth'))
+        GoogleSignInButton(
+          isLoading: false,
+          colorScheme: Theme.of(context).colorScheme,
+          onPressed: () async => choose(ActivationGateChoice.google),
+        ),
+      if (AppConfig.isFeatureEnabled('emailAuth'))
+        KubusAuthMethodButton(
+          label: l10n.activationGateContinueWithEmail,
+          leading: const KubusIcon(KubusGlyph.mail, size: 24),
+          variant: KubusButtonVariant.secondary,
+          onPressed: () => choose(ActivationGateChoice.email),
+        ),
+      if (AppConfig.enableWeb3 && AppConfig.enableWalletConnect)
+        KubusAuthMethodButton(
+          label: l10n.authUseWalletInstead,
+          leading: const KubusIcon(KubusGlyph.wallet, size: 24),
+          variant: KubusButtonVariant.secondary,
+          onPressed: () => choose(ActivationGateChoice.wallet),
+        ),
+    ];
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          actionKept
+              ? l10n.introActionBeforeMethod
+              : ActivationCopy.gateBody(l10n),
+          style: type.body,
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        for (final method in methods) ...[
+          method,
+          const SizedBox(height: KubusSpace.s13),
         ],
-      ),
-    );
-
-    Widget panel({required BorderRadius radius, required double maxHeight}) {
-      // Opaque on purpose: this sheet sits over the community screen (comment
-      // text, the composer, action icons). A translucent glass fill let that
-      // content show through the copy and the buttons.
-      return Material(
-        color: scheme.surfaceContainerHighest,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: BorderSide(
-            color: theme.brightness == Brightness.dark
-                ? KubusColors.glassBorderDark
-                : KubusColors.glassBorderLight,
-            width: KubusSizes.hairline,
-          ),
-        ),
-        // Small viewports and long Slovenian strings must scroll rather than
-        // overflow, and the surface must never grow past the visible area.
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxHeight),
-          child: SingleChildScrollView(child: content),
-        ),
-      );
-    }
-
-    if (isWide) {
-      // A centred dialog, not a bottom sheet. Bottom-anchoring on a short
-      // desktop viewport pushed the last line flush against the window edge
-      // and cut off the panel's lower corners.
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(KubusSpacing.lg),
-          child: ConstrainedBox(
-            constraints:
-                const BoxConstraints(maxWidth: KubusSizes.dialogWidthMd),
-            child: panel(
-              radius: BorderRadius.circular(KubusRadius.xl),
-              maxHeight: media.size.height - KubusSpacing.xxl,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: KubusSpace.s21,
+          children: [
+            HomeLink(
+              l10n.activationGateHaveAccount,
+              () => choose(ActivationGateChoice.signIn),
+              start: true,
             ),
-          ),
+            HomeLink(
+              l10n.activationGateNotNow,
+              () => choose(ActivationGateChoice.dismissed),
+              start: true,
+            ),
+          ],
         ),
-      );
-    }
-    return SafeArea(
-      top: false,
-      child: panel(
-        radius: const BorderRadius.vertical(
-          top: Radius.circular(KubusRadius.xl),
-        ),
-        maxHeight: media.size.height * 0.85,
-      ),
+      ],
     );
   }
 }

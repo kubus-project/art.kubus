@@ -75,10 +75,16 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   }
 
   void _openGroupFeed(CommunityGroupSummary group) {
-    Navigator.push(
+    final l10n = AppLocalizations.of(context)!;
+    unawaited(openInShell(
       context,
-      MaterialPageRoute(builder: (_) => GroupFeedScreen(group: group)),
-    );
+      title: group.isPublic && group.name.trim().isNotEmpty
+          ? group.name.trim()
+          : l10n.commonGroup,
+      page: GroupFeedScreen.inShell(context, group),
+      phonePage: GroupFeedScreen(group: group),
+      phonePageOwnsIsland: true,
+    ));
   }
 
   Future<loc.LocationData?> _obtainCurrentLocation() async {
@@ -991,14 +997,10 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             KubusIslandMetrics.contentClearance(context),
           ),
           children: [
-            _buildGroupDirectoryHeader(),
-            const SizedBox(height: KubusSpacing.md),
             _buildGroupSearchField(),
             const SizedBox(height: KubusSpacing.md),
             if (requested && hub.groupsError != null)
-              _buildGroupErrorBanner(hasGroups
-                  ? l10n.communityGroupsRefreshFailedToast
-                  : l10n.communityGroupsLoadFailed)
+              _buildGroupErrorBanner()
             else if (matches &&
                 !hasGroups &&
                 hub.groupsInitialized &&
@@ -1040,7 +1042,8 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                 !hub.hasMoreGroups)
               Padding(
                 padding: const EdgeInsets.only(top: KubusSpacing.md),
-                child: Center(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
                   child: Text(
                     l10n.communityGroupsEndOfDirectory,
                     key: const ValueKey<String>('group_directory_end'),

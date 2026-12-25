@@ -50,8 +50,11 @@ class ActivationCopy {
       case PendingActionType.contribute:
         return l10n.activationGateContributeTitle;
       case PendingActionType.claimInstitution:
+        return l10n.activationGateClaimInstitutionTitle;
       case PendingActionType.claimMarker:
+        return l10n.activationGateClaimMarkerTitle;
       case PendingActionType.addMarker:
+        return l10n.activationGateAddMarkerTitle;
       case PendingActionType.supportContact:
       case PendingActionType.supportBug:
       case PendingActionType.supportReply:

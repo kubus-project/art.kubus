@@ -5,41 +5,43 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 import 'package:provider/provider.dart';
 
 import '../../config/config.dart';
-import '../../features/map/map_view_mode_prefs.dart';
 import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
 import '../../models/map_marker_subject.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../providers/marker_management_provider.dart';
-import '../../providers/tile_providers.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/storage_config.dart';
 import '../../services/telemetry/telemetry_uuid.dart';
+import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/map_marker_subject_loader.dart';
 import '../../utils/marker_subject_utils.dart';
-import '../../utils/maplibre_style_utils.dart';
-import '../../widgets/art_map_view.dart';
+import '../../widgets/creator/flat/creator_fields.dart';
+import '../../widgets/creator/flat/creator_frame.dart';
+import '../../widgets/creator/flat/creator_place_map.dart';
+import '../../widgets/creator/flat/unsaved_guard.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/home/home_parts.dart';
 import '../../widgets/map/panels/marker_composer.dart';
 import '../../widgets/map/panels/kubus_marker_form_content_parts.dart';
-import '../../utils/kubus_family_tokens.dart';
-import '../../widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/glass_components.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../widgets/map/marker_model.dart';
 
 class MarkerEditorView extends StatefulWidget {
   const MarkerEditorView({
     super.key,
     required this.marker,
     required this.isNew,
-    this.showHeader = false,
+    this.hosted = false,
     this.onClose,
     this.onSaved,
     this.onDeleted,
@@ -47,7 +49,9 @@ class MarkerEditorView extends StatefulWidget {
 
   final ArtMarker? marker;
   final bool isNew;
-  final bool showHeader;
+
+  /// The editor is inside the own-markers list instead of owning a page.
+  final bool hosted;
   final VoidCallback? onClose;
   final ValueChanged<ArtMarker>? onSaved;
   final VoidCallback? onDeleted;
@@ -58,13 +62,8 @@ class MarkerEditorView extends StatefulWidget {
 
 class _MarkerEditorViewState extends State<MarkerEditorView> {
   static const LatLng _defaultCenter = LatLng(46.056946, 14.505751);
-  static const String _editorSourceId = 'kubus_marker_editor_position';
-  static const String _editorLayerId = 'kubus_marker_editor_position_layer';
 
   final _formKey = GlobalKey<FormState>();
-  ml.MapLibreMapController? _mapController;
-  bool _styleReady = false;
-  bool _styleInitializationInProgress = false;
   late LatLng _position;
 
   late final TextEditingController _nameController;
@@ -73,6 +72,9 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   late final TextEditingController _latController;
   late final TextEditingController _lngController;
   late final TextEditingController _activationRadiusController;
+  late final TextEditingController _artistNameController;
+  late final TextEditingController _imageAuthorController;
+  late final TextEditingController _imageLicenseController;
 
   ArtMarkerType _markerType = ArtMarkerType.artwork;
   bool _isPublic = true;
@@ -80,7 +82,11 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   bool _requiresProximity = true;
   bool _isCommunity = false;
   bool _saving = false;
+  bool _deleteFailed = false;
+  int _reveal = 0;
+  bool _subjectsStarted = false;
   late final String _draftClientNonce = TelemetryUuid.v4();
+  late String _savedSnapshot;
   final Set<String> _deleteDialogOpenMarkerIds = <String>{};
   final Set<String> _deleteInFlightMarkerIds = <String>{};
   Uint8List? _coverImageBytes;
@@ -99,7 +105,11 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   Artwork? _linkedArtwork;
   String? _linkedArtworkId;
   bool _linkedArtworkCleared = false;
+  bool _subjectTypeChanged = false;
+  bool _subjectSelectionChanged = false;
+  bool _linkedArtworkChanged = false;
   bool _refreshingSubjects = false;
+  String? _markerVariantKey;
 
   @override
   void initState() {
@@ -120,6 +130,13 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         TextEditingController(text: position.longitude.toStringAsFixed(6));
     _activationRadiusController = TextEditingController(
         text: (marker?.activationRadius ?? 50).toStringAsFixed(0));
+    // The marker reads every spelling its record may have been saved with.
+    _artistNameController =
+        TextEditingController(text: marker?.artistName ?? '');
+    _imageAuthorController =
+        TextEditingController(text: marker?.imageAuthor ?? '');
+    _imageLicenseController =
+        TextEditingController(text: marker?.imageLicense ?? '');
 
     _markerType = marker?.type ?? ArtMarkerType.artwork;
     _isPublic = marker?.isPublic ?? true;
@@ -127,6 +144,14 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     _requiresProximity = marker?.requiresProximity ?? true;
     _isCommunity = _readCommunityFlag(marker?.metadata);
     _existingCoverImageUrl = _readCoverImageUrl(marker?.metadata);
+    if (marker?.type == ArtMarkerType.institution) {
+      final resolved = MarkerModel.forMarker(marker!).key;
+      final dash = resolved.lastIndexOf('-');
+      final stem = dash < 0 ? '' : resolved.substring(0, dash);
+      if (stem == 'institution' || stem == 'artsCentre') {
+        _markerVariantKey = resolved;
+      }
+    }
 
     _allowedSubjectTypes =
         Set<MarkerSubjectType>.from(MarkerSubjectType.values);
@@ -135,26 +160,62 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       _allowedSubjectTypes.remove(MarkerSubjectType.streetArt);
       _allowedMarkerTypes.remove(ArtMarkerType.streetArt);
     }
+  }
 
-    _bootstrapSubjects(marker);
-
+  /// The subject options are written in the page's language, which cannot be
+  /// read before the first dependencies are in place.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_subjectsStarted) return;
+    _subjectsStarted = true;
+    _bootstrapSubjects(widget.marker);
+    _savedSnapshot = _currentSnapshot();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_refreshSubjects(force: true));
+      if (mounted) unawaited(_refreshSubjects(force: true));
     });
   }
 
   @override
   void dispose() {
-    _mapController = null;
-    _styleReady = false;
     _nameController.dispose();
     _descriptionController.dispose();
     _categoryController.dispose();
     _latController.dispose();
     _lngController.dispose();
     _activationRadiusController.dispose();
+    _artistNameController.dispose();
+    _imageAuthorController.dispose();
+    _imageLicenseController.dispose();
     super.dispose();
   }
+
+  String _currentSnapshot() => <Object?>[
+        _nameController.text,
+        _descriptionController.text,
+        _categoryController.text,
+        _latController.text,
+        _lngController.text,
+        _activationRadiusController.text,
+        _artistNameController.text,
+        _imageAuthorController.text,
+        _imageLicenseController.text,
+        _markerType,
+        _isPublic,
+        _isActive,
+        _requiresProximity,
+        _isCommunity,
+        _subjectType,
+        _subject?.id,
+        _linkedArtworkId,
+        _linkedArtworkCleared,
+        _coverImageFileName,
+        _coverImageFileType,
+        _coverImageBytes == null ? null : identityHashCode(_coverImageBytes),
+        _markerVariantKey,
+      ].join('\u001f');
+
+  bool get _dirty => _currentSnapshot() != _savedSnapshot;
 
   bool _validateLatLng(double lat, double lng) =>
       lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
@@ -244,133 +305,28 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       _subjectType == MarkerSubjectType.streetArt ||
       _markerType == ArtMarkerType.streetArt;
 
-  void _updatePositionFromFields() {
-    final lat = double.tryParse(_latController.text.trim());
-    final lng = double.tryParse(_lngController.text.trim());
-    if (lat == null || lng == null) return;
-    if (!_validateLatLng(lat, lng)) return;
-    setState(() => _position = LatLng(lat, lng));
-    unawaited(_syncEditorPositionOnMap());
-    unawaited(_moveCameraTo(_position));
-  }
-
-  String _hexRgb(Color color) {
-    return MapLibreStyleUtils.hexRgb(color);
-  }
-
-  Future<void> _handleMapStyleLoaded({
-    required ColorScheme scheme,
-  }) async {
-    final controller = _mapController;
-    if (controller == null) return;
-
-    if (_styleInitializationInProgress) return;
-    _styleInitializationInProgress = true;
-    _styleReady = false;
-
-    try {
-      final Set<String> existingLayerIds = <String>{};
-      try {
-        final raw = await controller.getLayerIds();
-        for (final id in raw) {
-          if (id is String) existingLayerIds.add(id);
-        }
-      } catch (_) {}
-
-      Future<void> safeRemoveLayer(String id) async {
-        if (!existingLayerIds.contains(id)) return;
-        try {
-          await controller.removeLayer(id);
-        } catch (_) {}
-        existingLayerIds.remove(id);
-      }
-
-      await safeRemoveLayer(_editorLayerId);
-      try {
-        await controller.removeSource(_editorSourceId);
-      } catch (_) {}
-
-      await controller.addGeoJsonSource(
-        _editorSourceId,
-        _editorPositionCollection(_position),
-        promoteId: 'id',
-      );
-
-      await controller.addCircleLayer(
-        _editorSourceId,
-        _editorLayerId,
-        ml.CircleLayerProperties(
-          circleRadius: 7,
-          circleColor: _hexRgb(scheme.primary),
-          circleOpacity: 1.0,
-          circleStrokeWidth: 2,
-          circleStrokeColor: _hexRgb(scheme.surface),
-        ),
-      );
-
-      if (!mounted) return;
-      _styleReady = true;
-    } finally {
-      _styleInitializationInProgress = false;
-    }
-  }
-
-  Map<String, dynamic> _editorPositionCollection(LatLng position) {
-    return <String, dynamic>{
-      'type': 'FeatureCollection',
-      'features': <dynamic>[
-        <String, dynamic>{
-          'type': 'Feature',
-          'id': 'editor',
-          'properties': const <String, dynamic>{'id': 'editor'},
-          'geometry': <String, dynamic>{
-            'type': 'Point',
-            'coordinates': <double>[position.longitude, position.latitude],
-          },
-        },
-      ],
-    };
-  }
-
-  Future<void> _syncEditorPositionOnMap() async {
-    final controller = _mapController;
-    if (controller == null || !_styleReady) return;
-
-    await controller.setGeoJsonSource(
-      _editorSourceId,
-      _editorPositionCollection(_position),
-    );
-  }
-
-  Future<void> _moveCameraTo(LatLng target) async {
-    final controller = _mapController;
-    if (controller == null || !_styleReady) return;
-
-    await controller.animateCamera(
-      ml.CameraUpdate.newCameraPosition(
-        ml.CameraPosition(
-          target: ml.LatLng(target.latitude, target.longitude),
-          zoom: 15,
-          tilt:
-              controller.cameraPosition?.tilt ?? MapViewModePrefs.initialPitch,
-          bearing: controller.cameraPosition?.bearing ??
-              MapViewModePrefs.initialBearing,
-        ),
-      ),
-      duration: const Duration(milliseconds: 240),
-    );
+  void _setPosition(LatLng point) {
+    setState(() {
+      _position = point;
+      _latController.text = point.latitude.toStringAsFixed(6);
+      _lngController.text = point.longitude.toStringAsFixed(6);
+    });
   }
 
   MarkerSubjectType _parseSubjectType(String? raw) {
     final normalized = (raw ?? '').trim().toLowerCase();
+    final compact = normalized.replaceAll(RegExp(r'[^a-z0-9]'), '');
     for (final type in _allowedSubjectTypes) {
-      if (type.name == normalized) return type;
+      if (type.name.toLowerCase() == compact) return type;
     }
     if (normalized.contains('exhibition')) return MarkerSubjectType.exhibition;
     if (normalized.contains('institution')) {
       return MarkerSubjectType.institution;
     }
     if (normalized.contains('event')) return MarkerSubjectType.event;
+    if (normalized.contains('street') && normalized.contains('art')) {
+      return MarkerSubjectType.streetArt;
+    }
     if (normalized.contains('group') ||
         normalized.contains('dao') ||
         normalized.contains('residency')) {
@@ -378,6 +334,29 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     }
     if (normalized.contains('art')) return MarkerSubjectType.artwork;
     return MarkerSubjectType.misc;
+  }
+
+  MarkerSubjectType _subjectTypeForMarkerType(ArtMarkerType? type) {
+    switch (type) {
+      case ArtMarkerType.artwork:
+        return MarkerSubjectType.artwork;
+      case ArtMarkerType.streetArt:
+        return MarkerSubjectType.streetArt;
+      case ArtMarkerType.exhibition:
+        return MarkerSubjectType.exhibition;
+      case ArtMarkerType.institution:
+        return MarkerSubjectType.institution;
+      case ArtMarkerType.event:
+        return MarkerSubjectType.event;
+      case ArtMarkerType.residency:
+        return MarkerSubjectType.group;
+      case ArtMarkerType.drop:
+      case ArtMarkerType.experience:
+      case ArtMarkerType.other:
+        return MarkerSubjectType.misc;
+      case null:
+        return MarkerSubjectType.artwork;
+    }
   }
 
   bool _subjectSelectionRequired(MarkerSubjectType type) =>
@@ -412,6 +391,14 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   }
 
   void _bootstrapSubjects(ArtMarker? marker) {
+    // The marker's own kind stands even when the records to link do not load.
+    final storedSubjectType = marker?.subjectType?.trim() ?? '';
+    _subjectType = widget.isNew
+        ? MarkerSubjectType.artwork
+        : storedSubjectType.isNotEmpty
+            ? _parseSubjectType(storedSubjectType)
+            : _subjectTypeForMarkerType(marker?.type);
+    if (!widget.isNew) _allowedSubjectTypes.add(_subjectType);
     try {
       final loader = MarkerSubjectLoader(context);
       final snapshot = loader.snapshot();
@@ -419,25 +406,6 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       _subjectOptionsByType = _buildOptions(snapshot);
       _arEnabledArtworks =
           snapshot.artworks.where(artworkSupportsAR).toList(growable: false);
-
-      final requestedType = _parseSubjectType(marker?.subjectType);
-      final resolvedType = requestedType == MarkerSubjectType.misc &&
-              (marker?.artworkId ?? '').trim().isNotEmpty
-          ? MarkerSubjectType.artwork
-          : requestedType;
-      final MarkerSubjectType preferredNewType =
-          _allowedSubjectTypes.contains(MarkerSubjectType.streetArt)
-              ? MarkerSubjectType.streetArt
-              : MarkerSubjectType.artwork;
-      final initialType = widget.isNew ? preferredNewType : resolvedType;
-      _subjectType = _allowedSubjectTypes.contains(initialType)
-          ? initialType
-          : (_allowedSubjectTypes.contains(MarkerSubjectType.artwork)
-              ? MarkerSubjectType.artwork
-              : _allowedSubjectTypes.first);
-      if (widget.isNew && _subjectType == MarkerSubjectType.streetArt) {
-        _isCommunity = true;
-      }
 
       final options =
           _subjectOptionsByType[_subjectType] ?? const <MarkerSubjectOption>[];
@@ -448,13 +416,12 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
               ? marker!.artworkId!.trim()
               : null;
 
-      _subject = subjectIdCandidate == null
-          ? (options.isNotEmpty ? options.first : null)
+      final storedOption = subjectIdCandidate == null
+          ? null
           : options
-                  .where((o) => o.id == subjectIdCandidate)
-                  .cast<MarkerSubjectOption?>()
-                  .firstOrNull ??
-              (options.isNotEmpty ? options.first : null);
+              .where((option) => option.id == subjectIdCandidate)
+              .firstOrNull;
+      _subject = storedOption ?? (widget.isNew ? options.firstOrNull : null);
 
       if (widget.isNew) {
         _markerType = _subjectType.defaultMarkerType;
@@ -492,6 +459,21 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     }
   }
 
+  /// The record this marker was already linked to, by the marker's own word,
+  /// while the person has not chosen another.
+  String? get _storedSubjectId {
+    if (widget.isNew || _subjectTypeChanged || _subjectSelectionChanged) {
+      return null;
+    }
+    final marker = widget.marker;
+    final subjectId = (marker?.subjectId ?? '').trim();
+    if (subjectId.isNotEmpty) return subjectId;
+    final artworkId = (marker?.artworkId ?? '').trim();
+    return _subjectType == MarkerSubjectType.artwork && artworkId.isNotEmpty
+        ? artworkId
+        : null;
+  }
+
   Future<void> _refreshSubjects({bool force = false}) async {
     if (_refreshingSubjects && !force) return;
     setState(() => _refreshingSubjects = true);
@@ -500,6 +482,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       final fresh = await loader.refresh(force: force);
       if (!mounted) return;
       final next = fresh ?? loader.snapshot();
+      final untouched = !_dirty;
       _subjectData = next;
       _subjectOptionsByType = _buildOptions(next);
       _arEnabledArtworks =
@@ -508,7 +491,20 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       final options =
           _subjectOptionsByType[_subjectType] ?? const <MarkerSubjectOption>[];
       if (_subject != null && !options.any((o) => o.id == _subject!.id)) {
-        _subject = options.isNotEmpty ? options.first : null;
+        _subject = widget.isNew ? options.firstOrNull : null;
+      }
+      final storedId = _storedSubjectId;
+      if (_subject == null && storedId != null) {
+        _subject = options.where((o) => o.id == storedId).firstOrNull;
+      }
+      // The first works can arrive after the page: an untouched new marker
+      // then starts with the first one, as if they had been there.
+      if (_subject == null && widget.isNew && untouched) {
+        _subject = options.firstOrNull;
+        if (_subject != null) {
+          _nameController.text = _subject!.title;
+          _descriptionController.text = _subject!.subtitle;
+        }
       }
 
       if (_subjectType == MarkerSubjectType.artwork) {
@@ -527,6 +523,8 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         _linkedArtworkId = null;
       }
 
+      // What a read filled in is not the person's change.
+      if (untouched) _savedSnapshot = _currentSnapshot();
       setState(() {});
     } catch (e) {
       if (kDebugMode) {
@@ -541,8 +539,12 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
 
   void _applySubjectType(MarkerSubjectType type) {
     setState(() {
+      _subjectTypeChanged = _subjectTypeChanged || type != _subjectType;
       _subjectType = type;
       _markerType = type.defaultMarkerType;
+      if (type == MarkerSubjectType.institution && _markerVariantKey == null) {
+        _markerVariantKey = 'institution-1';
+      }
       if (type == MarkerSubjectType.streetArt) {
         _isCommunity = true;
       }
@@ -550,7 +552,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
 
       final options =
           _subjectOptionsByType[type] ?? const <MarkerSubjectOption>[];
-      _subject = options.isNotEmpty ? options.first : null;
+      _subject = widget.isNew ? options.firstOrNull : null;
 
       if (type == MarkerSubjectType.artwork) {
         _linkedArtworkCleared = false;
@@ -577,6 +579,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
 
   void _applySubjectSelection(MarkerSubjectOption option) {
     setState(() {
+      _subjectSelectionChanged = true;
       _subject = option;
       if (_nameController.text.trim().isEmpty || widget.isNew) {
         _nameController.text = option.title;
@@ -723,142 +726,229 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     }
 
     if (_subjectSelectionRequired(_subjectType) && _subject == null) {
-      messenger.showKubusSnackBar(
-          SnackBar(content: Text(l10n.mapMarkerDialogSelectSubjectToast)));
-      return;
-    }
-
-    final isStreetArtMarker = _isStreetArtSelection;
-    final walletAddress = context.read<WalletProvider>().currentWalletAddress;
-    String? coverImageUrl = _existingCoverImageUrl;
-    if (_coverImageBytes != null && _coverImageBytes!.isNotEmpty) {
-      coverImageUrl = await BackendApiService().uploadMarkerCoverImage(
-        fileBytes: _coverImageBytes!,
-        fileName: _coverImageFileName ?? 'street-art-cover.png',
-        fileType: _coverImageFileType ?? 'image',
-        walletAddress: walletAddress,
-        source: widget.isNew ? 'marker_editor_create' : 'marker_editor_update',
-      );
-
-      if (!mounted) return;
-      if (coverImageUrl == null || coverImageUrl.isEmpty) {
+      // Only a marker whose link was not touched may be saved without one.
+      if (widget.isNew || _subjectTypeChanged || _subjectSelectionChanged) {
         messenger.showKubusSnackBar(
-          SnackBar(content: Text(l10n.manageMarkersSaveFailed)),
-        );
+            SnackBar(content: Text(l10n.mapMarkerDialogSelectSubjectToast)));
         return;
       }
     }
 
-    if (isStreetArtMarker &&
-        (coverImageUrl == null || coverImageUrl.trim().isEmpty)) {
+    final isStreetArtMarker = _isStreetArtSelection;
+    if (isStreetArtMarker && _imageAuthorController.text.trim().isEmpty) {
       messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.mapMarkerDialogStreetArtCoverRequiredError),
-        ),
+        SnackBar(content: Text(l10n.mapMarkerDialogImageAuthorRequiredError)),
+      );
+      return;
+    }
+    if (isStreetArtMarker && _imageLicenseController.text.trim().isEmpty) {
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(l10n.mapMarkerDialogImageLicenseRequiredError)),
       );
       return;
     }
 
-    final activationRadius =
-        double.tryParse(_activationRadiusController.text.trim()) ?? 50;
-    final category = _categoryController.text.trim();
-    final markerType = _markerType.name;
-    final existingMetadata =
-        widget.marker?.metadata ?? const <String, dynamic>{};
-    final existingClientNonce =
-        existingMetadata['clientNonce']?.toString().trim();
-    final existingClientCreatedAtMs = existingMetadata['clientCreatedAtMs'];
-
-    final artworkId = _subjectType == MarkerSubjectType.artwork
-        ? _subject?.id
-        : (_linkedArtwork?.id ?? _linkedArtworkId);
-    final subjectSubtitleRaw = _subject?.subtitle.trim() ?? '';
-    final metadata = <String, dynamic>{
-      'subjectType': _subjectType.name,
-      'subjectLabel': _subjectType.label,
-      if (_subject != null) ...{
-        'subjectId': _subject!.id,
-        'subjectTitle': _subject!.title,
-        if (_subjectType == MarkerSubjectType.exhibition) ...{
-          'exhibitionId': _subject!.id,
-          'exhibitionTitle': _subject!.title,
-        },
-        if (subjectSubtitleRaw.isNotEmpty)
-          'subjectSubtitle': _truncateMetadataText(
-            subjectSubtitleRaw,
-            _subjectSubtitleMetadataMaxLength,
-          ),
-      },
-      if ((_linkedArtwork?.id ?? _linkedArtworkId)?.trim().isNotEmpty ==
-          true) ...{
-        'linkedArtworkId': _linkedArtwork?.id ?? _linkedArtworkId,
-        if (_linkedArtwork != null) 'linkedArtworkTitle': _linkedArtwork!.title,
-      },
-      if (coverImageUrl != null && coverImageUrl.trim().isNotEmpty)
-        'coverImageUrl': coverImageUrl.trim(),
-      if (_isCommunity) ...{
-        'isCommunity': true,
-        'community': 'community',
-      },
-      'visibility': _isPublic ? 'public' : 'private',
-      'clientNonce': widget.isNew
-          ? _draftClientNonce
-          : ((existingClientNonce != null && existingClientNonce.isNotEmpty)
-              ? existingClientNonce
-              : _draftClientNonce),
-      'clientCreatedAtMs':
-          existingClientCreatedAtMs ?? DateTime.now().millisecondsSinceEpoch,
-      if (widget.isNew) 'createdFrom': 'manage_markers',
-    };
-
-    final payload = <String, dynamic>{
-      'name': _nameController.text.trim(),
-      'description': _descriptionController.text.trim(),
-      'category': category.isEmpty ? _subjectType.defaultCategory : category,
-      // Backend DB constraint expects marker_type in {geolocation,image,qr,nfc}.
-      // The app-level semantic type (artwork/event/etc.) is stored in markerType.
-      'type': 'geolocation',
-      'markerType': markerType,
-      'latitude': lat,
-      'longitude': lng,
-      'artworkId': (artworkId ?? '').trim().isEmpty ? null : artworkId,
-      'metadata': metadata,
-      'activationRadius': activationRadius,
-      'requiresProximity': _requiresProximity,
-      'isPublic': _isPublic,
-      'isActive': _isActive,
-    };
-
-    if (_linkedArtworkCleared) {
-      payload['modelCID'] = null;
-      payload['modelURL'] = null;
-    } else if (_linkedArtwork != null) {
-      final modelCid = (_linkedArtwork!.model3DCID ?? '').trim();
-      final modelUrl = (_linkedArtwork!.model3DURL ?? '').trim();
-      if (modelCid.isNotEmpty) {
-        final cid = modelCid.toLowerCase();
-        final isCidV0 = cid.startsWith('qm') && modelCid.length >= 46;
-        // Keep client-side payload compatible with older server validators.
-        // CIDv1 is supported in some environments, but CIDv0 is the safest baseline.
-        if (isCidV0) payload['modelCID'] = modelCid;
-      }
-      if (modelUrl.isNotEmpty) {
-        payload['modelURL'] = StorageConfig.resolveUrl(modelUrl) ?? modelUrl;
-      }
-    }
-
-    final hasCid = (payload['modelCID'] ?? '').toString().trim().isNotEmpty;
-    final hasUrl = (payload['modelURL'] ?? '').toString().trim().isNotEmpty;
-    if (hasCid && hasUrl) {
-      payload['storageProvider'] = 'hybrid';
-    } else if (hasCid) {
-      payload['storageProvider'] = 'ipfs';
-    } else if (hasUrl) {
-      payload['storageProvider'] = 'http';
-    }
-
     setState(() => _saving = true);
     try {
+      String? coverImageUrl = _existingCoverImageUrl;
+      if (_coverImageBytes != null && _coverImageBytes!.isNotEmpty) {
+        coverImageUrl = await BackendApiService().uploadMarkerCoverImage(
+          fileBytes: _coverImageBytes!,
+          fileName: _coverImageFileName ?? 'street-art-cover.png',
+          fileType: _coverImageFileType ?? 'image',
+          walletAddress: context.read<WalletProvider>().currentWalletAddress,
+          source:
+              widget.isNew ? 'marker_editor_create' : 'marker_editor_update',
+        );
+
+        if (!mounted) return;
+        if (coverImageUrl == null || coverImageUrl.isEmpty) {
+          messenger.showKubusSnackBar(
+            SnackBar(content: Text(l10n.manageMarkersSaveFailed)),
+          );
+          return;
+        }
+      }
+
+      if (isStreetArtMarker &&
+          (coverImageUrl == null || coverImageUrl.trim().isEmpty)) {
+        messenger.showKubusSnackBar(
+          SnackBar(
+            content: Text(l10n.mapMarkerDialogStreetArtCoverRequiredError),
+          ),
+        );
+        return;
+      }
+
+      final activationRadius =
+          double.tryParse(_activationRadiusController.text.trim()) ?? 50;
+      final category = _categoryController.text.trim();
+      final markerType = _markerType.name;
+      final existingMetadata =
+          widget.marker?.metadata ?? const <String, dynamic>{};
+      final existingClientNonce =
+          existingMetadata['clientNonce']?.toString().trim();
+      final existingClientCreatedAtMs = existingMetadata['clientCreatedAtMs'];
+
+      final keepExistingArtworkId = !widget.isNew &&
+          !_subjectTypeChanged &&
+          !_subjectSelectionChanged &&
+          !_linkedArtworkChanged &&
+          !_linkedArtworkCleared;
+      final artworkId = keepExistingArtworkId
+          ? widget.marker?.artworkId
+          : _subjectType == MarkerSubjectType.artwork
+              ? (_subject?.id ?? _linkedArtworkId)
+              : (_linkedArtwork?.id ?? _linkedArtworkId);
+      final subjectSubtitleRaw = _subject?.subtitle.trim() ?? '';
+      final metadata = <String, dynamic>{...existingMetadata};
+      final updateSubjectMetadata =
+          widget.isNew || _subjectTypeChanged || _subjectSelectionChanged;
+      if (updateSubjectMetadata) {
+        metadata['subjectType'] = _subjectType.name;
+        metadata['subjectLabel'] = _subjectType.label;
+        if (_subject == null) {
+          for (final key in <String>[
+            'subjectId',
+            'subjectTitle',
+            'subjectSubtitle',
+            'exhibitionId',
+            'exhibitionTitle',
+          ]) {
+            metadata.remove(key);
+          }
+        } else {
+          metadata['subjectId'] = _subject!.id;
+          metadata['subjectTitle'] = _subject!.title;
+          if (subjectSubtitleRaw.isEmpty) {
+            metadata.remove('subjectSubtitle');
+          } else {
+            metadata['subjectSubtitle'] = _truncateMetadataText(
+              subjectSubtitleRaw,
+              _subjectSubtitleMetadataMaxLength,
+            );
+          }
+          if (_subjectType == MarkerSubjectType.exhibition) {
+            metadata['exhibitionId'] = _subject!.id;
+            metadata['exhibitionTitle'] = _subject!.title;
+          } else {
+            metadata.remove('exhibitionId');
+            metadata.remove('exhibitionTitle');
+          }
+        }
+      }
+      final updateLinkedArtworkMetadata = _linkedArtworkChanged ||
+          _linkedArtworkCleared ||
+          _subjectTypeChanged ||
+          _subjectSelectionChanged;
+      if (updateLinkedArtworkMetadata) {
+        final linkedArtworkId = _linkedArtwork?.id ?? _linkedArtworkId;
+        if ((linkedArtworkId ?? '').trim().isEmpty) {
+          metadata.remove('linkedArtworkId');
+          metadata.remove('linkedArtworkTitle');
+        } else {
+          metadata['linkedArtworkId'] = linkedArtworkId;
+          if (_linkedArtwork != null) {
+            metadata['linkedArtworkTitle'] = _linkedArtwork!.title;
+          }
+        }
+      }
+      metadata.addAll(<String, dynamic>{
+        if (coverImageUrl != null && coverImageUrl.trim().isNotEmpty)
+          'coverImageUrl': coverImageUrl.trim(),
+        if (_markerVariantKey != null) 'markerVariant': _markerVariantKey,
+        if (isStreetArtMarker) ...{
+          'artistName': _artistNameController.text.trim(),
+          if (_imageAuthorController.text.trim().isNotEmpty)
+            'imageAuthor': _imageAuthorController.text.trim(),
+          if (_imageLicenseController.text.trim().isNotEmpty)
+            'imageLicense': _imageLicenseController.text.trim(),
+          if (_imageAuthorController.text.trim().isNotEmpty &&
+              _imageLicenseController.text.trim().isNotEmpty)
+            'coverImageAttribution':
+                '${_imageAuthorController.text.trim()} / ${_imageLicenseController.text.trim()}',
+        },
+        if (_isCommunity) ...{
+          'isCommunity': true,
+          'community': 'community',
+        },
+        'visibility': _isPublic ? 'public' : 'private',
+        'clientNonce': widget.isNew
+            ? _draftClientNonce
+            : ((existingClientNonce != null && existingClientNonce.isNotEmpty)
+                ? existingClientNonce
+                : _draftClientNonce),
+        'clientCreatedAtMs':
+            existingClientCreatedAtMs ?? DateTime.now().millisecondsSinceEpoch,
+        if (widget.isNew) 'createdFrom': 'manage_markers',
+      });
+      if (!_isCommunity) {
+        metadata.remove('isCommunity');
+        metadata.remove('community');
+      }
+      if (isStreetArtMarker && _artistNameController.text.trim().isEmpty) {
+        const names = ['artistName', 'artist_name', 'artist'];
+        names.forEach(metadata.remove);
+        // Older records keep the same names one level down.
+        for (final key in const ['metadata', 'meta']) {
+          final inner = metadata[key];
+          if (inner is Map) {
+            metadata[key] = <String, dynamic>{...inner}
+              ..removeWhere((name, _) => names.contains(name));
+          }
+        }
+      }
+      // The server lays these details over the stored ones: what was taken out
+      // here is sent as nothing, or the old value would stay.
+      for (final key in existingMetadata.keys) {
+        if (!metadata.containsKey(key)) metadata[key] = null;
+      }
+      final payload = <String, dynamic>{
+        'name': _nameController.text.trim(),
+        'description': _descriptionController.text.trim(),
+        'category': category.isEmpty ? _subjectType.defaultCategory : category,
+        // Backend DB constraint expects marker_type in {geolocation,image,qr,nfc}.
+        // The app-level semantic type (artwork/event/etc.) is stored in markerType.
+        'type': 'geolocation',
+        'markerType': markerType,
+        'latitude': lat,
+        'longitude': lng,
+        'artworkId': (artworkId ?? '').trim().isEmpty ? null : artworkId,
+        'metadata': metadata,
+        'activationRadius': activationRadius,
+        'requiresProximity': _requiresProximity,
+        'isPublic': _isPublic,
+        'isActive': _isActive,
+      };
+
+      if (_linkedArtworkCleared) {
+        payload['modelCID'] = null;
+        payload['modelURL'] = null;
+      } else if (_linkedArtwork != null) {
+        final modelCid = (_linkedArtwork!.model3DCID ?? '').trim();
+        final modelUrl = (_linkedArtwork!.model3DURL ?? '').trim();
+        if (modelCid.isNotEmpty) {
+          final cid = modelCid.toLowerCase();
+          final isCidV0 = cid.startsWith('qm') && modelCid.length >= 46;
+          // Keep client-side payload compatible with older server validators.
+          // CIDv1 is supported in some environments, but CIDv0 is the safest baseline.
+          if (isCidV0) payload['modelCID'] = modelCid;
+        }
+        if (modelUrl.isNotEmpty) {
+          payload['modelURL'] = StorageConfig.resolveUrl(modelUrl) ?? modelUrl;
+        }
+      }
+
+      final hasCid = (payload['modelCID'] ?? '').toString().trim().isNotEmpty;
+      final hasUrl = (payload['modelURL'] ?? '').toString().trim().isNotEmpty;
+      if (hasCid && hasUrl) {
+        payload['storageProvider'] = 'hybrid';
+      } else if (hasCid) {
+        payload['storageProvider'] = 'ipfs';
+      } else if (hasUrl) {
+        payload['storageProvider'] = 'http';
+      }
+
       ArtMarker? saved;
       if (widget.isNew) {
         saved = await provider.createMarker(payload);
@@ -880,12 +970,22 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         return;
       }
 
+      _savedSnapshot = _currentSnapshot();
+      _deleteFailed = false;
+
       final prevMarker = widget.marker;
       final prevExhibitionId = prevMarker?.isExhibitionSubject == true
           ? (prevMarker?.subjectId ?? prevMarker?.resolvedExhibitionSummary?.id)
           : prevMarker?.resolvedExhibitionSummary?.id;
-      final nextExhibitionId =
-          _subjectType == MarkerSubjectType.exhibition ? _subject?.id : null;
+      // A link nobody touched stays, also when its exhibition is not among the
+      // records that were read.
+      final subjectUntouched =
+          !widget.isNew && !_subjectTypeChanged && !_subjectSelectionChanged;
+      final nextExhibitionId = subjectUntouched
+          ? prevExhibitionId
+          : _subjectType == MarkerSubjectType.exhibition
+              ? _subject?.id
+              : null;
       final nextLinkedArtworkId =
           (_linkedArtwork?.id ?? _linkedArtworkId ?? '').trim();
       final shouldSyncExhibitionLink = exhibitionsProvider != null &&
@@ -1023,15 +1123,18 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       final ok = await markerProvider.deleteMarker(marker.id);
       if (!mounted) return;
       if (!ok) {
-        messenger.showKubusSnackBar(
-            SnackBar(content: Text(l10n.manageMarkersDeleteFailed)));
+        // Said once, on the page itself.
+        setState(() {
+          _deleteFailed = true;
+          _reveal++;
+        });
         return;
       }
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.manageMarkersDeletedToast)));
       widget.onDeleted?.call();
       widget.onClose?.call();
-      if (!widget.showHeader) {
+      if (widget.onClose == null && !widget.hosted) {
         Navigator.of(context).maybePop();
       }
     } finally {
@@ -1042,221 +1145,505 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Shared InputDecoration matching Creator Design Kit styling
-  // ---------------------------------------------------------------------------
+  Future<void> _requestClose() async {
+    if (_saving) {
+      ScaffoldMessenger.maybeOf(context)?.showKubusSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.creatorStillSaving),
+        ),
+      );
+      return;
+    }
+    if (_dirty && !await CreatorUnsavedGuard.askToLeave(context)) return;
+    if (!mounted) return;
+    _savedSnapshot = _currentSnapshot();
+    final close = widget.onClose;
+    if (close != null) {
+      close();
+    } else {
+      await Navigator.of(context).maybePop();
+    }
+  }
+
+  String? get _institutionVariantStem {
+    if (_markerType != ArtMarkerType.institution) return null;
+    if (_markerVariantKey != null) {
+      final dash = _markerVariantKey!.lastIndexOf('-');
+      final stem = dash < 0 ? '' : _markerVariantKey!.substring(0, dash);
+      if (stem == 'institution' || stem == 'artsCentre') return stem;
+    }
+    final marker = widget.marker;
+    if (marker?.type == ArtMarkerType.institution) {
+      final resolved = MarkerModel.forMarker(marker!).key;
+      final dash = resolved.lastIndexOf('-');
+      final stem = dash < 0 ? '' : resolved.substring(0, dash);
+      return stem == 'institution' || stem == 'artsCentre' ? stem : null;
+    }
+    return 'institution';
+  }
+
+  Widget _variantPicker(AppLocalizations l10n, String stem) {
+    final keys = <String>['$stem-1', '$stem-2', '$stem-3'];
+    final selected = _markerVariantKey ?? keys.first;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = KubusFamilyColors.of(context).ink;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CreatorLabel(l10n.manageMarkersDrawingOnMap),
+        const SizedBox(height: KubusSpace.s8),
+        FutureBuilder<MarkerModelSheet>(
+          future: MarkerModelSheet.load(dark),
+          initialData: MarkerModelSheet.cached(dark),
+          builder: (context, snapshot) {
+            final sheet = snapshot.data;
+            if (sheet == null) return const SizedBox.shrink();
+            return Semantics(
+              key: const Key('marker_variant_choice'),
+              container: true,
+              explicitChildNodes: true,
+              label: l10n.manageMarkersDrawingOnMap,
+              child: Wrap(
+                spacing: KubusSpace.s8,
+                runSpacing: KubusSpace.s8,
+                children: [
+                  for (var index = 0; index < keys.length; index++)
+                    Builder(
+                      builder: (context) {
+                        final key = keys[index];
+                        final isSelected = selected == key;
+                        void choose() =>
+                            setState(() => _markerVariantKey = key);
+                        return Semantics(
+                          key: Key('marker_variant_option_${index + 1}'),
+                          label: l10n.manageMarkersDrawingNumber(index + 1),
+                          button: true,
+                          selected: isSelected,
+                          inMutuallyExclusiveGroup: true,
+                          onTap: choose,
+                          child: ExcludeSemantics(
+                            child: InkWell(
+                              key: Key('marker_variant_drawing_${index + 1}'),
+                              onTap: choose,
+                              child: SizedBox.square(
+                                dimension: 55,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    border: isSelected
+                                        ? KubusBorders.outline(ink, width: 2)
+                                        : null,
+                                  ),
+                                  child: Padding(
+                                    padding: EdgeInsets.all(
+                                      isSelected ? 2 : 0,
+                                    ),
+                                    child: sheet.drawing('$key-mid'),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _subjectLink(AppLocalizations l10n, String typeLabel) {
+    final subjectOptions =
+        _subjectOptionsByType[_subjectType] ?? const <MarkerSubjectOption>[];
+    final required = _subjectSelectionRequired(_subjectType);
+    final storedTitle =
+        widget.isNew || _subjectTypeChanged || _subjectSelectionChanged
+            ? ''
+            : (widget.marker?.subjectTitle ??
+                    widget.marker?.resolvedExhibitionSummary?.title ??
+                    '')
+                .trim();
+    final title = _subject?.title ??
+        (storedTitle.isEmpty ? l10n.manageMarkersNotLinked : storedTitle);
+    final failed = _subjectData?.failed ?? const <MarkerSubjectType>{};
+    final readFailed =
+        required && !_refreshingSubjects && failed.contains(_subjectType);
+    // The works that carry a 3D model come from another read than the record.
+    final arReadFailed = !readFailed &&
+        _showOptionalArAsset(_subjectType) &&
+        !_refreshingSubjects &&
+        failed.contains(MarkerSubjectType.artwork);
+    // The marker's own word for its linked work, while that work is not among
+    // those read here and the person has chosen nothing else.
+    final storedArTitle = _linkedArtworkId == null ||
+            _linkedArtworkChanged ||
+            _linkedArtworkCleared
+        ? ''
+        : (widget.marker?.metadata?['linkedArtworkTitle'] ?? '')
+            .toString()
+            .trim();
+    void clearArAsset() => setState(() {
+          _linkedArtworkCleared = true;
+          _linkedArtworkChanged = true;
+          _linkedArtwork = null;
+          _linkedArtworkId = null;
+        });
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(child: CreatorLabel(l10n.mapMarkerLinkExisting)),
+            if (!readFailed && !arReadFailed)
+              HomeSquare(
+                KubusGlyph.refresh,
+                l10n.mapMarkerDialogRefreshSubjectsTooltip,
+                () => unawaited(_refreshSubjects(force: true)),
+              ),
+          ],
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        if (required)
+          if (subjectOptions.isEmpty) ...[
+            if (storedTitle.isNotEmpty) Text(storedTitle),
+            if (storedTitle.isNotEmpty && readFailed)
+              const SizedBox(height: KubusSpace.s13),
+            if (readFailed)
+              HomeMessage(
+                l10n.commonDidNotLoad,
+                retry: () => unawaited(_refreshSubjects(force: true)),
+              )
+            else if (storedTitle.isEmpty)
+              Text(_refreshingSubjects
+                  ? l10n.commonLoading
+                  : l10n.mapMarkerDialogNoSubjectsAvailable(typeLabel)),
+          ] else ...[
+            // A failed refresh keeps what was read before, and says so.
+            if (readFailed) ...[
+              HomeMessage(
+                l10n.commonDidNotLoad,
+                retry: () => unawaited(_refreshSubjects(force: true)),
+              ),
+              const SizedBox(height: KubusSpace.s13),
+            ],
+            CreatorPickBox<MarkerSubjectOption>(
+              label: l10n.mapMarkerDialogSubjectRequiredLabel(typeLabel),
+              value: _subject,
+              text: title,
+              onPick: () async {
+                final picked = await _pickOption(
+                  l10n: l10n,
+                  title: l10n.manageMarkersPickSubjectTitle(typeLabel),
+                  hintText: l10n.manageMarkersSearchSubjectsHint,
+                  options: subjectOptions,
+                  selected: _subject,
+                );
+                if (!mounted || picked == null) return;
+                _applySubjectSelection(picked);
+              },
+            ),
+          ]
+        else
+          Text(
+            _isStreetArtSelection
+                ? l10n.mapMarkerDialogStreetArtHint
+                : l10n.mapMarkerDialogMiscHint,
+          ),
+        if (_showOptionalArAsset(_subjectType)) ...[
+          const SizedBox(height: KubusSpace.s13),
+          if (_arEnabledArtworks.isEmpty) ...[
+            if (storedArTitle.isNotEmpty) ...[
+              CreatorLabel(l10n.mapMarkerDialogLinkedArAssetTitle),
+              const SizedBox(height: KubusSpace.s8),
+              Text(storedArTitle),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: CreatorLink(
+                  label: l10n.manageMarkersClearSelectionTooltip,
+                  onPressed: clearArAsset,
+                ),
+              ),
+            ],
+            if (arReadFailed)
+              HomeMessage(
+                l10n.commonDidNotLoad,
+                retry: () => unawaited(_refreshSubjects(force: true)),
+              )
+            else if (storedArTitle.isEmpty &&
+                !_refreshingSubjects &&
+                !readFailed)
+              Text(l10n.mapMarkerDialogNoArEnabledArtworksHint),
+          ] else ...[
+            if (arReadFailed) ...[
+              HomeMessage(
+                l10n.commonDidNotLoad,
+                retry: () => unawaited(_refreshSubjects(force: true)),
+              ),
+              const SizedBox(height: KubusSpace.s13),
+            ],
+            CreatorPickBox<Artwork>(
+              label: l10n.mapMarkerDialogLinkedArAssetTitle,
+              value: _linkedArtwork,
+              named: storedArTitle.isNotEmpty,
+              text: _linkedArtwork?.title ??
+                  (storedArTitle.isEmpty
+                      ? l10n.manageMarkersPickArAssetPlaceholder
+                      : storedArTitle),
+              clearLabel: l10n.manageMarkersClearSelectionTooltip,
+              onClear: _linkedArtworkId == null ? null : clearArAsset,
+              onPick: () async {
+                final options = _arEnabledArtworks
+                    .map((artwork) => MarkerSubjectOption(
+                          type: MarkerSubjectType.artwork,
+                          id: artwork.id,
+                          title: artwork.title,
+                          subtitle: artwork.description,
+                        ))
+                    .toList(growable: false);
+                final selected = options
+                    .where((option) => option.id == _linkedArtworkId)
+                    .firstOrNull;
+                final picked = await _pickOption(
+                  l10n: l10n,
+                  title: l10n.manageMarkersPickArAssetTitle,
+                  hintText: l10n.manageMarkersSearchArAssetsHint,
+                  options: options,
+                  selected: selected,
+                );
+                if (!mounted || picked == null) return;
+                setState(() {
+                  _linkedArtworkCleared = false;
+                  _linkedArtworkChanged = true;
+                  _linkedArtworkId = picked.id;
+                  _linkedArtwork =
+                      findArtworkById(_arEnabledArtworks, picked.id);
+                });
+              },
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _coverFields(AppLocalizations l10n) {
+    final colors = KubusFamilyColors.of(context);
+    Widget? existing;
+    if (_coverImageBytes != null) {
+      existing = Image.memory(
+        _coverImageBytes!,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      );
+    } else if (_existingCoverImageUrl != null) {
+      final url = StorageConfig.resolveUrl(_existingCoverImageUrl!) ??
+          _existingCoverImageUrl!;
+      existing = Image.network(
+        url,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l10n.mapMarkerCoverNeeded,
+            style: KubusFamilyType.of(context).rowTitle),
+        const SizedBox(height: KubusSpace.s8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox.square(
+              dimension: 112,
+              child: ColoredBox(
+                color: colors.photo,
+                child: existing ?? const SizedBox.shrink(),
+              ),
+            ),
+            const SizedBox(width: KubusSpace.s13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CreatorLink(
+                    label: _coverImageBytes == null &&
+                            _existingCoverImageUrl == null
+                        ? l10n.mapMarkerDialogUploadCover
+                        : l10n.commonChange,
+                    onPressed: _pickCoverImage,
+                    icon: KubusGlyph.camera,
+                  ),
+                  if (_coverImageFileName != null)
+                    Text(_coverImageFileName!,
+                        style: KubusFamilyType.of(context).small),
+                  if (_coverImageBytes != null)
+                    CreatorLink(
+                      label: l10n.commonRemove,
+                      onPressed: _clearCoverImageSelection,
+                      icon: KubusGlyph.close,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        CreatorTextBox(
+          label: l10n.mapMarkerDialogArtistNameLabel,
+          hint: l10n.mapMarkerDialogArtistNameHint,
+          controller: _artistNameController,
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        CreatorTextBox(
+          label: l10n.mapMarkerDialogImageAuthorLabel,
+          hint: l10n.mapMarkerDialogImageAuthorHint,
+          controller: _imageAuthorController,
+          validator: (value) => value?.trim().isNotEmpty == true
+              ? null
+              : l10n.mapMarkerDialogImageAuthorRequiredError,
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        CreatorTextBox(
+          label: l10n.mapMarkerDialogImageLicenseLabel,
+          hint: l10n.mapMarkerDialogImageLicenseHint,
+          controller: _imageLicenseController,
+          validator: (value) => value?.trim().isNotEmpty == true
+              ? null
+              : l10n.mapMarkerDialogImageLicenseRequiredError,
+        ),
+      ],
+    );
+  }
+
+  Widget _editorForm(AppLocalizations l10n) {
+    final subjectTypeLabel = markerSubjectLabel(l10n, _subjectType);
+    final lat = double.tryParse(_latController.text.trim());
+    final lng = double.tryParse(_lngController.text.trim());
+    final markerPosition =
+        lat != null && lng != null && _validateLatLng(lat, lng)
+            ? LatLng(lat, lng)
+            : _position;
+    final stem = _institutionVariantStem;
+    final streetArt = _isStreetArtSelection;
+    return MarkerComposer(
+      formKey: _formKey,
+      subject: _subjectType,
+      types: _allowedSubjectTypes,
+      changeSubject: _applySubjectType,
+      variant: stem == null ? null : _variantPicker(l10n, stem),
+      layer: _markerType,
+      layers: _allowedMarkerTypes,
+      changeLayer: (type) => setState(() {
+        _markerType = type;
+        if (type == ArtMarkerType.institution && _markerVariantKey == null) {
+          _markerVariantKey = 'institution-1';
+        }
+      }),
+      title: _nameController,
+      description: _descriptionController,
+      category: _categoryController,
+      link: _subjectLink(l10n, subjectTypeLabel),
+      cover: streetArt ? _coverFields(l10n) : null,
+      placement: CreatorPlaceMap(point: markerPosition, onPick: _setPosition),
+      coordinates:
+          '${markerPosition.latitude.toStringAsFixed(4)}, ${markerPosition.longitude.toStringAsFixed(4)}',
+      manual: MarkerCoordinates(
+        lat: _latController,
+        lng: _lngController,
+        onChanged: (_) => _syncCoordinateFields(),
+      ),
+      radius: _activationRadiusController,
+      flags: markerFlags(
+        l10n,
+        active: _isActive,
+        public: _isPublic,
+        community: _isCommunity,
+        proximity: _requiresProximity,
+        publish: (value) => setState(() => _isActive = value),
+        visibility: (value) => setState(() => _isPublic = value),
+        collaborate: (value) => setState(() => _isCommunity = value),
+        requireNearby: (value) => setState(() => _requiresProximity = value),
+      ),
+      submitLabel:
+          widget.isNew ? l10n.mapMarkerAdd : l10n.manageMarkersSaveButton,
+      submit: _saving ? null : _save,
+      showHeader: false,
+      scrollable: false,
+      gutter: false,
+    );
+  }
+
+  void _syncCoordinateFields() {
+    final lat = double.tryParse(_latController.text.trim());
+    final lng = double.tryParse(_lngController.text.trim());
+    if (lat == null || lng == null || !_validateLatLng(lat, lng)) return;
+    _position = LatLng(lat, lng);
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final tileProviders = context.read<TileProviders>();
-    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-
-    final lat = double.tryParse(_latController.text.trim());
-    final lng = double.tryParse(_lngController.text.trim());
-    final markerPosition =
-        (lat != null && lng != null && _validateLatLng(lat, lng))
-            ? LatLng(lat, lng)
-            : _position;
-
-    final subjectTypeLabel = markerSubjectLabel(l10n, _subjectType);
-    final subjectOptions =
-        _subjectOptionsByType[_subjectType] ?? const <MarkerSubjectOption>[];
-    final requiredSubject = _subjectSelectionRequired(_subjectType);
-    final t = KubusFamilyType.of(context);
-    return AbsorbPointer(
-        absorbing: _saving,
-        child: MarkerComposer(
-            formKey: _formKey,
-            close: widget.showHeader ? widget.onClose : null,
-            onDelete: widget.isNew ? null : _delete,
-            subject: _subjectType,
-            types: _allowedSubjectTypes,
-            changeSubject: _applySubjectType,
-            layer: _markerType,
-            layers: _allowedMarkerTypes,
-            changeLayer: (value) => setState(() => _markerType = value),
-            title: _nameController,
-            description: _descriptionController,
-            category: _categoryController,
-            link: MarkerDisclosure(
-                key: ValueKey(_subjectType),
-                label: l10n.mapMarkerLinkExisting,
-                open: requiredSubject,
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(children: [
-                        Expanded(
-                            child: Text(l10n.mapMarkerDialogAttachHint,
-                                style: t.small)),
-                        MarkerRefresh(
-                            refreshing: _refreshingSubjects,
-                            refresh: () => _refreshSubjects(force: true))
-                      ]),
-                      if (!requiredSubject)
-                        MarkerLinkOptions(
-                            types: _allowedSubjectTypes,
-                            select: _applySubjectType),
-                      if (requiredSubject)
-                        if (subjectOptions.isEmpty)
-                          Text(
-                              l10n.mapMarkerDialogNoSubjectsAvailable(
-                                  subjectTypeLabel),
-                              style: t.body)
-                        else
-                          ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                  _subject?.title ??
-                                      l10n.mapMarkerDialogSelectSubjectToast,
-                                  style: t.control),
-                              subtitle: _subject == null
-                                  ? null
-                                  : Text(_subject!.subtitle, style: t.small),
-                              onTap: () async {
-                                final picked = await _pickOption(
-                                  l10n: l10n,
-                                  title: l10n.manageMarkersPickSubjectTitle(
-                                      subjectTypeLabel),
-                                  hintText:
-                                      l10n.manageMarkersSearchSubjectsHint,
-                                  options: subjectOptions,
-                                  selected: _subject,
-                                );
-                                if (!mounted || picked == null) return;
-                                _applySubjectSelection(picked);
-                              })
-                      else
-                        Text(
-                            _isStreetArtSelection
-                                ? l10n.mapMarkerDialogStreetArtHint
-                                : l10n.mapMarkerDialogMiscHint,
-                            style: t.body),
-                      if (_showOptionalArAsset(_subjectType))
-                        if (_arEnabledArtworks.isEmpty)
-                          Text(l10n.mapMarkerDialogNoArEnabledArtworksHint,
-                              style: t.body)
-                        else
-                          ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                  _linkedArtwork?.title ??
-                                      l10n.manageMarkersPickArAssetPlaceholder,
-                                  style: t.control),
-                              subtitle: Text(
-                                  l10n.mapMarkerDialogLinkedArAssetTitle,
-                                  style: t.small),
-                              trailing: (_linkedArtworkId ?? '').isEmpty
-                                  ? null
-                                  : IconButton(
-                                      tooltip: l10n
-                                          .manageMarkersClearSelectionTooltip,
-                                      icon: const KubusIcon(KubusGlyph.close),
-                                      onPressed: () => setState(() {
-                                            _linkedArtworkCleared = true;
-                                            _linkedArtwork = null;
-                                            _linkedArtworkId = null;
-                                          })),
-                              onTap: () async {
-                                final options = _arEnabledArtworks
-                                    .map(
-                                      (a) => MarkerSubjectOption(
-                                        type: MarkerSubjectType.artwork,
-                                        id: a.id,
-                                        title: a.title,
-                                        subtitle: a.description,
-                                      ),
-                                    )
-                                    .toList(growable: false);
-                                final selected = (_linkedArtworkId ?? '')
-                                        .trim()
-                                        .isEmpty
-                                    ? null
-                                    : options
-                                        .where((o) => o.id == _linkedArtworkId)
-                                        .cast<MarkerSubjectOption?>()
-                                        .firstOrNull;
-
-                                final picked = await _pickOption(
-                                  l10n: l10n,
-                                  title: l10n.manageMarkersPickArAssetTitle,
-                                  hintText:
-                                      l10n.manageMarkersSearchArAssetsHint,
-                                  options: options,
-                                  selected: selected,
-                                );
-                                if (!mounted || picked == null) return;
-                                setState(() {
-                                  _linkedArtworkCleared = false;
-                                  _linkedArtworkId = picked.id;
-                                  _linkedArtwork = findArtworkById(
-                                      _arEnabledArtworks, picked.id);
-                                });
-                              }),
-                    ])),
-            cover: _isStreetArtSelection
-                ? MarkerCover(
-                    bytes: _coverImageBytes,
-                    pick: _pickCoverImage,
-                    remove: _clearCoverImageSelection,
-                    existing: _existingCoverImageUrl == null
-                        ? null
-                        : Image.network(
-                            StorageConfig.resolveUrl(_existingCoverImageUrl!) ??
-                                _existingCoverImageUrl!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
-                                const SizedBox.shrink()))
-                : null,
-            placement: ArtMapView(
-              initialCenter: markerPosition,
-              initialZoom: 15,
-              minZoom: 3,
-              maxZoom: 24,
-              isDarkMode: isDarkMode,
-              styleAsset: tileProviders.mapStyleAsset(isDarkMode: isDarkMode),
-              onMapCreated: (controller) {
-                _mapController = controller;
-                _styleReady = false;
-              },
-              onStyleLoaded: () {
-                unawaited(
-                  _handleMapStyleLoaded(
-                    scheme: scheme,
-                  ).then((_) => _syncEditorPositionOnMap()),
-                );
-              },
-              onMapClick: (_, point) {
-                setState(() {
-                  _position = point;
-                  _latController.text = point.latitude.toStringAsFixed(6);
-                  _lngController.text = point.longitude.toStringAsFixed(6);
-                });
-                unawaited(_syncEditorPositionOnMap());
-              },
-              rotateGesturesEnabled: false,
-              compassEnabled: false,
+    final listeners = Listenable.merge(<Listenable>[
+      _nameController,
+      _descriptionController,
+      _categoryController,
+      _latController,
+      _lngController,
+      _activationRadiusController,
+      _artistNameController,
+      _imageAuthorController,
+      _imageLicenseController,
+    ]);
+    return ListenableBuilder(
+      listenable: listeners,
+      builder: (context, _) => CreatorUnsavedGuard(
+        dirty: _dirty,
+        busy: _saving,
+        onLeft: () => _savedSnapshot = _currentSnapshot(),
+        child: CreatorFrame(
+          title: widget.isNew
+              ? l10n.manageMarkersNewButton
+              : l10n.manageMarkersEditTitle,
+          steps: const <CreatorStep>[],
+          current: 0,
+          onStep: (_) {},
+          hosted: widget.hosted,
+          closeLabel: l10n.commonClose,
+          showClose: false,
+          reveal: _reveal,
+          onBack: _requestClose,
+          footer: widget.isNew
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_deleteFailed) ...[
+                      CreatorProblem(l10n.manageMarkersDeleteFailed),
+                      const SizedBox(height: KubusSpace.s13),
+                    ],
+                    CreatorButton(
+                      label: l10n.manageMarkersDeleteButton,
+                      onPressed: _saving ? null : _delete,
+                      filled: false,
+                      destructive: true,
+                      icon: KubusGlyph.trash,
+                    ),
+                  ],
+                ),
+          children: <Widget>[
+            AbsorbPointer(
+              absorbing: _saving,
+              child: _editorForm(l10n),
             ),
-            coordinates: markerCoordinateText(markerPosition),
-            manual: MarkerCoordinates(
-                lat: _latController,
-                lng: _lngController,
-                onChanged: (_) => _updatePositionFromFields()),
-            radius: _activationRadiusController,
-            flags: markerFlags(l10n,
-                active: _isActive,
-                public: _isPublic,
-                community: _isCommunity,
-                proximity: _requiresProximity,
-                publish: (v) => setState(() => _isActive = v),
-                visibility: (v) => setState(() => _isPublic = v),
-                collaborate: (v) => setState(() => _isCommunity = v),
-                requireNearby: (v) => setState(() => _requiresProximity = v)),
-            submitLabel:
-                widget.isNew ? l10n.mapMarkerAdd : l10n.manageMarkersSaveButton,
-            submit: _save));
+          ],
+        ),
+      ),
+    );
   }
 }
 

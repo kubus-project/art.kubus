@@ -20,7 +20,11 @@ import 'states/kubus_product_states.dart';
 /// On a wide page the words stand on the content line, beside the title word.
 class PublicEntityNotFoundBody extends StatelessWidget {
   const PublicEntityNotFoundBody(
-      {super.key, this.sentence, this.onOpenMap, this.onAccountChanged});
+      {super.key,
+      this.sentence,
+      this.onOpenMap,
+      this.onAccountChanged,
+      this.showBack = true});
 
   /// Reads the record again, once for each change of account: it may be the
   /// new account's to see.
@@ -32,6 +36,9 @@ class PublicEntityNotFoundBody extends StatelessWidget {
 
   /// Defaults to the map tab.
   final VoidCallback? onOpenMap;
+
+  /// Off when a workspace or body host already provides Back.
+  final bool showBack;
 
   static final RegExp _brandWord = RegExp(
     r'\bkubus(?:u)?\b',
@@ -65,7 +72,7 @@ class PublicEntityNotFoundBody extends StatelessWidget {
 
   /// Inside the desktop shell there are no tabs to go back to: the shell
   /// opens the map itself.
-  static void _openMap(BuildContext context) {
+  static void openMap(BuildContext context) {
     final shell = DesktopShellScope.of(context)?.openPlace;
     if (shell != null) {
       shell(KubusPlace.map);
@@ -82,7 +89,9 @@ class PublicEntityNotFoundBody extends StatelessWidget {
     final message = l10n.publicEntityNotFoundMessage;
     final cut = message.indexOf('. ') + 1;
     // The rail's Back already leaves the page (R65).
-    final canGoBack = !KubusIslandScope.railHasBackOf(context) &&
+    final canGoBack = showBack &&
+        !KubusIslandScope.railHasBackOf(context) &&
+        DesktopShellScope.of(context) == null &&
         (Navigator.maybeOf(context)?.canPop() ?? false);
 
     final words = Column(
@@ -107,7 +116,7 @@ class PublicEntityNotFoundBody extends StatelessWidget {
           children: [
             KubusStateAction(
               label: l10n.commonOpenMap,
-              onPressed: onOpenMap ?? () => _openMap(context),
+              onPressed: onOpenMap ?? () => openMap(context),
             ),
             if (canGoBack)
               KubusStateAction(

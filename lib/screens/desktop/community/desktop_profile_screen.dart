@@ -1740,7 +1740,9 @@ class _ProfileScreenState extends State<ProfileScreen>
       kind: KubusEntityKind.collection,
       imageUrl: card.imageUrl,
       title: card.title,
-      subtitle: l10n.userProfileArtworksCountLabel(card.artworkCount),
+      subtitle: card.artworkCount == null
+          ? null
+          : l10n.userProfileArtworksCountLabel(card.artworkCount!),
       meta: card.description,
       onTap: (card.id != null && card.id!.isNotEmpty)
           ? () => _openDesktopShellAwareScreen(

@@ -1,6 +1,7 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:art_kubus/widgets/artist_badge.dart';
+import 'package:art_kubus/widgets/profile/profile_facts.dart';
+import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -27,11 +28,26 @@ const List<Map<String, dynamic>> _collections = <Map<String, dynamic>>[
   },
 ];
 
+const List<Map<String, dynamic>> _events = <Map<String, dynamic>>[
+  <String, dynamic>{'id': 'event-open', 'title': 'Open Studio Night'},
+];
+
+/// The authored works wall: the public-art wall carries its own title.
+final Finder _authoredWall = find.byWidgetPredicate(
+  (widget) => widget is ProfileArtworkWallSection && widget.title == null,
+);
+
+/// The role as the identity says it.
+Finder _roleInIdentity(String role) => find.descendant(
+      of: find.byType(ProfileFactsIdentity),
+      matching: find.textContaining(role),
+    );
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   AppLocalizations l10nOf(WidgetTester tester) => AppLocalizations.of(
-        tester.element(find.byType(ProfileIdentityBlock).first),
+        tester.element(find.byType(ProfileFactsIdentity)),
       )!;
 
   testWidgets(
@@ -43,6 +59,7 @@ void main() {
       user: ProfileFixtures.user(),
       artistArtworks: _authoredWorks,
       artistCollections: _collections,
+      artistEvents: _events,
       size: const Size(390, 9000),
     );
     final l10n = l10nOf(tester);
@@ -51,7 +68,9 @@ void main() {
     expect(find.text('Head of Flowers'), findsWidgets);
     expect(find.text(l10n.userProfileArtistHighlightsTitle), findsNothing);
     expect(find.text(l10n.settingsRoleArtistTitle), findsNothing);
+    expect(_roleInIdentity(l10n.peopleRoleArtist), findsNothing);
     expect(find.text(l10n.userProfileEventsTitle), findsNothing);
+    expect(find.text('Open Studio Night'), findsNothing);
   });
 
   testWidgets(
@@ -72,6 +91,7 @@ void main() {
     expect(find.text('Head of Flowers'), findsWidgets);
     expect(find.text(l10n.userProfileArtistPortfolioTitle), findsNothing);
     expect(find.text(l10n.settingsRoleArtistTitle), findsNothing);
+    expect(_roleInIdentity(l10n.peopleRoleArtist), findsNothing);
   });
 
   testWidgets('mobile artist keeps the artist highlights, label and events',
@@ -82,17 +102,20 @@ void main() {
       user: ProfileFixtures.user(isArtist: true),
       artistArtworks: _authoredWorks,
       artistCollections: _collections,
+      artistEvents: _events,
       size: const Size(390, 9000),
     );
     final l10n = l10nOf(tester);
 
-    expect(find.text(l10n.userProfileArtistHighlightsTitle), findsOneWidget);
+    expect(_authoredWall, findsOneWidget);
+    expect(_roleInIdentity(l10n.peopleRoleArtist), findsOneWidget);
+    expect(find.text('Open Studio Night'), findsOneWidget);
     expect(find.text(l10n.userProfileEventsTitle), findsWidgets);
     expect(find.text('Lala Pilot Work'), findsWidgets);
     expect(find.text('Head of Flowers'), findsWidgets);
   });
 
-  testWidgets('desktop artist keeps the artist portfolio and role badge',
+  testWidgets('desktop artist keeps the artist works and says the role once',
       (tester) async {
     await pumpProfileSurface(
       tester,
@@ -105,8 +128,9 @@ void main() {
     );
     final l10n = l10nOf(tester);
 
-    expect(find.text(l10n.userProfileArtistPortfolioTitle), findsOneWidget);
-    expect(find.byType(ArtistBadge), findsOneWidget);
+    expect(_authoredWall, findsOneWidget);
+    expect(_roleInIdentity(l10n.peopleRoleArtist), findsOneWidget);
+    expect(find.byType(ArtistBadge), findsNothing);
     expect(find.text(l10n.settingsRoleArtistTitle), findsNothing);
     expect(find.text('Lala Pilot Work'), findsWidgets);
   });
@@ -128,6 +152,7 @@ void main() {
       find.text(l10n.userProfileNoItemsTitle(l10n.userProfileArtworksTitle)),
       findsNothing,
     );
+    expect(_authoredWall, findsNothing);
   });
 
   testWidgets(
@@ -146,6 +171,7 @@ void main() {
     expect(find.text('Head of Flowers'), findsWidgets);
     expect(find.text(l10n.userProfileNoCreatorContentTitle), findsNothing);
     expect(find.text(l10n.userProfileArtistPortfolioTitle), findsNothing);
+    expect(_authoredWall, findsNothing);
   });
 
   for (final (name, surface, size) in <(String, ProfileSurface, Size)>[
@@ -166,7 +192,7 @@ void main() {
           size: size,
         );
 
-        expect(find.text('Not available'), findsWidgets);
+        expect(find.text(l10nOf(tester).commonDidNotLoad), findsWidgets);
         expect(find.text('Retry'), findsWidgets);
         if (withCollection) {
           expect(find.text('Head of Flowers'), findsWidgets);

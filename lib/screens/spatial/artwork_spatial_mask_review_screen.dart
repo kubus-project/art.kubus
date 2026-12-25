@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -7,10 +8,18 @@ import '../../l10n/app_localizations.dart';
 import '../../models/spatial_mask_review.dart';
 import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_check_square.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/home/home_parts.dart';
+import '../../widgets/kubus_button.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/glass_components.dart';
 import '../../widgets/common/kubus_whole_words.dart';
 
 /// The widest the picture and its decisions go on a wide window. A phone is
@@ -429,14 +438,14 @@ class _ArtworkSpatialMaskReviewScreenState
     final summary = decisions.summary();
     final confirmed = await showAccountDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => KubusAlertDialog(
         title: KubusWholeWords(child: Text(l10n.spatialMaskReviewSummaryTitle)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(l10n.spatialMaskReviewSummaryBody),
-            const SizedBox(height: KubusSpacing.md),
+            const SizedBox(height: KubusSpace.s13),
             Text(l10n.spatialMaskReviewSummaryLeftOut(summary.leftOut)),
             Text(l10n.spatialMaskReviewSummaryBlurred(summary.blurred)),
           ],
@@ -446,9 +455,10 @@ class _ArtworkSpatialMaskReviewScreenState
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.commonCancel),
           ),
-          FilledButton(
+          KubusButton(
+            form: true,
+            label: l10n.spatialMaskReviewSubmit,
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.spatialMaskReviewSubmit),
           ),
         ],
       ),
@@ -535,7 +545,7 @@ class _ArtworkSpatialMaskReviewScreenState
     final l10n = AppLocalizations.of(context)!;
     final leave = await showAccountDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => KubusAlertDialog(
         title: KubusWholeWords(child: Text(l10n.spatialMaskLeaveTitle)),
         content: Text(l10n.spatialMaskLeaveBody),
         actions: [
@@ -544,6 +554,9 @@ class _ArtworkSpatialMaskReviewScreenState
             child: Text(l10n.creatorKeepEditing),
           ),
           TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: KubusColorRoles.of(context).destructive,
+            ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(l10n.creatorLeave),
           ),
@@ -561,100 +574,59 @@ class _ArtworkSpatialMaskReviewScreenState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final roles = KubusColorRoles.of(context);
+    final type = KubusFamilyType.of(context);
     final decisions = _decisions;
+    final wide = KubusGrid.of(context).isDesktop;
+    final bodyLineHeight =
+        MediaQuery.textScalerOf(context).scale(type.body.fontSize ?? 17) *
+            (type.body.height ?? 1);
     return PopScope(
       canPop: !_readable || !_edited || _allowPop,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _readable && _edited) unawaited(_askToLeave());
       },
-      child: Scaffold(
-        appBar: AppBar(title: Text(l10n.spatialMaskReviewTitle)),
-        body: !_readable
-            ? Center(child: Text(l10n.spatialAccountSignInRequired))
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(KubusSpacing.md,
-                        KubusSpacing.md, KubusSpacing.md, KubusSpacing.sm),
-                    child: Semantics(
-                      container: true,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(KubusRadius.md),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(KubusSpacing.md),
-                          child: Text(
-                            l10n.spatialMaskReviewNotice,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (_loading) const InlineLoading(height: 4),
-                  if (_loadFailed)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: KubusSpacing.md),
-                      child: Column(
+      child: DefaultTextStyle.merge(
+        style: type.body,
+        child: KubusPage(
+          title: l10n.spatialMaskWord,
+          place: KubusPlace.ar,
+          splitFrom: 761,
+          holdSide: true,
+          // A failed read says only that: the notice belongs to the photos.
+          side: _readable && !_loadFailed
+              ? [
+                  Semantics(
+                    container: true,
+                    label: l10n.spatialMaskReviewNotice,
+                    child: ExcludeSemantics(
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(l10n.spatialMaskReviewLoadFailed,
-                                style: TextStyle(color: scheme.error)),
+                          Padding(
+                            // Center the 13 px tone square on the first 25 px
+                            // body line, including the active text scale.
+                            padding:
+                                EdgeInsets.only(top: (bodyLineHeight - 13) / 2),
+                            child: SizedBox.square(
+                              key: const ValueKey('mask-notice-square'),
+                              dimension: 13,
+                              child: ColoredBox(color: roles.secondary),
+                            ),
                           ),
-                          TextButton(
-                            onPressed: _loading ? null : _load,
-                            child: Text(l10n.commonRetry),
+                          const SizedBox(width: KubusSpace.s8),
+                          Expanded(
+                            child: Text(
+                              l10n.spatialMaskReviewNotice,
+                              style: type.body,
+                            ),
                           ),
                         ],
                       ),
                     ),
-                  if (!_loading && !_loadFailed && !_reviewable)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: KubusSpacing.md),
-                      child: Text(_set != null &&
-                              _set!.awaitingDecision &&
-                              !_set!.noticeIsCurrent
-                          ? l10n.spatialMaskReviewNoticeChanged
-                          : l10n.spatialMaskReviewClosed),
-                    ),
-                  if (_choicesCleared)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: KubusSpacing.md),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(l10n.spatialMaskReviewChoicesCleared),
-                      ),
-                    ),
-                  if (_reviewable && decisions != null) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: KubusSpacing.md),
-                      child: Text(l10n.spatialMaskReviewIntro),
-                    ),
-                    Expanded(
-                      // Keyed by the decisions of this read. A read that replaces
-                      // the set can land before a frame is drawn, and the tiles
-                      // would then keep the pictures of the set they were built
-                      // for. A new read always builds its own tiles, so every
-                      // picture on screen is the one its set asked for.
-                      child: _MaskImageGrid(
-                        key: ObjectKey(decisions),
-                        images: _set!.images,
-                        decisions: decisions,
-                        loadThumb: (image) =>
-                            _loadImage(image, decisions: decisions),
-                        onOpen: _canDecide ? _openImage : null,
-                      ),
-                    ),
+                  ),
+                  if (wide && _reviewable && decisions != null) ...[
+                    const SizedBox(height: KubusSpace.s21),
                     _SendBar(
                       decisions: decisions,
                       busy: _busy,
@@ -665,8 +637,84 @@ class _ArtworkSpatialMaskReviewScreenState
                       onSend: _send,
                     ),
                   ],
-                ],
+                ]
+              : const <Widget>[],
+          slivers: [
+            if (!_readable)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+                  child: Text(l10n.spatialAccountSignInRequired),
+                ),
+              )
+            else if (_loading)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: KubusSpace.s13),
+                  child: InlineLoading(height: 4),
+                ),
+              )
+            else if (_loadFailed)
+              SliverToBoxAdapter(
+                child: Semantics(
+                  liveRegion: true,
+                  child: HomeMessage(
+                    l10n.commonDidNotLoad,
+                    retry: () => unawaited(_load()),
+                  ),
+                ),
+              )
+            else if (!_reviewable)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+                  child: Text(_set != null &&
+                          _set!.awaitingDecision &&
+                          !_set!.noticeIsCurrent
+                      ? l10n.spatialMaskReviewNoticeChanged
+                      : l10n.spatialMaskReviewClosed),
+                ),
+              )
+            else if (decisions != null && _set != null) ...[
+              if (_choicesCleared)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(l10n.spatialMaskReviewChoicesCleared),
+                    ),
+                  ),
+                ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: KubusSpace.s13),
+                  child: Text(l10n.spatialMaskReviewIntro),
+                ),
               ),
+              _MaskImageGrid(
+                key: ObjectKey(decisions),
+                images: _set!.images,
+                decisions: decisions,
+                loadThumb: (image) => _loadImage(image, decisions: decisions),
+                onOpen: _canDecide ? _openImage : null,
+              ),
+              if (!wide)
+                SliverToBoxAdapter(
+                  child: _SendBar(
+                    decisions: decisions,
+                    busy: _busy,
+                    submitFailed: _submitFailed,
+                    onChanged: () {
+                      if (_readable) setState(() => _edited = true);
+                    },
+                    onSend: _send,
+                  ),
+                ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -730,26 +778,58 @@ class _MaskImageGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final ordered = _reviewOrder(images);
-    return GridView.builder(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 180,
-        mainAxisSpacing: KubusSpacing.sm,
-        crossAxisSpacing: KubusSpacing.sm,
-        childAspectRatio: 0.8,
+    return SliverPadding(
+      padding: const EdgeInsets.only(top: KubusSpace.s21),
+      sliver: SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.crossAxisExtent;
+          final columns = width <= 360
+              ? 2
+              : width < 600
+                  ? 3
+                  : ((width + KubusSpace.s13) / (180 + KubusSpace.s13)).ceil();
+          final rowCount = (ordered.length + columns - 1) ~/ columns;
+          return SliverList(
+            delegate: SliverChildBuilderDelegate((context, rowIndex) {
+              final start = rowIndex * columns;
+              final rowItems = ordered.skip(start).take(columns).toList();
+              return Padding(
+                padding: EdgeInsets.only(
+                  bottom: rowIndex + 1 < rowCount ? KubusSpace.s13 : 0,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var column = 0; column < columns; column++) ...[
+                      if (column > 0) const SizedBox(width: KubusSpace.s13),
+                      Expanded(
+                        child: column >= rowItems.length
+                            ? const SizedBox.shrink()
+                            : _tile(l10n, decisions, rowItems[column]),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            }, childCount: rowCount),
+          );
+        },
       ),
-      itemCount: ordered.length,
-      itemBuilder: (context, index) {
-        final image = ordered[index];
-        final status = _tileStatus(l10n, decisions, image);
-        return _MaskTile(
-          key: ValueKey('mask-tile-${image.name}'),
-          label: '${image.input}: $status',
-          status: status,
-          load: () => loadThumb(image),
-          onTap: onOpen == null ? null : () => onOpen!(image),
-        );
-      },
+    );
+  }
+
+  Widget _tile(
+    AppLocalizations l10n,
+    SpatialMaskDecisions decisions,
+    SpatialMaskReviewImage image,
+  ) {
+    final status = _tileStatus(l10n, decisions, image);
+    return _MaskTile(
+      key: ValueKey('mask-tile-${image.name}'),
+      label: '${image.input}: $status',
+      status: status,
+      load: () => loadThumb(image),
+      onTap: onOpen == null ? null : () => onOpen!(image),
     );
   }
 }
@@ -772,35 +852,38 @@ class _MaskTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Semantics(
       button: true,
       enabled: onTap != null,
       label: label,
       excludeSemantics: true,
       child: InkWell(
-        borderRadius: BorderRadius.circular(KubusRadius.sm),
         onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(KubusRadius.sm),
+            AspectRatio(
+              aspectRatio: 1,
+              // The whole photo shows, whatever its shape, in one equal frame.
+              child: ColoredBox(
+                color: KubusFamilyColors.of(context).photo,
                 child: _SecureImage(
                   load: load,
-                  fit: BoxFit.cover,
+                  fit: BoxFit.contain,
                   label: label,
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.only(top: KubusSpacing.xs),
+              padding: const EdgeInsets.only(top: KubusSpace.s8),
               child: Text(
                 status,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontSize: 15,
+                      height: 1.2,
+                    ),
               ),
             ),
           ],
@@ -874,8 +957,8 @@ class _SecureImageState extends State<_SecureImage> {
         child: ColoredBox(
           color: scheme.surfaceContainerHighest,
           child: Center(
-            child: Icon(
-              _failed ? Icons.broken_image_outlined : Icons.image_outlined,
+            child: KubusIcon(
+              KubusGlyph.nopicture,
               color: scheme.onSurfaceVariant,
             ),
           ),
@@ -893,15 +976,14 @@ class _SecureImageState extends State<_SecureImage> {
         excludeFromSemantics: true,
         errorBuilder: (context, error, stack) => Center(
           child:
-              Icon(Icons.broken_image_outlined, color: scheme.onSurfaceVariant),
+              KubusIcon(KubusGlyph.nopicture, color: scheme.onSurfaceVariant),
         ),
       ),
     );
   }
 }
 
-/// The bar under the grid: the notice tick, why sending is not yet possible,
-/// and the send action.
+/// The decisions and action under the grid.
 class _SendBar extends StatelessWidget {
   const _SendBar({
     required this.decisions,
@@ -920,52 +1002,102 @@ class _SendBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final roles = KubusColorRoles.of(context);
     final canSend = !busy && decisions.canSend;
-    return SafeArea(
-      top: false,
-      child: Material(
-        color: scheme.surface,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(KubusSpacing.md, KubusSpacing.sm,
-              KubusSpacing.md, KubusSpacing.md),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: decisions.noticeAccepted,
-                onChanged: busy
-                    ? null
-                    : (value) {
-                        decisions.noticeAccepted = value == true;
-                        onChanged();
-                      },
-                title: Text(l10n.spatialMaskReviewNoticeAccept),
+    return Padding(
+      padding:
+          const EdgeInsets.only(top: KubusSpace.s34, bottom: KubusSpace.s13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _MaskCheckRow(
+            key: const ValueKey('mask-notice-accepted'),
+            value: decisions.noticeAccepted,
+            enabled: !busy,
+            label: l10n.spatialMaskReviewNoticeAccept,
+            onChanged: (value) {
+              decisions.noticeAccepted = value;
+              onChanged();
+            },
+          ),
+          if (busy) const InlineLoading(height: 4),
+          if (!decisions.keepsAnyImage) ...[
+            const SizedBox(height: KubusSpace.s13),
+            Text(l10n.spatialMaskReviewKeepOne)
+          ] else if (!decisions.canSend) ...[
+            const SizedBox(height: KubusSpace.s13),
+            Text(l10n.spatialMaskReviewUnfinished),
+          ],
+          if (submitFailed) ...[
+            const SizedBox(height: KubusSpace.s13),
+            Semantics(
+              liveRegion: true,
+              child: Text(l10n.spatialMaskReviewSubmitFailed,
+                  style: KubusFamilyType.of(context)
+                      .body
+                      .copyWith(color: roles.error)),
+            ),
+          ],
+          const SizedBox(height: KubusSpace.s21),
+          KubusButton(
+            key: const ValueKey('mask-send'),
+            form: true,
+            isFullWidth: true,
+            label: l10n.spatialMaskReviewSubmit,
+            onPressed: canSend ? onSend : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MaskCheckRow extends StatelessWidget {
+  const _MaskCheckRow({
+    super.key,
+    required this.value,
+    required this.enabled,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final bool enabled;
+  final String label;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final lineHeight =
+        MediaQuery.textScalerOf(context).scale(type.body.fontSize ?? 17) *
+            (type.body.height ?? 1);
+    return Semantics(
+      checked: value,
+      enabled: enabled,
+      label: label,
+      onTap: enabled && onChanged != null ? () => onChanged!(!value) : null,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: enabled && onChanged != null ? () => onChanged!(!value) : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(
+                        // Smaller system text makes the line lower than the square.
+                        top: math.max(0, (lineHeight - 24) / 2)),
+                    child: KubusCheckSquare(value: value, enabled: enabled),
+                  ),
+                  const SizedBox(width: KubusSpace.s13),
+                  Expanded(child: Text(label)),
+                ],
               ),
-              if (busy) const InlineLoading(height: 4),
-              // With every image left out there is nothing left to decide, so the
-              // line that asks for decisions would be wrong: it says what the
-              // send needs instead.
-              if (!decisions.keepsAnyImage)
-                Text(l10n.spatialMaskReviewKeepOne,
-                    style: Theme.of(context).textTheme.bodySmall)
-              else if (!decisions.canSend)
-                Text(l10n.spatialMaskReviewUnfinished,
-                    style: Theme.of(context).textTheme.bodySmall),
-              if (submitFailed)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(l10n.spatialMaskReviewSubmitFailed,
-                      style: TextStyle(color: scheme.error)),
-                ),
-              const SizedBox(height: KubusSpacing.sm),
-              FilledButton(
-                onPressed: canSend ? onSend : null,
-                child: Text(l10n.spatialMaskReviewSubmit),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1056,79 +1188,89 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
     // title (the file name) shown, while the route is being left.
     if (!widget.inSession()) return const Scaffold(body: SizedBox.shrink());
     final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
     final image = _image;
     final leftOut = _decisions.isLeftOut(image.name);
     final canDecide = widget.canDecide();
     final caption = image.isVideoFrame && image.seconds != null
         ? l10n.spatialMaskReviewFrameAt(image.seconds!.round())
         : null;
-    return Scaffold(
-      appBar: AppBar(title: Text(image.input)),
-      body: ListView(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        children: [
-          // On a wide window the picture and its decisions keep a reading width:
-          // the image is not stretched across the window, and the decisions sit
-          // directly under it, within reach of the picture they decide on.
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _maskDetailMaxWidth),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (caption != null) Text(caption),
-                  // The covered thumbnail and its outlines share one frame.
-                  AspectRatio(
-                    aspectRatio: image.aspectRatio,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        _SecureImage(
-                          key: ValueKey('detail-${image.name}'),
-                          load: widget.loadImage,
-                          fit: BoxFit.contain,
-                          filterQuality: FilterQuality.medium,
-                          label: image.input,
-                        ),
-                        if (image.hasRegions)
-                          Positioned.fill(
-                              child: _AreaOverlay(
-                            image: image,
-                            decisions: _decisions,
-                            onTap: _focusArea,
-                          )),
-                      ],
+    return DefaultTextStyle.merge(
+      style: type.body,
+      child: KubusPage(
+        title: l10n.spatialMaskWord,
+        place: KubusPlace.ar,
+        splitFrom: 761,
+        beside: Text(image.input),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Align(
+              alignment: AlignmentDirectional.topStart,
+              child: ConstrainedBox(
+                constraints:
+                    const BoxConstraints(maxWidth: _maskDetailMaxWidth),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // On a wide window the picture and its decisions keep a reading width:
+                    // the image is not stretched across the window, and the decisions sit
+                    // directly under it, within reach of the picture they decide on.
+                    if (caption != null) Text(caption),
+                    // The covered thumbnail and its outlines share one frame.
+                    AspectRatio(
+                      aspectRatio: image.aspectRatio,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _SecureImage(
+                            key: ValueKey('detail-${image.name}'),
+                            load: widget.loadImage,
+                            fit: BoxFit.contain,
+                            filterQuality: FilterQuality.medium,
+                            label: image.input,
+                          ),
+                          if (image.hasRegions)
+                            Positioned.fill(
+                                child: _AreaOverlay(
+                              image: image,
+                              decisions: _decisions,
+                              onTap: _focusArea,
+                            )),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: KubusSpacing.md),
-                  if (!image.hasRegions) Text(l10n.spatialMaskReviewNoRegions),
-                  // Every image can be left out, a clean photo or frame too:
-                  // the contract gives the choice per image, not only for an
-                  // image that has areas.
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: leftOut,
-                    onChanged: canDecide
-                        ? (value) {
-                            _decisions.setLeftOut(image.name, value == true);
-                            _changed();
-                          }
-                        : null,
-                    title: Text(image.isVideoFrame
-                        ? l10n.spatialMaskReviewLeaveOutFrame
-                        : l10n.spatialMaskReviewLeaveOut),
-                  ),
-                  for (final region in image.regions)
-                    _AreaCard(
-                      key: _keyFor(region.index),
-                      image: image,
-                      region: region,
-                      decisions: _decisions,
-                      enabled: !leftOut,
-                      editable: canDecide,
-                      onChanged: _changed,
+                    const SizedBox(height: KubusSpace.s21),
+                    if (!image.hasRegions)
+                      Text(l10n.spatialMaskReviewNoRegions),
+                    // Every image can be left out, a clean photo or frame too:
+                    // the contract gives the choice per image, not only for an
+                    // image that has areas.
+                    _MaskCheckRow(
+                      key: ValueKey('mask-leave-out-${image.name}'),
+                      value: leftOut,
+                      enabled: canDecide,
+                      label: image.isVideoFrame
+                          ? l10n.spatialMaskReviewLeaveOutFrame
+                          : l10n.spatialMaskReviewLeaveOut,
+                      onChanged: canDecide
+                          ? (value) {
+                              _decisions.setLeftOut(image.name, value);
+                              _changed();
+                            }
+                          : null,
                     ),
-                ],
+                    for (final region in image.regions)
+                      _AreaCard(
+                        key: _keyFor(region.index),
+                        image: image,
+                        region: region,
+                        decisions: _decisions,
+                        enabled: !leftOut,
+                        editable: canDecide,
+                        onChanged: _changed,
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1211,7 +1353,7 @@ String _areaStatus(AppLocalizations l10n, SpatialMaskDecisions decisions,
   if (decisions.isLeftOut(image.name)) return l10n.spatialMaskReviewTileLeftOut;
   final choice = decisions.choiceFor(image, region);
   if (choice == null) return l10n.spatialMaskReviewTileNeedsDecision;
-  return _choiceLabel(l10n, choice.action, flagged: region.flagged);
+  return l10n.spatialMaskCovered;
 }
 
 String _choiceLabel(AppLocalizations l10n, SpatialMaskAction action,
@@ -1256,44 +1398,42 @@ class _AreaCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final roles = KubusColorRoles.of(context);
     final choice = decisions.choiceFor(image, region);
     final status = _areaStatus(l10n, decisions, image, region);
     final title = l10n.spatialMaskReviewAreaTitle(region.index + 1);
     return Padding(
-      padding: const EdgeInsets.only(top: KubusSpacing.md),
+      padding: const EdgeInsets.only(top: KubusSpace.s34),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Semantics(
             header: true,
             child: Text('$title: $status',
-                style: Theme.of(context).textTheme.titleSmall),
+                style: KubusFamilyType.of(context).subheading),
           ),
           // Only a kept photo's flagged area asks for a decision.
-          if (enabled && region.flagged && choice == null)
+          if (enabled && region.flagged && choice == null) ...[
+            const SizedBox(height: KubusSpace.s8),
             Text(l10n.spatialMaskReviewChooseOne,
-                style: TextStyle(color: scheme.error)),
-          RadioGroup<SpatialMaskAction>(
-            groupValue: choice?.action,
-            onChanged: (SpatialMaskAction? value) {
-              if (enabled && editable && value != null) _choose(value);
-            },
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final action in const [
-                  SpatialMaskAction.mask,
-                ])
-                  RadioListTile<SpatialMaskAction>(
-                    contentPadding: EdgeInsets.zero,
-                    value: action,
-                    enabled: enabled && editable,
-                    title: Text(
-                        _choiceLabel(l10n, action, flagged: region.flagged)),
-                  ),
-              ],
-            ),
+                style: KubusFamilyType.of(context)
+                    .body
+                    .copyWith(color: roles.error)),
+          ],
+          const SizedBox(height: KubusSpace.s8),
+          _MaskCheckRow(
+            key: ValueKey('mask-cover-area-${image.name}'),
+            value: choice != null,
+            enabled: enabled && editable && choice == null,
+            label: choice == null
+                ? _choiceLabel(l10n, SpatialMaskAction.mask,
+                    flagged: region.flagged)
+                : l10n.spatialMaskCovered,
+            onChanged: enabled && editable && choice == null
+                ? (value) {
+                    if (value) _choose(SpatialMaskAction.mask);
+                  }
+                : null,
           ),
         ],
       ),

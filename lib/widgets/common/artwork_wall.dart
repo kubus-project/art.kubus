@@ -336,6 +336,8 @@ class _WallTileState extends State<_WallTile> {
       width: widget.width,
       height: _height,
       fit: BoxFit.contain,
+      // A narrower picture keeps the column's edge and stands on its caption.
+      alignment: Alignment.bottomLeft,
       decodeToDisplaySize: true,
       excludeFromSemantics: true,
       placeholderBuilder: (_) => ground,

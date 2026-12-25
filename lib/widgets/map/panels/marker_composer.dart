@@ -7,10 +7,12 @@ import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/map_marker_subject.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../common/kubus_account_watch.dart';
 import '../../common/kubus_icon.dart';
 import '../../common/kubus_pressable.dart';
 import '../../common/kubus_square_title.dart';
 import '../../creator/creator_kit.dart';
+import '../../creator/flat/creator_fields.dart';
 import '../map_family_chrome.dart';
 
 part 'marker_composer_controls.dart';
@@ -41,11 +43,17 @@ class MarkerFieldFrame extends StatelessWidget {
   final String label;
   final Widget child;
   @override
-  Widget build(BuildContext context) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        ExcludeSemantics(child: _label(context, label)),
-        Semantics(label: label, child: child)
-      ]);
+  Widget build(BuildContext context) {
+    if (child is CreatorTextBox) return child;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ExcludeSemantics(child: CreatorLabel(label)),
+        const SizedBox(height: KubusSpace.s8),
+        Semantics(label: label, child: child),
+      ],
+    );
+  }
 }
 
 /// Both entry points keep their own draft, persistence and subject rules.
@@ -73,11 +81,14 @@ class MarkerComposer extends StatelessWidget {
       this.close,
       this.onDelete,
       this.cover,
+      this.variant,
       this.extra,
       this.manual,
       this.showHeader = true,
       this.pinnedHere = false,
-      this.draggable = false});
+      this.draggable = false,
+      this.scrollable = true,
+      this.gutter = true});
   final GlobalKey<FormState> formKey;
   final MarkerSubjectType subject;
   final Set<MarkerSubjectType> types;
@@ -92,7 +103,12 @@ class MarkerComposer extends StatelessWidget {
   final VoidCallback? submit;
   final VoidCallback? close, onDelete;
   final Widget? cover, extra, manual;
+  final Widget? variant;
   final bool showHeader, pinnedHere, draggable;
+  final bool scrollable;
+
+  /// Keeps the board's own side margins. Off on a page that brings its own.
+  final bool gutter;
 
   @override
   Widget build(BuildContext context) {
@@ -158,34 +174,46 @@ class MarkerComposer extends StatelessWidget {
         const SizedBox(height: 13),
         _SubjectGrid(
             types: types, subject: subject, change: changeSubject, wide: wide),
+        if (variant != null) ...[
+          const SizedBox(height: 13),
+          variant!,
+        ],
         SizedBox(height: wide ? 26 : 33),
         link,
         const SizedBox(height: 34),
-        MarkerField(
-            controller: title,
+        MarkerFieldFrame(
             label: l.commonTitle,
-            validator: (value) {
-              final v = (value ?? '').trim();
-              if (v.isEmpty) return l.mapMarkerDialogEnterTitleError;
-              return v.length < 3
-                  ? l.mapMarkerDialogTitleMinLengthError(3)
-                  : null;
-            }),
+            child: CreatorTextBox(
+                controller: title,
+                label: l.commonTitle,
+                fieldHeight: 48,
+                validator: (value) {
+                  final v = (value ?? '').trim();
+                  if (v.isEmpty) return l.mapMarkerDialogEnterTitleError;
+                  return v.length < 3
+                      ? l.mapMarkerDialogTitleMinLengthError(3)
+                      : null;
+                })),
         const SizedBox(height: 21),
-        MarkerField(
-            controller: description,
+        MarkerFieldFrame(
             label: l.communityArtFeedAboutButton,
-            lines: 3,
-            validator: (value) {
-              final v = (value ?? '').trim();
-              if (v.isEmpty) return l.mapMarkerDialogEnterDescriptionError;
-              if (v.length > CreatorDescriptionTextField.maxDescriptionLength) {
-                return l.creatorDescriptionTooLongError;
-              }
-              return v.length < 10
-                  ? l.mapMarkerDialogDescriptionMinLengthError(10)
-                  : null;
-            }),
+            child: CreatorTextBox(
+                controller: description,
+                label: l.communityArtFeedAboutButton,
+                fieldHeight: 96,
+                maxLines: 3,
+                maxLength: CreatorDescriptionTextField.maxDescriptionLength,
+                validator: (value) {
+                  final v = (value ?? '').trim();
+                  if (v.isEmpty) return l.mapMarkerDialogEnterDescriptionError;
+                  if (v.length >
+                      CreatorDescriptionTextField.maxDescriptionLength) {
+                    return l.creatorDescriptionTooLongError;
+                  }
+                  return v.length < 10
+                      ? l.mapMarkerDialogDescriptionMinLengthError(10)
+                      : null;
+                })),
         if (cover != null) ...[const SizedBox(height: 21), cover!],
         if (extra != null) ...[const SizedBox(height: 21), extra!],
       ]);
@@ -228,14 +256,18 @@ class MarkerComposer extends StatelessWidget {
             valueListenable: radius,
             builder: (context, value, _) {
               final selected = double.tryParse(value.text);
+              final selectedChoice = selected == null
+                  ? null
+                  : selected.roundToDouble() == selected
+                      ? selected.toInt()
+                      : selected;
+              final choices = <num>[10, 30, 100];
+              if (selectedChoice != null && !choices.contains(selectedChoice)) {
+                choices.add(selectedChoice);
+              }
+              choices.sort();
               return Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final meters in {
-                  10,
-                  30,
-                  100,
-                  if (selected != null && ![10, 30, 100].contains(selected))
-                    selected
-                })
+                for (final meters in choices)
                   _choice(context, wide, l.commonDistanceM(meters),
                       selected == meters, () => radius.text = meters.toString())
               ]);
@@ -255,80 +287,83 @@ class MarkerComposer extends StatelessWidget {
       ]);
       final details =
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        MarkerField(
-            controller: category, label: l.mapMarkerDialogCategoryLabel),
+        CreatorTextBox(
+            controller: category,
+            label: l.mapMarkerDialogCategoryLabel,
+            fieldHeight: 48),
         const SizedBox(height: 13),
-        MarkerField(
+        CreatorTextBox(
             controller: radius,
             label: l.manageMarkersActivationRadiusLabel,
-            numeric: true),
+            fieldHeight: 48,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true)),
         if (manual != null) ...[const SizedBox(height: 13), manual!]
       ]);
-      return ColoredBox(
-          color: c.ground,
-          child: SingleChildScrollView(
-              primary: false,
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              child: Form(
-                  key: formKey,
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+      final form = Form(
+          key: formKey,
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (wide)
+              Padding(
+                  padding: const EdgeInsets.fromLTRB(21, 0, 40, 0),
+                  child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (wide)
-                          Padding(
-                              padding: const EdgeInsets.fromLTRB(21, 0, 40, 0),
-                              child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    if (showHeader)
-                                      SizedBox(
-                                          width: box.maxWidth >= 1240
-                                              ? 345
-                                              : box.maxWidth * .25,
-                                          child: head),
-                                    Expanded(
-                                        child: Padding(
-                                            padding:
-                                                const EdgeInsets.only(top: 40),
-                                            child: left)),
-                                    const SizedBox(width: 21),
-                                    Expanded(
-                                        child: Padding(
-                                            padding:
-                                                const EdgeInsets.only(top: 40),
-                                            child: right))
-                                  ]))
-                        else ...[
-                          if (showHeader) head,
-                          if (showHeader && stackedNote)
-                            Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 21),
-                                child: note),
-                          Padding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(21, 21, 21, 34),
-                              child: left),
-                          Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 21),
-                              child: right)
-                        ],
-                        Padding(
-                            padding: EdgeInsets.fromLTRB(
-                                wide
-                                    ? (box.maxWidth >= 1240
-                                        ? 366
-                                        : box.maxWidth * .25 + 21)
-                                    : 21,
-                                13,
-                                wide ? 40 : 21,
-                                34),
-                            child: MarkerDisclosure(
-                                label: l.commonDetails,
-                                icon: KubusGlyph.edit,
-                                child: details)),
-                      ]))));
+                        if (showHeader)
+                          SizedBox(
+                              width: box.maxWidth >= 1240
+                                  ? 345
+                                  : box.maxWidth * .25,
+                              child: head),
+                        Expanded(
+                            child: Padding(
+                                padding: const EdgeInsets.only(top: 40),
+                                child: left)),
+                        const SizedBox(width: 21),
+                        Expanded(
+                            child: Padding(
+                                padding: const EdgeInsets.only(top: 40),
+                                child: right))
+                      ]))
+            else ...[
+              if (showHeader) head,
+              if (showHeader && stackedNote)
+                Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 21),
+                    child: note),
+              Padding(
+                  padding: gutter
+                      ? const EdgeInsets.fromLTRB(21, 21, 21, 34)
+                      : const EdgeInsets.only(bottom: 34),
+                  child: left),
+              Padding(
+                  padding: EdgeInsets.symmetric(horizontal: gutter ? 21 : 0),
+                  child: right)
+            ],
+            Padding(
+                padding: EdgeInsets.fromLTRB(
+                    wide
+                        ? (box.maxWidth >= 1240 ? 366 : box.maxWidth * .25 + 21)
+                        : (gutter ? 21 : 0),
+                    13,
+                    wide ? 40 : (gutter ? 21 : 0),
+                    gutter ? 34 : 0),
+                child: MarkerDisclosure(
+                    label: l.commonDetails,
+                    icon: KubusGlyph.edit,
+                    child: details)),
+          ]));
+      return ColoredBox(
+        color: c.ground,
+        child: scrollable
+            ? SingleChildScrollView(
+                primary: false,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                child: form,
+              )
+            : form,
+      );
     });
   }
 }

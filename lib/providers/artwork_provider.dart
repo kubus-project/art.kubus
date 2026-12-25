@@ -86,13 +86,22 @@ class ArtworkProvider extends ChangeNotifier {
     // Every identity change (sign-out, wallet mismatch, disconnect, another
     // account's token) drops this provider's account-scoped state.
     AccountIdentity.addListener(_handleAccountIdentityChanged);
+    AccountIdentity.addSessionStartListener(_handleSessionStart);
   }
 
   void _handleAccountIdentityChanged() => clearAccountScopedState();
 
+  /// What a visitor is still reading answers for a visitor: an account that
+  /// signs in meanwhile asks for itself instead of joining that reading.
+  void _handleSessionStart() {
+    _inFlightArtworkFetches.clear();
+    _inFlightArtworkDetailRefreshes.clear();
+  }
+
   @override
   void dispose() {
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeSessionStartListener(_handleSessionStart);
     super.dispose();
   }
 
@@ -182,6 +191,7 @@ class ArtworkProvider extends ChangeNotifier {
   void clearAccountScopedState() {
     _accountEpoch += 1;
     _artworksReadFailed = false;
+    _walletsReadFailed.clear();
 
     final ownedWallets = <String>{
       ..._walletsWithPrivateArtworks,
@@ -426,9 +436,10 @@ class ArtworkProvider extends ChangeNotifier {
       return inflight;
     }
 
+    late final Future<Artwork?> future;
     try {
       final epoch = _accountEpoch;
-      final future = (() async {
+      future = (() async {
         final api = _backendApi;
         return _getCurrentMediaArtwork(api, key);
       })()
@@ -446,7 +457,9 @@ class ArtworkProvider extends ChangeNotifier {
       }
       rethrow;
     } finally {
-      _inFlightArtworkFetches.remove(key);
+      if (identical(_inFlightArtworkFetches[key], future)) {
+        _inFlightArtworkFetches.remove(key);
+      }
     }
   }
 
@@ -1569,6 +1582,11 @@ class ArtworkProvider extends ChangeNotifier {
 
   bool _artworksReadFailed = false;
 
+  /// The last read of this wallet's own works failed.
+  bool walletArtworksReadFailed(String? walletAddress) =>
+      _walletsReadFailed.contains(WalletUtils.canonical(walletAddress));
+  final Set<String> _walletsReadFailed = <String>{};
+
   Future<void> _loadArtworksInternal({bool refresh = false}) async {
     _artworksReadFailed = false;
     final loadingGeneration = _beginLoading('load_artworks');
@@ -1658,10 +1676,12 @@ class ArtworkProvider extends ChangeNotifier {
         updated = true;
       }
       cacheSet.add(cacheKey);
+      _walletsReadFailed.remove(cacheKey);
       if (updated) {
         notifyListeners();
       }
     } catch (e) {
+      if (epoch == _accountEpoch) _walletsReadFailed.add(cacheKey);
       _setError('Failed to load wallet artworks: $e');
     } finally {
       _endLoading(operationKey, loadingGeneration);

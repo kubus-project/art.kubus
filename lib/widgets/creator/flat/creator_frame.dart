@@ -38,6 +38,7 @@ class CreatorFrame extends StatefulWidget {
     this.aside,
     this.footer,
     this.hosted = false,
+    this.showClose = true,
     this.onHelp,
     this.helpLabel,
     this.reveal = 0,
@@ -62,6 +63,7 @@ class CreatorFrame extends StatefulWidget {
   /// The creator stands inside another page's tab: that page owns Back and
   /// the island, and there is nothing to close.
   final bool hosted;
+  final bool showClose;
   final VoidCallback? onHelp;
   final String? helpLabel;
 
@@ -149,7 +151,7 @@ class _CreatorFrameState extends State<CreatorFrame> {
                       color: KubusFamilyColors.of(context).ink,
                     ),
                   ),
-                if (!widget.hosted)
+                if (!widget.hosted && widget.showClose)
                   IconButton(
                     key: const Key('creator_close'),
                     tooltip: widget.closeLabel,
@@ -211,7 +213,14 @@ class _CreatorFrameState extends State<CreatorFrame> {
                   child: child,
                 ),
               );
-          final main = measure(column(widget.children));
+          final mainChildren = <Widget>[...widget.children];
+          if (two && footer != null) {
+            mainChildren.addAll([
+              const SizedBox(height: KubusSpace.s34),
+              measure(KeyedSubtree(key: _foot, child: footer)),
+            ]);
+          }
+          final main = measure(column(mainChildren));
           return _Arrive(
             key: ValueKey<int>(widget.steps.isEmpty ? -1 : widget.current),
             child: ConstrainedBox(
@@ -233,7 +242,7 @@ class _CreatorFrameState extends State<CreatorFrame> {
                     measure(aside),
                   ],
                 ],
-                if (footer != null) ...[
+                if (!two && footer != null) ...[
                   const SizedBox(height: KubusSpace.s34),
                   measure(KeyedSubtree(key: _foot, child: footer)),
                 ],

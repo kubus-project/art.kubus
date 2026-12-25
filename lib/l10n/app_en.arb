@@ -591,6 +591,9 @@
   "activationGateFollowVenueTitle": "See this venue’s events in Following",
   "activationGateCommentTitle": "Join this discussion",
   "activationGateContributeTitle": "Contribute to the public art map",
+  "activationGateAddMarkerTitle": "Add a place to the map",
+  "activationGateClaimMarkerTitle": "Claim this place",
+  "activationGateClaimInstitutionTitle": "Claim this institution",
   "activationGateGenericTitle": "Create a free account to {action}",
   "@activationGateGenericTitle": {
     "placeholders": {
@@ -1913,7 +1916,7 @@
       "title": {}
     }
   },
-  "mapMarkerDialogNoSubjectsAvailable": "No {subjectType} available. Create one first.",
+  "mapMarkerDialogNoSubjectsAvailable": "Nothing to link yet.",
   "@mapMarkerDialogNoSubjectsAvailable": {
     "placeholders": {
       "subjectType": {}
@@ -2345,7 +2348,7 @@
   "arSelectedArtworkUnavailableToast": "Selected artwork is no longer available. Refresh data and try again.",
   "arUploadFailedToast": "Upload failed. Please try again.",
   "arMarkerCreatedSwitchToPlaceToast": "AR asset uploaded and marker created. Switching to Place mode.",
-  "arCreateMarkerFailedToast": "Failed to create AR marker. Please try again.",
+  "arCreateMarkerFailedToast": "The AR marker was not created. Check your connection and that you can add one to this artwork, then try again.",
   "arShareText": "Check out this artwork on art.kubus!\n\n\"{title}\"\nby {artist}\n\nAR layers are in development.",
   "@arShareText": {
     "placeholders": {
@@ -2516,6 +2519,7 @@
   "userProfileMoreTooltip": "More",
   "userProfileSharedToast": "Profile shared!",
   "userProfileJoinedLabel": "Joined {date}",
+  "userProfileJoinedRecentlyLabel": "Joined recently",
   "@userProfileJoinedLabel": {
     "placeholders": {
       "date": {}
@@ -2547,6 +2551,7 @@
   "userProfilePostsStatLabel": "Posts",
   "userProfileFollowersStatLabel": "Followers",
   "userProfileFollowingStatLabel": "Following",
+  "profileViewedFollowingCountLabel": "Following",
   "userProfileNoFollowersTitle": "No followers yet",
   "userProfileNoFollowersDescription": "Share your profile to gain followers",
   "userProfileFollowersLoadFailedMessage": "Failed to load followers.",
@@ -4577,6 +4582,7 @@
   "communityArtTab": "Art",
   "communityFeedEmptyTitle": "No posts yet",
   "communityFeedEmptyDescription": "Follow artists, institutions, and groups to see updates here.",
+  "communityUpdatesSignIn": "Sign in to see your updates.",
   "communityDiscoverEmptyTitle": "Nothing to discover yet",
   "communityDiscoverEmptyDescription": "New discussions, artworks, and cultural updates will appear here.",
   "communityNewPostsBanner": "Show {count, plural, =1{1 new post} other{{count} new posts}}",
@@ -5684,16 +5690,20 @@
       "balance": {}
     }
   },
-  "manageMarkersTitle": "Manage markers",
+  "manageMarkersTitle": "Markers",
   "manageMarkersCardSubtitle": "Create, publish, and edit your map markers",
   "manageMarkersQuickActionSubtitle": "Create, publish, and edit markers",
   "manageMarkersSearchHint": "Search markers",
+  "manageMarkersDrawingOnMap": "Drawing on the map",
+  "manageMarkersNotLinked": "Not linked. Choose one.",
+  "manageMarkersDrawingNumber": "Drawing {number}",
+  "@manageMarkersDrawingNumber": {"placeholders": {"number": {"type": "int"}}},
   "manageMarkersRefreshTooltip": "Refresh",
   "manageMarkersStatusDraft": "Draft",
   "manageMarkersStatusPublic": "Public",
   "manageMarkersStatusPrivate": "Private",
   "manageMarkersEmptyTitle": "No markers yet",
-  "manageMarkersEmptySubtitle": "Create your first marker to place an AR experience on the map.",
+  "manageMarkersEmptySubtitle": "Put a work, a place or an event on the map.",
   "manageMarkersSelectTitle": "Select a marker",
   "manageMarkersSelectSubtitle": "Pick a marker from the list or create a new one.",
   "manageMarkersLoadFailedTitle": "Couldn't load markers",
@@ -6366,6 +6376,7 @@
   "profileAboutDescription": "Open art platform for discovering public art and connecting artists, institutions, and communities. AR layers are in development.",
   "profileAboutCopyright": "Copyright (c) 2024 kubus Project",
   "groupFeedSignInToPostLabel": "Sign in to post.",
+  "communityOfflinePosting": "You are offline. Your post stays here.",
   "groupFeedJoinToPostLabel": "Join this group to post.",
   "analyticsDisabledTitle": "Analytics disabled",
   "analyticsDisabledDescription": "This feature is currently turned off.",
@@ -7340,7 +7351,6 @@
   "spatialFullConfirmTitle": "Load the full-quality model?",
   "spatialFullConsentBody": "The full-quality model is large and can use a lot of data, so it only loads when you ask.",
   "spatialReviewLightweightNotice": "Showing a lighter preview suited to this device.",
-  "spatialReviewPreviewUnavailable": "The preview could not be loaded. You can try again.",
   "spatialQualityMobile": "Optimised",
   "spatialQualityPreview": "Preview",
   "spatialQualityArchive": "Archival",
@@ -7926,6 +7936,14 @@
   "stateLoadingMore": "Loading more",
   "peopleRoleArtist": "Artist",
   "peopleRoleInstitution": "Institution",
+  "profilePeopleNotPublic": "{count, plural, one{{count} profile is not public.} other{{count} profiles are not public.}}",
+  "@profilePeopleNotPublic": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "peopleVerifiedLabel": "Verified",
   "peopleFollowToggleSemantic": "Follow {name}",
   "@peopleFollowToggleSemantic": {
@@ -8118,6 +8136,10 @@
   "daoTreasuryLedgerLabel": "Recorded treasury movements",
   "artworkEditArtistLabel": "Artist / author",
   "artworkEditArtistHelper": "Who made the artwork: a person, group or collective. This is not the uploader or the photographer. Leave blank if unknown.",
+  "artworkEditArtistLockedHelper": "Locked while “I am the creator” is on. Turn it off to type a name.",
+  "artworkEditScaleInvalid": "Enter the scale as a number, for example 1 or 0.5.",
+  "artworkEditNoChanges": "Nothing changed.",
+  "artworkEditSaveFailed": "Your changes were not saved. Your text and files are still here. Try again.",
   "artworkDraftArtistHelper": "Leave blank if the author is unknown.",
   "communitySearchTypeCollections": "Collections",
   "searchCollectionArtworkCount": "{count, plural, =1{1 artwork} other{{count} artworks}}",
@@ -8261,7 +8283,7 @@
   "contributionArtwork": "Add artwork",
   "contributionExhibition": "Add exhibition or event",
   "contributionApplication": "View application status",
-  "arMarkerManagerTitle": "AR Marker",
+  "arMarkerManagerTitle": "AR marker",
   "arMarkerManagerSubtitle": "Set up a printable marker so people can scan and unlock the AR experience.",
   "arMarkerManagerOnlyPngToast": "Only PNG markers are supported.",
   "arMarkerManagerSquareRequiredToast": "Marker must be square (width == height).",
@@ -8317,6 +8339,7 @@
   "arMarkerManagerPreviewTitle": "Preview",
   "arMarkerManagerDownloadButton": "Download marker",
   "arMarkerManagerSavedToast": "AR setup saved.",
+  "arMarkerManagerSaveFailedToast": "The AR setup was not saved. Your selection is still here. Try again.",
   "promotionCheckoutOpenAppButton": "Open app",
   "arCreateArtworkLocationMarkerTitle": "Create artwork location marker",
   "mnemonicRevealCopyUnavailableToast": "Unable to copy the recovery phrase on this device.",
@@ -8728,6 +8751,9 @@
   "publicLinksCityEmpty": "Nothing is listed in this city yet.",
   "spatialDraftUploadTitle": "Spatial",
   "spatialUploadWord": "Model",
+  "spatialReviewWord": "Preview",
+  "spatialMaskWord": "Covered",
+  "spatialMaskCovered": "Covered",
   "spatialPhotosWord": "Photos",
   "spatialDraftUploadEditorSummary": "Upload a prepared 3D model as a private draft.",
   "spatialDraftUploadPrivateTitle": "Private spatial draft",
@@ -8876,7 +8902,6 @@
   "spatialMaskReviewChoiceBlur": "Keep covered",
   "spatialMaskReviewChoiceBlurFlagged": "Cover this area",
   "spatialMaskReviewChooseOne": "Cover this area to continue.",
-  "spatialMaskReviewLoadFailed": "The review could not be loaded. Try again.",
   "spatialMaskReviewClosed": "This review is no longer open for decisions.",
   "spatialMaskReviewNoticeChanged": "This review uses a notice this app cannot follow. Update the app to decide.",
   "spatialMaskReviewSubmitFailed": "The decisions could not be sent. Try sending them again.",

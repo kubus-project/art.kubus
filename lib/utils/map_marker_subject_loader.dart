@@ -4,6 +4,7 @@ import '../models/artwork.dart';
 import '../models/dao.dart';
 import '../models/event.dart';
 import '../models/institution.dart';
+import '../models/map_marker_subject.dart';
 import '../models/exhibition.dart';
 import '../providers/events_provider.dart';
 import '../providers/exhibitions_provider.dart';
@@ -45,6 +46,9 @@ class MarkerSubjectData {
   final List<Delegate> delegates;
   final bool wasRefreshed;
 
+  /// The kinds whose last read failed: their empty list is no answer.
+  final Set<MarkerSubjectType> failed;
+
   const MarkerSubjectData({
     required this.artworks,
     required this.exhibitions,
@@ -52,6 +56,7 @@ class MarkerSubjectData {
     required this.events,
     required this.delegates,
     this.wasRefreshed = false,
+    this.failed = const <MarkerSubjectType>{},
   });
 
   bool get hasOwnedArtworks => artworks.isNotEmpty;
@@ -82,8 +87,24 @@ class MarkerSubjectLoader {
           markerSubjectEvents(eventsProvider?.events ?? const <KubusEvent>[]),
       delegates:
           List<Delegate>.from(daoProvider?.delegates ?? const <Delegate>[]),
+      failed: _failedKinds(),
     );
   }
+
+  Set<MarkerSubjectType> _failedKinds() => <MarkerSubjectType>{
+        if (context.read<ArtworkProvider>().walletArtworksReadFailed(
+              context.read<WalletProvider>().currentWalletAddress,
+            ))
+          MarkerSubjectType.artwork,
+        if (context.read<InstitutionProvider>().institutionsReadFailed)
+          MarkerSubjectType.institution,
+        if (_tryReadEventsProvider()?.error != null) MarkerSubjectType.event,
+        if (AppConfig.isFeatureEnabled('exhibitions') &&
+            context.read<ExhibitionsProvider>().error != null)
+          MarkerSubjectType.exhibition,
+        if (context.read<DAOProvider?>()?.loadError != null)
+          MarkerSubjectType.group,
+      };
 
   Future<MarkerSubjectData?> refresh({bool force = false}) async {
     final artworkProvider = context.read<ArtworkProvider>();
@@ -133,6 +154,7 @@ class MarkerSubjectLoader {
 
     try {
       await Future.wait(fetches);
+      if (!context.mounted) return null;
       return MarkerSubjectData(
         artworks: _filterOwnedArtworks(artworkProvider.artworks, wallet),
         exhibitions: exhibitionsEnabled
@@ -145,6 +167,7 @@ class MarkerSubjectLoader {
         delegates:
             List<Delegate>.from(daoProvider?.delegates ?? const <Delegate>[]),
         wasRefreshed: true,
+        failed: _failedKinds(),
       );
     } catch (e) {
       debugPrint('MarkerSubjectLoader.refresh error: $e');

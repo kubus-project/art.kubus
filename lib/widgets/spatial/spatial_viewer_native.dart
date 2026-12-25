@@ -12,7 +12,15 @@ import '../../services/spatial_content_proxy.dart';
 import '../../services/spatial_device_class.dart';
 import '../../services/spatial_web_delivery.dart';
 import '../../utils/node_state_presentation.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_account_watch.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_pressable.dart';
+import '../home/home_parts.dart';
 import '../inline_loading.dart';
+import '../kubus_button.dart';
+import '../glass_components.dart';
+import '../common/kubus_whole_words.dart';
 
 Widget buildSpatialViewer({
   required BuildContext context,
@@ -119,9 +127,7 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
   /// Nothing is loaded yet and the opening variant waits for the visitor.
   bool _awaitingConsent = false;
 
-  /// A variant the visitor picked from the menu that waits for their go-ahead
-  /// while the current one keeps running.
-  SpatialVariant? _offered;
+  bool _confirmingQuality = false;
   late final bool _constrained = SpatialDeviceClass.constrained;
 
   @override
@@ -168,7 +174,6 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
         setState(() {
           _selectedVariant = variant;
           _awaitingConsent = false;
-          _offered = null;
           _error = null;
           _ready = false;
           _controller = null;
@@ -244,141 +249,127 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     if (_awaitingConsent) {
       final waiting = _selectedVariant;
-      return _PosterBackdrop(
-        poster: widget.posterUrl,
-        child: _loadButton(l10n, waiting, () => _initialize(waiting)),
+      return DefaultTextStyle.merge(
+        style: KubusFamilyType.of(context).body,
+        child: _PosterBackdrop(
+          poster: widget.posterUrl,
+          child: _loadButton(l10n, waiting, () => _initialize(waiting)),
+        ),
       );
     }
     if (_error != null) {
-      return _PosterBackdrop(
-        poster: widget.posterUrl,
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(l10n.spatialViewerUnavailable, textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () => unawaited(_initialize(_selectedVariant)),
-                icon: const Icon(Icons.refresh_rounded),
-                label: Text(l10n.spatialViewerRetry),
-              ),
-            ],
+      return DefaultTextStyle.merge(
+        style: KubusFamilyType.of(context).body,
+        child: _PosterBackdrop(
+          poster: widget.posterUrl,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(l10n.spatialViewerUnavailable,
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                HomeLink(
+                  l10n.spatialViewerRetry,
+                  () => unawaited(_initialize(_selectedVariant)),
+                  start: true,
+                ),
+              ],
+            ),
           ),
         ),
       );
     }
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (_controller != null) WebViewWidget(controller: _controller!),
-        if (!_ready)
-          _PosterBackdrop(
-            poster: widget.posterUrl,
-            child: const InlineLoading(width: 64, height: 64),
-          ),
-        if (_ready)
-          Positioned(
-            top: 12,
-            right: 12,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: scheme.surface.withValues(alpha: 0.9),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: l10n.spatialViewerReset,
-                    onPressed: () => _controller?.runJavaScript(
-                      'window.resetSpatialView?.()',
+    return DefaultTextStyle.merge(
+      style: KubusFamilyType.of(context).body,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (_controller != null) WebViewWidget(controller: _controller!),
+          if (!_ready)
+            _PosterBackdrop(
+              poster: widget.posterUrl,
+              child: const InlineLoading(width: 64, height: 64),
+            ),
+          if (_ready)
+            Positioned(
+              top: 12,
+              right: 12,
+              child: ColoredBox(
+                color: KubusFamilyColors.of(context).ground,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ViewerPlateButton(
+                      label: l10n.spatialViewerReset,
+                      glyph: KubusGlyph.refresh,
+                      onPressed: () => _controller?.runJavaScript(
+                        'window.resetSpatialView?.()',
+                      ),
                     ),
-                    icon: const Icon(Icons.center_focus_strong_rounded),
-                  ),
-                  if (!widget.fullscreen)
-                    IconButton(
-                      tooltip: l10n.spatialViewerFullscreen,
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => Scaffold(
-                            appBar:
-                                AppBar(title: Text(l10n.spatialArchiveTitle)),
-                            body: _NativeSpatialViewer(
-                              content: widget.content,
-                              nodeService: widget.nodeService,
-                              posterUrl: widget.posterUrl,
-                              fullscreen: true,
-                              initialVariant: _selectedVariant,
+                    if (!widget.fullscreen)
+                      _ViewerPlateButton(
+                        label: l10n.spatialViewerFullscreen,
+                        glyph: KubusGlyph.fullscreen,
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => Scaffold(
+                              appBar:
+                                  AppBar(title: Text(l10n.spatialUploadWord)),
+                              body: _NativeSpatialViewer(
+                                content: widget.content,
+                                nodeService: widget.nodeService,
+                                posterUrl: widget.posterUrl,
+                                fullscreen: true,
+                                initialVariant: _selectedVariant,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                      icon: const Icon(Icons.fullscreen_rounded),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        if (_ready && _supportedVariants.length > 1)
-          Positioned(
-            left: 12,
-            bottom: 12,
-            child: MenuAnchor(
-              menuChildren: [
-                for (final variant in _supportedVariants)
-                  MenuItemButton(
-                    onPressed: variant.cid == _selectedVariant?.cid
-                        ? null
-                        : () => _selectQuality(variant),
-                    child: Text(_qualityLabel(l10n, variant.role)),
-                  ),
-              ],
-              builder: (context, controller, _) => FilledButton.tonalIcon(
-                onPressed: () =>
-                    controller.isOpen ? controller.close() : controller.open(),
-                icon: const Icon(Icons.tune_rounded),
-                label: Text(_qualityLabel(l10n, _selectedVariant?.role ?? '')),
-              ),
-            ),
-          ),
-        if (_ready && _offered != null)
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: 60,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: scheme.surface.withValues(alpha: 0.92),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _loadButton(
-                        l10n,
-                        _offered,
-                        () => _initialize(_offered),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    TextButton(
-                      onPressed: () => setState(() => _offered = null),
-                      child: Text(l10n.commonCancel),
-                    ),
                   ],
                 ),
               ),
             ),
-          ),
-      ],
+          if (_ready && _supportedVariants.length > 1)
+            Positioned(
+              left: 12,
+              bottom: 12,
+              child: MenuAnchor(
+                menuChildren: [
+                  for (final variant in _supportedVariants)
+                    MenuItemButton(
+                      onPressed: variant.cid == _selectedVariant?.cid
+                          ? null
+                          : () => _selectQuality(variant),
+                      child: Text(_qualityLabel(l10n, variant.role),
+                          style: KubusFamilyType.of(context).body),
+                    ),
+                ],
+                // The model fills the canvas: the word stands on its own plate.
+                builder: (context, controller, _) => Material(
+                  color: KubusFamilyColors.of(context).ground,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: KubusSpace.s13,
+                    ),
+                    child: HomeLink(
+                      _qualityLabel(l10n, _selectedVariant?.role ?? ''),
+                      () => controller.isOpen
+                          ? controller.close()
+                          : controller.open(),
+                      start: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -388,10 +379,11 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
     SpatialVariant? variant,
     Future<void> Function() load,
   ) =>
-      FilledButton.icon(
+      KubusButton(
+        form: true,
+        glyph: KubusGlyph.download,
         onPressed: () => unawaited(load()),
-        icon: const Icon(Icons.download_rounded),
-        label: Text(variant?.role == 'spatial_archive'
+        label: variant?.role == 'spatial_archive'
             ? ((variant?.sizeBytes ?? 0) > 0
                 ? l10n.spatialLoadArchiveQualityWithSize(
                     NodeStatePresentation.formatBytes(variant!.sizeBytes))
@@ -399,7 +391,7 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
             : (variant?.sizeBytes ?? 0) > 0
                 ? l10n.spatialLoadFullQualityWithSize(
                     NodeStatePresentation.formatBytes(variant!.sizeBytes))
-                : l10n.spatialLoadFullQuality),
+                : l10n.spatialLoadFullQuality,
       );
 
   /// Picking a quality from the menu follows the web rule: the archive when it
@@ -409,10 +401,49 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
   void _selectQuality(SpatialVariant variant) {
     if (SpatialWebDelivery.needsConfirmation(variant,
         constrained: _constrained)) {
-      setState(() => _offered = variant);
+      unawaited(_confirmQuality(variant));
       return;
     }
     unawaited(_initialize(variant));
+  }
+
+  Future<void> _confirmQuality(SpatialVariant variant) async {
+    if (_confirmingQuality) return;
+    _confirmingQuality = true;
+    try {
+      final l10n = AppLocalizations.of(context)!;
+      final archive = variant.role == 'spatial_archive';
+      final confirmed = await showAccountDialog<bool>(
+        context: context,
+        builder: (dialogContext) => KubusAlertDialog(
+          title: KubusWholeWords(
+            child: Text(archive
+                ? l10n.spatialArchiveConfirmTitle
+                : l10n.spatialFullConfirmTitle),
+          ),
+          content: Text(
+            variant.sizeBytes > 0
+                ? l10n.spatialArchiveConfirmBody(
+                    NodeStatePresentation.formatBytes(variant.sizeBytes))
+                : l10n.spatialArchiveConfirmBodyUnknownSize,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.commonCancel),
+            ),
+            KubusButton(
+              form: true,
+              label: l10n.commonContinue,
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true && mounted) await _initialize(variant);
+    } finally {
+      _confirmingQuality = false;
+    }
   }
 
   String _qualityLabel(AppLocalizations l10n, String role) => switch (role) {
@@ -420,6 +451,37 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
         'spatial_preview' => l10n.spatialQualityPreview,
         _ => l10n.spatialQualityMobile,
       };
+}
+
+class _ViewerPlateButton extends StatelessWidget {
+  const _ViewerPlateButton({
+    required this.label,
+    required this.glyph,
+    required this.onPressed,
+  });
+
+  final String label;
+  final KubusGlyph glyph;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => KubusPressable(
+        label: label,
+        tooltip: label,
+        onPressed: onPressed,
+        child: SizedBox.square(
+          dimension: 48,
+          child: ColoredBox(
+            color: KubusFamilyColors.of(context).ground,
+            child: Center(
+              child: KubusIcon(
+                glyph,
+                color: KubusFamilyColors.of(context).ink,
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 /// The artwork's poster behind a centred [child]: the surface the viewer shows

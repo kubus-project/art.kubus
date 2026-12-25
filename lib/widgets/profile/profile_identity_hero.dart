@@ -825,10 +825,7 @@ class ProfileCoverMedia extends StatelessWidget {
     }
     return AspectRatio(
       aspectRatio: cover.hasImage ? imageAspectRatio : 2,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(KubusRadius.surface),
-        child: content,
-      ),
+      child: ClipRect(child: content),
     );
   }
 }

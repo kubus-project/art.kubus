@@ -126,6 +126,32 @@ void main() {
     expect(sections.documentedTotal, 0);
   });
 
+  test('public art that was read stays when the authored list fails', () async {
+    final answering = _artworksClient(
+      authoredIds: const <String>['authored-1'],
+      documentedIds: const <String>['documented-1'],
+    );
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.queryParameters['relationship'] == 'authored') {
+        return http.Response('{}', 400);
+      }
+      return http.Response.fromStream(
+          await answering.send(http.Request(request.method, request.url)));
+    }));
+
+    final sections = await ProfilePackageService.loadProfileArtworkSections(
+      'profile_showcase_wallet',
+    );
+
+    expect(sections.authoredUnavailable, isTrue);
+    expect(sections.documentedUnavailable, isFalse);
+    expect(
+      sections.documented.map((item) => item['id']),
+      <Object?>['documented-1'],
+    );
+    expect(sections.documentedTotal, 1);
+  });
+
   test('older backend keeps the legacy list as authored only', () async {
     BackendApiService().setHttpClient(
       _artworksClient(
@@ -194,7 +220,7 @@ void main() {
           authoredArtworksUnavailable: true,
         );
 
-        expect(find.text('Not available'), findsWidgets);
+        expect(find.text('This did not load.'), findsWidgets);
         expect(find.text('Retry'), findsWidgets);
       });
     }

@@ -154,18 +154,29 @@ class ProfileFixtures {
   /// ever touching the network. Empty posts, works and collections by default.
   static ProfileExtendedPackage extended({
     List<CommunityPost> initialPosts = const <CommunityPost>[],
+    bool postsUnavailable = false,
     bool authoredArtworksUnavailable = false,
+    bool documentedArtworksUnavailable = false,
+    bool collectionsUnavailable = false,
+    bool eventsUnavailable = false,
     List<Map<String, dynamic>> artistArtworks = const <Map<String, dynamic>>[],
+    List<Map<String, dynamic>> documentedArtworks =
+        const <Map<String, dynamic>>[],
     List<Map<String, dynamic>> artistCollections =
         const <Map<String, dynamic>>[],
     List<Map<String, dynamic>> artistEvents = const <Map<String, dynamic>>[],
   }) {
     return ProfileExtendedPackage(
       initialPosts: initialPosts,
+      postsUnavailable: postsUnavailable,
       authoredArtworksUnavailable: authoredArtworksUnavailable,
+      documentedArtworksUnavailable: documentedArtworksUnavailable,
       artistArtworks: artistArtworks,
+      documentedArtworks: documentedArtworks,
       artistCollections: artistCollections,
+      collectionsUnavailable: collectionsUnavailable,
       artistEvents: artistEvents,
+      eventsUnavailable: eventsUnavailable,
       fetchedAt: fetchedAt,
     );
   }

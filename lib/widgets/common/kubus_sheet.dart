@@ -17,6 +17,8 @@ Future<T?> showKubusSheet<T>({
   bool isDismissible = true,
   bool useRootNavigator = false,
   RouteSettings? routeSettings,
+  // False only for a sheet that belongs to signing in itself.
+  bool closesWithAccount = true,
 }) {
   if (MediaQuery.sizeOf(context).width >= KubusGrid.tabletFrom) {
     return showKubusDialog<T>(
@@ -25,6 +27,7 @@ Future<T?> showKubusSheet<T>({
       useRootNavigator: useRootNavigator,
       routeSettings: routeSettings,
       builder: (dialogContext) => KubusAlertDialog(
+        closesWithAccount: closesWithAccount,
         title: Row(
           children: [
             Expanded(
@@ -60,6 +63,7 @@ Future<T?> showKubusSheet<T>({
         : KubusFamilyColors.light.ink.withValues(alpha: .45),
     shape: const RoundedRectangleBorder(),
     builder: (sheetContext) => BackdropGlassSheet(
+      closesWithAccount: closesWithAccount,
       child: Flexible(
         child: Column(
           mainAxisSize: MainAxisSize.min,

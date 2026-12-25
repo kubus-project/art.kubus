@@ -13,8 +13,14 @@ import '../../services/kubus_node_service.dart';
 import '../../services/spatial_web_delivery.dart';
 import '../../services/spatial_device_class.dart';
 import '../../services/spatial_web_load_session.dart';
+import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/node_state_presentation.dart';
+import '../common/kubus_icon.dart';
+import '../home/home_parts.dart';
 import '../inline_loading.dart';
+import '../kubus_button.dart';
+import '../glass_components.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/common/kubus_whole_words.dart';
 
@@ -175,7 +181,7 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _iframe.title = AppLocalizations.of(context)!.spatialArchiveTitle;
+    _iframe.title = AppLocalizations.of(context)!.spatialUploadWord;
     _pageScrolls = Scrollable.maybeOf(context, axis: Axis.vertical) != null;
   }
 
@@ -357,7 +363,7 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
       return;
     }
     _objectUrl = objectUrl;
-    final label = AppLocalizations.of(context)!.spatialArchiveTitle;
+    final label = AppLocalizations.of(context)!.spatialUploadWord;
     final command = <String, Object?>{
       'kubusSpatialViewerCommand': <String, Object?>{
         'type': 'load',
@@ -452,7 +458,7 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
     _confirming = true;
     final confirmed = await showAccountDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => KubusAlertDialog(
         title: KubusWholeWords(
             child: Text(
           archive
@@ -471,9 +477,10 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.commonCancel),
           ),
-          FilledButton(
+          KubusButton(
+            form: true,
+            label: l10n.commonContinue,
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.commonContinue),
           ),
         ],
       ),
@@ -550,46 +557,45 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
           message: l10n.spatialViewerLoading,
           busy: true,
         ),
-      SpatialWebLoadStatus.awaitingConsent => _session.pending?.role ==
-              'spatial_archive'
-          ? _Notice(
-              poster: widget.posterUrl,
-              icon: Icons.view_in_ar_outlined,
-              message:
-                  '${l10n.spatialArchiveTitle}\n${l10n.spatialArchiveConsentBody}',
-              action: FilledButton.icon(
-                onPressed: () => unawaited(_loadArchive()),
-                icon: const Icon(Icons.threed_rotation_rounded),
-                label: Text(_archiveLabel(l10n)),
+      SpatialWebLoadStatus.awaitingConsent =>
+        _session.pending?.role == 'spatial_archive'
+            ? _Notice(
+                poster: widget.posterUrl,
+                icon: KubusGlyph.ar,
+                message:
+                    '${l10n.spatialUploadWord}\n${l10n.spatialArchiveConsentBody}',
+                action: KubusButton(
+                  form: true,
+                  onPressed: () => unawaited(_loadArchive()),
+                  label: _archiveLabel(l10n),
+                  glyph: KubusGlyph.download,
+                ),
+              )
+            : _Notice(
+                poster: widget.posterUrl,
+                icon: KubusGlyph.ar,
+                message: '${l10n.spatialUploadWord}\n'
+                    '${l10n.spatialFullConsentBody}',
+                action: KubusButton(
+                  form: true,
+                  onPressed: () => unawaited(_loadPending()),
+                  label: _fullLabel(l10n, _session.pending?.sizeBytes ?? 0),
+                  glyph: KubusGlyph.download,
+                ),
               ),
-            )
-          : _Notice(
-              poster: widget.posterUrl,
-              icon: Icons.view_in_ar_outlined,
-              message: '${l10n.spatialArchiveTitle}\n'
-                  '${l10n.spatialFullConsentBody}',
-              action: FilledButton.icon(
-                onPressed: () => unawaited(_loadPending()),
-                icon: const Icon(Icons.threed_rotation_rounded),
-                label: Text(_fullLabel(l10n, _session.pending?.sizeBytes ?? 0)),
-              ),
-            ),
       SpatialWebLoadStatus.failed => _Notice(
           poster: widget.posterUrl,
-          icon: Icons.view_in_ar_outlined,
+          icon: KubusGlyph.ar,
           message: l10n.spatialViewerUnavailable,
           // Nothing to retry for a record with no viewable variant: no button.
           action: _session.canRetry
-              ? TextButton(
-                  onPressed: _retry,
-                  child: Text(l10n.spatialViewerRetry),
-                )
+              ? HomeLink(l10n.spatialViewerRetry, _retry, start: true)
               : null,
         ),
     };
     return Semantics(
       container: true,
-      label: l10n.spatialArchiveTitle,
+      label: l10n.spatialUploadWord,
       child: TapRegion(
         onTapOutside: (_) => _setInteractive(false),
         child: Column(
@@ -633,53 +639,36 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
     final hint = _pageScrolls ? '' : l10n.spatialViewerDragHint;
     return Padding(
       padding: const EdgeInsets.only(top: 4),
-      child: Row(
+      child: Wrap(
+        spacing: KubusSpacing.md,
+        runSpacing: KubusSpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: <Widget>[
-          Expanded(
-            child: active
-                ? Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton(
-                      onPressed: () => _setInteractive(false),
-                      child: Text(l10n.commonDone),
-                    ),
-                  )
-                : Text(
-                    hint,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+          if (active)
+            HomeLink(l10n.commonDone, () => _setInteractive(false), start: true)
+          else if (hint.isNotEmpty)
+            Text(
+              hint,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 15,
                   ),
-          ),
-          if (_session.canOfferArchive && !active)
-            TextButton(
-              onPressed: () => unawaited(_loadArchive()),
-              child: Text(
-                _archiveLabel(l10n),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
             ),
+          if (_session.canOfferArchive && !active)
+            HomeLink(_archiveLabel(l10n), () => unawaited(_loadArchive()),
+                start: true),
           if (_session.fullQuality != null && !active)
             Semantics(
               button: true,
               label: l10n.spatialLoadFullQualitySemantics,
               excludeSemantics: true,
-              child: TextButton(
-                onPressed: () => unawaited(_loadFullQuality()),
-                child: Text(
-                  _fullLabel(l10n, _session.fullQuality!.sizeBytes),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              child: HomeLink(
+                _fullLabel(l10n, _session.fullQuality!.sizeBytes),
+                () => unawaited(_loadFullQuality()),
+                start: true,
               ),
             ),
-          TextButton(
-            onPressed: _reset,
-            child: Text(l10n.spatialViewerReset),
-          ),
+          HomeLink(l10n.spatialViewerReset, _reset, start: true),
         ],
       ),
     );
@@ -696,12 +685,12 @@ class _ActivateOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
       label: label,
       onTap: onActivate,
       excludeSemantics: true,
+      // The whole picture answers, not only the button that says so.
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onActivate,
@@ -709,21 +698,11 @@ class _ActivateOverlay extends StatelessWidget {
           alignment: Alignment.bottomCenter,
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: scheme.surface.withValues(alpha: 0.82),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                child: Text(
-                  label,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: scheme.onSurface,
-                      ),
-                ),
-              ),
+            child: KubusButton(
+              form: true,
+              glyph: KubusGlyph.play,
+              label: label,
+              onPressed: onActivate,
             ),
           ),
         ),
@@ -743,7 +722,7 @@ class _Notice extends StatelessWidget {
   });
 
   final String? poster;
-  final IconData? icon;
+  final KubusGlyph? icon;
   final String message;
   final bool busy;
   final Widget? action;
@@ -751,6 +730,7 @@ class _Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
     return ColoredBox(
       color: scheme.surfaceContainerHighest,
       child: Stack(
@@ -771,14 +751,12 @@ class _Notice extends StatelessWidget {
                   if (busy)
                     const InlineLoading(height: 4, tileSize: 2)
                   else if (icon != null)
-                    Icon(icon, size: 40, color: scheme.onSurfaceVariant),
+                    KubusIcon(icon!, size: 40, color: scheme.onSurfaceVariant),
                   const SizedBox(height: 12),
                   Text(
                     message,
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                    style: type.body.copyWith(color: scheme.onSurfaceVariant),
                   ),
                   if (action != null) ...<Widget>[
                     const SizedBox(height: 12),

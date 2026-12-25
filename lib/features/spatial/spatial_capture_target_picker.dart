@@ -1,17 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
 import '../../models/spatial_capture_target.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/marker_management_provider.dart';
-import '../../widgets/home/home_parts.dart';
-import '../../widgets/kubus_kit.dart';
-import 'spatial_artwork_thumbnail.dart';
-import 'spatial_marker_directory.dart';
+import '../../utils/artwork_media_resolver.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/artwork_cover_fallback.dart';
 import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_pressable.dart';
+import '../../widgets/common/kubus_sheet.dart';
+import '../../widgets/common/kubus_whole_words.dart';
+import '../../widgets/disk_cached_artwork_image.dart';
+import '../../widgets/home/home_parts.dart';
+import '../../widgets/inline_loading.dart';
+import '../../widgets/search/kubus_search_bar.dart';
+import 'spatial_marker_directory.dart';
 
 /// Asks the user which artwork a spatial capture belongs to.
 ///
@@ -26,7 +35,11 @@ class SpatialCaptureTargetPicker extends StatefulWidget {
     this.artworks,
     this.markerDirectory,
     this.initialArtworkId,
+    this.sheetTitle,
   });
+
+  /// The heading of the sheet around this picker: it names the open step.
+  final ValueNotifier<String>? sheetTitle;
 
   /// Injectable for tests. Null reads the live [ArtworkProvider].
   final List<Artwork>? artworks;
@@ -38,23 +51,38 @@ class SpatialCaptureTargetPicker extends StatefulWidget {
   /// association rather than to start from nothing.
   final String? initialArtworkId;
 
-  /// Opens the picker and returns the chosen target, or null if dismissed.
+  /// Opens the family sheet and returns the chosen target, or null if dismissed.
   static Future<SpatialCaptureTarget?> show(
     BuildContext context, {
     List<Artwork>? artworks,
     SpatialMarkerDirectory? markerDirectory,
     String? initialArtworkId,
-  }) =>
-      showAccountModalBottomSheet<SpatialCaptureTarget>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        builder: (_) => SpatialCaptureTargetPicker(
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    final sheetTitle = ValueNotifier<String>(l10n.spatialTargetPickerTitle);
+    return showKubusSheet<SpatialCaptureTarget>(
+      context: context,
+      title: l10n.spatialTargetPickerTitle,
+      titleContent: ValueListenableBuilder<String>(
+        valueListenable: sheetTitle,
+        builder: (context, title, __) => KubusWholeWords(
+          child: Text(
+            title,
+            style: KubusFamilyType.of(context).subheading,
+          ),
+        ),
+      ),
+      builder: (_) => KubusAccountBound(
+        enabled: true,
+        child: SpatialCaptureTargetPicker(
           artworks: artworks,
           markerDirectory: markerDirectory,
           initialArtworkId: initialArtworkId,
+          sheetTitle: sheetTitle,
         ),
-      );
+      ),
+    );
+  }
 
   @override
   State<SpatialCaptureTargetPicker> createState() =>
@@ -94,12 +122,9 @@ class _SpatialCaptureTargetPickerState
     final l10n = AppLocalizations.of(context)!;
     final artwork = _artwork;
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: artwork == null
-            ? _buildArtworkStep(context, l10n)
-            : _buildMarkerStep(context, l10n, artwork),
-      ),
+      child: artwork == null
+          ? _buildArtworkStep(context, l10n)
+          : _buildMarkerStep(context, l10n, artwork),
     );
   }
 
@@ -118,34 +143,28 @@ class _SpatialCaptureTargetPickerState
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _SheetHeading(
-          title: l10n.spatialTargetPickerTitle,
-          subtitle: l10n.spatialTargetPickerSubtitle,
-        ),
-        const SizedBox(height: KubusSpacing.md),
+        Text(l10n.spatialTargetPickerSubtitle,
+            style: KubusFamilyType.of(context).body),
+        const SizedBox(height: KubusSpace.s13),
         KubusSearchBar(
           controller: _search,
           hintText: l10n.spatialTargetSearchHint,
         ),
-        const SizedBox(height: KubusSpacing.md),
+        const SizedBox(height: KubusSpace.s13),
         if (provider?.artworksReadFailed == true)
           HomeMessage(
             l10n.commonDidNotLoad,
-            retry: () {
-              provider!.loadArtworks(refresh: true);
-            },
+            retry: () => unawaited(provider!.loadArtworks(refresh: true)),
           )
         else if (provider != null && !provider.hasLoadedArtworks)
           const InlineLoading(height: 4)
         else if (artworks.isEmpty)
-          EmptyStateCard(
-            icon: Icons.image_not_supported_outlined,
+          _PickerEmptyState(
             title: l10n.spatialTargetNoArtworksTitle,
             description: l10n.spatialTargetNoArtworksBody,
           )
         else if (matches.isEmpty)
-          EmptyStateCard(
-            icon: Icons.search_off_rounded,
+          _PickerEmptyState(
             title: l10n.spatialTargetNoResultsTitle,
             description: l10n.spatialTargetNoResultsBody,
           )
@@ -155,7 +174,7 @@ class _SpatialCaptureTargetPickerState
               shrinkWrap: true,
               itemCount: matches.length,
               separatorBuilder: (_, __) =>
-                  const SizedBox(height: KubusSpacing.sm),
+                  const SizedBox(height: KubusSpace.s8),
               itemBuilder: (context, index) {
                 final artwork = matches[index];
                 return _ArtworkRow(
@@ -178,7 +197,15 @@ class _SpatialCaptureTargetPickerState
       Navigator.of(context).pop(SpatialCaptureTarget.fromArtwork(artwork));
       return;
     }
+    _showStep(artwork);
+  }
+
+  void _showStep(Artwork? artwork) {
+    final l10n = AppLocalizations.of(context)!;
     setState(() => _artwork = artwork);
+    widget.sheetTitle?.value = artwork == null
+        ? l10n.spatialTargetPickerTitle
+        : l10n.spatialTargetMarkerTitle;
   }
 
   Widget _buildMarkerStep(
@@ -191,50 +218,44 @@ class _SpatialCaptureTargetPickerState
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _SheetHeading(
-          title: l10n.spatialTargetMarkerTitle,
-          subtitle: l10n.spatialTargetMarkerSubtitle,
-        ),
-        const SizedBox(height: KubusSpacing.sm),
+        Text(l10n.spatialTargetMarkerSubtitle,
+            style: KubusFamilyType.of(context).body),
+        const SizedBox(height: KubusSpace.s8),
         _ArtworkRow(artwork: artwork, selected: true, onTap: null),
-        const SizedBox(height: KubusSpacing.sm),
-        TextButton.icon(
-          onPressed: () => setState(() => _artwork = null),
-          icon: const Icon(Icons.swap_horiz_rounded),
-          label: Text(l10n.spatialTargetChangeArtwork),
+        HomeLink(
+          l10n.spatialTargetChangeArtwork,
+          () => _showStep(null),
+          start: true,
         ),
-        const SizedBox(height: KubusSpacing.sm),
+        const SizedBox(height: KubusSpace.s8),
         Flexible(
-          child: ListView(
+          child: ListView.separated(
             shrinkWrap: true,
-            children: <Widget>[
-              for (final marker in candidates) ...<Widget>[
-                _MarkerRow(
-                  marker: marker,
-                  onTap: () => Navigator.of(context).pop(
-                    SpatialCaptureTarget.fromArtwork(artwork, marker: marker),
-                  ),
+            itemCount: candidates.length + 1,
+            separatorBuilder: (_, __) => const SizedBox(height: KubusSpace.s8),
+            itemBuilder: (context, index) {
+              if (index == candidates.length) {
+                return _MarkerRow(
+                  label: l10n.spatialTargetNoMarker,
+                  icon: KubusGlyph.minus,
+                  onTap: () => Navigator.of(context)
+                      .pop(SpatialCaptureTarget.fromArtwork(artwork)),
+                );
+              }
+              final marker = candidates[index];
+              return _MarkerRow(
+                label: marker.name,
+                icon: markerHasMapLocation(marker)
+                    ? KubusGlyph.map
+                    : KubusGlyph.qr,
+                detail: markerHasMapLocation(marker)
+                    ? l10n.spatialMarkerKindLocation
+                    : l10n.spatialMarkerKindConfiguration,
+                onTap: () => Navigator.of(context).pop(
+                  SpatialCaptureTarget.fromArtwork(artwork, marker: marker),
                 ),
-                const SizedBox(height: KubusSpacing.sm),
-              ],
-              // Explicit, never implicit: "no marker" is a choice the user
-              // makes, not what happens when they do not answer.
-              KubusCard(
-                onTap: () => Navigator.of(context)
-                    .pop(SpatialCaptureTarget.fromArtwork(artwork)),
-                child: Row(
-                  children: <Widget>[
-                    const Icon(Icons.not_listed_location_outlined),
-                    const SizedBox(width: KubusSpacing.md),
-                    Expanded(child: Text(l10n.spatialTargetNoMarker)),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      size: KubusSizes.trailingChevron,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              );
+            },
           ),
         ),
       ],
@@ -242,29 +263,24 @@ class _SpatialCaptureTargetPickerState
   }
 }
 
-class _SheetHeading extends StatelessWidget {
-  const _SheetHeading({required this.title, required this.subtitle});
+class _PickerEmptyState extends StatelessWidget {
+  const _PickerEmptyState({required this.title, required this.description});
 
   final String title;
-  final String subtitle;
+  final String description;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(title, style: KubusTextStyles.sheetTitle),
-        const SizedBox(height: KubusSpacing.xs),
-        Text(
-          subtitle,
-          style: KubusTextStyles.sheetSubtitle.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: KubusSpace.s21),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: KubusFamilyType.of(context).subheading),
+            const SizedBox(height: KubusSpace.s8),
+            Text(description, style: KubusFamilyType.of(context).body),
+          ],
         ),
-      ],
-    );
-  }
+      );
 }
 
 class _ArtworkRow extends StatelessWidget {
@@ -280,99 +296,109 @@ class _ArtworkRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final roles = KubusColorRoles.of(context);
-    return KubusCard(
-      onTap: onTap,
-      child: Row(
-        children: <Widget>[
-          SpatialArtworkThumbnail(
-            artwork: artwork,
-            size: KubusSizes.compactThumbnail,
-          ),
-          const SizedBox(width: KubusSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  artwork.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: KubusTextStyles.detailCardTitle,
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    final foreground = selected ? colors.ground : colors.ink;
+    final cover = ArtworkMediaResolver.resolveCover(artwork: artwork);
+    final picture = cover == null || cover.isEmpty
+        ? ArtworkCoverFallback(recordId: artwork.id, small: true)
+        : DiskCachedArtworkImage(
+            url: cover,
+            fit: BoxFit.cover,
+            showProgress: false,
+            semanticLabel: artwork.title,
+          );
+    return KubusPressable(
+      label: '${artwork.title}, ${artwork.artist}',
+      selected: selected,
+      onPressed: onTap,
+      child: ColoredBox(
+        color: selected ? colors.ink : colors.ground,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 55),
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: 55,
+                child: ColoredBox(color: colors.photo, child: picture),
+              ),
+              const SizedBox(width: KubusSpace.s13),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      artwork.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: type.rowTitle.copyWith(color: foreground),
+                    ),
+                    const SizedBox(height: KubusSpace.s8),
+                    Text(
+                      artwork.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: type.small.copyWith(color: foreground),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: KubusSpacing.xxs),
-                Text(
-                  artwork.artist,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: KubusTextStyles.detailCaption.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          if (selected)
-            Icon(Icons.check_circle_rounded, color: roles.positiveAction)
-          else if (onTap != null)
-            const Icon(
-              Icons.chevron_right_rounded,
-              size: KubusSizes.trailingChevron,
-            ),
-        ],
+        ),
       ),
     );
   }
 }
 
 class _MarkerRow extends StatelessWidget {
-  const _MarkerRow({required this.marker, required this.onTap});
+  const _MarkerRow({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+    this.detail,
+  });
 
-  final ArtMarker marker;
+  final String label;
+  final String? detail;
+  final KubusGlyph icon;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final geographic = markerHasMapLocation(marker);
-    return KubusCard(
-      onTap: onTap,
-      child: Row(
-        children: <Widget>[
-          Icon(
-            geographic ? Icons.place_outlined : Icons.qr_code_2_rounded,
-            color: scheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: KubusSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  marker.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: KubusTextStyles.detailCardTitle,
-                ),
-                const SizedBox(height: KubusSpacing.xxs),
-                Text(
-                  geographic
-                      ? l10n.spatialMarkerKindLocation
-                      : l10n.spatialMarkerKindConfiguration,
-                  style: KubusTextStyles.detailCaption.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    return KubusPressable(
+      label: detail == null ? label : '$label, $detail',
+      onPressed: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 55),
+        child: Row(
+          children: [
+            SizedBox.square(
+              dimension: 55,
+              child: ColoredBox(
+                color: colors.photo,
+                child: Center(child: KubusIcon(icon, color: colors.ink)),
+              ),
             ),
-          ),
-          const Icon(
-            Icons.chevron_right_rounded,
-            size: KubusSizes.trailingChevron,
-          ),
-        ],
+            const SizedBox(width: KubusSpace.s13),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: type.rowTitle),
+                  if (detail != null) ...[
+                    const SizedBox(height: KubusSpace.s8),
+                    Text(detail!, style: type.small),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

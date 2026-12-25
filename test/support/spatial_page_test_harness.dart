@@ -5,6 +5,20 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
+
+/// Builds the signed-in profile used by spatial page tests for [accountId].
+UserProfile spatialPageTestProfile(String accountId) => UserProfile(
+      id: 'spatial-profile-$accountId',
+      userId: accountId,
+      walletAddress: '',
+      username: 'spatial-test',
+      displayName: 'Spatial test',
+      bio: '',
+      avatar: '',
+      createdAt: DateTime.utc(2025),
+      updatedAt: DateTime.utc(2026),
+    );
 
 /// Gives family pages the shell providers read by KubusPhoneIsland.
 ///
@@ -13,34 +27,33 @@ import 'package:provider/provider.dart';
 Widget spatialPageTestHarness({
   required String accountId,
   required Widget child,
-}) =>
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider<ProfileProvider>(
-          create: (_) => ProfileProvider()
-            ..setCurrentUser(
-              UserProfile(
-                id: 'spatial-profile-$accountId',
-                userId: accountId,
-                walletAddress: '',
-                username: 'spatial-test',
-                displayName: 'Spatial test',
-                bio: '',
-                avatar: '',
-                createdAt: DateTime.utc(2025),
-                updatedAt: DateTime.utc(2026),
-              ),
-            ),
-        ),
-        ChangeNotifierProvider<NotificationProvider>(
-          create: (_) => NotificationProvider(),
-        ),
-        ChangeNotifierProvider<CollabProvider>(
-          create: (_) => CollabProvider(),
-        ),
-      ],
-      child: child,
+  ProfileProvider? profileProvider,
+}) {
+  final providers = <SingleChildWidget>[];
+  if (profileProvider == null) {
+    providers.add(
+      ChangeNotifierProvider<ProfileProvider>(
+        create: (_) => ProfileProvider()
+          ..setCurrentUser(spatialPageTestProfile(accountId)),
+      ),
     );
+  } else {
+    providers.add(
+      ChangeNotifierProvider<ProfileProvider>.value(
+        value: profileProvider,
+      ),
+    );
+  }
+  providers.addAll(<SingleChildWidget>[
+    ChangeNotifierProvider<NotificationProvider>(
+      create: (_) => NotificationProvider(),
+    ),
+    ChangeNotifierProvider<CollabProvider>(
+      create: (_) => CollabProvider(),
+    ),
+  ]);
+  return MultiProvider(providers: providers, child: child);
+}
 
 /// Scrolls a target into view and lays out that scroll before tapping it.
 Future<void> tapSpatialControl(WidgetTester tester, Finder target) async {

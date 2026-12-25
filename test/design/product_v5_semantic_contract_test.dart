@@ -298,7 +298,11 @@ void main() {
     testWidgets('artwork editor: one explicit cover upload action', (
       tester,
     ) async {
-      final artworks = ArtworkProvider()..addOrUpdateArtwork(qaArtwork());
+      final artworks = ArtworkProvider()
+        // The editor opens only for the one whose work it is.
+        ..addOrUpdateArtwork(qaArtwork().copyWith(
+          walletAddress: qaOwner().walletAddress,
+        ));
       final l10n = await pumpScreen(
         tester,
         qaShellHost(
