@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -34,6 +36,7 @@ Future<bool> confirmCommunityBlock(
           child: Text(l10n.commonCancel),
         ),
         ElevatedButton(
+          style: kubusDestructiveStyle(dialogContext),
           onPressed: () => Navigator.pop(dialogContext, true),
           child: Text(l10n.userProfileBlockButtonLabel),
         ),
@@ -59,6 +62,16 @@ Future<bool> confirmCommunityBlock(
   }
   if (!context.mounted || fence?.isCurrent == false) return false;
   messenger.showKubusSnackBar(
-      SnackBar(content: Text(l10n.userProfileBlockedToast(name))));
+    SnackBar(
+      content: Text(l10n.userProfileBlockedToast(name)),
+      action: SnackBarAction(
+        label: l10n.commonUndo,
+        onPressed: () {
+          if (fence?.isCurrent == false) return;
+          unawaited(BlockListService().unblockWallet(targetId));
+        },
+      ),
+    ),
+  );
   return true;
 }

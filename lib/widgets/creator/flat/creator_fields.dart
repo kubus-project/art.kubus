@@ -185,6 +185,7 @@ class CreatorChoice<T> extends StatefulWidget {
     required this.options,
     required this.selected,
     required this.onSelected,
+    this.onSelectedAgain,
     this.visible,
     this.moreLabel,
     this.help,
@@ -194,6 +195,10 @@ class CreatorChoice<T> extends StatefulWidget {
   final List<(T, String)> options;
   final T selected;
   final ValueChanged<T>? onSelected;
+
+  /// A press on the word that is already chosen, where that means something,
+  /// such as reading it once more.
+  final VoidCallback? onSelectedAgain;
   final int? visible;
   final String? moreLabel;
 
@@ -223,7 +228,9 @@ class _CreatorChoiceState<T> extends State<CreatorChoice<T>> {
         RadioGroup<T>(
           groupValue: widget.selected,
           onChanged: (value) {
-            if (value != null || null is T) {
+            if (value == null && widget.onSelectedAgain != null) {
+              widget.onSelectedAgain!();
+            } else if (value != null || null is T) {
               widget.onSelected?.call(value as T);
             }
           },
@@ -238,6 +245,7 @@ class _CreatorChoiceState<T> extends State<CreatorChoice<T>> {
                     value: shown[i].$1,
                     label: shown[i].$2,
                     enabled: widget.onSelected != null,
+                    again: widget.onSelectedAgain != null,
                     group: RadioGroup.maybeOf<T>(context)!,
                   ),
                 if (!all && widget.moreLabel != null)
@@ -267,12 +275,14 @@ class _Tile<T> extends StatefulWidget {
     required this.value,
     required this.label,
     required this.enabled,
+    required this.again,
     required this.group,
   });
 
   final T value;
   final String label;
   final bool enabled;
+  final bool again;
   final RadioGroupRegistry<T> group;
 
   @override
@@ -314,7 +324,7 @@ class _TileState<T> extends State<_Tile<T>> {
           value: widget.value,
           focusNode: _focus,
           autofocus: false,
-          toggleable: false,
+          toggleable: widget.again,
           enabled: widget.enabled,
           groupRegistry: widget.group,
           mouseCursor: WidgetStatePropertyAll(

@@ -1494,7 +1494,7 @@ void main() {
     final story = tester.getRect(part('story'));
     final date = tester.getRect(part('date'));
     expect(date.left, closeTo(story.right + 21, 1));
-    final archive = tester.getRect(find.text('Spatial archive'));
+    final archive = tester.getRect(find.text('Model'));
     expect(archive.top - story.bottom, greaterThanOrEqualTo(89));
     expect(archive.left, closeTo(story.left, 1));
     expect(tester.takeException(), isNull);

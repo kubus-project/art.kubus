@@ -26,6 +26,7 @@ import '../../screens/spatial/spatial_library_detail_screen.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import '../kubus_button.dart';
+import '../common/kubus_glyph.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import 'spatial_account_rebuild.dart';
@@ -251,7 +252,7 @@ class _ArtworkSpatialArchiveSectionState
               Expanded(
                 child: Semantics(
                   headingLevel: 2,
-                  child: Text(l10n.spatialArchiveTitle, style: type.subheading),
+                  child: Text(l10n.spatialUploadWord, style: type.subheading),
                 ),
               ),
               if (hasPublic)
@@ -280,10 +281,11 @@ class _ArtworkSpatialArchiveSectionState
               ),
             ],
             const SizedBox(height: KubusSpacing.md),
-            FilledButton.icon(
+            KubusButton(
+              form: true,
               onPressed: walk ?? () => _openArchive(context, history),
-              icon: const Icon(Icons.threed_rotation_rounded),
-              label: Text(l10n.spatialViewIn3d),
+              label: l10n.spatialViewIn3d,
+              glyph: KubusGlyph.ar,
             ),
           ],
           if (drafts.isNotEmpty) ...<Widget>[
@@ -325,8 +327,9 @@ class _ArtworkSpatialArchiveSectionState
               widget.artwork.id ==
                   ArtworkSpatialUploadScreen.pilotArtworkId) ...<Widget>[
             const SizedBox(height: KubusSpacing.md),
-            KubusButton(
-              onPressed: () {
+            HomeLink(
+              l10n.spatialDraftUploadTitle,
+              () {
                 // The upload is bound to the account the entry was checked for,
                 // not to the live session. After a switch the live account has
                 // no check, so the screen it opens shows that it is unavailable
@@ -343,24 +346,19 @@ class _ArtworkSpatialArchiveSectionState
                 widget.onOwnedRouteOpened?.call(route);
                 Navigator.of(context).push(route);
               },
-              label: l10n.spatialDraftUploadTitle,
-              icon: Icons.upload_file_outlined,
-              variant: KubusButtonVariant.secondary,
-              isFullWidth: true,
+              start: true,
             ),
           ],
           if (canCapture) ...<Widget>[
             const SizedBox(height: KubusSpacing.md),
-            KubusButton(
-              onPressed: () => unawaited(_startCapture(context, hasPublic)),
+            HomeLink(
               // Continuing a public archive is a different intent from making
               // the first one, and the label says which.
-              label: hasPublic
+              hasPublic
                   ? l10n.spatialArtworkAddUpdate
                   : l10n.spatialArtworkCaptureCta,
-              icon: Icons.center_focus_strong,
-              variant: KubusButtonVariant.secondary,
-              isFullWidth: true,
+              () => unawaited(_startCapture(context, hasPublic)),
+              start: true,
             ),
           ],
         ],
@@ -494,8 +492,8 @@ class _PublicArchiveSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final roles = KubusColorRoles.of(context);
+    final type = KubusFamilyType.of(context);
     final current = history.current!;
     final date = MaterialLocalizations.of(context)
         .formatMediumDate(current.capturedAt.toLocal());
@@ -504,29 +502,28 @@ class _PublicArchiveSummary extends StatelessWidget {
       children: <Widget>[
         Row(
           children: <Widget>[
-            Icon(Icons.public_rounded, color: roles.positiveAction, size: 18),
-            const SizedBox(width: KubusSpacing.xs),
-            Text(
-              l10n.spatialLibraryCurrentPublicVersion,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+            SizedBox.square(
+              dimension: 13,
+              child: ColoredBox(color: roles.positiveAction),
+            ),
+            const SizedBox(width: KubusSpace.s8),
+            Expanded(
+              child: Text(
+                l10n.spatialLibraryCurrentPublicVersion,
+                style: type.small,
+              ),
             ),
             const SizedBox(width: KubusSpacing.sm),
             Text(
               l10n.spatialLibraryVersionLabel(current.version),
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+              style: type.body.copyWith(fontWeight: FontWeight.w600),
             ),
           ],
         ),
         const SizedBox(height: KubusSpacing.xs),
         Text(
           l10n.spatialCapturedOn(date),
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+          style: type.body,
         ),
       ],
     );
@@ -564,7 +561,7 @@ class _SpatialArchiveDialogState extends State<_SpatialArchiveDialog> {
     return Dialog.fullscreen(
       child: Scaffold(
         appBar: AppBar(
-          title: Text(l10n.spatialArchiveTitle),
+          title: Text(l10n.spatialUploadWord),
           leading: IconButton(
             onPressed: () => Navigator.of(context).pop(),
             icon: const Icon(Icons.close_rounded),

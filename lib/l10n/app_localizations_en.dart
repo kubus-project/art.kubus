@@ -5924,6 +5924,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get userProfileJoinedRecentlyLabel => 'Joined recently';
+
+  @override
   String get userProfileMessageButtonLabel => 'Message';
 
   @override
@@ -5980,6 +5983,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userProfileFollowingStatLabel => 'Following';
+
+  @override
+  String get profileViewedFollowingCountLabel => 'Following';
 
   @override
   String get userProfileNoFollowersTitle => 'No followers yet';
@@ -17089,10 +17095,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Showing a lighter preview suited to this device.';
 
   @override
-  String get spatialReviewPreviewUnavailable =>
-      'The preview could not be loaded. You can try again.';
-
-  @override
   String get spatialQualityMobile => 'Optimised';
 
   @override
@@ -20219,6 +20221,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialUploadWord => 'Model';
 
   @override
+  String get spatialReviewWord => 'Preview';
+
+  @override
+  String get spatialMaskWord => 'Covered';
+
+  @override
+  String get spatialMaskCovered => 'Covered';
+
+  @override
   String get spatialPhotosWord => 'Photos';
 
   @override
@@ -20533,10 +20544,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialMaskReviewChooseOne => 'Cover this area to continue.';
-
-  @override
-  String get spatialMaskReviewLoadFailed =>
-      'The review could not be loaded. Try again.';
 
   @override
   String get spatialMaskReviewClosed =>

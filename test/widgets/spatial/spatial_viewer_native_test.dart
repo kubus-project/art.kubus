@@ -4,6 +4,8 @@ import 'package:art_kubus/services/kubus_node_service.dart';
 import 'package:art_kubus/services/spatial_device_class.dart';
 import 'package:art_kubus/services/spatial_web_delivery.dart';
 import 'package:art_kubus/widgets/spatial/spatial_viewer_native.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -231,16 +233,20 @@ void main() {
       )));
       await tester.pump();
       await openMenuAndPickOptimised(tester);
-      // The offer appears, the viewer controls do not go away, and nothing
-      // was downloaded.
-      expect(find.textContaining('Load full quality'), findsOneWidget);
+      // R55 presents the offer in a flat family dialog; the viewer controls
+      // stay behind it and nothing is downloaded before Continue.
+      expect(find.byType(KubusAlertDialog), findsOneWidget);
+      expect(find.text('Load the full-quality model?'), findsOneWidget,
+          reason: 'the size question still names the offered quality');
       expect(find.byTooltip('Reset view'), findsOneWidget);
       expect(find.text('Preview'), findsWidgets);
       expect(node.asked, isEmpty);
 
       await tester.tap(find.text('Cancel'));
       await tester.pump();
-      expect(find.textContaining('Load full quality'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      expect(find.byType(KubusAlertDialog), findsNothing);
       expect(find.byTooltip('Reset view'), findsOneWidget);
       expect(node.asked, isEmpty);
     });
@@ -256,7 +262,8 @@ void main() {
       )));
       await tester.pump();
       await openMenuAndPickOptimised(tester);
-      await tester.tap(find.textContaining('Load full quality'));
+      // R55's one ink action accepts the exact same quality offer.
+      await tester.tap(find.widgetWithText(KubusButton, 'Continue'));
       await _settle(tester);
       expect(node.asked, ['ipfs://cid-mobile']);
     });
@@ -287,11 +294,20 @@ void main() {
         )));
         await tester.pump();
         await openMenuAndPickArchive(tester);
-        expect(find.textContaining('Load archival quality'), findsOneWidget);
+        // R55 uses the flat confirmation dialog for the archive size question.
+        expect(find.byType(KubusAlertDialog), findsOneWidget);
+        expect(find.text('Load a large archive?'), findsOneWidget);
+        expect(
+          find.textContaining(bytes == 0
+              ? 'This download is large and its size is not known.'
+              : 'This download is about'),
+          findsOneWidget,
+          reason: 'the dialog still presents the offered size question',
+        );
         expect(find.byTooltip('Reset view'), findsOneWidget);
         expect(node.asked, isEmpty);
 
-        await tester.tap(find.textContaining('Load archival quality'));
+        await tester.tap(find.widgetWithText(KubusButton, 'Continue'));
         await _settle(tester);
         expect(node.asked, ['ipfs://cid-archive']);
       });

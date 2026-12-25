@@ -199,7 +199,9 @@ void main() {
     expect(critical.isComplete, isTrue);
     expect(critical.achievementDefinitions.single.title, 'Backend Milestone');
     expect(extended, isNotNull);
-    expect(extended!.initialPosts, isEmpty);
+    // Posts that did not load are not "no posts": the page offers Retry.
+    expect(extended!.postsUnavailable, isTrue);
+    expect(extended.initialPosts, isNull);
   });
 
   test('marks package complete when achievements are explicitly unavailable',

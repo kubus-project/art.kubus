@@ -10328,6 +10328,19 @@ class BackendApiService
         preserveFailure: true,
       );
 
+  /// Profile showcases must tell a successful empty programme from an
+  /// unanswered read. The general [listEvents] contract keeps its established
+  /// empty-on-failure behavior for its other callers.
+  Future<List<Map<String, dynamic>>> listEventsForProfile({
+    int limit = 100,
+    int offset = 0,
+  }) =>
+      _listEvents(
+        limit: limit,
+        offset: offset,
+        preserveFailure: true,
+      );
+
   Future<List<Map<String, dynamic>>> _listEvents({
     bool? upcoming,
     String? from,
@@ -10377,6 +10390,9 @@ class BackendApiService
               final list = decoded['events'] ??
                   (decoded['data'] is List ? decoded['data'] : null);
               if (list is List) return List<Map<String, dynamic>>.from(list);
+            }
+            if (preserveFailure) {
+              throw StateError('Unexpected events response shape');
             }
             return [];
           }
@@ -10441,6 +10457,9 @@ class BackendApiService
                 if (list is List) {
                   return List<Map<String, dynamic>>.from(list);
                 }
+              }
+              if (preserveFailure) {
+                throw StateError('Unexpected events response shape');
               }
               return [];
             }
@@ -12116,10 +12135,25 @@ class BackendApiService
     return mergeCollectionLists(primary, legacyRows, limit: limit);
   }
 
+  /// Profile showcases need collection failures to remain distinguishable from
+  /// a successful empty list. Other callers keep [getCollections]'s existing
+  /// empty-on-failure contract.
+  Future<List<Map<String, dynamic>>> getCollectionsForProfile({
+    required String walletAddress,
+    int limit = 20,
+  }) =>
+      _getCollectionsByKey(
+        walletAddress: walletAddress,
+        page: 1,
+        limit: limit,
+        preserveFailure: true,
+      );
+
   Future<List<Map<String, dynamic>>> _getCollectionsByKey({
     String? walletAddress,
     int page = 1,
     int limit = 20,
+    bool preserveFailure = false,
   }) async {
     try {
       final requestedWallet = (walletAddress ?? '').trim();
@@ -12211,6 +12245,7 @@ class BackendApiService
       );
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getCollections failed: $e');
+      if (preserveFailure) rethrow;
       return [];
     }
   }

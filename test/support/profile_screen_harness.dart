@@ -3,6 +3,7 @@ import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/profile_package.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/app_refresh_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
@@ -29,6 +30,9 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/screens/community/profile_screen.dart'
     as mobile_owner;
 import 'package:art_kubus/screens/community/user_profile_screen.dart'
@@ -123,11 +127,18 @@ Future<void> pumpProfileSurface(
   /// Posts by the viewed profile, injected through the screens' existing
   /// extended-package seam. Empty by default.
   List<CommunityPost> posts = const <CommunityPost>[],
+  bool postsUnavailable = false,
   bool authoredArtworksUnavailable = false,
+  bool documentedArtworksUnavailable = false,
+  bool collectionsUnavailable = false,
+  bool eventsUnavailable = false,
+  Map<String, int>? publicStats,
 
   /// Authored works and public collections, injected through the same package
   /// seam. Empty by default.
   List<Map<String, dynamic>> artistArtworks = const <Map<String, dynamic>>[],
+  List<Map<String, dynamic>> documentedArtworks =
+      const <Map<String, dynamic>>[],
   List<Map<String, dynamic>> artistCollections = const <Map<String, dynamic>>[],
   List<Map<String, dynamic>> artistEvents = const <Map<String, dynamic>>[],
   List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[],
@@ -142,10 +153,13 @@ Future<void> pumpProfileSurface(
   /// Paint the theme ground under the screen, as the app shell does, so a
   /// screenshot of a transparent screen is not composited on white.
   bool paintGround = false,
+  Key? captureBoundaryKey,
 
   /// Make the signed-in owner an account without a wallet: the profile keeps
   /// its id (pass a profile UUID as the fixture user id) and an empty wallet.
   bool ownerWalletless = false,
+  Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>? loadOutcome,
+  Future<ProfileExtendedPackage?>? initialExtendedPackageFuture,
 }) async {
   final resolvedUser = user ?? ProfileFixtures.user();
 
@@ -183,19 +197,38 @@ Future<void> pumpProfileSurface(
     surface,
     resolvedUser,
     publicEntityView: publicEntityView,
+    publicStats: publicStats,
     withAchievements: withAchievements,
     posts: posts,
+    postsUnavailable: postsUnavailable,
     authoredArtworksUnavailable: authoredArtworksUnavailable,
+    documentedArtworksUnavailable: documentedArtworksUnavailable,
+    collectionsUnavailable: collectionsUnavailable,
+    eventsUnavailable: eventsUnavailable,
     artistArtworks: artistArtworks,
+    documentedArtworks: documentedArtworks,
     artistCollections: artistCollections,
     artistEvents: artistEvents,
     onShellPush: onShellPush,
+    loadOutcome: loadOutcome,
+    initialExtendedPackageFuture: initialExtendedPackageFuture,
   );
   final child = contentWidth == null
       ? screen
       : Center(
           child: SizedBox(
               width: contentWidth, height: size.height, child: screen));
+  final paintedChild = paintGround
+      ? Builder(
+          builder: (context) => ColoredBox(
+            color: KubusColorRoles.of(context).ground,
+            child: child,
+          ),
+        )
+      : child;
+  final capturedChild = captureBoundaryKey == null
+      ? paintedChild
+      : RepaintBoundary(key: captureBoundaryKey, child: paintedChild);
 
   await tester.pumpWidget(
     MultiProvider(
@@ -265,14 +298,7 @@ Future<void> pumpProfileSurface(
             size: size,
             textScaler: TextScaler.linear(textScale),
           ),
-          child: paintGround
-              ? Builder(
-                  builder: (context) => ColoredBox(
-                    color: KubusColorRoles.of(context).ground,
-                    child: child,
-                  ),
-                )
-              : child,
+          child: capturedChild,
         ),
       ),
     ),
@@ -306,34 +332,50 @@ Widget _surfaceWidget(
   ProfileSurface surface,
   User user, {
   bool publicEntityView = false,
+  Map<String, int>? publicStats,
   bool withAchievements = false,
   List<CommunityPost> posts = const <CommunityPost>[],
+  bool postsUnavailable = false,
   bool authoredArtworksUnavailable = false,
+  bool documentedArtworksUnavailable = false,
+  bool collectionsUnavailable = false,
+  bool eventsUnavailable = false,
   List<Map<String, dynamic>> artistArtworks = const <Map<String, dynamic>>[],
+  List<Map<String, dynamic>> documentedArtworks =
+      const <Map<String, dynamic>>[],
   List<Map<String, dynamic>> artistCollections = const <Map<String, dynamic>>[],
   List<Map<String, dynamic>> artistEvents = const <Map<String, dynamic>>[],
   void Function(Widget screen)? onShellPush,
+  Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>? loadOutcome,
+  Future<ProfileExtendedPackage?>? initialExtendedPackageFuture,
 }) {
   final critical = ProfileFixtures.critical(
     user: user,
     withAchievements: withAchievements,
-  );
-  final extended = Future<ProfileExtendedPackage?>.value(
-    ProfileFixtures.extended(
-      initialPosts: posts,
-      authoredArtworksUnavailable: authoredArtworksUnavailable,
-      artistArtworks: artistArtworks,
-      artistCollections: artistCollections,
-      artistEvents: artistEvents,
-    ),
-  );
+  ).copyWith(publicStats: publicStats);
+  final extended = initialExtendedPackageFuture ??
+      Future<ProfileExtendedPackage?>.value(
+        ProfileFixtures.extended(
+          initialPosts: posts,
+          postsUnavailable: postsUnavailable,
+          authoredArtworksUnavailable: authoredArtworksUnavailable,
+          documentedArtworksUnavailable: documentedArtworksUnavailable,
+          collectionsUnavailable: collectionsUnavailable,
+          eventsUnavailable: eventsUnavailable,
+          artistArtworks: artistArtworks,
+          documentedArtworks: documentedArtworks,
+          artistCollections: artistCollections,
+          artistEvents: artistEvents,
+        ),
+      );
 
   switch (surface) {
     case ProfileSurface.mobilePublic:
       {
         final screen = mobile_public.UserProfileScreen(
           userId: user.id,
-          initialCriticalPackage: critical,
+          initialCriticalPackage: loadOutcome == null ? critical : null,
+          initialCriticalPackageFuture: loadOutcome,
           initialExtendedPackageFuture: extended,
         );
         // The canonical public entry is the same screen reached from a shared
@@ -357,7 +399,8 @@ Widget _surfaceWidget(
       {
         final screen = desktop_public.UserProfileScreen(
           userId: user.id,
-          initialCriticalPackage: critical,
+          initialCriticalPackage: loadOutcome == null ? critical : null,
+          initialCriticalPackageFuture: loadOutcome,
           initialExtendedPackageFuture: extended,
         );
         final publicEntryScreen = publicEntityView
@@ -381,18 +424,22 @@ Widget _surfaceWidget(
       }
     case ProfileSurface.desktopPublicInShellStack:
       return _ShellStackHost(
-        root: desktop_public.UserProfileScreen(
+        root: const SizedBox.shrink(),
+        initialScreen: desktop_public.UserProfileScreen(
           userId: user.id,
-          initialCriticalPackage: critical,
+          initialCriticalPackage: loadOutcome == null ? critical : null,
+          initialCriticalPackageFuture: loadOutcome,
           initialExtendedPackageFuture: extended,
         ),
         onPush: onShellPush,
+        railHasBack: true,
       );
     case ProfileSurface.mobilePublicInShellStack:
       return _ShellStackHost(
         root: mobile_public.UserProfileScreen(
           userId: user.id,
-          initialCriticalPackage: critical,
+          initialCriticalPackage: loadOutcome == null ? critical : null,
+          initialCriticalPackageFuture: loadOutcome,
           initialExtendedPackageFuture: extended,
         ),
         onPush: onShellPush,
@@ -402,7 +449,8 @@ Widget _surfaceWidget(
         presentation: DesktopProfilePresentation.communityOverlay,
         child: desktop_public.UserProfileScreen(
           userId: user.id,
-          initialCriticalPackage: critical,
+          initialCriticalPackage: loadOutcome == null ? critical : null,
+          initialCriticalPackageFuture: loadOutcome,
           initialExtendedPackageFuture: extended,
         ),
       );
@@ -448,10 +496,17 @@ UserProfile _ownerProfileFrom(User user, {bool walletless = false}) {
 /// A minimal stand-in for the desktop shell: pushScreen stacks the screen,
 /// popScreen removes it. There is deliberately no Navigator involvement.
 class _ShellStackHost extends StatefulWidget {
-  const _ShellStackHost({required this.root, this.onPush});
+  const _ShellStackHost({
+    required this.root,
+    this.initialScreen,
+    this.onPush,
+    this.railHasBack = false,
+  });
 
   final Widget root;
+  final Widget? initialScreen;
   final void Function(Widget screen)? onPush;
+  final bool railHasBack;
 
   @override
   State<_ShellStackHost> createState() => _ShellStackHostState();
@@ -461,7 +516,15 @@ class _ShellStackHostState extends State<_ShellStackHost> {
   final List<Widget> _stack = <Widget>[];
 
   @override
+  void initState() {
+    super.initState();
+    final initialScreen = widget.initialScreen;
+    if (initialScreen != null) _stack.add(initialScreen);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final railHasBack = widget.railHasBack && _stack.isNotEmpty;
     return DesktopShellScope(
       pushScreen: (screen) {
         widget.onPush?.call(screen);
@@ -474,9 +537,36 @@ class _ShellStackHostState extends State<_ShellStackHost> {
       setFunctionsPanelContent: (_) {},
       closeFunctionsPanel: () {},
       canPop: _stack.isNotEmpty,
-      child: Material(
-        type: MaterialType.transparency,
-        child: _stack.isEmpty ? widget.root : _stack.last,
+      child: KubusIslandScope(
+        uprightInset: railHasBack ? 40 : 0,
+        railHasBack: railHasBack,
+        openPlaces: () {},
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Material(
+              type: MaterialType.transparency,
+              child: _stack.isEmpty ? widget.root : _stack.last,
+            ),
+            if (railHasBack)
+              Positioned(
+                left: 40,
+                top: 8,
+                child: Builder(
+                  builder: (context) => HomeSquare(
+                    KubusGlyph.back,
+                    AppLocalizations.of(context)!.commonBack,
+                    () {
+                      if (_stack.isNotEmpty) {
+                        setState(() => _stack.removeLast());
+                      }
+                    },
+                    key: const Key('page_back'),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

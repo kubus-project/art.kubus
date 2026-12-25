@@ -5989,8 +5989,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String userProfileJoinedLabel(Object date) {
-    return 'Pridružil(-a) se $date';
+    return 'Na platformi od $date';
   }
+
+  @override
+  String get userProfileJoinedRecentlyLabel => 'Na platformi od nedavnega';
 
   @override
   String get userProfileMessageButtonLabel => 'Sporočilo';
@@ -6049,6 +6052,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get userProfileFollowingStatLabel => 'Sledim';
+
+  @override
+  String get profileViewedFollowingCountLabel => 'Sledi';
 
   @override
   String get userProfileNoFollowersTitle => 'Še ni sledilcev';
@@ -17292,10 +17298,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Prikazan je lažji predogled, primeren za to napravo.';
 
   @override
-  String get spatialReviewPreviewUnavailable =>
-      'Predogleda nismo mogli naložiti. Poskusi znova.';
-
-  @override
   String get spatialQualityMobile => 'Optimizirano';
 
   @override
@@ -20446,6 +20448,15 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialUploadWord => 'Model';
 
   @override
+  String get spatialReviewWord => 'Predogled';
+
+  @override
+  String get spatialMaskWord => 'Zakrito';
+
+  @override
+  String get spatialMaskCovered => 'Zakrito';
+
+  @override
   String get spatialPhotosWord => 'Fotografije';
 
   @override
@@ -20477,11 +20488,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'Nalaganje je končano. Model je shranjen kot zasebni osnutek.';
 
   @override
-  String get spatialReviewNeedMarker => 'Izberi oznako.';
+  String get spatialReviewNeedMarker => 'Izberi označevalec.';
 
   @override
   String get spatialReviewNoMarker =>
-      'To delo še nima oznake. Najprej jo dodaj na zemljevidu.';
+      'To delo še nima označevalca. Najprej ga dodaj na zemljevidu.';
 
   @override
   String get spatialReviewNeedDate => 'Nastavi datum zajema.';
@@ -20768,10 +20779,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialMaskReviewChooseOne => 'Za nadaljevanje zakrij to območje.';
 
   @override
-  String get spatialMaskReviewLoadFailed =>
-      'Pregleda ni bilo mogoče naložiti. Poskusi znova.';
-
-  @override
   String get spatialMaskReviewClosed =>
       'V tem pregledu ni več mogoče odločati.';
 
@@ -20866,7 +20873,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Pred oddajo mora biti vpisano veljavno dovoljenje.';
 
   @override
-  String get spatialReviewMarker => 'Oznaka umetnine';
+  String get spatialReviewMarker => 'Označevalec dela';
 
   @override
   String get spatialReviewDate => 'Datum zajema';
@@ -20886,7 +20893,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialReviewConfirm =>
-      'Potrjujem umetnino, oznako, datum zajema in navedbo avtorstva. Imam dovoljenje za zajem in reproduciranje dela, izdelavo modela ter njegovo javno prikazovanje, prenos in distribucijo prek IPFS po vsem svetu po odobritvi.';
+      'Potrjujem umetnino, označevalec, datum zajema in navedbo avtorstva. Imam dovoljenje za zajem in reproduciranje dela, izdelavo modela ter njegovo javno prikazovanje, prenos in distribucijo prek IPFS po vsem svetu po odobritvi.';
 
   @override
   String get spatialReviewProcessingConsentTitle =>

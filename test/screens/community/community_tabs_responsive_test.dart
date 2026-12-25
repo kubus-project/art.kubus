@@ -4787,8 +4787,12 @@ void main() {
       expect(find.text(l.commonEdit), findsOneWidget);
       expect(find.text(l.commonDelete), findsOneWidget);
       expect(find.text(l.userProfileMoreOptionsBlockUser), findsNothing);
-      await tester.tapAt(const Offset(20, 20));
+      // The family's dialog closes by its own Close, not by a press beside it.
+      await tester.tap(find
+          .byTooltip(MaterialLocalizations.of(ctx).closeButtonTooltip)
+          .last);
       await _settleTabs(tester);
+      expect(find.text(l.commonDelete), findsNothing);
       await open('another-wallet');
       await tester.tap(find.text(l.userProfileMoreOptionsBlockUser));
       await _settleTabs(tester);

@@ -9,6 +9,7 @@ import 'package:art_kubus/screens/community/user_profile_screen.dart' as mobile;
 import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
     as desktop;
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/isometric_pulse.dart';
 import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:flutter/material.dart';
@@ -80,7 +81,9 @@ void main() {
       final title = find.text('This did not load.');
       expect(title, findsOneWidget);
       expect(tester.getTopLeft(title).dx, closeTo(left, 1));
-      expect(find.text('Check the connection and try again.'), findsOneWidget);
+      // The family's failed read is one sentence and Retry, with no second
+      // line under it.
+      expect(find.text('Check the connection and try again.'), findsNothing);
       expect(find.text('Retry'), findsOneWidget);
       expect(find.byIcon(Icons.link_off_outlined), findsNothing);
       // One head (R11): no "Profile" above the sentence.
@@ -112,7 +115,9 @@ void main() {
       load.complete(const PublicEntityNotFound());
       await settle(tester);
       final context = tester.element(find.text('Open the map'));
+      const back = Key('page_back');
       expect(find.byType(KubusBackSquare), findsNothing);
+      expect(find.byKey(back), findsNothing);
       unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => wide
               ? const desktop.UserProfileScreen(userId: 'second-profile-wallet')
@@ -120,9 +125,20 @@ void main() {
                   userId: 'second-profile-wallet'))));
       await tester.pump();
       await settle(tester);
-      expect(
-          find.byType(KubusBackSquare), wide ? findsOneWidget : findsNothing);
-      if (!wide) expect(find.byType(BackButton), findsOneWidget);
+      // Exactly one Back: the family square on the gutter line on desktop, the
+      // app bar's own on the phone.
+      expect(find.byType(KubusBackSquare), findsNothing);
+      expect(find.byKey(back), wide ? findsOneWidget : findsNothing);
+      expect(find.byType(BackButton), wide ? findsNothing : findsOneWidget);
+      if (wide) {
+        final square = tester.getRect(find.byKey(back));
+        expect(
+            square.left, closeTo(KubusGrid.forWidth(size.width).gutter, 0.5));
+        expect(square.top, closeTo(KubusFamilySquare.top, 0.5));
+        expect(square.width, greaterThanOrEqualTo(44));
+        expect(square.height, greaterThanOrEqualTo(44));
+        expect(find.byTooltip('Back'), findsOneWidget);
+      }
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 5));
     });

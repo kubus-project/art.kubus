@@ -2,10 +2,12 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_screen_header.dart';
 import 'package:art_kubus/widgets/detail/profile_utility_actions.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
+import 'package:art_kubus/widgets/profile/profile_facts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -147,7 +149,7 @@ void main() {
     expect(actions.top, lessThan(identity.top + 16));
   });
 
-  testWidgets('standalone public desktop profile is a left reading pane',
+  testWidgets('standalone public desktop profile stands on the page grid',
       (tester) async {
     await pumpProfileSurface(
       tester,
@@ -155,10 +157,13 @@ void main() {
       size: const Size(1440, 1000),
     );
     final avatar = tester.getRect(find.byType(AvatarWidget));
-    final identity = tester.getRect(find.byType(ProfileIdentityBlock));
-    expect(avatar.left, closeTo(20, 2));
-    expect(avatar.top, closeTo(77, 3));
-    expect(avatar.width, closeTo(134, 2));
-    expect(identity.left, closeTo(168, 2));
+    // A visitor reads the family's own profile page, on its page grid.
+    expect(find.byType(ProfileIdentityBlock), findsNothing);
+    final identity = tester.getRect(find.byType(ProfileFactsIdentity));
+    final grid = KubusGrid.forWidth(1440);
+    expect(identity.left, closeTo(grid.titleX, 1));
+    expect(identity.top, closeTo(KubusSpace.s34, 1));
+    expect(identity.right, closeTo(1440 - grid.gutter, 1));
+    expect(avatar.left, closeTo(grid.titleX, 1));
   });
 }

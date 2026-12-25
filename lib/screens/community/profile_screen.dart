@@ -1481,7 +1481,9 @@ class _ProfileScreenState extends State<ProfileScreen>
       kind: KubusEntityKind.collection,
       imageUrl: card.imageUrl,
       title: card.title,
-      subtitle: l10n.userProfileArtworksCountLabel(card.artworkCount),
+      subtitle: card.artworkCount == null
+          ? null
+          : l10n.userProfileArtworksCountLabel(card.artworkCount!),
       meta: card.description ?? l10n.profileCollectionCuratedByYouFooter,
       onTap: (card.id != null && card.id!.isNotEmpty)
           ? () {
@@ -1531,7 +1533,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     required KubusEntityKind kind,
     String? imageUrl,
     required String title,
-    required String subtitle,
+    String? subtitle,
     required String meta,
     VoidCallback? onTap,
   }) {

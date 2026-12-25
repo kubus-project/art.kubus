@@ -7,6 +7,8 @@ import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_upload_screen.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/spatial/artwork_spatial_archive_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -18,6 +20,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/account_session_fixture.dart';
+import '../../support/spatial_page_test_harness.dart';
 
 void main() {
   for (final size in const [Size(390, 844), Size(1280, 900)]) {
@@ -29,18 +32,45 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
+        final api = BackendApiService();
+        api.setAuthTokenForTesting(
+          AccountSessionFixture.jwt(accountId: 'owner'),
+        );
+        addTearDown(() => api.setAuthTokenForTesting(null));
+        final profile = ProfileProvider()
+          ..setCurrentUser(
+            UserProfile(
+              id: 'owner',
+              userId: 'owner',
+              walletAddress: '',
+              username: 'owner',
+              displayName: 'Owner',
+              bio: '',
+              avatar: '',
+              createdAt: DateTime(2026),
+              updatedAt: DateTime(2026),
+            ),
+          );
+        addTearDown(profile.dispose);
         final provider = ArtworkProvider();
+        addTearDown(provider.dispose);
         provider.seedSpatialHistoryForTesting('art-1', _history());
         await tester.pumpWidget(
-          ChangeNotifierProvider.value(
-            value: provider,
-            child: MaterialApp(
-              locale: const Locale('en'),
-              supportedLocales: AppLocalizations.supportedLocales,
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  child: ArtworkSpatialArchiveSection(artwork: _artwork()),
+          spatialPageTestHarness(
+            accountId: api.authAccountKey,
+            profileProvider: profile,
+            child: ChangeNotifierProvider.value(
+              value: provider,
+              child: MaterialApp(
+                locale: const Locale('en'),
+                supportedLocales: AppLocalizations.supportedLocales,
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: ArtworkSpatialArchiveSection(
+                      artwork: _artwork().copyWith(viewerIsOwner: true),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -48,9 +78,19 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Spatial archive'), findsOneWidget);
+        // Packet section 5 uses the Model word for the spatial section.
+        expect(find.text('Model'), findsOneWidget);
         expect(find.text('2 spatial captures'), findsOneWidget);
         expect(find.text('View in 3D'), findsOneWidget);
+        expect(find.widgetWithText(KubusButton, 'View in 3D'), findsOneWidget,
+            reason: 'R63.1 keeps the one ink action in this section');
+        final l10n = AppLocalizations.of(
+            tester.element(find.byType(ArtworkSpatialArchiveSection)))!;
+        expect(
+          find.widgetWithText(HomeLink, l10n.spatialArtworkAddUpdate),
+          findsOneWidget,
+          reason: 'R64 keeps the owner update action as a family text action',
+        );
         expect(find.textContaining('Aug'), findsOneWidget);
       },
     );
@@ -136,7 +176,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Spatial archive'), findsNothing);
+    expect(find.text('Model'), findsNothing,
+        reason: 'R61.2 leaves an empty public section out');
     expect(find.text('No spatial record yet.'), findsNothing);
     expect(find.text('Capture spatial data'), findsNothing);
   });
@@ -186,18 +227,19 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider.value(value: provider),
-          ChangeNotifierProvider.value(value: profile),
-        ],
-        child: MaterialApp(
-          locale: const Locale('en'),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: ArtworkSpatialArchiveSection(artwork: artwork),
+      spatialPageTestHarness(
+        accountId: api.authAccountKey,
+        profileProvider: profile,
+        child: ChangeNotifierProvider.value(
+          value: provider,
+          child: MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ArtworkSpatialArchiveSection(artwork: artwork),
+              ),
             ),
           ),
         ),
@@ -207,7 +249,8 @@ void main() {
 
     final l10n = AppLocalizations.of(
         tester.element(find.byType(ArtworkSpatialArchiveSection)))!;
-    final heading = find.text('Spatial archive');
+    // Packet section 5 names this section Model.
+    final heading = find.text('Model');
     final message = find.text('This did not load.');
     final capture = find.text('Capture spatial data');
     expect(heading, findsOneWidget);
@@ -216,6 +259,9 @@ void main() {
     expect(find.byIcon(Icons.view_in_ar_outlined), findsNothing);
     expect(capture, findsOneWidget,
         reason: 'the owner can still capture while the history is unavailable');
+    expect(
+        find.widgetWithText(HomeLink, 'Capture spatial data'), findsOneWidget,
+        reason: 'R64 keeps owner capture available as a text action');
     expect(tester.getTopLeft(message).dy,
         greaterThan(tester.getTopLeft(heading).dy));
     expect(tester.getTopLeft(capture).dy,
@@ -269,7 +315,8 @@ void main() {
     );
     await _untilFailedReadShows(tester);
 
-    expect(find.text('Spatial archive'), findsOneWidget);
+    expect(find.text('Model'), findsOneWidget,
+        reason: 'packet section 5 uses the Model word');
     expect(find.text('This did not load.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.text('This spatial archive is currently unavailable.'),

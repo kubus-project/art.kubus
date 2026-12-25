@@ -108,17 +108,22 @@ class ProfileCriticalPackage {
 class ProfileExtendedPackage {
   const ProfileExtendedPackage({
     this.initialPosts,
+    this.postsUnavailable = false,
     this.artistArtworks = const <Map<String, dynamic>>[],
     this.documentedArtworks = const <Map<String, dynamic>>[],
     this.authoredArtworksTotal,
     this.documentedArtworksTotal,
     this.authoredArtworksUnavailable = false,
+    this.documentedArtworksUnavailable = false,
     this.artistCollections = const <Map<String, dynamic>>[],
+    this.collectionsUnavailable = false,
     this.artistEvents = const <Map<String, dynamic>>[],
+    this.eventsUnavailable = false,
     required this.fetchedAt,
   });
 
   final List<CommunityPost>? initialPosts;
+  final bool postsUnavailable;
 
   /// Artworks the profile authored (`relationship=authored`). On older
   /// backends this holds the legacy mixed list instead.
@@ -134,25 +139,33 @@ class ProfileExtendedPackage {
   /// Full documented total, or null when the backend did not honour the scope.
   final int? documentedArtworksTotal;
   final bool authoredArtworksUnavailable;
+  final bool documentedArtworksUnavailable;
   final List<Map<String, dynamic>> artistCollections;
+  final bool collectionsUnavailable;
   final List<Map<String, dynamic>> artistEvents;
+  final bool eventsUnavailable;
   final DateTime fetchedAt;
 
   bool get hasPosts => initialPosts != null;
 
   ProfileExtendedPackage copyWith({
     List<CommunityPost>? initialPosts,
+    bool? postsUnavailable,
     List<Map<String, dynamic>>? artistArtworks,
     List<Map<String, dynamic>>? documentedArtworks,
     int? authoredArtworksTotal,
     int? documentedArtworksTotal,
     bool? authoredArtworksUnavailable,
+    bool? documentedArtworksUnavailable,
     List<Map<String, dynamic>>? artistCollections,
+    bool? collectionsUnavailable,
     List<Map<String, dynamic>>? artistEvents,
+    bool? eventsUnavailable,
     DateTime? fetchedAt,
   }) {
     return ProfileExtendedPackage(
       initialPosts: initialPosts ?? this.initialPosts,
+      postsUnavailable: postsUnavailable ?? this.postsUnavailable,
       artistArtworks: artistArtworks ?? this.artistArtworks,
       documentedArtworks: documentedArtworks ?? this.documentedArtworks,
       authoredArtworksTotal:
@@ -161,27 +174,37 @@ class ProfileExtendedPackage {
           documentedArtworksTotal ?? this.documentedArtworksTotal,
       authoredArtworksUnavailable:
           authoredArtworksUnavailable ?? this.authoredArtworksUnavailable,
+      documentedArtworksUnavailable:
+          documentedArtworksUnavailable ?? this.documentedArtworksUnavailable,
       artistCollections: artistCollections ?? this.artistCollections,
+      collectionsUnavailable:
+          collectionsUnavailable ?? this.collectionsUnavailable,
       artistEvents: artistEvents ?? this.artistEvents,
+      eventsUnavailable: eventsUnavailable ?? this.eventsUnavailable,
       fetchedAt: fetchedAt ?? this.fetchedAt,
     );
   }
 
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
+      'postsUnavailable': postsUnavailable,
       'artistArtworks': artistArtworks,
       'documentedArtworks': documentedArtworks,
       'authoredArtworksTotal': authoredArtworksTotal,
       'documentedArtworksTotal': documentedArtworksTotal,
       'authoredArtworksUnavailable': authoredArtworksUnavailable,
+      'documentedArtworksUnavailable': documentedArtworksUnavailable,
       'artistCollections': artistCollections,
+      'collectionsUnavailable': collectionsUnavailable,
       'artistEvents': artistEvents,
+      'eventsUnavailable': eventsUnavailable,
       'fetchedAt': fetchedAt.toIso8601String(),
     };
   }
 
   factory ProfileExtendedPackage.fromJson(Map<String, dynamic> json) {
     return ProfileExtendedPackage(
+      postsUnavailable: json['postsUnavailable'] == true,
       artistArtworks: _ProfilePackageJson.listOfMaps(json['artistArtworks']),
       documentedArtworks:
           _ProfilePackageJson.listOfMaps(json['documentedArtworks']),
@@ -192,9 +215,13 @@ class ProfileExtendedPackage {
         json['documentedArtworksTotal'],
       ),
       authoredArtworksUnavailable: json['authoredArtworksUnavailable'] == true,
+      documentedArtworksUnavailable:
+          json['documentedArtworksUnavailable'] == true,
       artistCollections:
           _ProfilePackageJson.listOfMaps(json['artistCollections']),
+      collectionsUnavailable: json['collectionsUnavailable'] == true,
       artistEvents: _ProfilePackageJson.listOfMaps(json['artistEvents']),
+      eventsUnavailable: json['eventsUnavailable'] == true,
       fetchedAt: DateTime.tryParse(json['fetchedAt']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
     );

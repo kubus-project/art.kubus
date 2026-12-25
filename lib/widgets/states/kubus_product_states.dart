@@ -89,11 +89,12 @@ class KubusStateView extends StatelessWidget {
   /// The family's state in a page's reading column (see
   /// [KubusReadingColumn]): a sentence in 21 px bold that says what happened,
   /// one line that says what to do, then one square action. No icon, no box.
+  /// Without a [description] the sentence and its action stand alone (R69).
   const KubusStateView.reading({
     super.key,
     required this.kind,
     required String this.title,
-    required String this.description,
+    this.description,
     this.onRetry,
     this.onBack,
   })  : compact = false,
@@ -219,8 +220,10 @@ class KubusStateView extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: KubusSpace.s13),
-            Text(description!, style: type.body),
+            if (description != null) ...[
+              const SizedBox(height: KubusSpace.s13),
+              Text(description!, style: type.body),
+            ],
             if (action != null) ...[
               const SizedBox(height: KubusSpace.s21),
               KubusSquareButton(

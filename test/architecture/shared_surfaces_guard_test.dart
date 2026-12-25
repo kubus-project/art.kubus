@@ -129,8 +129,8 @@ void main() {
         'toast tone: the notice maps this background to its error square; outgoing direction of a transaction'
       ),
       'lib/screens/spatial/artwork_spatial_mask_review_screen.dart': (
-        4,
-        'text or mark of a failed or invalid state and of a mask not yet decided'
+        1,
+        'mark of a mask not yet decided'
       ),
       'lib/screens/web3/dao/governance_hub.dart': (
         5,

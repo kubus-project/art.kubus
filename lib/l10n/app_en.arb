@@ -2519,6 +2519,7 @@
   "userProfileMoreTooltip": "More",
   "userProfileSharedToast": "Profile shared!",
   "userProfileJoinedLabel": "Joined {date}",
+  "userProfileJoinedRecentlyLabel": "Joined recently",
   "@userProfileJoinedLabel": {
     "placeholders": {
       "date": {}
@@ -2550,6 +2551,7 @@
   "userProfilePostsStatLabel": "Posts",
   "userProfileFollowersStatLabel": "Followers",
   "userProfileFollowingStatLabel": "Following",
+  "profileViewedFollowingCountLabel": "Following",
   "userProfileNoFollowersTitle": "No followers yet",
   "userProfileNoFollowersDescription": "Share your profile to gain followers",
   "userProfileFollowersLoadFailedMessage": "Failed to load followers.",
@@ -7347,7 +7349,6 @@
   "spatialFullConfirmTitle": "Load the full-quality model?",
   "spatialFullConsentBody": "The full-quality model is large and can use a lot of data, so it only loads when you ask.",
   "spatialReviewLightweightNotice": "Showing a lighter preview suited to this device.",
-  "spatialReviewPreviewUnavailable": "The preview could not be loaded. You can try again.",
   "spatialQualityMobile": "Optimised",
   "spatialQualityPreview": "Preview",
   "spatialQualityArchive": "Archival",
@@ -8740,6 +8741,9 @@
   "publicLinksCityEmpty": "Nothing is listed in this city yet.",
   "spatialDraftUploadTitle": "Spatial",
   "spatialUploadWord": "Model",
+  "spatialReviewWord": "Preview",
+  "spatialMaskWord": "Covered",
+  "spatialMaskCovered": "Covered",
   "spatialPhotosWord": "Photos",
   "spatialDraftUploadEditorSummary": "Upload a prepared 3D model as a private draft.",
   "spatialDraftUploadPrivateTitle": "Private spatial draft",
@@ -8888,7 +8892,6 @@
   "spatialMaskReviewChoiceBlur": "Keep covered",
   "spatialMaskReviewChoiceBlurFlagged": "Cover this area",
   "spatialMaskReviewChooseOne": "Cover this area to continue.",
-  "spatialMaskReviewLoadFailed": "The review could not be loaded. Try again.",
   "spatialMaskReviewClosed": "This review is no longer open for decisions.",
   "spatialMaskReviewNoticeChanged": "This review uses a notice this app cannot follow. Update the app to decide.",
   "spatialMaskReviewSubmitFailed": "The decisions could not be sent. Try sending them again.",

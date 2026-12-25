@@ -10,6 +10,8 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/spatial_device_class.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -442,6 +444,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// The family text box stands under its label.
+  Finder fieldNamed(String label) => find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) => widget is CreatorTextBox && widget.label == label,
+        ),
+        matching: find.byType(TextFormField),
+      );
+
   Future<void> tapFinder(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
     await tester.pump();
@@ -461,17 +471,17 @@ void main() {
     bool confirmRights = true,
     bool confirmProcessing = true,
   }) async {
-    final summary =
-        find.widgetWithText(TextFormField, 'Private rights summary');
+    final summary = fieldNamed('Private rights summary');
     await tester.ensureVisible(summary);
     await tester.enterText(summary, 'Permission on file');
-    final document = find.widgetWithText(
-        TextFormField, 'Private permission record reference');
+    final document = fieldNamed('Private permission record reference');
     await tester.ensureVisible(document);
     await tester.enterText(document, 'REC-1');
     await settle(tester);
     if (confirmRights) {
-      await tapFinder(tester, find.byType(CheckboxListTile).first);
+      // R62.3 replaces the checkbox tile with the family square row.
+      await tapFinder(
+          tester, find.byKey(const ValueKey('spatial-review-rights-check')));
     }
     final processingConsent = find.text(
         'I separately approve managed processing for this reconstruction.');
@@ -483,19 +493,22 @@ void main() {
     }
   }
 
-  Finder submitButton() =>
-      find.widgetWithText(FilledButton, 'Submit for review');
+  // R63.1: these finders follow the family action while keeping every submit
+  // precondition and delivery assertion below unchanged.
+  Finder submitButton() => find.byKey(const ValueKey('spatial-review-submit'));
 
   bool submitEnabled(WidgetTester tester) =>
-      tester.widget<FilledButton>(submitButton()).onPressed != null;
+      tester.widget<KubusButton>(submitButton()).onPressed != null;
 
-  ChoiceChip chip(WidgetTester tester, String text) =>
-      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, text));
+  String selectedVariant(WidgetTester tester) => tester
+      .widget<CreatorChoice<String>>(
+        find.byKey(const ValueKey('spatial-review-variant-lightweight')),
+      )
+      .selected;
 
   bool fieldReadOnly(WidgetTester tester, String label) => tester
       .widget<TextField>(find.descendant(
-          of: find.widgetWithText(TextFormField, label),
-          matching: find.byType(TextField)))
+          of: fieldNamed(label), matching: find.byType(TextField)))
       .readOnly;
 
   // Waits, in real time, until the fake backend has received a submission.
@@ -585,7 +598,9 @@ void main() {
             'The GPU provider can decrypt only the prepared, masked set'),
         findsOneWidget);
 
-    await tapFinder(tester, find.byType(CheckboxListTile).first);
+    // R62.3 retains the rights decision on its family square row.
+    await tapFinder(
+        tester, find.byKey(const ValueKey('spatial-review-rights-check')));
     expect(submitEnabled(tester), isFalse,
         reason: 'public download consent does not grant managed processing');
     await tapText(tester,
@@ -710,7 +725,8 @@ void main() {
 
     expect(submitEnabled(tester), isFalse,
         reason: 'the recorded 10:30 capture precedes the noon grant start');
-    await tapFinder(tester, find.byIcon(Icons.calendar_today_outlined));
+    // R62.4 presents date and time as one field-shaped family button.
+    await tapFinder(tester, find.byKey(const ValueKey('spatial-review-date')));
     await tapText(tester, 'OK');
     await tapFinder(tester, find.byIcon(Icons.keyboard_outlined));
     final timeFields = find.descendant(
@@ -748,7 +764,7 @@ void main() {
             .formatMediumDate(captureDay);
     expect(find.textContaining(originalDateText), findsOneWidget);
 
-    await tapFinder(tester, find.byIcon(Icons.calendar_today_outlined));
+    await tapFinder(tester, find.byKey(const ValueKey('spatial-review-date')));
     final todayCell = find.descendant(
         of: find.byType(DatePickerDialog), matching: find.text('${today.day}'));
     await tapFinder(tester, todayCell.last);
@@ -769,8 +785,8 @@ void main() {
         find.text('An active permission record is required before submission.'),
         findsOneWidget);
     expect(find.text('Private rights summary'), findsNothing);
-    expect(
-        find.widgetWithText(FilledButton, 'Submit for review'), findsNothing);
+    // R62.3 uses the keyed family action when the grant is ready.
+    expect(find.byKey(const ValueKey('spatial-review-submit')), findsNothing);
     await unmount(tester);
   });
 
@@ -823,8 +839,8 @@ void main() {
     // A desktop device opens the full file on its own. Both sizes stay on the
     // control, with the explanation under it.
     expect(find.text('loaded 64'), findsOneWidget);
-    expect(chip(tester, 'Full quality (64 B)').selected, isTrue);
-    expect(chip(tester, 'Lightweight preview (16 B)').selected, isFalse);
+    // R62.2 exposes the selected candidate on the family choice control.
+    expect(selectedVariant(tester), 'full');
     expect(find.text(explainerLine), findsOneWidget);
     expect(submitEnabled(tester), isFalse);
     expect(find.text(whyLine), findsOneWidget);
@@ -1041,7 +1057,7 @@ void main() {
     // The lightweight file opens first on a constrained device. The full file
     // keeps its explanation that it is the larger download.
     expect(find.text('loaded 16'), findsOneWidget);
-    expect(chip(tester, 'Lightweight preview (16 B)').selected, isTrue);
+    expect(selectedVariant(tester), 'lightweight');
     expect(
         find.byTooltip('Load the full-quality model. It is a larger download.'),
         findsOneWidget);
@@ -1090,8 +1106,7 @@ void main() {
     expect(results, hasLength(3));
     results[2](false);
     await tester.pump();
-    expect(find.text('The preview could not be loaded. You can try again.'),
-        findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
     expect(submitEnabled(tester), isFalse);
 
     heldAcknowledgements = null;
@@ -1171,8 +1186,7 @@ void main() {
 
     holdFull!.complete();
     await settle(tester);
-    expect(find.text('The preview could not be loaded. You can try again.'),
-        findsNothing);
+    expect(find.text('This did not load.'), findsNothing);
     expect(find.text('loaded 16'), findsOneWidget);
     // Only the lightweight variant was opened, so the submit stays closed.
     expect(submitEnabled(tester), isFalse);
@@ -1193,8 +1207,7 @@ void main() {
     await tapText(tester, 'Open private preview');
 
     expect(find.text('viewer failed'), findsOneWidget);
-    expect(find.text('The preview could not be loaded. You can try again.'),
-        findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
 
     // The transport retries a failed request on its own, so count only the
     // requests the retry tap adds.
@@ -1205,8 +1218,7 @@ void main() {
     expect(previews.length, greaterThan(failedRequests));
     expect(previews.last.queryParameters['variant'], 'lightweight');
     expect(find.text('loaded 16'), findsOneWidget);
-    expect(find.text('The preview could not be loaded. You can try again.'),
-        findsNothing);
+    expect(find.text('This did not load.'), findsNothing);
     await unmount(tester);
   });
 
@@ -1402,8 +1414,11 @@ void main() {
     expect(find.text('loaded 96'), findsOneWidget);
     expect(submitEnabled(tester), isFalse,
         reason: 'confirmation belongs to the previous candidate');
-    await tapFinder(tester, find.byType(CheckboxListTile).first);
-    await tapFinder(tester, find.byType(CheckboxListTile).last);
+    // R62.3 retains both decisions on the family square rows.
+    await tapFinder(
+        tester, find.byKey(const ValueKey('spatial-review-rights-check')));
+    await tapFinder(
+        tester, find.byKey(const ValueKey('spatial-review-processing-check')));
     expect(submitEnabled(tester), isTrue);
     await tapFinder(tester, submitButton());
     expect(posts, hasLength(2));
@@ -1485,8 +1500,11 @@ void main() {
     expect(submitEnabled(tester), isFalse,
         reason:
             'both previews are open, but the new candidate is not confirmed');
-    await tapFinder(tester, find.byType(CheckboxListTile).first);
-    await tapFinder(tester, find.byType(CheckboxListTile).last);
+    // R62.3 retains both decisions on the family square rows.
+    await tapFinder(
+        tester, find.byKey(const ValueKey('spatial-review-rights-check')));
+    await tapFinder(
+        tester, find.byKey(const ValueKey('spatial-review-processing-check')));
     expect(submitEnabled(tester), isTrue);
     await tapFinder(tester, submitButton());
     expect(posts, hasLength(2));
@@ -1526,19 +1544,18 @@ void main() {
     ];
     await mount(tester, candidate());
 
-    await tapFinder(tester, find.byType(DropdownButtonFormField<String>));
-    await settle(tester);
+    // R62.2 replaces the marker dropdown with square choices.
     await tapText(tester, 'Ground');
     final today = DateTime.now();
-    await tapFinder(tester, find.byIcon(Icons.calendar_today_outlined));
+    await tapFinder(tester, find.byKey(const ValueKey('spatial-review-date')));
     final todayCell = find.descendant(
         of: find.byType(DatePickerDialog), matching: find.text('${today.day}'));
     await tapFinder(tester, todayCell.last);
     await tapText(tester, 'OK');
     await tapText(tester, 'OK');
     final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
-    final credit = tester.widget<TextFormField>(
-        find.widgetWithText(TextFormField, l10n.spatialReviewAttribution));
+    final credit =
+        tester.widget<TextFormField>(fieldNamed(l10n.spatialReviewAttribution));
     await tester.enterText(find.byWidget(credit), 'Edited credit');
     await tester.pump();
 
@@ -1550,8 +1567,8 @@ void main() {
             MaterialLocalizations.of(tester.element(find.byType(Scaffold)))
                 .formatMediumDate(today)),
         findsOneWidget);
-    final refreshedCredit = tester.widget<TextFormField>(
-        find.widgetWithText(TextFormField, l10n.spatialReviewAttribution));
+    final refreshedCredit =
+        tester.widget<TextFormField>(fieldNamed(l10n.spatialReviewAttribution));
     expect(refreshedCredit.controller!.text, 'Edited credit');
     await unmount(tester);
   });
@@ -1647,8 +1664,8 @@ void main() {
     expect(find.text('Leave without saving?'), findsOneWidget);
     await tapText(tester, 'Keep editing');
     final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
-    final summary = tester.widget<TextFormField>(
-        find.widgetWithText(TextFormField, l10n.spatialReviewEvidence));
+    final summary =
+        tester.widget<TextFormField>(fieldNamed(l10n.spatialReviewEvidence));
     expect(summary.controller!.text, 'Permission on file');
     await unmount(tester);
   });

@@ -191,6 +191,9 @@ class GalleryPanel extends StatelessWidget {
     this.hideWhenEmpty = false,
     this.exhibitionDetail = false,
     this.worksWall = false,
+    this.worksCount,
+    this.topGap,
+    this.onRetry,
   });
 
   /// The page's "Works." and, for a gallery nobody has curated, the family's
@@ -203,7 +206,18 @@ class GalleryPanel extends StatelessWidget {
   /// Omit a confirmed empty public section while retaining curator access.
   final bool hideWhenEmpty;
 
+  /// Profile composition supplies its own section gap; other hosts can keep
+  /// the gallery's local leading space.
+  final double? topGap;
+
+  /// A known profile count, shown beside the Works word.
+  final Widget? worksCount;
+
   final Widget fallback;
+
+  /// Reads the host's own list of works again beside the gallery, when that
+  /// one failed too: the section has one Retry for both.
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -240,22 +254,40 @@ class GalleryPanel extends StatelessWidget {
       liveRegion: true,
       child: ProgrammeLoadFailure(
         message: l10n.stateReadFailedTitle,
-        onRetry: () => unawaited(controller.reload()),
+        onRetry: () {
+          unawaited(controller.reload());
+          onRetry?.call();
+        },
       ),
     );
     Widget section({bool unread = false}) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (hideWhenEmpty)
-              SizedBox(height: worksWall ? KubusSpace.s55 : KubusSpacing.lg),
+              SizedBox(
+                height:
+                    topGap ?? (worksWall ? KubusSpace.s55 : KubusSpacing.lg),
+              ),
             if (exhibitionDetail || worksWall)
               KubusSquareTitle(
                 title: l10n.exhibitionCreatorWorksStep,
                 headingLevel: 2,
                 slant: KubusSlant.falling,
-                beside: editor == null
-                    ? null
-                    : GalleryCurateButton(controller: controller),
+                overLowEnd: worksWall && (worksCount != null || editor != null)
+                    ? Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: KubusSpace.s8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (worksCount != null) worksCount!,
+                          if (editor != null)
+                            GalleryCurateButton(controller: controller),
+                        ],
+                      )
+                    : null,
+                beside: !worksWall && editor != null
+                    ? GalleryCurateButton(controller: controller)
+                    : null,
               )
             else
               Wrap(
@@ -311,7 +343,8 @@ class GalleryPanel extends StatelessWidget {
     );
   }
 
-  /// The uncurated venue gallery is the family's one wall; else the grid.
+  /// Automatic profile and venue galleries use the shared wall; curated
+  /// layouts keep their saved order and sizing.
   Widget _works(PublishedGallery published, _GalleryMedia media) => worksWall &&
           published.automatic &&
           published.layout.mode == GalleryMode.wall &&
@@ -325,6 +358,7 @@ class GalleryPanel extends StatelessWidget {
       : _GalleryGrid(
           key: ObjectKey(published),
           exhibitionDetail: exhibitionDetail,
+          profileWall: worksWall,
           layout: published.layout,
           artworkIds: published.artworkIds,
           media: media,
@@ -416,11 +450,13 @@ class _GalleryGrid extends StatefulWidget {
       required this.layout,
       required this.artworkIds,
       this.exhibitionDetail = false,
+      this.profileWall = false,
       required this.media});
 
   final GalleryLayout layout;
   final List<String> artworkIds;
   final bool exhibitionDetail;
+  final bool profileWall;
   final _GalleryMedia media;
 
   @override
@@ -449,7 +485,8 @@ class _GalleryGridState extends State<_GalleryGrid> {
     }.take(_limit).toList();
     return LayoutBuilder(builder: (context, constraints) {
       final width = constraints.maxWidth;
-      final wall = widget.exhibitionDetail && layout.mode == GalleryMode.wall;
+      final wall = (widget.exhibitionDetail || widget.profileWall) &&
+          layout.mode == GalleryMode.wall;
       final columns = width >= 740
           ? 4
           : width >= 530
@@ -468,6 +505,7 @@ class _GalleryGridState extends State<_GalleryGrid> {
           _GalleryTile(
             key: ValueKey(ids[index]),
             exhibitionDetail: widget.exhibitionDetail,
+            profileWall: widget.profileWall,
             inset: wall && columns > 2 && layout.artworkSizes.isEmpty
                 ? index % columns * KubusSpace.s21
                 : 0,
@@ -480,7 +518,9 @@ class _GalleryGridState extends State<_GalleryGrid> {
                   ? math.min(width, column * 1.6)
                   : column,
             },
-            describe: layout.mode == GalleryMode.field && index == 0,
+            describe: !widget.profileWall &&
+                layout.mode == GalleryMode.field &&
+                index == 0,
           ),
       ];
       return Column(
@@ -611,6 +651,7 @@ class _GalleryTile extends StatefulWidget {
   const _GalleryTile({
     super.key,
     required this.exhibitionDetail,
+    required this.profileWall,
     required this.inset,
     required this.id,
     required this.width,
@@ -620,6 +661,7 @@ class _GalleryTile extends StatefulWidget {
 
   final String id;
   final bool exhibitionDetail;
+  final bool profileWall;
   final double inset;
   final double width;
   final bool describe;
@@ -646,10 +688,31 @@ class _GalleryTileState extends State<_GalleryTile> {
           return const SizedBox.shrink();
         }
         final artwork = details.artwork;
+        // The server withholds a picture that may not be public.
         final cover = ArtworkMediaResolver.resolveCover(artwork: artwork);
         final theme = Theme.of(context);
-        final family =
-            widget.exhibitionDetail ? KubusFamilyType.of(context) : null;
+        final family = widget.exhibitionDetail || widget.profileWall
+            ? KubusFamilyType.of(context)
+            : null;
+        final profilePicture = widget.profileWall
+            ? SizedBox(
+                width: widget.width,
+                height: math.min(360.0, widget.width * 1.2),
+                child: cover == null
+                    ? ArtworkWallDrawing(
+                        recordId: artwork.id,
+                        width: widget.width,
+                        height: math.min(360.0, widget.width * 1.2),
+                      )
+                    : KubusCachedImage(
+                        imageUrl: cover,
+                        width: widget.width,
+                        height: math.min(360.0, widget.width * 1.2),
+                        fit: BoxFit.contain,
+                        excludeFromSemantics: true,
+                      ),
+              )
+            : null;
         return ConstrainedBox(
             constraints: family == null
                 ? BoxConstraints(maxWidth: widget.width)
@@ -657,27 +720,29 @@ class _GalleryTileState extends State<_GalleryTile> {
             child: Padding(
               padding: EdgeInsets.only(top: widget.inset),
               child: Material(
-                type: family == null
+                type: family == null && !widget.profileWall
                     ? MaterialType.canvas
                     : MaterialType.transparency,
-                color: family == null
+                color: family == null && !widget.profileWall
                     ? theme.colorScheme.surfaceContainerLow
                     : null,
-                borderRadius: family == null
+                borderRadius: family == null && !widget.profileWall
                     ? BorderRadius.circular(KubusRadius.md)
                     : null,
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => openArtwork(context, artwork.id),
                   child: Padding(
-                    padding: family == null
+                    padding: family == null && !widget.profileWall
                         ? const EdgeInsets.all(KubusSpacing.md)
                         : EdgeInsets.zero,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (cover != null)
+                        if (profilePicture != null)
+                          profilePicture
+                        else if (cover != null)
                           ConstrainedBox(
                             constraints: const BoxConstraints(maxHeight: 360),
                             child: KubusCachedImage(
@@ -687,7 +752,11 @@ class _GalleryTileState extends State<_GalleryTile> {
                               excludeFromSemantics: true,
                             ),
                           ),
-                        const SizedBox(height: KubusSpacing.sm),
+                        SizedBox(
+                          height: widget.profileWall
+                              ? KubusSpace.s13
+                              : KubusSpacing.sm,
+                        ),
                         Text(artwork.title,
                             style:
                                 family?.rowTitle ?? theme.textTheme.titleSmall),

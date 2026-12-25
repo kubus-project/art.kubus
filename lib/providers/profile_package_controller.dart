@@ -158,6 +158,11 @@ class ProfilePackageController extends ChangeNotifier {
   int? _documentedArtworksTotal;
   List<Map<String, dynamic>> _artistCollections = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _artistEvents = <Map<String, dynamic>>[];
+  bool _postsLoadFailed = false;
+  bool _worksLoadFailed = false;
+  bool _publicArtLoadFailed = false;
+  bool _collectionsLoadFailed = false;
+  bool _eventsLoadFailed = false;
   int _loadEpoch = 0;
   int _extendedLoadEpoch = 0;
   int _followStateRevision = 0;
@@ -186,31 +191,53 @@ class ProfilePackageController extends ChangeNotifier {
   User? get user => _package?.user;
   bool get isFollowPending => _pendingFollowMutation != null;
 
-  /// Public wallet of the profile, or null for walletless account profiles.
-  String? get _postsAuthorWallet {
-    for (final candidate in <String?>[user?.id, _walletAddress]) {
-      final value = candidate?.trim() ?? '';
-      if (_isPublicProfileWallet(value)) return value;
-    }
-    return null;
-  }
-
-  /// Account user id (UUID) of the profile when one is known.
-  String? get _postsAuthorUserId {
-    for (final candidate in <String?>[user?.id, _walletAddress]) {
-      final value = candidate?.trim() ?? '';
-      if (value.isNotEmpty && _isProfileUuid(value)) return value;
-    }
-    return null;
-  }
-
   /// The one author key sent with profile post requests. A wallet wins; the
   /// backend ANDs authorWallet with authorUserId, so sending both can only drop
   /// posts. Both null means nothing is fetched (never the global feed).
   ({String? wallet, String? userId}) get _postsAuthorKey {
-    final wallet = _postsAuthorWallet;
-    if (wallet != null) return (wallet: wallet, userId: null);
-    return (wallet: null, userId: _postsAuthorUserId);
+    return _postsAuthorKeyFor(user);
+  }
+
+  ({String? wallet, String? userId}) _postsAuthorKeyFor(User? target) {
+    final wallet = <String?>[target?.id, _walletAddress]
+        .map((candidate) => candidate?.trim() ?? '')
+        .firstWhere(_isPublicProfileWallet, orElse: () => '');
+    if (wallet.isNotEmpty) return (wallet: wallet, userId: null);
+    final userId = <String?>[target?.id, _walletAddress]
+        .map((candidate) => candidate?.trim() ?? '')
+        .firstWhere(_isProfileUuid, orElse: () => '');
+    return (wallet: null, userId: userId.isEmpty ? null : userId);
+  }
+
+  String _extendedProfileIdentity(User? target) => target == null
+      ? ''
+      : '${target.id}|${target.userId ?? ''}|${target.profileId ?? ''}|'
+              '${target.walletAddress ?? ''}'
+          .toLowerCase();
+
+  void _resetExtendedStateForProfileChange() {
+    _posts = <CommunityPost>[];
+    _postsLoading = false;
+    _postsError = null;
+    _currentPage = 1;
+    _postsProgress = const PageProgress();
+    _fetchedPostIds.clear();
+    _loadingMore = false;
+    _artistDataLoaded = false;
+    _artistDataLoading = false;
+    _artistArtworks = <Map<String, dynamic>>[];
+    _documentedArtworks = <Map<String, dynamic>>[];
+    _authoredArtworksTotal = null;
+    _documentedArtworksTotal = null;
+    _artistCollections = <Map<String, dynamic>>[];
+    _artistEvents = <Map<String, dynamic>>[];
+    _postsLoadFailed = false;
+    _worksLoadFailed = false;
+    _publicArtLoadFailed = false;
+    _collectionsLoadFailed = false;
+    _eventsLoadFailed = false;
+    _isLoadingExtended = false;
+    _resetPostsForProfileChange();
   }
 
   /// Posts for this profile. A walletless profile sends `authorUserId` only,
@@ -233,6 +260,30 @@ class ProfilePackageController extends ChangeNotifier {
 
   bool get isLoadingCritical => _isLoadingCritical;
   bool get isLoadingExtended => _isLoadingExtended;
+  bool get postsLoadFailed => _postsLoadFailed;
+  bool get worksLoadFailed => _worksLoadFailed;
+  bool get publicArtLoadFailed => _publicArtLoadFailed;
+  bool get collectionsLoadFailed => _collectionsLoadFailed;
+  bool get eventsLoadFailed => _eventsLoadFailed;
+  bool get extendedReadFailed {
+    final target = user;
+    final eventsWereRequested =
+        target?.isArtist == true || target?.isInstitution == true;
+    return _postsLoadFailed &&
+        _worksLoadFailed &&
+        _publicArtLoadFailed &&
+        _collectionsLoadFailed &&
+        (!eventsWereRequested || _eventsLoadFailed);
+  }
+
+  bool get hasExtendedListData =>
+      _posts.isNotEmpty ||
+      _artistArtworks.isNotEmpty ||
+      _documentedArtworks.isNotEmpty ||
+      _artistCollections.isNotEmpty ||
+      _artistEvents.isNotEmpty;
+  bool get extendedReadFailedWithoutData =>
+      extendedReadFailed && !hasExtendedListData;
   Object? get error => _error;
   bool get criticalLoadFailedTransiently => _criticalLoadFailedTransiently;
   bool get criticalLoadNotFound => _criticalLoadNotFound;
@@ -448,7 +499,9 @@ class ProfilePackageController extends ChangeNotifier {
 
   Future<void> loadExtended({bool forceRefresh = false}) async {
     final epoch = ++_extendedLoadEpoch;
+    final scope = AccountCacheScope.capture();
     final currentUser = user;
+    final profileIdentity = _extendedProfileIdentity(currentUser);
     final wallet = currentUser?.id ?? _walletAddress;
     if (wallet.trim().isEmpty) return;
 
@@ -465,7 +518,8 @@ class ProfilePackageController extends ChangeNotifier {
 
     _isLoadingExtended = true;
     _artistDataLoading = true;
-    if (_posts.isEmpty) _postsLoading = true;
+    _postsLoading = true;
+    _postsError = null;
     _notifyListenersSafe();
 
     try {
@@ -478,23 +532,49 @@ class ProfilePackageController extends ChangeNotifier {
               includeShowcase: true,
               user: currentUser,
             );
-      if (epoch != _extendedLoadEpoch || _disposed) return;
+      if (epoch != _extendedLoadEpoch ||
+          _disposed ||
+          profileIdentity != _extendedProfileIdentity(user)) {
+        return;
+      }
+      if (!scope.isCurrent) {
+        // Read for the former viewer: this one gets a read of their own.
+        await loadExtended(forceRefresh: true);
+        return;
+      }
       if (extended != null) {
         applyExtended(extended);
       } else {
-        _isLoadingExtended = false;
-        _artistDataLoading = false;
-        _postsLoading = false;
+        _markExtendedReadFailed();
         _notifyListenersSafe();
       }
     } catch (e) {
-      if (epoch != _extendedLoadEpoch || _disposed) return;
+      if (epoch != _extendedLoadEpoch ||
+          _disposed ||
+          profileIdentity != _extendedProfileIdentity(user)) {
+        return;
+      }
+      if (!scope.isCurrent) {
+        // Read for the former viewer: this one gets a read of their own.
+        await loadExtended(forceRefresh: true);
+        return;
+      }
       _error = e;
-      _isLoadingExtended = false;
-      _artistDataLoading = false;
-      _postsLoading = false;
+      _markExtendedReadFailed();
       _notifyListenersSafe();
     }
+  }
+
+  void _markExtendedReadFailed() {
+    _isLoadingExtended = false;
+    _artistDataLoaded = true;
+    _artistDataLoading = false;
+    _postsLoading = false;
+    _postsLoadFailed = true;
+    _worksLoadFailed = true;
+    _publicArtLoadFailed = true;
+    _collectionsLoadFailed = true;
+    _eventsLoadFailed = true;
   }
 
   void _resetPostsForProfileChange() {
@@ -516,9 +596,15 @@ class ProfilePackageController extends ChangeNotifier {
   }) {
     final current = _package;
     final previousAuthor = _postsAuthorKey;
+    final nextUser = isFollowingOverride == null
+        ? critical.user
+        : critical.user.copyWith(isFollowing: isFollowingOverride);
+    final profileChanged = current != null &&
+        _extendedProfileIdentity(current.user) !=
+            _extendedProfileIdentity(nextUser);
     final nextPackage = ProfilePackage.fromParts(
       critical: critical,
-      extended: current?.extended,
+      extended: profileChanged ? null : current?.extended,
     );
     _package = isFollowingOverride == null
         ? nextPackage
@@ -528,7 +614,10 @@ class ProfilePackageController extends ChangeNotifier {
             ),
           );
     _followCounterRevision++;
-    if (current != null && previousAuthor != _postsAuthorKey) {
+    if (profileChanged) {
+      _extendedLoadEpoch++;
+      _resetExtendedStateForProfileChange();
+    } else if (current != null && previousAuthor != _postsAuthorKey) {
       _resetPostsForProfileChange();
     }
     _isLoadingCritical = false;
@@ -552,20 +641,56 @@ class ProfilePackageController extends ChangeNotifier {
       _notifyListenersSafe();
       return;
     }
-    _package = ProfilePackage.fromParts(
-      critical: critical,
-      extended: extended,
+    final previous = _package?.extended;
+    final resolved = ProfileExtendedPackage(
+      initialPosts: extended.postsUnavailable || extended.initialPosts == null
+          ? previous?.initialPosts
+          : extended.initialPosts,
+      postsUnavailable: extended.postsUnavailable,
+      artistArtworks: extended.authoredArtworksUnavailable
+          ? previous?.artistArtworks ?? extended.artistArtworks
+          : extended.artistArtworks,
+      documentedArtworks: extended.documentedArtworksUnavailable
+          ? previous?.documentedArtworks ?? extended.documentedArtworks
+          : extended.documentedArtworks,
+      authoredArtworksTotal: extended.authoredArtworksUnavailable
+          ? previous?.authoredArtworksTotal ?? extended.authoredArtworksTotal
+          : extended.authoredArtworksTotal,
+      documentedArtworksTotal: extended.documentedArtworksUnavailable
+          ? previous?.documentedArtworksTotal ??
+              extended.documentedArtworksTotal
+          : extended.documentedArtworksTotal,
+      authoredArtworksUnavailable: extended.authoredArtworksUnavailable,
+      documentedArtworksUnavailable: extended.documentedArtworksUnavailable,
+      artistCollections: extended.collectionsUnavailable
+          ? previous?.artistCollections ?? extended.artistCollections
+          : extended.artistCollections,
+      collectionsUnavailable: extended.collectionsUnavailable,
+      artistEvents: extended.eventsUnavailable
+          ? previous?.artistEvents ?? extended.artistEvents
+          : extended.artistEvents,
+      eventsUnavailable: extended.eventsUnavailable,
+      fetchedAt: extended.fetchedAt,
     );
-    _hydrateExtendedState(extended);
+    _package = ProfilePackage.fromParts(critical: critical, extended: resolved);
+    _hydrateExtendedState(resolved);
     _isLoadingExtended = false;
     _notifyListenersSafe();
   }
 
   void applyPackage(ProfilePackage package) {
     final previousAuthor = _postsAuthorKey;
+    final profileChanged = _package != null &&
+        _extendedProfileIdentity(_package!.user) !=
+            _extendedProfileIdentity(package.user);
     _package = package;
     _followCounterRevision++;
-    if (previousAuthor != _postsAuthorKey) _resetPostsForProfileChange();
+    if (profileChanged) {
+      _extendedLoadEpoch++;
+      _resetExtendedStateForProfileChange();
+    } else if (previousAuthor != _postsAuthorKey) {
+      _resetPostsForProfileChange();
+    }
     _isLoadingCritical = false;
     _error = null;
     _publicStreetArtAddedCount = package.publicStats['publicStreetArtAdded'] ??
@@ -1815,6 +1940,8 @@ class ProfilePackageController extends ChangeNotifier {
         pageSize: 20,
       );
       _loadingMore = false;
+    } else if (extended.postsUnavailable) {
+      _postsLoading = false;
     }
     _artistArtworks = extended.artistArtworks
         .map((item) => Map<String, dynamic>.from(item))
@@ -1833,6 +1960,11 @@ class ProfilePackageController extends ChangeNotifier {
     _artistDataLoaded = true;
     _artistDataLoading = false;
     _isLoadingExtended = false;
+    _postsLoadFailed = extended.postsUnavailable;
+    _worksLoadFailed = extended.authoredArtworksUnavailable;
+    _publicArtLoadFailed = extended.documentedArtworksUnavailable;
+    _collectionsLoadFailed = extended.collectionsUnavailable;
+    _eventsLoadFailed = extended.eventsUnavailable;
   }
 
   void _notifyListenersSafe() {

@@ -10318,6 +10318,12 @@ abstract class AppLocalizations {
   /// **'Joined {date}'**
   String userProfileJoinedLabel(Object date);
 
+  /// No description provided for @userProfileJoinedRecentlyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Joined recently'**
+  String get userProfileJoinedRecentlyLabel;
+
   /// No description provided for @userProfileMessageButtonLabel.
   ///
   /// In en, this message translates to:
@@ -10413,6 +10419,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Following'**
   String get userProfileFollowingStatLabel;
+
+  /// No description provided for @profileViewedFollowingCountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Following'**
+  String get profileViewedFollowingCountLabel;
 
   /// No description provided for @userProfileNoFollowersTitle.
   ///
@@ -29396,12 +29408,6 @@ abstract class AppLocalizations {
   /// **'Showing a lighter preview suited to this device.'**
   String get spatialReviewLightweightNotice;
 
-  /// No description provided for @spatialReviewPreviewUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'The preview could not be loaded. You can try again.'**
-  String get spatialReviewPreviewUnavailable;
-
   /// No description provided for @spatialQualityMobile.
   ///
   /// In en, this message translates to:
@@ -34803,6 +34809,24 @@ abstract class AppLocalizations {
   /// **'Model'**
   String get spatialUploadWord;
 
+  /// No description provided for @spatialReviewWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get spatialReviewWord;
+
+  /// No description provided for @spatialMaskWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Covered'**
+  String get spatialMaskWord;
+
+  /// No description provided for @spatialMaskCovered.
+  ///
+  /// In en, this message translates to:
+  /// **'Covered'**
+  String get spatialMaskCovered;
+
   /// No description provided for @spatialPhotosWord.
   ///
   /// In en, this message translates to:
@@ -35318,12 +35342,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cover this area to continue.'**
   String get spatialMaskReviewChooseOne;
-
-  /// No description provided for @spatialMaskReviewLoadFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'The review could not be loaded. Try again.'**
-  String get spatialMaskReviewLoadFailed;
 
   /// No description provided for @spatialMaskReviewClosed.
   ///

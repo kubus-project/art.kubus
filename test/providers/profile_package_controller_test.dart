@@ -476,6 +476,203 @@ void main() {
     controller.dispose();
   });
 
+  for (final fails in [false, true]) {
+    test(
+        'an account change while the lists ${fails ? 'fail' : 'load'} reads '
+        'them for the new viewer', () async {
+      AccountIdentity.setAccountKey('account-a');
+      addTearDown(() => AccountIdentity.setAccountKey(''));
+      final pending = Completer<ProfileExtendedPackage?>();
+      final controller = ProfilePackageController(
+        walletAddress: wallet,
+        initialExtendedPackageFuture: pending.future,
+      );
+      controller.applyCritical(
+        _critical(wallet: wallet, title: 'Backend Milestone'),
+      );
+      var reads = 0;
+      BackendApiService().setHttpClient(MockClient((request) async {
+        reads += 1;
+        return _mockProfilePackageResponse(
+          request,
+          wallet: wallet,
+          achievementTitle: 'Backend Milestone',
+        );
+      }));
+
+      final load = controller.loadExtended();
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.isLoadingExtended, isTrue);
+      AccountIdentity.setAccountKey('account-b');
+      if (fails) {
+        pending.completeError(Exception('refused'));
+      } else {
+        pending.complete(ProfileExtendedPackage(
+          initialPosts: <CommunityPost>[_post(wallet: wallet)],
+          fetchedAt: DateTime.now(),
+        ));
+      }
+      await load;
+
+      expect(reads, greaterThan(0));
+      expect(controller.posts, isEmpty,
+          reason: 'the former viewer\'s answer is not shown');
+      expect(controller.isLoadingExtended, isFalse);
+      expect(controller.artistDataLoading, isFalse);
+      expect(controller.postsLoading, isFalse);
+      controller.dispose();
+    });
+  }
+
+  test('null extended read settles every list as unavailable', () async {
+    final controller = ProfilePackageController(
+      walletAddress: wallet,
+      initialExtendedPackageFuture: Future<ProfileExtendedPackage?>.value(null),
+    );
+    controller.applyCritical(
+      _critical(wallet: wallet, title: 'Backend Milestone'),
+    );
+
+    await controller.loadExtended();
+
+    expect(controller.isLoadingExtended, isFalse);
+    expect(controller.artistDataLoading, isFalse);
+    expect(controller.postsLoading, isFalse);
+    expect(controller.postsLoadFailed, isTrue);
+    expect(controller.worksLoadFailed, isTrue);
+    expect(controller.publicArtLoadFailed, isTrue);
+    expect(controller.collectionsLoadFailed, isTrue);
+    expect(controller.eventsLoadFailed, isTrue);
+    expect(controller.extendedReadFailedWithoutData, isTrue);
+
+    controller.dispose();
+  });
+
+  test('thrown extended read settles every list as unavailable', () async {
+    final controller = ProfilePackageController(
+      walletAddress: wallet,
+      initialExtendedPackageFuture: Future<ProfileExtendedPackage?>.error(
+        StateError('offline'),
+      ),
+    );
+    controller.applyCritical(
+      _critical(wallet: wallet, title: 'Backend Milestone'),
+    );
+
+    await controller.loadExtended();
+
+    expect(controller.isLoadingExtended, isFalse);
+    expect(controller.artistDataLoading, isFalse);
+    expect(controller.postsLoading, isFalse);
+    expect(controller.postsLoadFailed, isTrue);
+    expect(controller.worksLoadFailed, isTrue);
+    expect(controller.publicArtLoadFailed, isTrue);
+    expect(controller.collectionsLoadFailed, isTrue);
+    expect(controller.eventsLoadFailed, isTrue);
+    expect(controller.extendedReadFailedWithoutData, isTrue);
+
+    controller.dispose();
+  });
+
+  test('failed extended refresh keeps each previously read list', () {
+    final oldPost = _post(wallet: wallet);
+    final controller = ProfilePackageController(walletAddress: wallet);
+    controller.applyCritical(
+      _critical(wallet: wallet, title: 'Backend Milestone'),
+    );
+    controller.applyExtended(
+      ProfileExtendedPackage(
+        initialPosts: <CommunityPost>[oldPost],
+        artistArtworks: const <Map<String, dynamic>>[
+          <String, dynamic>{'id': 'old-work'}
+        ],
+        documentedArtworks: const <Map<String, dynamic>>[
+          <String, dynamic>{'id': 'old-public-art'}
+        ],
+        artistCollections: const <Map<String, dynamic>>[
+          <String, dynamic>{'id': 'old-collection'}
+        ],
+        artistEvents: const <Map<String, dynamic>>[
+          <String, dynamic>{'id': 'old-event'}
+        ],
+        fetchedAt: DateTime.now(),
+      ),
+    );
+
+    // This is the service's response to a refresh where all five reads failed.
+    controller.applyExtended(
+      ProfileExtendedPackage(
+        postsUnavailable: true,
+        authoredArtworksUnavailable: true,
+        documentedArtworksUnavailable: true,
+        collectionsUnavailable: true,
+        eventsUnavailable: true,
+        fetchedAt: DateTime.now(),
+      ),
+    );
+
+    expect(controller.posts.single.id, oldPost.id);
+    expect(controller.artistArtworks.single['id'], 'old-work');
+    expect(controller.documentedArtworks.single['id'], 'old-public-art');
+    expect(controller.artistCollections.single['id'], 'old-collection');
+    expect(controller.artistEvents.single['id'], 'old-event');
+    expect(controller.postsLoadFailed, isTrue);
+    expect(controller.worksLoadFailed, isTrue);
+    expect(controller.publicArtLoadFailed, isTrue);
+    expect(controller.collectionsLoadFailed, isTrue);
+    expect(controller.eventsLoadFailed, isTrue);
+    expect(controller.extendedReadFailedWithoutData, isFalse);
+
+    controller.applyExtended(
+      ProfileExtendedPackage(
+        initialPosts: const <CommunityPost>[],
+        fetchedAt: DateTime.now(),
+      ),
+    );
+    expect(controller.postsLoadFailed, isFalse);
+    expect(controller.worksLoadFailed, isFalse);
+    expect(controller.publicArtLoadFailed, isFalse);
+    expect(controller.collectionsLoadFailed, isFalse);
+    expect(controller.eventsLoadFailed, isFalse);
+    expect(controller.artistArtworks, isEmpty);
+
+    controller.dispose();
+  });
+
+  test('late extended answer for a replaced profile changes nothing', () async {
+    final staleExtended = Completer<ProfileExtendedPackage?>();
+    final controller = ProfilePackageController(
+      walletAddress: wallet,
+      initialExtendedPackageFuture: staleExtended.future,
+    );
+    controller.applyCritical(
+      _critical(wallet: wallet, title: 'Old Profile'),
+    );
+
+    final oldLoad = controller.loadExtended();
+    controller.applyCritical(
+      _critical(wallet: 'another_profile', title: 'New Profile'),
+    );
+    staleExtended.complete(
+      ProfileExtendedPackage(
+        initialPosts: <CommunityPost>[_post(wallet: wallet)],
+        artistArtworks: const <Map<String, dynamic>>[
+          <String, dynamic>{'id': 'stale-work'}
+        ],
+        fetchedAt: DateTime.now(),
+      ),
+    );
+    await oldLoad;
+
+    expect(controller.user!.id, 'another_profile');
+    expect(controller.posts, isEmpty);
+    expect(controller.artistArtworks, isEmpty);
+    expect(controller.isLoadingExtended, isFalse);
+    expect(controller.worksLoadFailed, isFalse);
+
+    controller.dispose();
+  });
+
   test('extended failure does not clear critical package', () async {
     final controller = ProfilePackageController(walletAddress: wallet);
     controller.applyCritical(

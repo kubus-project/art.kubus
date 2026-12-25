@@ -7,6 +7,10 @@ import 'package:art_kubus/models/spatial_mask_review.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_mask_review_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -17,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/account_session_fixture.dart';
 import '../../support/held_session_credential_store.dart';
+import '../../support/spatial_page_test_harness.dart';
 
 /// A 4 by 3 JPEG, so the image decoder has real bytes to show.
 final Uint8List _jpeg = base64Decode(
@@ -262,21 +267,24 @@ void main() {
       return http.Response('{}', 404);
     }));
     await tester.runAsync(() async {
-      await tester.pumpWidget(MaterialApp(
-        locale: Locale(locale),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: Center(
-              child: FilledButton(
-                onPressed: () => Navigator.of(context).push<bool>(
-                  MaterialPageRoute<bool>(
-                    builder: (_) => const ArtworkSpatialMaskReviewScreen(
-                        reconstructionId: 'attempt-1', accountKey: _owner),
+      await tester.pumpWidget(spatialPageTestHarness(
+        accountId: api.authAccountKey,
+        child: MaterialApp(
+          locale: Locale(locale),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).push<bool>(
+                    MaterialPageRoute<bool>(
+                      builder: (_) => const ArtworkSpatialMaskReviewScreen(
+                          reconstructionId: 'attempt-1', accountKey: _owner),
+                    ),
                   ),
+                  child: const Text('open review'),
                 ),
-                child: const Text('open review'),
               ),
             ),
           ),
@@ -296,7 +304,10 @@ void main() {
   }
 
   Future<void> openImage(WidgetTester tester, String name) async {
-    await tester.tap(find.byKey(ValueKey('mask-tile-$name')));
+    final tile = find.byKey(ValueKey('mask-tile-$name'));
+    await tester.ensureVisible(tile);
+    await tester.pump();
+    await tester.tap(tile);
     await tester.pump();
     await finishRoute(tester);
   }
@@ -327,14 +338,17 @@ void main() {
     await tester.pump();
   }
 
-  FilledButton sendButton(WidgetTester tester) => tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Send decisions').first);
+  // R55/R63.1: the summary and its one ink action now use the family dialog
+  // and button. Every finder below tracks these presentation widgets only.
+  KubusButton sendButton(WidgetTester tester) => tester.widget<KubusButton>(
+      find.widgetWithText(KubusButton, 'Send decisions').first);
 
   Future<void> confirmSend(WidgetTester tester) async {
-    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.tap(find.widgetWithText(KubusButton, 'Send decisions').first);
     await tester.pump();
     await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+        of: find.byType(KubusAlertDialog),
+        matching: find.text('Send decisions')));
     await tester
         .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await settle(tester);
@@ -378,6 +392,34 @@ void main() {
     expect(find.text('Not a face: part of the artwork'), findsNothing);
     expect(find.text('This person gave permission'), findsNothing);
     expect(find.byType(TextFormField), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // F14 / R60.1 / R62.3: the only area action is an on/off square, not a
+  // one-choice radio. Once covered, its words state the result and it stays on.
+  testWidgets('a flagged area uses one persistent Covered square',
+      (tester) async {
+    await mount(tester);
+    await openImage(tester, 'photo_00002');
+
+    expect(find.byType(RadioListTile<SpatialMaskAction>), findsNothing);
+    expect(find.text('Cover this area'), findsOneWidget);
+    final control = find.byKey(const ValueKey('mask-cover-area-photo_00002'));
+    expect(control, findsOneWidget);
+    await tester.tap(control);
+    await tester.pump();
+
+    expect(find.text('Cover this area'), findsNothing);
+    expect(find.text('Covered'), findsOneWidget);
+    expect(
+      tester
+          .widget<KubusCheckSquare>(
+            find.descendant(
+                of: control, matching: find.byType(KubusCheckSquare)),
+          )
+          .value,
+      isTrue,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -492,9 +534,20 @@ void main() {
     await tester.tap(find.text('Leave this photo out'));
     await tester.pump();
     // The area's choices are disabled while the photo is left out.
-    final radio = tester.widget<RadioListTile<SpatialMaskAction>>(find
-        .widgetWithText(RadioListTile<SpatialMaskAction>, 'Cover this area'));
-    expect(radio.enabled, isFalse);
+    // R60.1/R62.3: retain the disabled-state assertion on the new square row.
+    expect(
+      tester
+          .widget<KubusCheckSquare>(
+            find.descendant(
+              of: find.byKey(
+                const ValueKey('mask-cover-area-photo_00002'),
+              ),
+              matching: find.byType(KubusCheckSquare),
+            ),
+          )
+          .enabled,
+      isFalse,
+    );
     await tester.pageBack();
     await finishRoute(tester);
     expect(sendButton(tester).onPressed, isNotNull);
@@ -593,7 +646,9 @@ void main() {
     await mountLargeImage(tester);
     await openImage(tester, 'photo_00000');
     expect(find.text('Original'), findsNothing);
-    expect(find.text('Covered'), findsNothing);
+    expect(find.text('Covered'), findsOneWidget,
+        reason: 'the area says it once, on its own square; '
+            'there is no switch to the uncovered photo');
     final layout = layoutOf(tester, 'photo_00000');
     expect(layout.picture.left, closeTo(layout.frame.left, 0.5));
     expect(layout.picture.top, closeTo(layout.frame.top, 0.5));
@@ -639,7 +694,7 @@ void main() {
     await mount(tester, set: _set(state: 'closed', images: const []));
     expect(find.text('This review is no longer open for decisions.'),
         findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(find.widgetWithText(KubusButton, 'Send decisions'), findsNothing);
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -651,7 +706,7 @@ void main() {
     await mount(tester, set: _set(state: 'closed'));
     expect(find.text('This review is no longer open for decisions.'),
         findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(find.widgetWithText(KubusButton, 'Send decisions'), findsNothing);
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
     expect(tester.widgetList<Image>(find.byType(Image)), isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -664,14 +719,13 @@ void main() {
         find.text(
             'This review uses a notice this app cannot follow. Update the app to decide.'),
         findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(find.widgetWithText(KubusButton, 'Send decisions'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('a failed load says so and offers a retry', (tester) async {
     await mount(tester, setStatus: 500);
-    expect(find.text('The review could not be loaded. Try again.'),
-        findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -696,7 +750,7 @@ void main() {
         findsOneWidget);
     expect(find.text(_choicesCleared), findsNothing,
         reason: 'no set changed, so no choice was cleared for that reason');
-    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(find.widgetWithText(KubusButton, 'Send decisions'), findsNothing);
     expect(
         find.text('The decisions could not be sent. Try sending them again.'),
         findsNothing);
@@ -754,11 +808,10 @@ void main() {
         requests.where((r) => r.method == 'POST' && r.url.path == _decisions),
         hasLength(1),
         reason: 'the refused decisions are not sent again');
-    expect(find.text('The review could not be loaded. Try again.'),
-        findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
         reason: 'the grid of a review the Node has closed is not shown');
-    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(find.widgetWithText(KubusButton, 'Send decisions'), findsNothing);
     expect(tester.widgetList<Image>(find.byType(Image)), isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -950,11 +1003,10 @@ void main() {
           findsOneWidget);
       expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
       expect(tester.widgetList<Image>(find.byType(Image)), isEmpty);
-      expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+      expect(find.widgetWithText(KubusButton, 'Send decisions'), findsNothing);
       expect(find.text(_choicesCleared), findsNothing,
           reason: 'no set changed, so no choice was cleared for that reason');
-      expect(find.text('The review could not be loaded. Try again.'),
-          findsNothing);
+      expect(find.text('This did not load.'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
@@ -974,10 +1026,9 @@ void main() {
         requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
         2,
         reason: 'the review is read once more, and no third time');
-    expect(find.text('The review could not be loaded. Try again.'),
-        findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
-    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(find.widgetWithText(KubusButton, 'Send decisions'), findsNothing);
     expect(find.text(_choicesCleared), findsNothing);
 
     pictureRefusalCode = null;
@@ -1007,8 +1058,7 @@ void main() {
         requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
         2,
         reason: 'the first refusal reads the review once, on the same set');
-    expect(
-        find.text('The review could not be loaded. Try again.'), findsNothing);
+    expect(find.text('This did not load.'), findsNothing);
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
         reason: 'the pictures of the same set loaded after the reread');
 
@@ -1025,10 +1075,9 @@ void main() {
         reason: 'the refusal of a loaded picture reads the review again');
     expect(find.text('This review is no longer open for decisions.'),
         findsOneWidget);
-    expect(
-        find.text('The review could not be loaded. Try again.'), findsNothing);
+    expect(find.text('This did not load.'), findsNothing);
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
-    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(find.widgetWithText(KubusButton, 'Send decisions'), findsNothing);
     expect(find.text(_choicesCleared), findsNothing,
         reason: 'no set changed, so no choice was cleared for that reason');
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1049,8 +1098,7 @@ void main() {
         requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
         2,
         reason: 'the refused picture is read once more, and no third time');
-    expect(find.text('The review could not be loaded. Try again.'),
-        findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1082,8 +1130,7 @@ void main() {
         reason: 'the cancelled refusal of the same picture is read again');
     expect(find.text('This review is no longer open for decisions.'),
         findsOneWidget);
-    expect(
-        find.text('The review could not be loaded. Try again.'), findsNothing);
+    expect(find.text('This did not load.'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1144,8 +1191,7 @@ void main() {
         requests.where((r) => r.method == 'GET' && r.url.path == _base).length,
         2,
         reason: 'the refused picture is read once more, and no third time');
-    expect(find.text('The review could not be loaded. Try again.'),
-        findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1155,13 +1201,12 @@ void main() {
       'a review awaiting decisions that names no usable set digest is unreadable, not closed',
       (tester) async {
     await mount(tester, set: _set(manifestSha256: null));
-    expect(find.text('The review could not be loaded. Try again.'),
-        findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.text('This review is no longer open for decisions.'),
         findsNothing);
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
-    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(find.widgetWithText(KubusButton, 'Send decisions'), findsNothing);
     expect(
         requests.where((r) => r.url.path.startsWith('$_base/images/')), isEmpty,
         reason: 'no picture is asked for without a set to name');
@@ -1205,7 +1250,12 @@ void main() {
     expect(find.text('Zakrita območja med obdelavo ostanejo zakrita.'),
         findsOneWidget);
     expect(find.text('Pošlji odločitve'), findsOneWidget);
-    expect(find.text('Preveri zakrita območja'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is KubusSquareTitle && w.title == 'Zakrito',
+      ),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1266,7 +1316,7 @@ void main() {
         find.text(
             'Sign in to the account that opened this screen to continue.'),
         findsNothing);
-    expect(find.byType(AlertDialog), findsNothing,
+    expect(find.byType(KubusAlertDialog), findsNothing,
         reason: 'decisions from the old account are no longer dirty');
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1280,7 +1330,7 @@ void main() {
     gate.complete();
     await settle(tester);
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
-    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(find.widgetWithText(KubusButton, 'Send decisions'), findsNothing);
     expect(
         requests
             .where((request) => request.url.path.startsWith('$_base/images/')),
@@ -1313,11 +1363,12 @@ void main() {
     await tester.pageBack();
     await finishRoute(tester);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.tap(find.widgetWithText(KubusButton, 'Send decisions').first);
     await tester.pump();
     await endSession(tester);
     await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+        of: find.byType(KubusAlertDialog),
+        matching: find.text('Send decisions')));
     await settle(tester);
     await tester.pumpAndSettle();
     expect(posted, isNull,
@@ -1373,9 +1424,9 @@ void main() {
         accountId: 'someone-else', email: 'other@example.test'));
     await settle(tester);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.tap(find.widgetWithText(KubusButton, 'Send decisions').first);
     await settle(tester);
-    expect(find.byType(AlertDialog), findsNothing,
+    expect(find.byType(KubusAlertDialog), findsNothing,
         reason: 'no summary is offered for the previous account\'s review');
     expect(posted, isNull);
     expect(
@@ -1405,7 +1456,7 @@ void main() {
     await settle(tester);
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
         reason: 'the grid is not shown to the account that signed in');
-    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(find.widgetWithText(KubusButton, 'Send decisions'), findsNothing);
     expect(tester.widgetList<Image>(find.byType(Image)), isEmpty,
         reason: 'no picture of the previous account stays on screen');
     for (final provider in providers) {
@@ -1459,7 +1510,7 @@ void main() {
         reason: 'the precondition: the new credential is not stored yet');
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
         reason: 'the previous account\'s grid is not shown during the store');
-    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsNothing);
+    expect(find.widgetWithText(KubusButton, 'Send decisions'), findsNothing);
     expect(tester.widgetList<Image>(find.byType(Image)), isEmpty,
         reason: 'no picture of the previous account stays on screen');
     for (final provider in providers) {
@@ -1563,8 +1614,7 @@ void main() {
             accountId: 'mask-review-owner', email: 'owner@example.test'))
         .then((_) => restored = true, onError: (_) {}));
     await settle(tester);
-    expect(
-        find.text('The review could not be loaded. Try again.'), findsOneWidget,
+    expect(find.text('This did not load.'), findsOneWidget,
         reason: 'the read that ended in the other session is offered again');
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
         reason: 'and nothing from it is shown');
@@ -1577,13 +1627,10 @@ void main() {
   });
 
   // The summary is open when another account signs in, and the owner signs in
-  // again before the artist confirms it. The review is read again on the return,
-  // so the decisions the summary was opened for are no longer the screen's own:
-  // confirming it must not post them, even though the session is the owner's
-  // by then. Before the send checked that the decisions were still the screen's,
-  // the earlier decisions were posted.
+  // again. It belongs to the account it was opened for: it closes with the
+  // switch, and the decisions of the earlier read are never posted.
   testWidgets(
-      'a summary still open across an account switch does not post the earlier decisions',
+      'an account switch closes the summary and posts nothing of the earlier decisions',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     const other = 'someone-else';
@@ -1599,9 +1646,9 @@ void main() {
     await tester.pageBack();
     await finishRoute(tester);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.tap(find.widgetWithText(KubusButton, 'Send decisions').first);
     await tester.pump();
-    expect(find.byType(AlertDialog), findsOneWidget,
+    expect(find.byType(KubusAlertDialog), findsOneWidget,
         reason: 'the precondition: the summary is open');
 
     final otherStore = HeldSessionCredentialStore(otherToken);
@@ -1629,15 +1676,9 @@ void main() {
     await settle(tester);
     expect(reviewReads, greaterThanOrEqualTo(2),
         reason: 'the precondition: the review was read again on the return');
-    expect(find.byType(AlertDialog), findsOneWidget,
-        reason: 'the precondition: the summary is still open on the return');
-
-    await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
-    await settle(tester);
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing,
-        reason: 'confirming closes the summary');
+    expect(find.byType(KubusAlertDialog), findsNothing,
+        reason: 'the summary closed with the account it was opened for');
     expect(posted, isNull,
         reason: 'the decisions of the earlier read are not posted');
     expect(
@@ -1671,10 +1712,11 @@ void main() {
     await tester.pageBack();
     await finishRoute(tester);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.tap(find.widgetWithText(KubusButton, 'Send decisions').first);
     await tester.pump();
     await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+        of: find.byType(KubusAlertDialog),
+        matching: find.text('Send decisions')));
     await tester.pump();
     await untilRequested(
         tester,
@@ -1755,10 +1797,11 @@ void main() {
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.tap(find.widgetWithText(KubusButton, 'Send decisions').first);
     await tester.pump();
     await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+        of: find.byType(KubusAlertDialog),
+        matching: find.text('Send decisions')));
     await tester.pump();
     await untilRequested(
         tester,
@@ -1809,10 +1852,11 @@ void main() {
     await tester.pump();
     await tester.pageBack();
     await finishRoute(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.tap(find.widgetWithText(KubusButton, 'Send decisions').first);
     await tester.pump();
     await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+        of: find.byType(KubusAlertDialog),
+        matching: find.text('Send decisions')));
     await tester.pump();
     await untilRequested(
         tester,
@@ -1836,7 +1880,7 @@ void main() {
         find.text('The decisions could not be sent. Try sending them again.'),
         findsNothing,
         reason: 'the failed send was made on decisions the return replaced');
-    expect(find.widgetWithText(FilledButton, 'Send decisions'), findsOneWidget,
+    expect(find.widgetWithText(KubusButton, 'Send decisions'), findsOneWidget,
         reason: 'the send bar is shown for the decisions the return read');
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -2053,10 +2097,11 @@ void main() {
     await tester.pageBack();
     await finishRoute(tester);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.tap(find.widgetWithText(KubusButton, 'Send decisions').first);
     await tester.pump();
     await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+        of: find.byType(KubusAlertDialog),
+        matching: find.text('Send decisions')));
     await tester.pump();
     await untilRequested(
         tester,
@@ -2088,10 +2133,11 @@ void main() {
     await tester.pageBack();
     await finishRoute(tester);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    await tester.tap(find.widgetWithText(KubusButton, 'Send decisions').first);
     await tester.pump();
     await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+        of: find.byType(KubusAlertDialog),
+        matching: find.text('Send decisions')));
     await tester.pump();
     await untilRequested(
         tester,

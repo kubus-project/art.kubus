@@ -1,7 +1,7 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
-import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
+import 'package:art_kubus/widgets/profile/profile_facts.dart';
 import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
+import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:art_kubus/widgets/profile/profile_posts_preview_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,26 +16,24 @@ import '../support/profile_screen_harness.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  double topOf(WidgetTester tester, String text) {
-    final headings = find.byElementPredicate((element) {
-      if (element.widget is! Text || (element.widget as Text).data != text) {
-        return false;
-      }
-      var metric = false;
-      element.visitAncestorElements((ancestor) {
-        metric = ancestor.widget is KubusStatCard;
-        return !metric;
-      });
-      return !metric;
-    });
-    return tester
-        .getTopLeft(
-            (headings.evaluate().isNotEmpty ? headings : find.text(text)).first)
-        .dy;
+  double topOf(WidgetTester tester, Finder section) {
+    expect(section, findsOneWidget);
+    return tester.getTopLeft(section).dy;
   }
 
+  // The authored works wall: the public-art wall carries its own title.
+  final works = find.byWidgetPredicate(
+    (widget) => widget is ProfileArtworkWallSection && widget.title == null,
+  );
+  final posts = find.byType(ProfilePostsPreviewBlock);
+  final followers = find.byType(ProfileFactsStatistics);
+
+  const authored = <Map<String, dynamic>>[
+    <String, dynamic>{'id': 'parity-work', 'title': 'Parity work'},
+  ];
+
   AppLocalizations l10nOf(WidgetTester tester) => AppLocalizations.of(
-        tester.element(find.byType(ProfileIdentityBlock).first),
+        tester.element(find.byType(ProfileFactsIdentity)),
       )!;
 
   group(
@@ -52,16 +50,13 @@ void main() {
             showAchievements: true,
           ),
           posts: ProfileFixtures.posts(),
+          artistArtworks: authored,
           size: Size(width, 6000),
         );
-        final l10n = l10nOf(tester);
 
-        final portfolio = topOf(tester, l10n.userProfileArtistPortfolioTitle);
-        final posts = topOf(tester, l10n.userProfilePostsTitle);
-        final followers = topOf(tester, l10n.userProfileFollowersStatLabel);
-
-        expect(portfolio, lessThan(posts));
-        expect(followers, lessThan(portfolio));
+        final portfolio = topOf(tester, works);
+        expect(portfolio, lessThan(topOf(tester, posts)));
+        expect(topOf(tester, followers), lessThan(portfolio));
       });
     }
 
@@ -75,16 +70,13 @@ void main() {
           showAchievements: true,
         ),
         posts: ProfileFixtures.posts(),
+        artistArtworks: authored,
         size: const Size(390, 8000),
       );
-      final l10n = l10nOf(tester);
 
-      final portfolio = topOf(tester, l10n.userProfileArtworksTitle);
-      final posts = topOf(tester, l10n.userProfilePostsTitle);
-      final followers = topOf(tester, l10n.userProfileFollowersStatLabel);
-
-      expect(portfolio, lessThan(posts));
-      expect(followers, lessThan(portfolio));
+      final portfolio = topOf(tester, works);
+      expect(portfolio, lessThan(topOf(tester, posts)));
+      expect(topOf(tester, followers), lessThan(portfolio));
     });
   });
 
@@ -100,42 +92,49 @@ void main() {
           tester,
           surface: surface,
           user: user,
+          artistArtworks: authored,
           size: const Size(1024, 6000),
         );
 
-        // One hero, and the identity block lives inside it rather than in a
-        // band of its own below the cover.
-        expect(find.byType(ProfileIdentityHero), findsOneWidget);
-        expect(
-          find.descendant(
-            of: find.byType(ProfileIdentityHero),
-            matching: find.byType(ProfileIdentityBlock),
-          ),
-          findsOneWidget,
+        // One identity, holding the name and the practice; the old cover-led
+        // hero is not on the visitor's page.
+        final identity = find.byType(ProfileFactsIdentity);
+        expect(identity, findsOneWidget);
+        expect(find.byType(ProfileIdentityHero), findsNothing);
+        final name = find.descendant(
+          of: identity,
+          matching: find.byKey(const ValueKey<String>('profile_display_name')),
         );
+        final bio =
+            find.descendant(of: identity, matching: find.text(user.bio));
+        expect(name, findsOneWidget);
+        expect(bio, findsOneWidget);
 
-        // The biography reads immediately under the identity, before any
-        // work section.
-        final identity =
-            tester.getTopLeft(find.byType(ProfileIdentityBlock).first).dy;
-        expect(topOf(tester, user.bio), greaterThan(identity));
+        // The biography reads under the identity, before any work section.
+        expect(topOf(tester, bio), greaterThan(topOf(tester, name)));
+        expect(topOf(tester, bio), lessThan(topOf(tester, works)));
       });
     }
   });
 
   group('the profile post preview is bounded', () {
-    for (final (surface, size, expectedCount) in const [
-      (ProfileSurface.mobilePublic, Size(390, 8000), 2),
-      (ProfileSurface.desktopPublic, Size(1440, 6000), 2),
-      (ProfileSurface.communityOverlay, Size(1440, 6000), 3),
+    // Two posts on a phone or in a shared row, three once the preview has a
+    // column of 600 or more to itself (no public art beside it).
+    for (final (surface, size, expectedCount, publicArt) in const [
+      (ProfileSurface.mobilePublic, Size(390, 8000), 2, true),
+      (ProfileSurface.desktopPublic, Size(1440, 6000), 2, true),
+      (ProfileSurface.communityOverlay, Size(1440, 6000), 2, true),
+      (ProfileSurface.communityOverlay, Size(1440, 6000), 3, false),
     ]) {
-      testWidgets('${surface.name} shows a preview and a way to the rest',
-          (tester) async {
+      testWidgets(
+          '${surface.name} shows a preview of $expectedCount '
+          'and a way to the rest', (tester) async {
         await pumpProfileSurface(
           tester,
           surface: surface,
           user: ProfileFixtures.user(isArtist: true, postsCount: 47),
           posts: ProfileFixtures.posts(count: 6),
+          publicStats: publicArt ? null : const <String, int>{'posts': 47},
           size: size,
         );
         final l10n = l10nOf(tester);
@@ -182,6 +181,9 @@ void main() {
     final l10n = l10nOf(tester);
 
     expect(find.text(l10n.userProfileArtistHighlightsTitle), findsNothing);
-    expect(find.text(l10n.userProfilePostsTitle), findsWidgets);
+    expect(works, findsNothing);
+    expect(find.text(l10n.userProfileEventsTitle), findsNothing);
+    expect(find.text(l10n.userProfileCollectionsTitle), findsNothing);
+    expect(posts, findsOneWidget);
   });
 }

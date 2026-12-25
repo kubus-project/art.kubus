@@ -3,9 +3,14 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_mask_review_screen.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_source_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +22,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/account_session_fixture.dart';
 import '../support/product_surface_harness.dart';
 import '../support/qa_font_loader.dart';
+import '../support/spatial_page_test_harness.dart';
 
 /// Opt-in screenshot QA of the mask review: the attempt card that opens it, the
 /// review grid, one image with its areas and decisions, its original view, and
@@ -38,12 +44,36 @@ BackendApiService get api => BackendApiService();
 const _attemptBase = '/api/publications/spatial/drafts/artwork-1';
 const _base = '/api/spatial/reconstructions/attempt-1/mask-review';
 const _decisions = '$_base/decisions';
+
+void _expectLeftEdge(
+  WidgetTester tester,
+  Finder content,
+  String reason,
+) {
+  // The painted word begins on the phone's 21 px gutter; so does the content.
+  expect(tester.getTopLeft(content).dx, moreOrLessEquals(21, epsilon: .5),
+      reason: reason);
+}
+
+void _expectCheckSquareEdges(WidgetTester tester, String reason) {
+  final squares = find.byType(KubusCheckSquare);
+  expect(squares, findsWidgets, reason: '$reason has a check square');
+  for (var index = 0; index < squares.evaluate().length; index++) {
+    _expectLeftEdge(
+      tester,
+      squares.at(index),
+      '$reason, check square ${index + 1}',
+    );
+  }
+}
+
 const _notice = 'mask-review-notice/1';
 // The digest of the set the review shows; the screen decides only on a set that
 // names one.
 final String _digest = 'c' * 64;
 const _phone = Size(390, 844);
 const _web = Size(1280, 900);
+var _visualFailReviewRead = false;
 
 Map<String, dynamic> _region(int index, String kind, List<double> box) => {
       'index': index,
@@ -195,16 +225,33 @@ Map<String, dynamic> _reviewSet() => {
       ],
     };
 
+/// Scrolls the lazy page until [finder] is built, then brings it into view.
+Future<void> _reveal(WidgetTester tester, Finder finder) async {
+  final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+  for (var i = 0; i < 40 && finder.evaluate().isEmpty; i++) {
+    await tester.dragFrom(Offset(6, size.height * .6), const Offset(0, -300));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  await tester.ensureVisible(finder);
+  await tester.pump();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  if (Platform.environment['KUBUS_RUN_VISUAL_QA'] != '1') {
+  final frameRoot = Platform.environment['KUBUS_SPATIAL_FRAMES'];
+  final legacyVisualQa = Platform.environment['KUBUS_RUN_VISUAL_QA'] == '1';
+  if (!legacyVisualQa && (frameRoot == null || frameRoot.isEmpty)) {
     test('mask review visual QA is opt-in', () {},
-        skip: 'Set KUBUS_RUN_VISUAL_QA=1 to generate screenshots.');
+        skip: 'Set KUBUS_SPATIAL_FRAMES to write the slice frames.');
     return;
   }
 
-  final outDir = Platform.environment['KUBUS_MASK_REVIEW_QA_DIR'] ??
-      'output/qa/mask-review';
+  final outDir = frameRoot == null
+      ? Platform.environment['KUBUS_MASK_REVIEW_QA_DIR'] ??
+          'output/qa/mask-review'
+      : frameRoot == '1'
+          ? 'output/release-0.8.9/ultracode/opus-20261221/frames/spatial-56/mask'
+          : '$frameRoot/mask';
 
   setUpAll(() async {
     await QaFontLoader.ensureLoaded();
@@ -277,6 +324,7 @@ void main() {
           });
         }
         if (request.method == 'GET' && path == _base) {
+          if (_visualFailReviewRead) return http.Response('{}', 500);
           return _ok(_reviewSet());
         }
         if (request.method == 'GET' && path.startsWith('$_base/images/')) {
@@ -307,29 +355,64 @@ void main() {
     }
   }
 
-  Future<void> mount(
+  Future<List<String>> mount(
     WidgetTester tester,
     String name,
     Widget child,
     Size size, {
     String locale = 'en',
+    Brightness brightness = Brightness.light,
     double textScale = 1.0,
   }) async {
     api.setHttpClient(server());
+    // A failing check after this must reach the test, not the harness's list.
+    final report = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
       child: child,
       size: size,
       locale: Locale(locale),
+      brightness: brightness,
       textScale: textScale,
+      signedInProfile: spatialPageTestProfile(api.authAccountKey),
     );
+    FlutterError.onError = report;
     await settle(tester);
     File('$outDir/errors-$name.txt').writeAsStringSync(
         errors.isEmpty ? 'no layout errors\n' : '${errors.join('\n')}\n');
+    return errors;
   }
 
-  Future<void> shot(WidgetTester tester, String name) async {
+  Future<void> shot(WidgetTester tester, String name,
+      {List<String> errors = const [], bool pageHeadInTree = true}) async {
     await settle(tester);
+    expect(errors, isEmpty, reason: '$name has no layout errors');
+    expect(find.byType(AppBar), findsNothing,
+        reason: '$name follows R11 with one family page head');
+    if (pageHeadInTree) {
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is KubusSquareTitle && w.title.trim().isNotEmpty,
+        ),
+        findsOneWidget,
+        reason: '$name has one painted slanted title (R11/R65)',
+      );
+      expect(find.byKey(const Key('page_back')), findsOneWidget,
+          reason: '$name has one Back (R65)');
+    }
+    expect(find.byType(Card), findsNothing, reason: '$name follows R55');
+    expect(find.byType(ListTile), findsNothing, reason: '$name follows R55');
+    expect(find.byWidgetPredicate((widget) => widget is Chip), findsNothing,
+        reason: '$name follows R55/R62.2');
+    final inkActions = find
+        .byWidgetPredicate((widget) =>
+            widget is KubusButton &&
+            widget.variant == KubusButtonVariant.primary)
+        .evaluate()
+        .length;
+    final dialogOpen = find.byType(KubusAlertDialog).evaluate().isNotEmpty;
+    expect(inkActions, lessThanOrEqualTo(dialogOpen ? 2 : 1),
+        reason: '$name has one page action and one dialog action (R55/R63.1)');
     final boundary = tester.binding.rootElement!.renderObject!;
     final layer = boundary.debugLayer! as OffsetLayer;
     await tester.runAsync(() async {
@@ -340,7 +423,10 @@ void main() {
   }
 
   Future<void> openTile(WidgetTester tester, String name) async {
-    await tester.tap(find.byKey(ValueKey('mask-tile-$name')));
+    final tile = find.byKey(ValueKey('mask-tile-$name'));
+    await _reveal(tester, tile);
+    await tester.pump();
+    await tester.tap(tile);
     await tester.pump(const Duration(milliseconds: 600));
   }
 
@@ -353,9 +439,9 @@ void main() {
       _phone,
     );
     if (find.text('Check covered areas').evaluate().isNotEmpty) {
-      await tester.ensureVisible(find.text('Check covered areas'));
+      await _reveal(tester, find.text('Check covered areas'));
     }
-    await shot(tester, 'attempt-card-phone-en');
+    await shot(tester, 'attempt-card-phone-en', pageHeadInTree: false);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -445,25 +531,160 @@ void main() {
           reconstructionId: 'attempt-1', accountKey: 'mask-review-qa-owner'),
       _phone,
     );
-    await tester
-        .tap(find.text('I have read the notice, and my decisions follow it.'));
-    await settle(tester);
     await openTile(tester, 'photo_00002');
     await settle(tester);
     await tester.tap(find.text('Cover this area'));
     await settle(tester);
-    await tester.pageBack();
+    await tester.tap(find.byKey(const Key('page_back')));
     await settle(tester);
     // The video frame's flagged area needs a decision too, or sending stays off.
     await openTile(tester, 'video_00000');
     await settle(tester);
     await tester.tap(find.text('Cover this area'));
     await settle(tester);
-    await tester.pageBack();
+    await tester.tap(find.byKey(const Key('page_back')));
     await settle(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Send decisions').first);
+    final read =
+        find.text('I have read the notice, and my decisions follow it.');
+    await _reveal(tester, read);
+    await tester.tap(read);
+    await settle(tester);
+    final send = find.widgetWithText(KubusButton, 'Send decisions').first;
+    await _reveal(tester, send);
+    await tester.pump();
+    await tester.tap(send);
     await tester.pump(const Duration(milliseconds: 600));
-    await shot(tester, 'review-summary-phone-en');
+    await shot(tester, 'review-summary-phone-en', pageHeadInTree: false);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  if (frameRoot != null && frameRoot.isNotEmpty) {
+    testWidgets('MASK slice frame matrix: grid, image, send and summary',
+        (tester) async {
+      final oldPaintSize = debugPaintSizeEnabled;
+      final oldPaintBaselines = debugPaintBaselinesEnabled;
+      final oldPaintPointers = debugPaintPointersEnabled;
+      final oldRepaintRainbow = debugRepaintRainbowEnabled;
+      try {
+        for (final size in const [
+          Size(390, 900),
+          Size(900, 1100),
+          Size(1440, 1100),
+        ]) {
+          for (final locale in const ['en', 'sl']) {
+            for (final brightness in Brightness.values) {
+              final stem =
+                  'mask-${size.width.toInt()}w-$locale-${brightness.name}';
+              final errors = await mount(
+                tester,
+                '$stem-grid',
+                const ArtworkSpatialMaskReviewScreen(
+                  reconstructionId: 'attempt-1',
+                  accountKey: 'mask-review-qa-owner',
+                ),
+                size,
+                locale: locale,
+                brightness: brightness,
+              );
+              await shot(tester, '$stem-grid', errors: errors);
+              if (size.width == 390) {
+                _expectLeftEdge(
+                  tester,
+                  find.byKey(const ValueKey('mask-tile-photo_00002')),
+                  '$stem first tile starts on the title edge',
+                );
+                _expectLeftEdge(
+                  tester,
+                  find.byKey(const ValueKey('mask-notice-square')),
+                  '$stem notice square starts on the title edge',
+                );
+              }
+              final l10n = AppLocalizations.of(
+                  tester.element(find.byType(ArtworkSpatialMaskReviewScreen)))!;
+
+              final firstTile =
+                  find.byKey(const ValueKey('mask-tile-photo_00002'));
+              await _reveal(tester, firstTile);
+              await tester.pump();
+              await tester.tap(firstTile);
+              await settle(tester);
+              await shot(tester, '$stem-one-picture');
+              if (size.width == 390) {
+                _expectCheckSquareEdges(tester,
+                    '$stem one-picture check squares start on title edge');
+              }
+              await tester.tap(find.byKey(const Key('page_back')));
+              await settle(tester);
+
+              await tester.tap(find.text(l10n.spatialMaskReviewNoticeAccept));
+              await settle(tester);
+              for (final image in const ['photo_00002', 'video_00000']) {
+                final tile = find.byKey(ValueKey('mask-tile-$image'));
+                await _reveal(tester, tile);
+                await tester.pump();
+                await tester.tap(tile);
+                await settle(tester);
+                final cover =
+                    find.text(l10n.spatialMaskReviewChoiceBlurFlagged);
+                await _reveal(tester, cover);
+                await tester.pump();
+                await tester.tap(cover);
+                await settle(tester);
+                await tester.tap(find.byKey(const Key('page_back')));
+                await settle(tester);
+              }
+              final send = find
+                  .widgetWithText(KubusButton, l10n.spatialMaskReviewSubmit)
+                  .first;
+              await _reveal(tester, send);
+              await tester.pump();
+              await shot(tester, '$stem-send-ready', pageHeadInTree: false);
+              if (size.width == 390) {
+                _expectCheckSquareEdges(
+                    tester, '$stem notice check square starts on title edge');
+              }
+              await tester.tap(send);
+              await settle(tester);
+              await shot(tester, '$stem-summary', pageHeadInTree: false);
+              await tester.pumpWidget(const SizedBox.shrink());
+            }
+          }
+        }
+
+        final narrowErrors = await mount(
+          tester,
+          'mask-320w-en-light-text2',
+          const ArtworkSpatialMaskReviewScreen(
+            reconstructionId: 'attempt-1',
+            accountKey: 'mask-review-qa-owner',
+          ),
+          const Size(320, 900),
+          locale: 'en',
+          textScale: 2,
+        );
+        await shot(tester, 'mask-320w-en-light-text2', errors: narrowErrors);
+        await tester.pumpWidget(const SizedBox.shrink());
+
+        _visualFailReviewRead = true;
+        final failedErrors = await mount(
+          tester,
+          'mask-failed-read',
+          const ArtworkSpatialMaskReviewScreen(
+            reconstructionId: 'attempt-1',
+            accountKey: 'mask-review-qa-owner',
+          ),
+          const Size(390, 900),
+        );
+        await shot(tester, 'mask-failed-read', errors: failedErrors);
+        await tester.pumpWidget(const SizedBox.shrink());
+      } finally {
+        _visualFailReviewRead = false;
+        debugPaintSizeEnabled = oldPaintSize;
+        debugPaintBaselinesEnabled = oldPaintBaselines;
+        debugPaintPointersEnabled = oldPaintPointers;
+        debugRepaintRainbowEnabled = oldRepaintRainbow;
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+  }
 }

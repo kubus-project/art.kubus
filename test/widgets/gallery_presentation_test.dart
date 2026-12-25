@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/common/artwork_wall.dart';
+import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'package:flutter/material.dart';
@@ -39,6 +41,7 @@ void main() {
     required Brightness brightness,
     required Locale locale,
     bool exhibition = false,
+    bool worksWall = false,
   }) async {
     tester.view.physicalSize = extent;
     tester.view.devicePixelRatio = 1;
@@ -59,6 +62,7 @@ void main() {
               hostId: host,
               builder: (_) => GalleryPanel(
                 exhibitionDetail: exhibition,
+                worksWall: worksWall,
                 fallback: const Text('Legacy work'),
               ),
             ),
@@ -156,6 +160,74 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets(
+      'curated profile wall keeps its order, also for a work with no picture',
+      (tester) async {
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path.endsWith('/gallery')) {
+        return _json({
+          'success': true,
+          'data': {
+            'source': 'postgresql',
+            'publishedRevision': 4,
+            'layout': const GalleryLayout(
+              mode: GalleryMode.rooms,
+              artworkOrder: [denied, allowed],
+              artworkSizes: {},
+              leadArtworkId: allowed,
+              sectionOrder: [
+                'identity',
+                'work',
+                'stats',
+                'activity',
+                'recognition',
+                'publicArt'
+              ],
+              hiddenSections: [],
+            ).toJson(),
+            'items': [
+              {'type': 'artwork', 'id': allowed},
+              {'type': 'artwork', 'id': denied},
+            ],
+          },
+        });
+      }
+      final id = request.url.pathSegments.last;
+      return _json({
+        'success': true,
+        'source': 'postgresql',
+        'mode': 'current-media',
+        'current': true,
+        'publicMediaAllowed': true,
+        'data': {
+          'id': id,
+          'title': id == allowed ? 'Credited image' : 'Drawing only',
+          'artist': 'Fixture artist',
+          'description': '',
+          if (id == allowed) 'imageUrl': 'https://example.test/$id.png',
+        },
+      });
+    }));
+
+    await render(
+      tester,
+      extent: const Size(390, 844),
+      brightness: Brightness.light,
+      locale: const Locale('en'),
+      worksWall: true,
+    );
+
+    expect(find.byType(ArtworkWall), findsNothing);
+    expect(tester.getTopLeft(find.text('Drawing only')).dx,
+        lessThan(tester.getTopLeft(find.text('Credited image')).dx));
+    expect(find.byKey(const ValueKey('artwork-wall-drawing:$denied:light')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('artwork-wall-drawing:$allowed:light')),
+        findsNothing);
+    expect(find.byType(KubusCachedImage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('9 and 14: exhibition Works falls on the phone and names a fault',
       (tester) async {
