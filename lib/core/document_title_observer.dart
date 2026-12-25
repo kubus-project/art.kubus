@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import 'public_entry_navigation.dart';
+
 /// The document title of the application's own pages (home, map, settings...), by language. These are the strings the
 /// server-rendered homepages already declare (`/en` and `/sl` shells, `og:title`), so hydration never replaces a
 /// localized title with the generic brand name.
@@ -32,23 +34,37 @@ String artworkDocumentTitle(String title, String? artist) {
 /// Like [UrlCoherenceObserver] this tracks the page stack and reconciles after
 /// each change. The title of the topmost page is, in order:
 ///
-/// 1. the title a visible entity screen registered with [DocumentTitle];
-/// 2. the retained server title, only for the page that took over the
-///    canonical URL at launch (it follows that page through a replacement and
-///    returns when the page becomes visible again);
-/// 3. no override (null): the localized application title, see [localizedDocumentTitle].
+/// 1. the retained server title, while the visitor is on the public page it
+///    was rendered for ([shownEntryPath]). That page opens as an unnamed route
+///    above the app shell, so the page stack alone cannot tell; and search
+///    engines read the title after the app has loaded;
+/// 2. the title a visible entity screen registered with [DocumentTitle];
+/// 3. the retained server title, for the page that took over the canonical URL
+///    at launch (it follows that page through a replacement and returns when
+///    the page becomes visible again);
+/// 4. no override (null): the localized application title, see [localizedDocumentTitle].
 class DocumentTitleObserver extends NavigatorObserver {
   DocumentTitleObserver({
     this.retainedTitle,
     this.retainedPath,
     required this.fallbackTitle,
+    this.shownEntryPath,
   });
 
   /// Process-wide instance used by the app; tests build their own.
-  static final DocumentTitleObserver shared = DocumentTitleObserver(
-    // No override: the app's own pages use the localized document title resolved where the Title widget is built.
-    fallbackTitle: () => null,
-  );
+  static final DocumentTitleObserver shared = () {
+    final entry = PublicEntryNavigation.instance;
+    final observer = DocumentTitleObserver(
+      // No override: the app's own pages use the localized document title resolved where the Title widget is built.
+      fallbackTitle: () => null,
+      shownEntryPath: () => entry.shownEntryPath,
+    );
+    entry.addListener(observer.shownEntryChanged);
+    return observer;
+  }();
+
+  /// The path of the public page the visitor arrived on, while they are on it.
+  final String? Function()? shownEntryPath;
 
   final String? Function() fallbackTitle;
   String? retainedTitle;
@@ -76,6 +92,16 @@ class DocumentTitleObserver extends NavigatorObserver {
     }
     if (changed) _schedule();
   }
+
+  /// The public page the visitor is on came, went or changed.
+  void shownEntryChanged() {
+    if (retainedTitle != null) _schedule();
+  }
+
+  bool get _isOnRetainedPage =>
+      retainedTitle != null &&
+      retainedPath != null &&
+      shownEntryPath?.call() == retainedPath;
 
   String? _effectiveUrl() {
     for (var i = _stack.length - 1; i >= 0; i--) {
@@ -110,7 +136,9 @@ class DocumentTitleObserver extends NavigatorObserver {
     }
     final String? resolved;
     final registered = _entityTitles[top];
-    if (registered != null) {
+    if (_isOnRetainedPage) {
+      resolved = retainedTitle;
+    } else if (registered != null) {
       resolved = registered;
     } else if (identical(top, _retainedRoute) &&
         retainedTitle != null &&

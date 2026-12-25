@@ -312,6 +312,26 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
     return claim.defaultUrl;
   }
 
+  /// The path of the public entry while it is what the visitor is on: its
+  /// screen is the top one, or it has not painted yet. Null once another page
+  /// or record is on top, or the record is shown at its address in the other
+  /// language. Reading it changes nothing.
+  String? get shownEntryPath {
+    final entry = _entry;
+    if (entry == null) return null;
+    final path = Uri.tryParse(entry.browserRoute)?.path;
+    final claim = _topVisibleClaim;
+    if (claim == null) {
+      final hasOpened = _entryWasClaimed ||
+          _claims.any((claim) => entry.matches(claim.type, claim.entityId));
+      return hasOpened ? null : path;
+    }
+    return entry.matches(claim.type, claim.entityId) &&
+            Uri.tryParse(claim.defaultUrl)?.path == path
+        ? path
+        : null;
+  }
+
   /// Keeps the original address while its exact entry has not painted yet.
   /// This prevents the shell's internal route from replacing a canonical URL
   /// while data is still loading and the readiness wrapper is not mounted.
