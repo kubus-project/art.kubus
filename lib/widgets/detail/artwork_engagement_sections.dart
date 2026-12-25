@@ -230,17 +230,17 @@ class _ArtworkCommentsExpandableCardState
   }
 
   void _restoreKeptCommentDraft() {
-    if (!mounted ||
-        _restoredCommentIntent != null ||
-        _commentController.text.trim().isNotEmpty) {
-      return;
-    }
+    if (!mounted || _restoredCommentIntent != null) return;
     final intent = _pendingActions?.takeRestoredCommentDraft(
       targetType: PendingActionTargetType.artwork,
       targetId: widget.artwork.id,
     );
     if (intent == null) return;
     _restoredCommentIntent = intent;
+    // A composer that stayed open under the sign-in still holds its words.
+    // They stand; the kept comment is only tied to them, so that sending or
+    // leaving settles it.
+    if (_commentController.text.trim().isNotEmpty) return;
     _commentController.text = intent.draftText ?? '';
     _replyToCommentId = intent.replyToCommentId;
     _replyToAuthorName = intent.replyToAuthorName;
@@ -256,8 +256,8 @@ class _ArtworkCommentsExpandableCardState
       unawaited(_pendingActions?.leaveRestoredCommentDraft(
         restored,
         _commentController.text,
-        replyToCommentId: null,
-        replyToAuthorName: null,
+        replyToCommentId: _replyToCommentId,
+        replyToAuthorName: _replyToAuthorName,
       ));
     }
     _commentController.dispose();
@@ -996,10 +996,6 @@ class _ArtworkCommentsExpandableCardState
     final accountStillHeld = kubusAccountHeld(context);
 
     final parentId = _replyToCommentId;
-    setState(() {
-      _replyToCommentId = null;
-      _replyToAuthorName = null;
-    });
 
     try {
       await provider.addComment(
@@ -1014,6 +1010,10 @@ class _ArtworkCommentsExpandableCardState
       }
       if (!mounted || !accountStillHeld()) return;
       _commentController.clear();
+      setState(() {
+        _replyToCommentId = null;
+        _replyToAuthorName = null;
+      });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         if (_commentsScrollController.hasClients) {
