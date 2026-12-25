@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -37,9 +39,11 @@ class CreatorTextBox extends StatelessWidget {
     this.readOnly = false,
     this.enabled = true,
     this.keyboardType,
+    this.textCapitalization = TextCapitalization.none,
     this.textInputAction,
     this.suffix,
     this.inputFormatters,
+    this.fieldHeight,
   }) : assert(suffix == null || (helper == null && validator == null),
             'the suffix is laid over the box; nothing may stand under it');
 
@@ -59,13 +63,27 @@ class CreatorTextBox extends StatelessWidget {
   final bool readOnly;
   final bool enabled;
   final TextInputType? keyboardType;
+  final TextCapitalization textCapitalization;
   final TextInputAction? textInputAction;
+
+  /// The minimum height of the input box, without its label or helper text.
+  final double? fieldHeight;
 
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
     final error = KubusColorRoles.of(context).destructive;
+    final fieldHeight = this.fieldHeight;
+    // A least height on the decoration does not stretch the outline, so the
+    // lines are brought to it by the room above and below the words.
+    final fontSize = MediaQuery.textScalerOf(context).scale(
+      type.body.fontSize ?? 17,
+    );
+    final line = (fontSize * (type.body.height ?? 1)).ceilToDouble();
+    final vertical = fieldHeight == null
+        ? KubusSpace.s13
+        : math.max(KubusSpace.s8, (fieldHeight - line * maxLines) / 2);
     // No gap: it would indent the helper and the error from the field's edge.
     OutlineInputBorder box(Color color) => OutlineInputBorder(
           borderRadius: BorderRadius.zero,
@@ -86,6 +104,7 @@ class CreatorTextBox extends StatelessWidget {
             readOnly: readOnly,
             enabled: enabled,
             keyboardType: keyboardType,
+            textCapitalization: textCapitalization,
             textInputAction: textInputAction,
             style: type.body,
             cursorColor: colors.active,
@@ -96,8 +115,10 @@ class CreatorTextBox extends StatelessWidget {
               isDense: true,
               // The inner room stands as an empty box at each side, so that the
               // helper, the error and the counter start on the field's edge.
-              contentPadding:
-                  const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+              contentPadding: EdgeInsets.symmetric(vertical: vertical),
+              constraints: fieldHeight == null
+                  ? null
+                  : BoxConstraints(minHeight: fieldHeight),
               prefixIcon: const SizedBox(width: KubusSpace.s13),
               prefixIconConstraints: const BoxConstraints(),
               suffixIcon: SizedBox(
@@ -375,6 +396,7 @@ class CreatorButton extends StatelessWidget {
     required this.onPressed,
     this.filled = true,
     this.busy = false,
+    this.destructive = false,
     this.icon,
     this.minWidth = 0,
   });
@@ -383,6 +405,9 @@ class CreatorButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool filled;
   final bool busy;
+
+  /// For an outlined button that removes something.
+  final bool destructive;
   final KubusGlyph? icon;
   final double minWidth;
 
@@ -394,7 +419,12 @@ class CreatorButton extends StatelessWidget {
         ? colors.secondary
         : filled
             ? colors.ground
-            : colors.ink;
+            : destructive
+                ? KubusColorRoles.of(context).destructive
+                : colors.ink;
+    final control = KubusFamilyType.of(context)
+        .control
+        .copyWith(color: foreground, decoration: TextDecoration.none);
     final style = ButtonStyle(
       shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
       minimumSize: WidgetStatePropertyAll(Size(minWidth, filled ? 55 : 48)),
@@ -412,11 +442,13 @@ class CreatorButton extends StatelessWidget {
                 : colors.offset,
       ),
       foregroundColor: WidgetStatePropertyAll(foreground),
+      // The theme underlines text buttons, which are links; this is a block.
+      textStyle: WidgetStatePropertyAll(control),
       side: filled
           ? null
           : WidgetStatePropertyAll(
               BorderSide(
-                color: enabled ? colors.ink : colors.offset,
+                color: enabled ? foreground : colors.offset,
                 width: 2,
               ),
             ),
@@ -425,7 +457,7 @@ class CreatorButton extends StatelessWidget {
     final text = KubusFamilyBrandText(
       label,
       textAlign: TextAlign.center,
-      style: KubusFamilyType.of(context).control.copyWith(color: foreground),
+      style: control,
     );
     return TextButton(
       style: style,
@@ -548,6 +580,7 @@ class CreatorPickBox<T> extends StatelessWidget {
     required this.onPick,
     this.onClear,
     this.clearLabel,
+    this.named = false,
   });
 
   final String label;
@@ -558,6 +591,9 @@ class CreatorPickBox<T> extends StatelessWidget {
   final VoidCallback onPick;
   final VoidCallback? onClear;
   final String? clearLabel;
+
+  /// Something is chosen and [text] names it, though its record is not here.
+  final bool named;
 
   @override
   Widget build(BuildContext context) {
@@ -584,14 +620,14 @@ class CreatorPickBox<T> extends StatelessWidget {
               ),
               child: Text(
                 text,
-                style: value == null
+                style: value == null && !named
                     ? type.body.copyWith(color: colors.secondary)
                     : type.body,
               ),
             ),
           ),
         ),
-        if (onClear != null && value != null && clearLabel != null)
+        if (onClear != null && (value != null || named) && clearLabel != null)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: CreatorLink(label: clearLabel!, onPressed: onClear),

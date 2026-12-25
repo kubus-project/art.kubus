@@ -1059,6 +1059,16 @@ class AppLocalizationsSl extends AppLocalizations {
       'Prispevaj k javnemu zemljevidu umetnosti';
 
   @override
+  String get activationGateAddMarkerTitle => 'Dodaj kraj na zemljevid';
+
+  @override
+  String get activationGateClaimMarkerTitle => 'Vloži zahtevek za ta kraj';
+
+  @override
+  String get activationGateClaimInstitutionTitle =>
+      'Prevzemi profil te institucije';
+
+  @override
   String activationGateGenericTitle(String action) {
     return 'Ustvari brezplačen račun za dejanje »$action«';
   }
@@ -4728,7 +4738,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String mapMarkerDialogNoSubjectsAvailable(Object subjectType) {
-    return 'Ni na voljo: $subjectType. Najprej ustvari enega.';
+    return 'Zaenkrat ni česa povezati.';
   }
 
   @override
@@ -5288,11 +5298,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'Za ta označevalec še ni povezane umetnine.';
 
   @override
-  String get mapCreateMarkerHereTooltip => 'Ustvari označevalnik tukaj';
+  String get mapCreateMarkerHereTooltip => 'Ustvari označevalec tukaj';
 
   @override
   String get mapMarkerDuplicateToast =>
-      'Na tej lokaciji že obstaja označevalnik.';
+      'Na tej lokaciji že obstaja označevalec.';
 
   @override
   String get mapDistanceHere => 'Tukaj';
@@ -5538,7 +5548,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get arCreateMarkerFailedToast =>
-      'Označevalca AR ni bilo mogoče ustvariti. Poskusi znova.';
+      'AR označevalec ni ustvarjen. Preveri povezavo in ali lahko temu delu dodaš označevalec, nato poskusi znova.';
 
   @override
   String arShareText(Object title, Object artist) {
@@ -6798,7 +6808,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get arCreateUploadSubtitle =>
-      'Poveži obstoječo umetnino, naloži 3D model (GLB/GLTF/USDZ) in obogatili bomo njen AR označevalnik.';
+      'Poveži obstoječo umetnino, naloži 3D model (GLB/GLTF/USDZ) in obogatili bomo njen AR označevalec.';
 
   @override
   String get arCreateSubjectTypeLabel => 'Vrsta subjekta';
@@ -6810,7 +6820,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String arCreateDefaultDescription(String title) {
-    return 'Označevalnik za $title';
+    return 'Označevalec za $title';
   }
 
   @override
@@ -6819,7 +6829,7 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get arCreateMarkerTitleLabel => 'Naslov označevalnika *';
+  String get arCreateMarkerTitleLabel => 'Naslov označevalca *';
 
   @override
   String get arCreateTitleRequiredError => 'Naslov je obvezen';
@@ -6850,7 +6860,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get arCreateReplaceModelButton => 'Zamenjaj model';
 
   @override
-  String get arCreatePublicMarkerTitle => 'Javni označevalnik';
+  String get arCreatePublicMarkerTitle => 'Javni označevalec';
 
   @override
   String get arCreatePublicMarkerSubtitle => 'Viden bližnjim raziskovalcem';
@@ -6859,7 +6869,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get arCreateUploadingLabel => 'Nalaganje…';
 
   @override
-  String get arCreateUploadAndCreateButton => 'Naloži in ustvari označevalnik';
+  String get arCreateUploadAndCreateButton => 'Naloži in ustvari označevalec';
 
   @override
   String get arSettingsTitle => 'AR nastavitve';
@@ -13218,18 +13228,29 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get manageMarkersTitle => 'Upravljaj označevalnike';
+  String get manageMarkersTitle => 'Označevalci';
 
   @override
   String get manageMarkersCardSubtitle =>
-      'Ustvari, objavi in uredi svoje označevalnike na zemljevidu';
+      'Ustvari, objavi in uredi svoje označevalce na zemljevidu';
 
   @override
   String get manageMarkersQuickActionSubtitle =>
-      'Ustvari, objavi in uredi označevalnike';
+      'Ustvari, objavi in uredi označevalce';
 
   @override
-  String get manageMarkersSearchHint => 'Išči označevalnike';
+  String get manageMarkersSearchHint => 'Išči označevalce';
+
+  @override
+  String get manageMarkersDrawingOnMap => 'Risba na zemljevidu';
+
+  @override
+  String get manageMarkersNotLinked => 'Ni povezano. Izberi zapis.';
+
+  @override
+  String manageMarkersDrawingNumber(int number) {
+    return 'Risba $number';
+  }
 
   @override
   String get manageMarkersRefreshTooltip => 'Osveži';
@@ -13244,22 +13265,21 @@ class AppLocalizationsSl extends AppLocalizations {
   String get manageMarkersStatusPrivate => 'Zasebno';
 
   @override
-  String get manageMarkersEmptyTitle => 'Ni še označevalnikov';
+  String get manageMarkersEmptyTitle => 'Ni še označevalcev';
 
   @override
   String get manageMarkersEmptySubtitle =>
-      'Ustvari prvi označevalnik za AR izkušnjo na zemljevidu.';
+      'Na zemljevid postavi delo, kraj ali dogodek.';
 
   @override
-  String get manageMarkersSelectTitle => 'Izberi označevalnik';
+  String get manageMarkersSelectTitle => 'Izberi označevalec';
 
   @override
   String get manageMarkersSelectSubtitle =>
-      'Izberi označevalnik s seznama ali ustvari novega.';
+      'Izberi označevalec s seznama ali ustvari novega.';
 
   @override
-  String get manageMarkersLoadFailedTitle =>
-      'Označevalnikov ni mogoče naložiti';
+  String get manageMarkersLoadFailedTitle => 'Označevalcev ni mogoče naložiti';
 
   @override
   String get manageMarkersLoadFailedSubtitle =>
@@ -13269,10 +13289,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get manageMarkersRetryButton => 'Poskusi znova';
 
   @override
-  String get manageMarkersNewButton => 'Nov označevalnik';
+  String get manageMarkersNewButton => 'Nov označevalec';
 
   @override
-  String get manageMarkersEditTitle => 'Uredi označevalnik';
+  String get manageMarkersEditTitle => 'Uredi označevalec';
 
   @override
   String get manageMarkersCloseTooltip => 'Zapri';
@@ -13284,16 +13304,16 @@ class AppLocalizationsSl extends AppLocalizations {
   String get manageMarkersSaveButton => 'Shrani';
 
   @override
-  String get manageMarkersSaveFailed => 'Shranjevanje označevalnika ni uspelo';
+  String get manageMarkersSaveFailed => 'Shranjevanje označevalca ni uspelo';
 
   @override
-  String get manageMarkersCreatedToast => 'Označevalnik ustvarjen';
+  String get manageMarkersCreatedToast => 'Označevalec ustvarjen';
 
   @override
-  String get manageMarkersUpdatedToast => 'Označevalnik posodobljen';
+  String get manageMarkersUpdatedToast => 'Označevalec posodobljen';
 
   @override
-  String get manageMarkersDeleteConfirmTitle => 'Izbrišem označevalnik?';
+  String get manageMarkersDeleteConfirmTitle => 'Izbrišem označevalec?';
 
   @override
   String get manageMarkersDeleteConfirmBody => 'Tega ni mogoče razveljaviti.';
@@ -13305,10 +13325,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get manageMarkersCancelButton => 'Prekliči';
 
   @override
-  String get manageMarkersDeleteFailed => 'Brisanje označevalnika ni uspelo';
+  String get manageMarkersDeleteFailed => 'Brisanje označevalca ni uspelo';
 
   @override
-  String get manageMarkersDeletedToast => 'Označevalnik izbrisan';
+  String get manageMarkersDeletedToast => 'Označevalec izbrisan';
 
   @override
   String get manageMarkersActivationRadiusLabel => 'Aktivacijski radij (m)';
@@ -13321,7 +13341,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get manageMarkersRequiresProximitySubtitle =>
-      'Uporabnik mora biti blizu označevalnika za aktivacijo AR';
+      'Uporabnik mora biti blizu označevalca za aktivacijo AR';
 
   @override
   String get manageMarkersSearchNoResults => 'Ni rezultatov';
@@ -16026,11 +16046,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapEligibilityMarkerLinkRequired =>
-      'Povezava do označevalnika je potrebna';
+      'Povezava do označevalca je potrebna';
 
   @override
   String get exhibitionDetailPoapEligibilityMarkerLinkHint =>
-      'Odpri povezani označevalnik ali pot QR, da odkleniš možnost prevzema.';
+      'Odpri povezani označevalec ali pot QR, da odkleniš možnost prevzema.';
 
   @override
   String get exhibitionDetailPoapEligibilityAttendanceRequired =>
@@ -16042,10 +16062,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapProofTypeMarkerAttendance =>
-      'Prisotnost pri označevalniku';
+      'Prisotnost pri označevalcu';
 
   @override
-  String get exhibitionDetailPoapLinkedMarkersLabel => 'Povezani označevalniki';
+  String get exhibitionDetailPoapLinkedMarkersLabel => 'Povezani označevalci';
 
   @override
   String get exhibitionDetailPoapLatestCheckInLabel => 'Zadnja prijava';
@@ -16250,11 +16270,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get markerEditorSavedLinkSyncingToast =>
-      'Označevalnik je shranjen, povezava z razstavo se usklajuje …';
+      'Označevalec je shranjen, povezava z razstavo se usklajuje …';
 
   @override
   String get markerEditorLinkSyncFailedWarning =>
-      'Označevalnik je shranjen, vendar povezave z razstavo ni bilo mogoče uskladiti. Poskusi znova v urejevalniku.';
+      'Označevalec je shranjen, vendar povezave z razstavo ni bilo mogoče uskladiti. Poskusi znova v urejevalniku.';
 
   @override
   String exhibitionCreatorProgramLinkedCount(Object count) {
@@ -17762,14 +17782,14 @@ class AppLocalizationsSl extends AppLocalizations {
       'Nobeno umetniško delo ne ustreza iskanju.';
 
   @override
-  String get spatialTargetMarkerTitle => 'Izberi označevalnik';
+  String get spatialTargetMarkerTitle => 'Izberi označevalec';
 
   @override
   String get spatialTargetMarkerSubtitle =>
-      'Neobvezno. Zajem poveže z določeno lokacijo ali označevalnikom AR.';
+      'Neobvezno. Zajem poveže z določeno lokacijo ali označevalcem AR.';
 
   @override
-  String get spatialTargetNoMarker => 'Brez določenega označevalnika';
+  String get spatialTargetNoMarker => 'Brez določenega označevalca';
 
   @override
   String get spatialTargetChangeArtwork => 'Zamenjaj umetniško delo';
@@ -17778,7 +17798,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialMarkerKindLocation => 'Lokacija na zemljevidu';
 
   @override
-  String get spatialMarkerKindConfiguration => 'Označevalnik AR';
+  String get spatialMarkerKindConfiguration => 'Označevalec AR';
 
   @override
   String get spatialLibraryStatusReprocessNeeded =>
@@ -17817,7 +17837,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialLibraryArtworkUnavailable => 'Umetniško delo ni na voljo';
 
   @override
-  String get spatialLibraryMarkerUnavailable => 'Označevalnik ni na voljo';
+  String get spatialLibraryMarkerUnavailable => 'Označevalec ni na voljo';
 
   @override
   String get spatialLibraryLinkedTo => 'Povezano z';
@@ -17826,7 +17846,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialLibraryArtworkLabel => 'Umetniško delo';
 
   @override
-  String get spatialLibraryMarkerLabel => 'Označevalnik';
+  String get spatialLibraryMarkerLabel => 'Označevalec';
 
   @override
   String get spatialLibrarySectionCapture => 'Zajem';
@@ -18618,11 +18638,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'Tvoja seja je potekla ali pa se moraš še prijaviti.';
 
   @override
-  String get statePermissionTitle => 'Do tega nimate dostopa';
+  String get statePermissionTitle => 'Do tega nimaš dostopa';
 
   @override
   String get statePermissionDescription =>
-      'To je na voljo samo lastniku ali potrjenim vlogam. Če potrebujete dostop, se obrnite na lastnika.';
+      'To je na voljo samo lastniku ali potrjenim vlogam. Če potrebuješ dostop, piši lastniku.';
 
   @override
   String get stateNotFoundTitle => 'Ni najdeno';
@@ -18924,6 +18944,21 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get artworkEditArtistHelper =>
       'Navedi osebo, skupino ali kolektiv, ki je ustvaril delo. V to polje sodi avtor dela. Fotograf in oseba, ki je delo naložila, imata drugi vlogi. Pusti prazno, če avtor ni znan.';
+
+  @override
+  String get artworkEditArtistLockedHelper =>
+      'Zaklenjeno, dokler je vklopljeno »Sem ustvarjalec«. Izklopi ga, če želiš vpisati ime.';
+
+  @override
+  String get artworkEditScaleInvalid =>
+      'Vpiši merilo kot število, na primer 1 ali 0,5.';
+
+  @override
+  String get artworkEditNoChanges => 'Nič ni spremenjeno.';
+
+  @override
+  String get artworkEditSaveFailed =>
+      'Spremembe niso shranjene. Besedilo in datoteke so še tukaj. Poskusi znova.';
 
   @override
   String get artworkDraftArtistHelper => 'Pusti prazno, če avtor ni znan.';
@@ -19371,6 +19406,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get arMarkerManagerSavedToast => 'AR nastavitev je shranjena.';
+
+  @override
+  String get arMarkerManagerSaveFailedToast =>
+      'AR-nastavitev ni shranjena. Tvoja izbira je še tukaj. Poskusi znova.';
 
   @override
   String get promotionCheckoutOpenAppButton => 'Odpri aplikacijo';
@@ -21596,7 +21635,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mapMarkerRadiusHint => 'Odpre se le znotraj polmera';
 
   @override
-  String get mapMarkerAdd => 'Dodaj označevalnik';
+  String get mapMarkerAdd => 'Dodaj označevalec';
 
   @override
   String get mapGlobeOpen => 'Približaj zemljevid in poglej, kaj je v bližini.';

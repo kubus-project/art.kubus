@@ -565,9 +565,10 @@ void main() {
       for (final id in ['join', 'like', 'save']) {
         await press(tester, id);
         await tester.pumpAndSettle();
-        expect(find.byType(BottomSheet), findsOneWidget);
-        Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+        expect(find.text('Not now'), findsOneWidget);
+        await tester.tap(find.text('Not now'));
         await tester.pumpAndSettle();
+        expect(find.text('Not now'), findsNothing);
         expect(find.byType(ArtworkName), findsOneWidget);
       }
       expect(p.calls.where((c) => c.contains(':')), isEmpty);

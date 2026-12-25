@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -7,21 +8,36 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
-import '../../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../models/ar_config.dart';
+import '../../../models/artwork.dart';
 import '../../../providers/artwork_ar_config_provider.dart';
 import '../../../providers/artwork_provider.dart';
+import '../../../providers/collab_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
 import '../../../providers/web3provider.dart';
 import '../../../utils/kubus_color_roles.dart';
-import '../../../utils/design_tokens.dart';
 import '../../../utils/maplibre_style_utils.dart';
 import '../../../utils/media_url_resolver.dart';
+import '../../../utils/artwork_media_resolver.dart';
 import '../../../utils/wallet_utils.dart';
+import '../../../services/public_entity_load_outcome.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../../widgets/common/artwork_cover_fallback.dart';
+import '../../../widgets/common/kubus_cached_image.dart';
+import '../../../widgets/common/kubus_glyph.dart';
+import '../../../widgets/creator/flat/creator_fields.dart';
+import '../../../widgets/creator/flat/creator_no_access.dart';
+import '../../../widgets/creator/flat/creator_frame.dart';
+import '../../../widgets/creator/flat/creator_list_row.dart';
+import '../../../widgets/creator/flat/unsaved_guard.dart';
+import '../../../widgets/home/home_parts.dart';
+import '../../../widgets/public_entity_not_found_body.dart';
+import '../../../widgets/spatial/spatial_account_rebuild.dart';
+import '../../../widgets/states/kubus_product_states.dart';
 
 const int _kMinMarkerPx = 512;
 const int _kMaxMarkerPx = 4096;
@@ -35,10 +51,14 @@ class ArtworkArManagerScreen extends StatefulWidget with DesktopPageHead {
   });
 
   @override
+  bool get ownsDesktopBack => true;
+
+  @override
   State<ArtworkArManagerScreen> createState() => _ArtworkArManagerScreenState();
 }
 
-class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
+class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
+    with SpatialAccountRebuild<ArtworkArManagerScreen> {
   static const List<int> _pngSignature = <int>[
     0x89,
     0x50,
@@ -50,9 +70,37 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
     0x0A
   ];
 
-  int _markerSizePx = 1024;
+  static const int _defaultMarkerSizePx = 1024;
+  int _markerSizePx = _defaultMarkerSizePx;
   bool _requestedArtwork = false;
+  bool _loadingArtwork = true;
+  bool _artworkLoadFailed = false;
+  bool _artworkGone = false;
+  bool _permissionDenied = false;
+  bool _configLoadFailed = false;
+  bool _saving = false;
+  bool _draftDirty = false;
+  String? _problem;
   String? _loadedArConfigId;
+  int _artworkRead = 0;
+
+  /// The drafts of the former account are gone (see the provider); the page
+  /// asks again what this account may do here.
+  @override
+  void onAccountIdentityChanged() {
+    _draftDirty = false;
+    _markerSizePx = _defaultMarkerSizePx;
+    _saving = false;
+    _configLoadFailed = false;
+    _problem = null;
+    _loadedArConfigId = null;
+    unawaited(_loadArtwork());
+  }
+
+  /// Whether [state] still is what the page shows: an account change in the
+  /// meantime replaced it.
+  bool _isCurrent(ArtworkArConfigProvider provider, Object state) =>
+      mounted && identical(provider.stateFor(widget.artworkId), state);
 
   @override
   void didChangeDependencies() {
@@ -62,11 +110,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
       _requestedArtwork = true;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
-        try {
-          await context
-              .read<ArtworkProvider>()
-              .fetchArtworkIfNeeded(widget.artworkId);
-        } catch (_) {}
+        await _loadArtwork();
       });
     }
 
@@ -79,12 +123,158 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
       _loadedArConfigId = arConfigId;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
-        await context.read<ArtworkArConfigProvider>().loadExisting(
-              artworkId: widget.artworkId,
-              arConfigId: arConfigId,
-            );
+        await _loadArConfig(arConfigId);
       });
     }
+  }
+
+  Future<void> _loadArtwork() async {
+    final provider = context.read<ArtworkProvider>();
+    final collabs = AppConfig.isFeatureEnabled('collabInvites')
+        ? context.read<CollabProvider>()
+        : null;
+    final run = ++_artworkRead;
+    var gone = false, failed = false, denied = false;
+    setState(() {
+      _loadingArtwork = true;
+      _artworkLoadFailed = false;
+      _artworkGone = false;
+      _permissionDenied = false;
+      _problem = null;
+    });
+    try {
+      var artwork = await provider.fetchArtworkIfNeeded(widget.artworkId);
+      if (artwork == null) {
+        gone = true;
+        return;
+      }
+      if (!artwork.isPublic && !artwork.mediaPreviewProvided) {
+        artwork = await provider.refreshArtworkDetailMetadata(widget.artworkId);
+        if (provider.detailRefreshFoundNotFound(widget.artworkId)) {
+          gone = true;
+          return;
+        }
+        if (artwork == null) {
+          failed = true;
+          return;
+        }
+      }
+      if (collabs != null && !_ownsArtwork(artwork)) {
+        try {
+          await collabs.loadCollaborators(
+            'artwork',
+            artwork.id,
+            refresh: true,
+            showLoadingIndicator: false,
+          );
+        } catch (error) {
+          if (isEntityNotFoundError(error)) {
+            gone = true;
+          } else if (isEntityForbiddenError(error)) {
+            denied = true;
+          } else {
+            failed = true;
+          }
+          return;
+        }
+      }
+      if (!_canEditArtwork(artwork)) denied = true;
+    } catch (error) {
+      if (isEntityNotFoundError(error)) {
+        gone = true;
+      } else if (isEntityForbiddenError(error)) {
+        denied = true;
+      } else {
+        failed = true;
+      }
+    } finally {
+      // A read begun for another account says nothing about this one.
+      if (mounted && run == _artworkRead) {
+        setState(() {
+          _loadingArtwork = false;
+          _artworkGone = gone;
+          _artworkLoadFailed = failed;
+          _permissionDenied = denied;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadArConfig(
+    String arConfigId, {
+    bool keepDraft = false,
+  }) async {
+    final provider = context.read<ArtworkArConfigProvider>();
+    final state = provider.stateFor(widget.artworkId);
+    final draftMode = keepDraft && _draftDirty ? state.markerMode : null;
+    await provider.loadExisting(
+      artworkId: widget.artworkId,
+      arConfigId: arConfigId,
+    );
+    if (!_isCurrent(provider, state)) return;
+    // Putting the choice back clears the provider's error: read it first.
+    final failed = state.error != null;
+    if (draftMode != null) {
+      provider.setMarkerMode(widget.artworkId, draftMode);
+    }
+    setState(() {
+      _configLoadFailed = failed;
+      if (!_configLoadFailed && draftMode == null) _draftDirty = false;
+    });
+  }
+
+  Future<void> _retryArConfig() async {
+    final id = context
+        .read<ArtworkProvider>()
+        .getArtworkById(widget.artworkId)
+        ?.arConfigId;
+    if (id == null || id.trim().isEmpty) return;
+    await _loadArConfig(id, keepDraft: true);
+  }
+
+  bool _ownsArtwork(Artwork artwork) {
+    if (artwork.viewerIsOwner == true) return true;
+    final viewerWallet = WalletUtils.canonical(
+      context.read<ProfileProvider>().currentUser?.walletAddress,
+    );
+    return viewerWallet.isNotEmpty &&
+        WalletUtils.equals(viewerWallet, artwork.walletAddress);
+  }
+
+  int? _roleRank(String? role) => switch ((role ?? '').trim().toLowerCase()) {
+        'owner' || 'creator' || 'author' => 5,
+        'admin' => 4,
+        'publisher' => 3,
+        'editor' => 2,
+        'curator' => 1,
+        'viewer' => 0,
+        _ => null,
+      };
+
+  bool _canEditArtwork(Artwork artwork) {
+    if (_ownsArtwork(artwork)) return true;
+    if (!AppConfig.isFeatureEnabled('collabInvites')) return false;
+    final profile = context.read<ProfileProvider>();
+    final userId = profile.currentUser?.id.trim() ?? '';
+    final viewerWallet = WalletUtils.canonical(
+      profile.currentUser?.walletAddress,
+    );
+    final members = context.read<CollabProvider>().collaboratorsFor(
+          'artwork',
+          artwork.id,
+        );
+    for (final member in members) {
+      final matchesId = userId.isNotEmpty && member.userId == userId;
+      final memberWallet = WalletUtils.canonical(member.user?.walletAddress);
+      final matchesWallet = viewerWallet.isNotEmpty &&
+          ((memberWallet.isNotEmpty &&
+                  WalletUtils.equals(memberWallet, viewerWallet)) ||
+              WalletUtils.equals(member.userId, viewerWallet));
+      if ((matchesId || matchesWallet) && (_roleRank(member.role) ?? -1) >= 2) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<ui.Image?> _decodeImage(Uint8List bytes) async {
@@ -110,6 +300,9 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
   }
 
   bool _canManageArConfiguration(BuildContext context) {
+    final artwork =
+        context.read<ArtworkProvider>().getArtworkById(widget.artworkId);
+    if (artwork == null || !_canEditArtwork(artwork)) return false;
     if (AppConfig.web3Enabled) {
       return _resolveWalletAddress(context).isNotEmpty;
     }
@@ -141,6 +334,8 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
   Future<void> _pickPngMarker(ArtworkArConfigProvider provider) async {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
+    // The file belongs to the account that opened the picker.
+    final state = provider.stateFor(widget.artworkId);
 
     final picked = await FilePicker.platform.pickFiles(
       type: FileType.custom,
@@ -149,7 +344,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
     );
     final file = picked?.files.single;
     final bytes = file?.bytes;
-    if (!mounted) return;
+    if (!_isCurrent(provider, state)) return;
     if (bytes == null || bytes.isEmpty) return;
 
     if (!_isPng(bytes)) {
@@ -159,7 +354,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
     }
 
     final decoded = await _decodeImage(bytes);
-    if (!mounted) return;
+    if (!_isCurrent(provider, state)) return;
     if (decoded == null) {
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.commonActionFailedToast)));
@@ -191,6 +386,96 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
           ? 'marker.png'
           : file!.name,
     );
+    setState(() {
+      _draftDirty = true;
+      _problem = null;
+    });
+  }
+
+  Future<void> _generateMarker() async {
+    final l10n = AppLocalizations.of(context)!;
+    if (!_canManageArConfiguration(context)) {
+      _showArAuthorizationMessage(context);
+      return;
+    }
+    final provider = context.read<ArtworkArConfigProvider>();
+    setState(() => _problem = null);
+    final subjectColor = MapLibreStyleUtils.hexRgb(
+      KubusColorRoles.of(context).web3ArtistStudioAccent,
+    );
+    final state = provider.stateFor(widget.artworkId);
+    await provider.autogenerateMarker(
+      artworkId: widget.artworkId,
+      walletAddress: _resolveArAuthWallet(context),
+      subjectColor: subjectColor,
+      markerSizePx: _markerSizePx,
+    );
+    if (!_isCurrent(provider, state)) return;
+    final failed = provider.stateFor(widget.artworkId).error != null;
+    setState(() {
+      _draftDirty = _draftDirty || !failed;
+      if (failed) _problem = l10n.commonActionFailedToast;
+    });
+  }
+
+  Future<void> _uploadMarker() async {
+    final l10n = AppLocalizations.of(context)!;
+    if (!_canManageArConfiguration(context)) {
+      _showArAuthorizationMessage(context);
+      return;
+    }
+    final provider = context.read<ArtworkArConfigProvider>();
+    setState(() => _problem = null);
+    final state = provider.stateFor(widget.artworkId);
+    await provider.uploadMarker(
+      artworkId: widget.artworkId,
+      walletAddress: _resolveArAuthWallet(context),
+    );
+    if (!_isCurrent(provider, state)) return;
+    final failed = provider.stateFor(widget.artworkId).error != null;
+    setState(() {
+      if (failed) _problem = l10n.commonActionFailedToast;
+      _draftDirty = true;
+    });
+  }
+
+  Future<void> _finalize() async {
+    if (_saving) return;
+    final l10n = AppLocalizations.of(context)!;
+    if (!_canManageArConfiguration(context)) {
+      _showArAuthorizationMessage(context);
+      return;
+    }
+    final provider = context.read<ArtworkArConfigProvider>();
+    final state = provider.stateFor(widget.artworkId);
+    setState(() {
+      _saving = true;
+      _problem = null;
+    });
+    try {
+      final saved = await provider.finalize(
+        artworkId: widget.artworkId,
+        walletAddress: _resolveArAuthWallet(context),
+      );
+      if (!mounted || !_isCurrent(provider, state)) return;
+      if (!saved) {
+        setState(() => _problem = l10n.arMarkerManagerSaveFailedToast);
+        return;
+      }
+      setState(() {
+        _draftDirty = false;
+        _problem = null;
+      });
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+        SnackBar(content: Text(l10n.arMarkerManagerSavedToast)),
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() => _problem = l10n.arMarkerManagerSaveFailedToast);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _openExternalUrl(String url) async {
@@ -204,278 +489,236 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final accent = KubusColorRoles.of(context).web3ArtistStudioAccent;
-
     final artwork =
         context.watch<ArtworkProvider>().getArtworkById(widget.artworkId);
     final arProvider = context.watch<ArtworkArConfigProvider>();
     final arState = arProvider.stateFor(widget.artworkId);
     final config = arState.config;
-    final resolvedMarkerUrl = config?.markerAssetUrl == null
-        ? null
-        : (MediaUrlResolver.resolveDisplayUrl(config!.markerAssetUrl!));
+    final resolvedMarkerUrl = MediaUrlResolver.resolveDisplayUrl(
+      config?.markerAssetUrl,
+    );
+    final hosted = DesktopPagePresentation.maybeOf(context) != null;
 
-    return Scaffold(
-      appBar: DesktopPagePresentation.maybeOf(context) != null
-          ? null
-          : AppBar(
-              title: Text(
-                l10n.arMarkerManagerTitle,
-                style: KubusTextStyles.mobileAppBarTitle.copyWith(
-                  color: scheme.onSurface,
-                ),
-              ),
-            ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          KubusSpacing.md,
-          KubusSpacing.md,
-          KubusSpacing.md,
-          KubusSpacing.lg,
-        ),
+    Widget content;
+    if (_loadingArtwork) {
+      content = const KubusPageLoading.reading();
+    } else if (_artworkLoadFailed) {
+      content = HomeMessage(
+        l10n.commonDidNotLoad,
+        retry: () => unawaited(_loadArtwork()),
+      );
+    } else if (_artworkGone || artwork == null) {
+      content = PublicEntityNotFoundBody(
+        sentence: l10n.activationActionTargetUnavailableToast,
+        showBack: !hosted,
+      );
+    } else if (_configLoadFailed && config == null) {
+      content = HomeMessage(
+        l10n.commonDidNotLoad,
+        retry: () => unawaited(_retryArConfig()),
+      );
+    } else if (arState.isLoading && config == null) {
+      content = const KubusPageLoading.reading();
+    } else {
+      final coverUrl = ArtworkMediaResolver.resolveCover(artwork: artwork);
+      final fallback = ArtworkCoverFallback(recordId: artwork.id, small: true);
+      final Widget cover = coverUrl == null || coverUrl.trim().isEmpty
+          ? fallback
+          : KubusCachedImage(
+              imageUrl: coverUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => fallback,
+            );
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            artwork?.title ?? l10n.artDetailTitle,
-            style:
-                KubusTextStyles.sectionTitle.copyWith(color: scheme.onSurface),
-          ),
-          const SizedBox(height: KubusSpacing.xs + KubusSpacing.xxs),
-          Text(
-            l10n.arMarkerManagerSubtitle,
-            style: KubusTextStyles.sectionSubtitle.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.7),
+          if (_configLoadFailed) ...[
+            HomeMessage(
+              l10n.commonDidNotLoad,
+              retry: () => unawaited(_retryArConfig()),
             ),
-          ),
-          const SizedBox(height: KubusSpacing.md),
-          Text(l10n.arMarkerManagerModeTitle,
-              style: KubusTextStyles.sectionTitle),
-          const SizedBox(height: KubusSpacing.sm),
-          RadioGroup<ArMarkerMode>(
-            groupValue: arState.markerMode,
-            onChanged: (value) {
-              if (arState.isLoading) return;
-              if (value == null) return;
-              arProvider.setMarkerMode(widget.artworkId, value);
-            },
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                RadioListTile<ArMarkerMode>(
-                  value: ArMarkerMode.autoGenerated,
-                  title: Text(l10n.arMarkerManagerAutoGenerateTitle),
-                  subtitle: Text(
-                    l10n.arMarkerManagerAutoGenerateSubtitle,
-                    style: TextStyle(fontStyle: FontStyle.italic),
-                  ),
-                ),
-                RadioListTile<ArMarkerMode>(
-                  value: ArMarkerMode.userUploaded,
-                  title: Text(l10n.arMarkerManagerUploadOwnTitle),
-                  subtitle: Text(l10n.arMarkerManagerUploadOwnSubtitle(
-                      _kMinMarkerPx, _kMaxMarkerPx)),
-                ),
-              ],
-            ),
-          ),
-          if (arState.error != null) ...[
-            const SizedBox(height: KubusSpacing.sm),
-            Text(
-              arState.error!,
-              style: KubusTextStyles.sectionSubtitle.copyWith(
-                color: scheme.error,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            const SizedBox(height: KubusSpace.s21),
           ],
-          const SizedBox(height: KubusSpacing.md),
-          if (arState.markerMode == ArMarkerMode.autoGenerated) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<int>(
-                    initialValue: _markerSizePx,
-                    decoration: InputDecoration(
-                        labelText: l10n.arMarkerManagerSizeLabel),
-                    items: const [
-                      DropdownMenuItem(value: 512, child: Text('512')),
-                      DropdownMenuItem(value: 1024, child: Text('1024')),
-                      DropdownMenuItem(value: 1536, child: Text('1536')),
-                      DropdownMenuItem(value: 2048, child: Text('2048')),
-                    ],
-                    onChanged: arState.isLoading
-                        ? null
-                        : (v) => setState(() => _markerSizePx = v ?? 1024),
+          CreatorListRow(
+            title: artwork.title,
+            meta: l10n.arMarkerManagerSubtitle,
+            wrapText: true,
+            thumb: cover,
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          CreatorChoice<ArMarkerMode>(
+            label: l10n.arMarkerManagerModeTitle,
+            options: [
+              (
+                ArMarkerMode.autoGenerated,
+                l10n.arMarkerManagerAutoGenerateTitle,
+              ),
+              (
+                ArMarkerMode.userUploaded,
+                l10n.arMarkerManagerUploadOwnTitle,
+              ),
+            ],
+            selected: arState.markerMode,
+            onSelected: arState.isLoading
+                ? null
+                : (mode) {
+                    arProvider.setMarkerMode(widget.artworkId, mode);
+                    setState(() {
+                      _draftDirty = true;
+                      _problem = null;
+                    });
+                  },
+            help: arState.markerMode == ArMarkerMode.autoGenerated
+                ? l10n.arMarkerManagerAutoGenerateSubtitle
+                : l10n.arMarkerManagerUploadOwnSubtitle(
+                    _kMinMarkerPx,
+                    _kMaxMarkerPx,
                   ),
-                ),
-                const SizedBox(width: 12),
-                OutlinedButton.icon(
-                  onPressed: arState.isLoading
-                      ? null
-                      : () async {
-                          if (!_canManageArConfiguration(context)) {
-                            _showArAuthorizationMessage(context);
-                            return;
-                          }
-                          final subjectColor =
-                              MapLibreStyleUtils.hexRgb(accent);
-                          await context
-                              .read<ArtworkArConfigProvider>()
-                              .autogenerateMarker(
-                                artworkId: widget.artworkId,
-                                walletAddress: _resolveArAuthWallet(context),
-                                subjectColor: subjectColor,
-                                markerSizePx: _markerSizePx,
-                              );
-                        },
-                  icon: arState.isLoading
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: InlineLoading(tileSize: 4))
-                      : const Icon(Icons.auto_fix_high),
-                  label: Text(config == null
-                      ? l10n.arMarkerManagerGenerateButton
-                      : l10n.arMarkerManagerRegenerateButton),
-                ),
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          if (arState.markerMode == ArMarkerMode.autoGenerated) ...[
+            CreatorChoice<int>(
+              label: l10n.arMarkerManagerSizeLabel,
+              options: const [
+                (512, '512'),
+                (1024, '1024'),
+                (1536, '1536'),
+                (2048, '2048'),
               ],
+              selected: _markerSizePx,
+              onSelected: arState.isLoading
+                  ? null
+                  : (size) => setState(() {
+                        _markerSizePx = size;
+                        _draftDirty = true;
+                        _problem = null;
+                      }),
+            ),
+            const SizedBox(height: KubusSpace.s13),
+            CreatorButton(
+              label: config == null
+                  ? l10n.arMarkerManagerGenerateButton
+                  : l10n.arMarkerManagerRegenerateButton,
+              icon: KubusGlyph.ar,
+              busy: arState.isLoading,
+              onPressed: arState.isLoading ? null : _generateMarker,
             ),
           ] else ...[
-            Container(
-              padding: const EdgeInsets.all(KubusSpacing.sm),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-                border:
-                    Border.all(color: scheme.outline.withValues(alpha: 0.18)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(l10n.arMarkerManagerRequirementsTitle,
-                      style: KubusTextStyles.sectionTitle),
-                  const SizedBox(height: 6),
-                  Text(
-                    l10n.arMarkerManagerRequirementsBody(
-                        _kMinMarkerPx, _kMaxMarkerPx),
-                    style: KubusTextStyles.sectionSubtitle.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.7),
-                    ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CreatorLabel(l10n.arMarkerManagerRequirementsTitle),
+                const SizedBox(height: KubusSpace.s8),
+                Text(
+                  l10n.arMarkerManagerRequirementsBody(
+                    _kMinMarkerPx,
+                    _kMaxMarkerPx,
                   ),
-                ],
-              ),
+                  style: KubusFamilyType.of(context).body,
+                ),
+              ],
             ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: arState.isLoading
+            const SizedBox(height: KubusSpace.s13),
+            CreatorPickBox<Uint8List>(
+              label: l10n.arMarkerManagerUploadOwnTitle,
+              value: arState.pendingUploadBytes,
+              text: arState.pendingUploadFileName ??
+                  l10n.arMarkerManagerSelectPngButton,
+              onPick:
+                  arState.isLoading ? () {} : () => _pickPngMarker(arProvider),
+              onClear: arState.pendingUploadBytes == null
                   ? null
-                  : () =>
-                      _pickPngMarker(context.read<ArtworkArConfigProvider>()),
-              icon: const Icon(Icons.upload_file),
-              label: Text(arState.pendingUploadBytes == null
-                  ? l10n.arMarkerManagerSelectPngButton
-                  : l10n.arMarkerManagerChangeFileButton),
+                  : () {
+                      arProvider.clearPendingUpload(widget.artworkId);
+                      setState(() {
+                        _draftDirty = true;
+                        _problem = null;
+                      });
+                    },
+              clearLabel: l10n.commonCancel,
             ),
             if (arState.pendingUploadBytes != null) ...[
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  height: 220,
-                  color: scheme.surfaceContainerHighest,
-                  alignment: Alignment.center,
-                  child: Image.memory(arState.pendingUploadBytes!,
-                      fit: BoxFit.contain),
+              const SizedBox(height: KubusSpace.s13),
+              SizedBox(
+                height: 220,
+                child: Image.memory(
+                  arState.pendingUploadBytes!,
+                  fit: BoxFit.contain,
+                  semanticLabel: arState.pendingUploadFileName,
                 ),
               ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: arState.isLoading
-                    ? null
-                    : () async {
-                        if (!_canManageArConfiguration(context)) {
-                          _showArAuthorizationMessage(context);
-                          return;
-                        }
-                        await context
-                            .read<ArtworkArConfigProvider>()
-                            .uploadMarker(
-                              artworkId: widget.artworkId,
-                              walletAddress: _resolveArAuthWallet(context),
-                            );
-                      },
-                icon: arState.isLoading
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: InlineLoading(tileSize: 4))
-                    : const Icon(Icons.cloud_upload_outlined),
-                label: Text(l10n.arMarkerManagerUploadButton),
+              CreatorButton(
+                label: l10n.arMarkerManagerUploadButton,
+                icon: KubusGlyph.upload,
+                busy: arState.isLoading,
+                onPressed: arState.isLoading ? null : _uploadMarker,
               ),
             ],
           ],
+          if (_problem != null) ...[
+            const SizedBox(height: KubusSpace.s13),
+            CreatorProblem(_problem!),
+          ],
           if (resolvedMarkerUrl != null &&
               resolvedMarkerUrl.trim().isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text(l10n.arMarkerManagerPreviewTitle,
-                style: KubusTextStyles.sectionTitle),
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                height: 260,
-                color: Colors.black.withValues(alpha: 0.04),
-                alignment: Alignment.center,
-                child: Image.network(resolvedMarkerUrl, fit: BoxFit.contain),
+            const SizedBox(height: KubusSpace.s34),
+            CreatorListRow(
+              title: l10n.arMarkerManagerPreviewTitle,
+              thumb: KubusCachedImage(
+                imageUrl: resolvedMarkerUrl,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => fallback,
               ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _openExternalUrl(resolvedMarkerUrl),
-                    icon: const Icon(Icons.download_outlined),
-                    label: Text(l10n.arMarkerManagerDownloadButton),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: arState.isLoading
-                        ? null
-                        : () async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            final arConfigProvider =
-                                context.read<ArtworkArConfigProvider>();
-                            if (!_canManageArConfiguration(context)) {
-                              _showArAuthorizationMessage(context);
-                              return;
-                            }
-                            await arConfigProvider.finalize(
-                              artworkId: widget.artworkId,
-                              walletAddress: _resolveArAuthWallet(context),
-                            );
-                            if (!mounted) return;
-                            messenger.showKubusSnackBar(
-                              SnackBar(
-                                  content:
-                                      Text(l10n.arMarkerManagerSavedToast)),
-                            );
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: accent,
-                      foregroundColor: scheme.onPrimary,
-                    ),
-                    icon: const Icon(Icons.check_circle_outline),
-                    label: Text(l10n.commonSave),
-                  ),
+              trailing: [
+                CreatorLink(
+                  label: l10n.arMarkerManagerDownloadButton,
+                  onPressed: () => _openExternalUrl(resolvedMarkerUrl),
                 ),
               ],
             ),
+            const SizedBox(height: KubusSpace.s13),
+            SizedBox(
+              width: double.infinity,
+              child: CreatorButton(
+                label: l10n.commonSave,
+                icon: KubusGlyph.check,
+                busy: _saving,
+                onPressed: _saving || arState.isLoading ? null : _finalize,
+              ),
+            ),
           ],
         ],
-      ),
+      );
+    }
+
+    final sharedState = _artworkGone ||
+        _permissionDenied ||
+        (artwork == null && !_loadingArtwork && !_artworkLoadFailed);
+    if (_permissionDenied) {
+      content = CreatorNoAccess(hosted: hosted);
+    }
+
+    return CreatorUnsavedGuard(
+      dirty: _draftDirty || arState.pendingUploadBytes != null,
+      // Reading holds nobody back; only something being sent does.
+      busy: _saving || (arState.isLoading && !arState.isReading),
+      child: sharedState
+          ? Scaffold(
+              backgroundColor: KubusFamilyColors.of(context).ground,
+              body: SafeArea(child: content),
+            )
+          : CreatorFrame(
+              title: l10n.arMarkerManagerTitle,
+              steps: const [],
+              current: 0,
+              hosted: hosted,
+              onStep: (_) {},
+              onBack: () => Navigator.of(context).maybePop(),
+              closeLabel: l10n.commonClose,
+              // One form without steps: Back is its only way out.
+              showClose: false,
+              children: [content],
+            ),
     );
   }
 }

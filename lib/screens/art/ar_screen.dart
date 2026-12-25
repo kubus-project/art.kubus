@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:art_kubus/models/event.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -39,6 +38,7 @@ import '../spatial/spatial_capture_launch.dart';
 import 'ar_status_presentation.dart';
 import 'ar_interactions.dart';
 import 'ar_sheets.dart';
+import 'ar_marker_form.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/kubus_node_provider.dart';
 import '../../providers/spatial_capture_provider.dart';
@@ -75,7 +75,6 @@ import '../../utils/marker_subject_utils.dart';
 import '../download_app_screen.dart';
 import '../community/profile_screen_methods.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import 'package:art_kubus/widgets/common/keyboard_inset_padding.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import '../../widgets/spatial/spatial_viewer.dart';
@@ -3169,675 +3168,105 @@ class _ARScreenState extends State<ARScreen>
     final artworkProvider = context.read<ArtworkProvider>();
     final institutionProvider = context.read<InstitutionProvider>();
     final daoProvider = context.read<DAOProvider?>();
-
-    const allowedSubjectTypes = [MarkerSubjectType.artwork];
-
-    final subjectOptionsByType = <MarkerSubjectType, List<MarkerSubjectOption>>{
-      for (final type in allowedSubjectTypes)
-        type: buildSubjectOptions(
-          type: type,
+    final language = Localizations.localeOf(context).toLanguageTag();
+    ArMarkerArtworks works() => (
           artworks: artworkProvider.artworks,
-          exhibitions: const [],
-          institutions: institutionProvider.institutions,
-          events: institutionProvider.events.whereType<KubusEvent>().toList(),
-          delegates: daoProvider?.delegates ?? const [],
-          locale: Localizations.localeOf(context).toLanguageTag(),
-        ),
-    };
-
-    bool subjectSelectionRequired(MarkerSubjectType type) => true;
-
-    MarkerSubjectType selectedSubjectType = MarkerSubjectType.artwork;
-    MarkerSubjectOption? selectedSubject =
-        subjectSelectionRequired(selectedSubjectType) &&
-                (subjectOptionsByType[selectedSubjectType] ?? []).isNotEmpty
-            ? subjectOptionsByType[selectedSubjectType]!.first
-            : null;
-
-    final titleController = TextEditingController(
-      text: selectedSubject?.title ?? '',
-    );
-    final descriptionController = TextEditingController(
-      text: selectedSubject != null && selectedSubject.subtitle.isNotEmpty
-          ? selectedSubject.subtitle
-          : '',
-    );
-    final categoryController = TextEditingController(
-      text: selectedSubjectType.defaultCategory,
-    );
-    final formKey = GlobalKey<FormState>();
-
-    Uint8List? selectedModelBytes;
-    String? selectedModelName;
-    int? selectedModelSize;
-    bool isPickingFile = false;
-    bool isSubmitting = false;
-    bool isPublic = true;
-    double selectedScale = 1.0;
-    String? fileError;
-
-    String formatFileSize(int bytes) {
-      final kb = bytes / 1024;
-      if (kb < 1024) {
-        return l10n.commonFileSizeKb(kb.toStringAsFixed(1));
-      }
-      final mb = kb / 1024;
-      return l10n.commonFileSizeMb(mb.toStringAsFixed(2));
-    }
-
-    Future<void> pickModelFile(StateSetter refresh) async {
-      try {
-        refresh(() {
-          isPickingFile = true;
-          fileError = null;
-        });
-        final result = await FilePicker.platform.pickFiles(
-          type: FileType.custom,
-          allowedExtensions: ['glb', 'gltf', 'usdz', 'zip'],
-          withData: true,
-        );
-
-        if (result == null) {
-          refresh(() => isPickingFile = false);
-          return;
-        }
-
-        final file = result.files.single;
-        final fileBytes = file.bytes;
-        if (fileBytes == null) {
-          refresh(() {
-            isPickingFile = false;
-            fileError = l10n.arUnableToReadFileError;
-          });
-          return;
-        }
-
-        refresh(() {
-          selectedModelBytes = fileBytes;
-          selectedModelName = file.name;
-          selectedModelSize = fileBytes.lengthInBytes;
-          isPickingFile = false;
-          fileError = null;
-        });
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('ARScreen: File selection failed: $e');
-        }
-        refresh(() {
-          isPickingFile = false;
-          fileError = l10n.arFileSelectionFailedError;
-        });
-      }
-    }
-
-    Future<void> submit(BuildContext sheet, StateSetter update) async {
-      final stillSame = kubusSameAccount(context);
-      void refresh(VoidCallback change) {
-        if (sheet.mounted) update(change);
-      }
-
-      if (!formKey.currentState!.validate()) {
-        return;
-      }
-      if (subjectSelectionRequired(selectedSubjectType) &&
-          selectedSubject == null) {
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(l10n.arSelectSubjectBeforeMarkerToast),
-            backgroundColor: colorScheme.error,
+          subjects: buildSubjectOptions(
+            type: MarkerSubjectType.artwork,
+            artworks: artworkProvider.artworks,
+            exhibitions: const [],
+            institutions: institutionProvider.institutions,
+            events: institutionProvider.events.whereType<KubusEvent>().toList(),
+            delegates: daoProvider?.delegates ?? const [],
+            locale: language,
           ),
+          failed: artworkProvider.artworksReadFailed,
         );
-        return;
-      }
-      if (selectedModelBytes == null || selectedModelName == null) {
-        refresh(() => fileError = l10n.arAttach3dModelError);
-        return;
-      }
-
-      refresh(() {
-        isSubmitting = true;
-        fileError = null;
-      });
-
-      final metadata = {
-        'createdFrom': 'ar_screen_create_mode',
-        'subjectType': selectedSubjectType.name,
-        'subjectLabel': selectedSubjectType.label,
-        if (selectedSubject != null) ...{
-          'subjectId': selectedSubject!.id,
-          'subjectTitle': selectedSubject!.title,
-          'subjectSubtitle': selectedSubject!.subtitle,
-        },
-        'visibility': isPublic ? 'public' : 'private',
-        'uploadTimestamp': DateTime.now().toIso8601String(),
-        if (selectedSubject?.metadata != null) ...selectedSubject!.metadata!,
-      };
-
+    Future<ArMarkerArtworks> read() async {
       try {
-        final selectedArtwork = findArtworkById(
-          artworkProvider.artworks,
-          selectedSubject!.id,
-        );
+        await artworkProvider.loadArtworks(refresh: true);
+      } catch (_) {
+        // The provider keeps the failed read; the form says it.
+      }
+      return works();
+    }
 
-        if (selectedArtwork == null) {
-          refresh(() => isSubmitting = false);
-          messenger.showKubusSnackBar(
-            SnackBar(
-              content: Text(l10n.arSelectedArtworkUnavailableToast),
-              backgroundColor: colorScheme.error,
-            ),
-          );
-          return;
-        }
+    if (artworkProvider.artworks.isEmpty &&
+        !artworkProvider.hasLoadedArtworks) {
+      final sameAccount = kubusSameAccount(context);
+      await read();
+      if (!mounted || !sameAccount()) return;
+    }
 
-        final walletAddress =
-            context.read<WalletProvider>().currentWalletAddress;
-
-        final marker = await _arMarkerService.createMarkerForArtwork(
-          artwork: selectedArtwork,
-          modelData: selectedModelBytes!,
-          filename: selectedModelName!,
-          scale: selectedScale,
+    showAccountKubusSheet<void>(
+      context: context,
+      title: l10n.arCreateUploadTitle,
+      titleContent: ArSheetTitle(title: l10n.arCreateUploadTitle),
+      builder: (_) => ArArtworkLocationMarkerForm(
+        location: place,
+        works: works(),
+        reload: read,
+        createMarker: ({
+          required artwork,
+          required modelData,
+          required filename,
+          required scale,
+          required isPublic,
+          required metadata,
+          required tags,
+          required createdBy,
+          required activationRadiusMeters,
+          required rotation,
+        }) =>
+            _arMarkerService.createMarkerForArtwork(
+          artwork: artwork,
+          modelData: modelData,
+          filename: filename,
+          scale: scale,
           isPublic: isPublic,
           metadata: metadata,
-          tags: [selectedSubjectType.label],
-          createdBy: walletAddress ?? selectedArtwork.artist,
-          activationRadiusMeters: 50,
-          rotation: const {'x': 0, 'y': 0, 'z': 0},
-        );
+          tags: tags,
+          createdBy: createdBy,
+          activationRadiusMeters: activationRadiusMeters,
+          rotation: rotation,
+        ),
+        walletAddress: () =>
+            context.read<WalletProvider>().currentWalletAddress,
+        onCreated: (marker, selectedArtwork, selectedSubject) {
+          if (!mounted) return;
+          final resolvedUrl = marker.getContentURL() ?? marker.modelURL;
+          setState(() {
+            final artistName =
+                selectedSubject.metadata?['artist']?.toString() ??
+                    selectedSubject.title;
+            final newArtwork = {
+              'id': marker.id,
+              'artworkId': marker.artworkId ?? selectedSubject.id,
+              'title': marker.name,
+              'artist': artistName,
+              'description': marker.description,
+              'coverUrl': ArtworkMediaResolver.resolveCover(
+                artwork: selectedArtwork,
+              ),
+              'model': resolvedUrl ?? 'uploaded_model',
+              'modelURL': resolvedUrl,
+              'scale': marker.scale,
+              'timestamp': DateTime.now().toIso8601String(),
+            };
+            _selectedArtwork = newArtwork;
+            _placedObjects.add(newArtwork);
+          });
+          _changeMode('place');
 
-        if (!mounted || !stillSame()) return;
-
-        if (marker == null) {
-          refresh(() => isSubmitting = false);
           messenger.showKubusSnackBar(
             SnackBar(
-              content: Text(l10n.arUploadFailedToast),
-              backgroundColor: colorScheme.error,
-            ),
-          );
-          return;
-        }
-
-        if (sheet.mounted) closeKubusRoute(sheet);
-
-        final resolvedUrl = marker.getContentURL() ?? marker.modelURL;
-
-        setState(() {
-          final artistName = selectedSubject?.metadata?['artist']?.toString() ??
-              selectedSubject?.title ??
-              l10n.commonUnknown;
-          final newArtwork = {
-            'id': marker.id,
-            'artworkId': marker.artworkId ?? selectedSubject!.id,
-            'title': marker.name,
-            'artist': artistName,
-            'description': marker.description,
-            'coverUrl': ArtworkMediaResolver.resolveCover(
-              artwork: selectedArtwork,
-            ),
-            'model': resolvedUrl ?? 'uploaded_model',
-            'modelURL': resolvedUrl,
-            'scale': marker.scale,
-            'timestamp': DateTime.now().toIso8601String(),
-          };
-          _selectedArtwork = newArtwork;
-          _placedObjects.add(newArtwork);
-        });
-        _changeMode('place');
-
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(l10n.arMarkerCreatedSwitchToPlaceToast),
-            backgroundColor: colorScheme.primary,
-          ),
-        );
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('ARScreen: Failed to create AR marker: $e');
-        }
-        if (!mounted || !stillSame()) return;
-        refresh(() => isSubmitting = false);
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(l10n.arCreateMarkerFailedToast),
-            backgroundColor: colorScheme.error,
-          ),
-        );
-      }
-    }
-
-    showAccountModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setModalState) {
-          final l10n = AppLocalizations.of(context)!;
-          return SafeArea(
-            child: KeyboardInsetPadding(
-              extraBottom: KubusSpacing.lg,
-              child: LiquidGlassPanel(
-                margin: const EdgeInsets.all(KubusSpacing.md),
-                padding: const EdgeInsets.all(KubusSpacing.lg),
-                borderRadius: BorderRadius.circular(KubusRadius.xl),
-                child: Form(
-                  key: formKey,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.create,
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
-                            const SizedBox(width: KubusSpacing.sm),
-                            Expanded(
-                              child: Text(
-                                l10n.arCreateUploadTitle,
-                                style: KubusTypography.inter(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w700,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: isSubmitting
-                                  ? null
-                                  : () => Navigator.of(sheetContext).pop(),
-                              icon: const Icon(Icons.close),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: KubusSpacing.sm),
-                        Text(
-                          l10n.arCreateUploadSubtitle,
-                          style: KubusTypography.inter(
-                            fontSize: 13,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
-                        ),
-                        const SizedBox(height: KubusSpacing.lg),
-                        DropdownButtonFormField<MarkerSubjectType>(
-                          initialValue: selectedSubjectType,
-                          decoration: InputDecoration(
-                            labelText: l10n.arCreateSubjectTypeLabel,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                KubusRadius.md,
-                              ),
-                            ),
-                          ),
-                          items: allowedSubjectTypes
-                              .map(
-                                (type) => DropdownMenuItem(
-                                  value: type,
-                                  child: Text(
-                                    '${type.label} (${l10n.commonRequired})',
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: null,
-                        ),
-                        const SizedBox(height: KubusSpacing.md),
-                        if ((subjectOptionsByType[selectedSubjectType] ?? [])
-                            .isNotEmpty)
-                          DropdownButtonFormField<MarkerSubjectOption>(
-                            initialValue: selectedSubject,
-                            decoration: InputDecoration(
-                              labelText: l10n.arCreateSubjectLabel(
-                                selectedSubjectType.label,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(
-                                  KubusRadius.md,
-                                ),
-                              ),
-                            ),
-                            items: (subjectOptionsByType[selectedSubjectType] ??
-                                    [])
-                                .map(
-                                  (option) => DropdownMenuItem(
-                                    value: option,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          option.title,
-                                          style: KubusTypography.inter(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        if (option.subtitle.isNotEmpty)
-                                          Text(
-                                            option.subtitle,
-                                            style: KubusTypography.inter(
-                                              fontSize: 12,
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurface
-                                                  .withValues(alpha: 0.7),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: isSubmitting
-                                ? null
-                                : (value) {
-                                    if (value == null) return;
-                                    setModalState(() {
-                                      selectedSubject = value;
-                                      titleController.text = value.title;
-                                      descriptionController.text =
-                                          value.subtitle.isNotEmpty
-                                              ? value.subtitle
-                                              : l10n.arCreateDefaultDescription(
-                                                  value.title,
-                                                );
-                                    });
-                                  },
-                          )
-                        else
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(KubusSpacing.md),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .surfaceContainerHighest
-                                  .withValues(alpha: 0.5),
-                              borderRadius: BorderRadius.circular(
-                                KubusRadius.md,
-                              ),
-                            ),
-                            child: Text(
-                              l10n.arCreateNoSubjectsAvailable(
-                                selectedSubjectType.label.toLowerCase(),
-                              ),
-                              style: KubusTypography.inter(fontSize: 13),
-                            ),
-                          ),
-                        const SizedBox(height: KubusSpacing.md),
-                        TextFormField(
-                          controller: titleController,
-                          enabled: !isSubmitting,
-                          decoration: InputDecoration(
-                            labelText: l10n.arCreateMarkerTitleLabel,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                KubusRadius.md,
-                              ),
-                            ),
-                          ),
-                          validator: (value) {
-                            if (value == null || value.trim().isEmpty) {
-                              return l10n.arCreateTitleRequiredError;
-                            }
-                            if (value.trim().length < 3) {
-                              return l10n.arCreateTitleMinLengthError;
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: KubusSpacing.md),
-                        TextFormField(
-                          controller: descriptionController,
-                          enabled: !isSubmitting,
-                          maxLines: 4,
-                          decoration: InputDecoration(
-                            labelText: l10n.arCreateDescriptionLabel,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                KubusRadius.md,
-                              ),
-                            ),
-                          ),
-                          validator: (value) {
-                            if (value == null || value.trim().isEmpty) {
-                              return l10n.arCreateDescriptionRequiredError;
-                            }
-                            if (value.trim().length < 10) {
-                              return l10n.arCreateDescriptionMinLengthError;
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: KubusSpacing.md),
-                        TextFormField(
-                          controller: categoryController,
-                          enabled: !isSubmitting,
-                          decoration: InputDecoration(
-                            labelText: l10n.arCreateCategoryLabel,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                KubusRadius.md,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: KubusSpacing.md),
-                        Text(
-                          l10n.arCreateAttach3dAssetTitle,
-                          style: KubusTypography.inter(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: KubusSpacing.sm),
-                        OutlinedButton.icon(
-                          onPressed: isSubmitting
-                              ? null
-                              : () => pickModelFile(setModalState),
-                          icon: isPickingFile
-                              ? SizedBox(
-                                  height: 18,
-                                  width: 18,
-                                  child: InlineLoading(
-                                    tileSize: 4,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.primary,
-                                  ),
-                                )
-                              : const Icon(Icons.upload_file),
-                          label: Text(
-                            selectedModelName == null
-                                ? l10n.arCreateSelectModelButton
-                                : l10n.arCreateReplaceModelButton,
-                          ),
-                        ),
-                        if (selectedModelName != null) ...[
-                          const SizedBox(height: KubusSpacing.sm),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(KubusSpacing.md),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .primaryContainer
-                                  .withValues(alpha: 0.4),
-                              borderRadius: BorderRadius.circular(
-                                KubusRadius.md,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.insert_drive_file),
-                                const SizedBox(width: KubusSpacing.md),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        selectedModelName!,
-                                        style: KubusTypography.inter(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      if (selectedModelSize != null)
-                                        Text(
-                                          formatFileSize(selectedModelSize!),
-                                          style: KubusTypography.inter(
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                IconButton(
-                                  onPressed: isSubmitting
-                                      ? null
-                                      : () => setModalState(() {
-                                            selectedModelBytes = null;
-                                            selectedModelName = null;
-                                            selectedModelSize = null;
-                                          }),
-                                  icon: const Icon(Icons.close),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                        if (fileError != null) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            fileError!,
-                            style: KubusTypography.inter(
-                              color: Theme.of(context).colorScheme.error,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 16),
-                        Text(
-                          l10n.arModelScaleLabel(
-                            (selectedScale * 100).toStringAsFixed(0),
-                          ),
-                          style: KubusTypography.inter(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                        Slider(
-                          value: selectedScale,
-                          min: 0.5,
-                          max: 2.0,
-                          divisions: 15,
-                          label: '${(selectedScale * 100).toStringAsFixed(0)}%',
-                          onChanged: isSubmitting
-                              ? null
-                              : (value) => setModalState(() {
-                                    selectedScale = value;
-                                  }),
-                        ),
-                        SwitchListTile(
-                          title: Text(l10n.arCreatePublicMarkerTitle),
-                          subtitle: Text(l10n.arCreatePublicMarkerSubtitle),
-                          value: isPublic,
-                          onChanged: isSubmitting
-                              ? null
-                              : (value) =>
-                                  setModalState(() => isPublic = value),
-                        ),
-                        const SizedBox(height: KubusSpacing.sm),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(KubusSpacing.md),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerHighest
-                                .withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(KubusRadius.md),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.my_location,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  '${place.latitude.toStringAsFixed(6)}, ${place.longitude.toStringAsFixed(6)}',
-                                  style: KubusTypography.inter(fontSize: 13),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            onPressed: isSubmitting
-                                ? null
-                                : () => submit(sheetContext, setModalState),
-                            style: ElevatedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              backgroundColor: Theme.of(
-                                context,
-                              ).colorScheme.primary,
-                              foregroundColor: Theme.of(
-                                context,
-                              ).colorScheme.onPrimary,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                  KubusRadius.md,
-                                ),
-                              ),
-                            ),
-                            icon: isSubmitting
-                                ? SizedBox(
-                                    height: 18,
-                                    width: 18,
-                                    child: InlineLoading(
-                                      tileSize: 4,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onPrimary,
-                                    ),
-                                  )
-                                : const Icon(Icons.upload),
-                            label: Text(
-                              isSubmitting
-                                  ? l10n.arCreateUploadingLabel
-                                  : l10n.arCreateUploadAndCreateButton,
-                              style: KubusTypography.inter(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+              content: Text(l10n.arMarkerCreatedSwitchToPlaceToast),
+              backgroundColor: colorScheme.primary,
             ),
           );
         },
       ),
-    ).whenComplete(() {
-      titleController.dispose();
-      descriptionController.dispose();
-      categoryController.dispose();
-    });
+    );
   }
 
   void _showArtworkDetails(String placedObjectId) {

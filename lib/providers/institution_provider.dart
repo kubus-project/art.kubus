@@ -69,6 +69,7 @@ class InstitutionProvider extends ChangeNotifier {
   /// change, and the next [initialize] rebuilds the lists from the public read.
   void clearAccountScopedState() {
     final wasInitialized = _initialized;
+    _institutionsReadFailed = false;
     _accountEpoch += 1;
     _subscriptions.clear();
     final epoch = _accountEpoch;
@@ -202,7 +203,13 @@ class InstitutionProvider extends ChangeNotifier {
     }
   }
 
+  /// The last read from the server failed: an empty list then says nothing
+  /// about whether there are institutions.
+  bool get institutionsReadFailed => _institutionsReadFailed;
+  bool _institutionsReadFailed = false;
+
   Future<void> _tryLoadFromBackendAndPersist(int epoch) async {
+    _institutionsReadFailed = false;
     try {
       final api = BackendApiService();
 
@@ -232,6 +239,7 @@ class InstitutionProvider extends ChangeNotifier {
         await _persist();
       }
     } catch (e) {
+      if (epoch == _accountEpoch) _institutionsReadFailed = true;
       if (kDebugMode) {
         debugPrint('InstitutionProvider: backend load failed (ignored): $e');
       }

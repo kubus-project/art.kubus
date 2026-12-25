@@ -59,6 +59,7 @@ class KubusPage extends StatefulWidget {
     this.splitFrom,
     this.shellMenu = false,
     this.slant,
+    this.showTitle = true,
     this.titleFocusNode,
     this.stopColor,
     this.familyHandle = true,
@@ -82,6 +83,9 @@ class KubusPage extends StatefulWidget {
 
   /// A pushed page whose word falls all the same; Back then stands over it.
   final KubusSlant? slant;
+
+  /// Hides the square title when an adjacent editor owns the page heading.
+  final bool showTitle;
 
   final FocusNode? titleFocusNode;
 
@@ -362,26 +366,28 @@ class KubusPage extends StatefulWidget {
         grid.isDesktop || (splitFrom != null && grid.width >= splitFrom!);
     // Keep HEAD's desktop overlap; below it the split uses the creator grid.
     final hang = grid.isDesktop ? KubusSpace.s13 - 1 : 0.0;
-    final heading = KubusSquareTitle(
-      title: title,
-      maxWidth: titleMaxWidth,
-      evenStair: evenStair,
-      slant: rising ? KubusSlant.rising : KubusSlant.falling,
-      gutter: grid.isDesktop
-          ? hang
-          : split
-              ? 0
-              : grid.gutter,
-      overLowEnd: rising ? (back ?? (split ? actions : null)) : actions,
-      besideHighEnd: rising && (back != null || !split) ? actions : null,
-      underHighEnd: underHighEnd,
-      underHighAtEnd: underHighAtEnd,
-      contentGap: contentGap,
-      beside: beside,
-      stair: stair,
-      headingFocusNode: titleFocusNode,
-      stopColor: stopColor,
-    );
+    final heading = !showTitle
+        ? const SizedBox.shrink()
+        : KubusSquareTitle(
+            title: title,
+            maxWidth: titleMaxWidth,
+            evenStair: evenStair,
+            slant: rising ? KubusSlant.rising : KubusSlant.falling,
+            gutter: grid.isDesktop
+                ? hang
+                : split
+                    ? 0
+                    : grid.gutter,
+            overLowEnd: rising ? (back ?? (split ? actions : null)) : actions,
+            besideHighEnd: rising && (back != null || !split) ? actions : null,
+            underHighEnd: underHighEnd,
+            underHighAtEnd: underHighAtEnd,
+            contentGap: contentGap,
+            beside: beside,
+            stair: stair,
+            headingFocusNode: titleFocusNode,
+            stopColor: stopColor,
+          );
     // Over a falling word the corner is the count's; Back has its own line.
     final backOver = back != null && !rising && !grid.isDesktop
         ? Padding(

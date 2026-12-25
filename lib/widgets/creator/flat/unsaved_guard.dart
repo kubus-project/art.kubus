@@ -106,27 +106,36 @@ class CreatorUnsavedGuard extends StatefulWidget {
   /// The leave question itself, for input that no route holds, such as a
   /// composer lying over its page. [body] says what would be lost, where that
   /// is not the typed input.
-  static Future<bool> askToLeave(BuildContext context, {String? body}) async {
+  ///
+  /// [onShown] gets the question's own route, for a caller that has to take it
+  /// back.
+  static Future<bool> askToLeave(
+    BuildContext context, {
+    String? body,
+    ValueChanged<ModalRoute<Object?>?>? onShown,
+  }) async {
     final l10n = AppLocalizations.of(context)!;
+    final destructive = KubusColorRoles.of(context).destructive;
     final leave = await showKubusDialog<bool>(
       context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        title: Text(l10n.creatorLeaveTitle),
-        content: Text(body ?? l10n.creatorLeaveBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.creatorKeepEditing),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: KubusColorRoles.of(context).destructive,
+      builder: (dialogContext) {
+        onShown?.call(ModalRoute.of(dialogContext));
+        return KubusAlertDialog(
+          title: Text(l10n.creatorLeaveTitle),
+          content: Text(body ?? l10n.creatorLeaveBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.creatorKeepEditing),
             ),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.creatorLeave),
-          ),
-        ],
-      ),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: destructive),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.creatorLeave),
+            ),
+          ],
+        );
+      },
     );
     return leave == true;
   }
@@ -171,6 +180,7 @@ class _CreatorUnsavedGuardState extends State<CreatorUnsavedGuard> {
   /// person is on.
   bool _held = false;
   ModalRoute<Object?>? _route;
+  ModalRoute<Object?>? _question;
 
   @override
   void initState() {
@@ -197,6 +207,14 @@ class _CreatorUnsavedGuardState extends State<CreatorUnsavedGuard> {
   void dispose() {
     CreatorUnsavedGuard._mounted.remove(this);
     CreatorUnsavedGuard._track();
+    final question = _question;
+    if (question != null) {
+      // What it asks about is gone (another account came in, for one), so the
+      // question goes too; nobody is left for its answer.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (question.isActive) question.navigator?.removeRoute(question);
+      });
+    }
     super.dispose();
   }
 
@@ -212,7 +230,11 @@ class _CreatorUnsavedGuardState extends State<CreatorUnsavedGuard> {
     }
     if (_asking) return false;
     _asking = true;
-    final leave = await CreatorUnsavedGuard.askToLeave(context);
+    final leave = await CreatorUnsavedGuard.askToLeave(
+      context,
+      onShown: (route) => _question = route,
+    );
+    _question = null;
     _asking = false;
     return leave;
   }

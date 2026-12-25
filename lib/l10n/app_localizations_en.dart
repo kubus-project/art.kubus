@@ -1052,6 +1052,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Contribute to the public art map';
 
   @override
+  String get activationGateAddMarkerTitle => 'Add a place to the map';
+
+  @override
+  String get activationGateClaimMarkerTitle => 'Claim this place';
+
+  @override
+  String get activationGateClaimInstitutionTitle => 'Claim this institution';
+
+  @override
   String activationGateGenericTitle(String action) {
     return 'Create a free account to $action';
   }
@@ -4684,7 +4693,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String mapMarkerDialogNoSubjectsAvailable(Object subjectType) {
-    return 'No $subjectType available. Create one first.';
+    return 'Nothing to link yet.';
   }
 
   @override
@@ -5487,7 +5496,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get arCreateMarkerFailedToast =>
-      'Failed to create AR marker. Please try again.';
+      'The AR marker was not created. Check your connection and that you can add one to this artwork, then try again.';
 
   @override
   String arShareText(Object title, Object artist) {
@@ -13060,7 +13069,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get manageMarkersTitle => 'Manage markers';
+  String get manageMarkersTitle => 'Markers';
 
   @override
   String get manageMarkersCardSubtitle =>
@@ -13072,6 +13081,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get manageMarkersSearchHint => 'Search markers';
+
+  @override
+  String get manageMarkersDrawingOnMap => 'Drawing on the map';
+
+  @override
+  String get manageMarkersNotLinked => 'Not linked. Choose one.';
+
+  @override
+  String manageMarkersDrawingNumber(int number) {
+    return 'Drawing $number';
+  }
 
   @override
   String get manageMarkersRefreshTooltip => 'Refresh';
@@ -13090,7 +13110,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get manageMarkersEmptySubtitle =>
-      'Create your first marker to place an AR experience on the map.';
+      'Put a work, a place or an event on the map.';
 
   @override
   String get manageMarkersSelectTitle => 'Select a marker';
@@ -18700,6 +18720,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'Who made the artwork: a person, group or collective. This is not the uploader or the photographer. Leave blank if unknown.';
 
   @override
+  String get artworkEditArtistLockedHelper =>
+      'Locked while “I am the creator” is on. Turn it off to type a name.';
+
+  @override
+  String get artworkEditScaleInvalid =>
+      'Enter the scale as a number, for example 1 or 0.5.';
+
+  @override
+  String get artworkEditNoChanges => 'Nothing changed.';
+
+  @override
+  String get artworkEditSaveFailed =>
+      'Your changes were not saved. Your text and files are still here. Try again.';
+
+  @override
   String get artworkDraftArtistHelper =>
       'Leave blank if the author is unknown.';
 
@@ -19069,7 +19104,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contributionApplication => 'View application status';
 
   @override
-  String get arMarkerManagerTitle => 'AR Marker';
+  String get arMarkerManagerTitle => 'AR marker';
 
   @override
   String get arMarkerManagerSubtitle =>
@@ -19144,6 +19179,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get arMarkerManagerSavedToast => 'AR setup saved.';
+
+  @override
+  String get arMarkerManagerSaveFailedToast =>
+      'The AR setup was not saved. Your selection is still here. Try again.';
 
   @override
   String get promotionCheckoutOpenAppButton => 'Open app';

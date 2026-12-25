@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:art_kubus/models/artwork.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -16,6 +16,7 @@ import '../../providers/collab_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/profile_package_mutation_tracker.dart';
+import '../../services/public_entity_load_outcome.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/artwork_authorship.dart';
@@ -23,25 +24,33 @@ import '../../utils/artwork_editorial_hold_message.dart';
 import '../../utils/authored_by_self.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_navigation.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/wallet_utils.dart';
 import '../../widgets/authored_by_self_toggle.dart';
 import '../../widgets/creator/creator_kit.dart';
+import '../../widgets/creator/flat/creator_fields.dart';
+import '../../widgets/creator/flat/creator_no_access.dart';
+import '../../widgets/creator/flat/creator_frame.dart';
+import '../../widgets/creator/flat/creator_list_row.dart';
+import '../../widgets/creator/flat/creator_place_map.dart';
+import '../../widgets/creator/flat/unsaved_guard.dart';
 import '../../widgets/collaboration_panel.dart';
 import '../../widgets/common/subject_options_sheet.dart';
-import '../../widgets/common/kubus_atmosphere.dart';
-import '../../widgets/kubus_button.dart';
+import '../../widgets/common/artwork_cover_fallback.dart';
+import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/kubus_glyph.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
-import '../../widgets/detail/detail_shell_components.dart';
-import '../../widgets/inline_loading.dart';
 import '../../widgets/artwork_private_preview_image.dart';
 import '../../widgets/glass_components.dart';
+import '../../widgets/home/home_parts.dart';
+import '../../widgets/public_entity_not_found_body.dart';
+import '../../widgets/states/kubus_product_states.dart';
 import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../desktop/desktop_shell.dart';
 import '../spatial/artwork_spatial_upload_screen.dart';
 import '../web3/artist/artwork_ar_manager_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import '../../widgets/navigation/kubus_island.dart';
 
 /// Who owns this editor's screen chrome — the back affordance, the screen
 /// title and the top-level actions.
@@ -52,14 +61,12 @@ import '../../widgets/navigation/kubus_island.dart';
 /// header *and* the editor, seeing a wide window, built its own creator-shell
 /// header inside it.
 enum ArtworkEditChrome {
-  /// A pushed route of its own: the editor owns an [AppBar] with the screen
-  /// title, the subject actions and Save.
+  /// A pushed route of its own: the editor owns one CreatorFrame with its
+  /// title, subject actions and Save.
   standalone,
 
-  /// The desktop creator workspace: the editor owns one
-  /// [DesktopCreatorShell] header — back, the artwork's title, the subject
-  /// actions — and its own editing sidebar. The caller must **not** wrap it
-  /// in another shell header.
+  /// The desktop creator workspace uses one shared CreatorFrame. The shell
+  /// supplies Back; the caller must not add another title or Back control.
   workspace,
 
   /// Chrome belongs to something else entirely: the editor renders only its
@@ -117,8 +124,15 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
   late final TextEditingController _arScaleController;
 
   bool _loading = true;
-  String? _error;
+  bool _loadFailed = false;
+  bool _recordGone = false;
+  bool _permissionDenied = false;
   bool _seeded = false;
+  int _reveal = 0;
+  int _currentStep = 0;
+  String? _problem;
+  bool _saveAccepted = false;
+  final _formKey = GlobalKey<FormState>();
 
   Uint8List? _nextCoverBytes;
   String? _nextCoverName;
@@ -174,8 +188,51 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
     setState(() => _canSpatialUpload = true);
   }
 
+  /// Whose words and files these are. A sign-out keeps them for the same
+  /// person's return; another account starts from the record again.
+  String _draftAccount = BackendApiService().authAccountKey;
+
+  /// Counts every change of who is signed in, a sign-out included. A file
+  /// chosen before one never reaches the form after it.
+  int _identityChanges = 0;
+
+  /// The reading that counts; an earlier one that ends late says nothing.
+  int _loadRun = 0;
+  (String, String)? _loadedFor;
+
+  (String, String) get _viewer => (
+        BackendApiService().pendingAuthAccountKey,
+        context.read<ProfileProvider>().currentUser?.id ?? '',
+      );
+
+  /// What may be read and edited here depends on who asks, so the page reads
+  /// again for each person. The same person's typed words stay.
+  void _reloadForViewer() {
+    if (_loadedFor == null || _loadedFor == _viewer) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _loadedFor != _viewer) unawaited(_load());
+    });
+  }
+
   @override
   void onAccountIdentityChanged() {
+    _identityChanges++;
+    final account = BackendApiService().pendingAuthAccountKey;
+    if (account.isNotEmpty && account != _draftAccount) {
+      final hadOwner = _draftAccount.isNotEmpty;
+      _draftAccount = account;
+      if (hadOwner) {
+        _nextCoverBytes = null;
+        _nextCoverName = null;
+        _nextModelBytes = null;
+        _nextModelName = null;
+        _initialAuthoredBySelf = false;
+        _authoredBySelf = false;
+        _problem = null;
+        _seeded = false;
+      }
+    }
+    _reloadForViewer();
     _checkSpatialUploadAccess(
       context.read<ProfileProvider>().isSignedIn,
     );
@@ -195,6 +252,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _checkSpatialUploadAccess(context.watch<ProfileProvider>().isSignedIn);
+    _reloadForViewer();
   }
 
   List<SubjectOptionsAction> _buildSubjectActions(Artwork artwork) {
@@ -276,6 +334,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
   }
 
   String? _resolveCurrentCollabRole(Artwork artwork) {
+    if (artwork.viewerIsOwner == true) return 'owner';
     final profile = context.read<ProfileProvider>();
     final viewerWallet = WalletUtils.canonical(
       profile.currentUser?.walletAddress,
@@ -290,6 +349,10 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
           artwork.id,
         );
     for (final member in members) {
+      final viewerId = profile.currentUser?.id.trim() ?? '';
+      if (viewerId.isNotEmpty && member.userId == viewerId) {
+        return member.role;
+      }
       final memberWallet = WalletUtils.canonical(member.user?.walletAddress);
       if (memberWallet.isNotEmpty &&
           WalletUtils.equals(memberWallet, viewerWallet)) {
@@ -338,13 +401,13 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
     }
     if (!_canPublishArtwork(_resolveCurrentCollabRole(artwork))) {
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
+        SnackBar(content: Text(l10n.activationActionUnauthorizedToast)),
       );
       return;
     }
     if (!_canEditArtwork(_resolveCurrentCollabRole(artwork))) {
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
+        SnackBar(content: Text(l10n.activationActionUnauthorizedToast)),
       );
       return;
     }
@@ -368,10 +431,18 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
       messenger.showKubusSnackBar(
         SnackBar(content: Text(artworkEditorialHoldMessage(l10n, hold))),
       );
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
+        SnackBar(
+          content: Text(
+            _failureMessage(
+              l10n,
+              classifyArtworkUpdateFailure(error),
+              error is ArtworkEditorialHoldException ? error : null,
+            ),
+          ),
+        ),
       );
     }
   }
@@ -422,7 +493,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
     }
     if (!_canDeleteArtwork(_resolveCurrentCollabRole(artwork))) {
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
+        SnackBar(content: Text(l10n.activationActionUnauthorizedToast)),
       );
       return;
     }
@@ -446,10 +517,18 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.artistGalleryDeletedToast(artwork.title))),
       );
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
+        SnackBar(
+          content: Text(
+            _failureMessage(
+              l10n,
+              classifyArtworkUpdateFailure(error),
+              error is ArtworkEditorialHoldException ? error : null,
+            ),
+          ),
+        ),
       );
     } finally {
       _deleteInFlightArtworkIds.remove(artwork.id);
@@ -490,85 +569,308 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
     super.dispose();
   }
 
-  Widget _buildDesktopSidebar(AppLocalizations l10n, Artwork art) {
-    final hasTitle = _titleController.text.trim().isNotEmpty;
-    final hasDescription = _descriptionController.text.trim().isNotEmpty;
-    final hasCover = _nextCoverBytes != null ||
-        (ArtworkMediaResolver.resolveCover(artwork: art) ?? '').isNotEmpty;
-    final hasAr = !AppConfig.enableARViewer ||
-        (_arEnabled && _arScaleController.text.trim().isNotEmpty);
-    const contextType = DesktopCreatorContextType.artwork;
-
-    final readinessItems = <DesktopCreatorReadinessItem>[
-      DesktopCreatorReadinessItem(
-        label: l10n.commonTitle,
-        complete: hasTitle,
-        icon: Icons.title,
-      ),
-      DesktopCreatorReadinessItem(
-        label: l10n.commonDescription,
-        complete: hasDescription,
-        icon: Icons.subject_outlined,
-      ),
-      DesktopCreatorReadinessItem(
-        label: l10n.commonCoverImage,
-        complete: hasCover,
-        icon: Icons.image_outlined,
-      ),
-      if (AppConfig.enableARViewer)
-        DesktopCreatorReadinessItem(
-          label: l10n.mapArReadyChipLabel,
-          complete: hasAr,
-          icon: Icons.view_in_ar_outlined,
-        ),
-    ];
-
-    return ListView(
-      padding: EdgeInsets.zero,
+  Widget _coverPreview(AppLocalizations l10n, Artwork art) {
+    final coverUrl = ArtworkMediaResolver.resolveCover(artwork: art);
+    final fallback = ArtworkCoverFallback(recordId: art.id);
+    Widget image;
+    if (_nextCoverBytes != null) {
+      image = Image.memory(_nextCoverBytes!, fit: BoxFit.cover);
+    } else if (!art.isPublic) {
+      image = ArtworkPrivatePreviewImage(
+        artworkId: art.id,
+        isPublic: false,
+        slot: 'cover',
+        descriptor: art.mediaPreview,
+        descriptorProvided: art.mediaPreviewProvided,
+        fit: BoxFit.cover,
+        publicFallback: fallback,
+      );
+    } else if (coverUrl != null && coverUrl.trim().isNotEmpty) {
+      image = KubusCachedImage(
+        imageUrl: coverUrl,
+        fit: BoxFit.cover,
+        semanticLabel: l10n.commonCoverImage,
+        errorBuilder: (_, __, ___) => fallback,
+      );
+    } else {
+      image = fallback;
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DesktopCreatorSidebarSection(
-          title: l10n.collectionCreatorReadinessTitle,
-          child: DesktopCreatorReadinessChecklist(
-            items: readinessItems,
-            contextType: contextType,
-          ),
+        AspectRatio(
+          aspectRatio: 16 / 9,
+          child: ClipRect(child: image),
         ),
-        const SizedBox(height: KubusSpacing.md),
-        DesktopCreatorSidebarSection(
-          title: l10n.commonActions,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              FilledButton.icon(
-                onPressed: _isSaving ||
-                        !_canEditArtwork(_resolveCurrentCollabRole(art))
-                    ? null
-                    : _save,
-                icon: _isSaving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: InlineLoading(tileSize: 6),
-                      )
-                    : const Icon(Icons.save),
-                label: Text(l10n.commonSave),
-              ),
-            ],
-          ),
+        const SizedBox(height: KubusSpace.s13),
+        CreatorPickBox<Uint8List>(
+          label: l10n.commonCoverImage,
+          value: _nextCoverBytes,
+          text: _nextCoverName ?? l10n.mapMarkerDialogUploadCover,
+          onPick: _isSaving ? () {} : _pickCover,
+          onClear: _nextCoverBytes == null
+              ? null
+              : () => setState(() {
+                    _nextCoverBytes = null;
+                    _nextCoverName = null;
+                    _saveAccepted = false;
+                    _problem = null;
+                  }),
+          clearLabel: l10n.commonCancel,
         ),
-        if (AppConfig.isFeatureEnabled('collabInvites')) ...[
-          const SizedBox(height: KubusSpacing.md),
-          DesktopCreatorCollaborationSection(
-            title: l10n.collectionSettingsCollaboration,
-            subtitle: l10n.collabPanelInviteHint,
-            entityType: 'artwork',
-            entityId: art.id,
-            enabled: true,
-            lockedMessage: l10n.collabPanelLoadFailed,
-            myRole: _resolveCurrentCollabRole(art),
-            contextType: contextType,
+      ],
+    );
+  }
+
+  Widget _basics(AppLocalizations l10n, Artwork art, String? selfName) {
+    final authoredBySelf = _authoredBySelf && selfName != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _coverPreview(l10n, art),
+        const SizedBox(height: KubusSpace.s21),
+        CreatorTextBox(
+          label: l10n.commonTitle,
+          controller: _titleController,
+          enabled: !_isSaving,
+          validator: (value) => (value ?? '').trim().isEmpty
+              ? l10n.artworkCreatorTitleRequired
+              : null,
+          onChanged: (_) => _changed(),
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        CreatorTextBox(
+          label: l10n.artworkEditArtistLabel,
+          controller: _artistController,
+          enabled: !_isSaving && !authoredBySelf,
+          readOnly: authoredBySelf,
+          helper: authoredBySelf
+              ? l10n.artworkEditArtistLockedHelper
+              : l10n.artworkEditArtistHelper,
+          maxLength: 255,
+          textCapitalization: TextCapitalization.words,
+          onChanged: (_) => _changed(),
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        AuthoredBySelfToggle(
+          value: authoredBySelf,
+          profileName: selfName,
+          enabled: !_isSaving,
+          onChanged: (next) => _setAuthoredBySelf(next, selfName),
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        CreatorTextBox(
+          label: l10n.commonDescription,
+          controller: _descriptionController,
+          enabled: !_isSaving,
+          maxLines: 5,
+          validator: (value) => (value ?? '').trim().isEmpty
+              ? l10n.artworkDraftTitleDescriptionRequired
+              : null,
+          onChanged: (_) => _changed(),
+        ),
+        if (kIsWeb &&
+            _canSpatialUpload &&
+            art.id == ArtworkSpatialUploadScreen.pilotArtworkId) ...[
+          const SizedBox(height: KubusSpace.s21),
+          CreatorListRow(
+            title: l10n.spatialDraftUploadTitle,
+            meta: l10n.spatialDraftUploadEditorSummary,
+            thumb: const Icon(Icons.view_in_ar_outlined),
+            trailing: const [Icon(Icons.chevron_right)],
+            onTap: _isSaving
+                ? null
+                : () {
+                    final check = _spatialUploadCheck;
+                    if (check == null || !_canSpatialUpload) return;
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ArtworkSpatialUploadScreen(
+                          artworkId: art.id,
+                          accountKey: check.$2,
+                          posterUrl:
+                              MediaUrlResolver.resolveDisplayUrl(art.imageUrl),
+                        ),
+                      ),
+                    );
+                  },
           ),
         ],
+      ],
+    );
+  }
+
+  Widget _place(AppLocalizations l10n) {
+    final latitude = _parseNumber(_latitudeController.text);
+    final longitude = _parseNumber(_longitudeController.text);
+    final point = latitude == null || longitude == null
+        ? null
+        : LatLng(latitude, longitude);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CreatorPlaceMap(point: point, onPick: _pickPoint),
+        const SizedBox(height: KubusSpace.s21),
+        CreatorTextBox(
+          label: l10n.exhibitionCreatorLocationLabel,
+          controller: _locationNameController,
+          enabled: !_isSaving,
+          onChanged: (_) => _changed(),
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        CreatorTextBox(
+          label: l10n.mapMarkerDialogLatitudeLabel,
+          controller: _latitudeController,
+          enabled: !_isSaving,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => _changed(),
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        CreatorTextBox(
+          label: l10n.mapMarkerDialogLongitudeLabel,
+          controller: _longitudeController,
+          enabled: !_isSaving,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => _changed(),
+        ),
+      ],
+    );
+  }
+
+  Widget _review(AppLocalizations l10n) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CreatorTextBox(
+          label: l10n.mapMarkerDialogCategoryLabel,
+          controller: _categoryController,
+          enabled: !_isSaving,
+          onChanged: (_) => _changed(),
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        CreatorTextBox(
+          label: l10n.artworkCreatorTags,
+          controller: _tagsController,
+          hint: l10n.artworkCreatorTagsHint,
+          enabled: !_isSaving,
+          onChanged: (_) => _changed(),
+        ),
+        if (AppConfig.web3Enabled) ...[
+          const SizedBox(height: KubusSpace.s21),
+          CreatorTextBox(
+            label: l10n.commonPrice,
+            controller: _priceController,
+            enabled: !_isSaving,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => _changed(),
+          ),
+        ],
+        if (AppConfig.enableARViewer) ...[
+          const SizedBox(height: KubusSpace.s21),
+          CreatorChoice<bool>(
+            label: l10n.mapArReadyChipLabel,
+            options: [(true, l10n.commonOn), (false, l10n.commonOff)],
+            selected: _arEnabled,
+            onSelected: _isSaving
+                ? null
+                : (value) => setState(() {
+                      _arEnabled = value;
+                      _saveAccepted = false;
+                      _problem = null;
+                    }),
+          ),
+          if (_arEnabled) ...[
+            const SizedBox(height: KubusSpace.s21),
+            CreatorTextBox(
+              label: l10n.arDetailScaleLabel,
+              controller: _arScaleController,
+              enabled: !_isSaving,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => _changed(),
+            ),
+            const SizedBox(height: KubusSpace.s21),
+            CreatorPickBox<Uint8List>(
+              label: l10n.arDetailModelLabel,
+              value: _nextModelBytes,
+              text: _nextModelName ??
+                  (_nextModelBytes == null
+                      ? l10n.arCreateSelectModelButton
+                      : l10n.commonEdit),
+              onPick: _isSaving ? () {} : _pickModel,
+              onClear: _nextModelBytes == null
+                  ? null
+                  : () => setState(() {
+                        _nextModelBytes = null;
+                        _nextModelName = null;
+                        _saveAccepted = false;
+                        _problem = null;
+                      }),
+              clearLabel: l10n.commonCancel,
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _aside(AppLocalizations l10n, Artwork art) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: CreatorSubjectActionsButton(
+              title: art.title.isNotEmpty ? art.title : l10n.commonUntitled,
+              subtitle: l10n.commonActions,
+              actions: _buildSubjectActions(art),
+            ),
+          ),
+          if (AppConfig.isFeatureEnabled('collabInvites')) ...[
+            const SizedBox(height: KubusSpace.s21),
+            CollaborationPanel(
+              entityType: 'artwork',
+              entityId: art.id,
+              myRole: _resolveCurrentCollabRole(art),
+            ),
+          ],
+        ],
+      );
+
+  Widget _footer(AppLocalizations l10n, Artwork art) {
+    final canEdit = _canEditArtwork(_resolveCurrentCollabRole(art));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_problem != null) ...[
+          CreatorProblem(_problem!),
+          const SizedBox(height: KubusSpace.s13),
+        ],
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: KubusSpace.s13,
+          runSpacing: KubusSpace.s13,
+          children: [
+            if (_currentStep > 0)
+              CreatorLink(
+                label: l10n.commonBack,
+                onPressed:
+                    _isSaving ? null : () => setState(() => _currentStep--),
+              ),
+            if (_currentStep < 2)
+              CreatorLink(
+                label: l10n.commonContinue,
+                onPressed:
+                    _isSaving ? null : () => setState(() => _currentStep++),
+              ),
+            CreatorButton(
+              label: l10n.commonSave,
+              icon: KubusGlyph.check,
+              busy: _isSaving,
+              onPressed: _isSaving || !canEdit ? null : _save,
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -578,36 +880,100 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
     final collabProvider = AppConfig.isFeatureEnabled('collabInvites')
         ? context.read<CollabProvider>()
         : null;
-    final l10n = AppLocalizations.of(context);
     final id = widget.artworkId.trim();
-    if (id.isEmpty) {
+    final run = ++_loadRun;
+    _loadedFor = _viewer;
+    var failed = false;
+    var gone = false;
+    var denied = false;
+    if (mounted) {
       setState(() {
-        _loading = false;
-        _error = l10n?.artworkNotFound;
+        _loading = true;
+        _loadFailed = false;
+        _recordGone = false;
+        _permissionDenied = false;
       });
+    }
+    if (id.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _recordGone = true;
+        });
+      }
       return;
     }
 
     try {
-      await provider.fetchArtworkIfNeeded(id);
-      final artwork = provider.getArtworkById(id);
-      if (artwork != null &&
-          !artwork.isPublic &&
-          !artwork.mediaPreviewProvided) {
-        await provider.refreshArtworkDetailMetadata(id);
+      final artwork = await provider.fetchArtworkIfNeeded(id);
+      if (artwork == null) {
+        gone = true;
+        return;
       }
+      if (!artwork.isPublic && !artwork.mediaPreviewProvided) {
+        final refreshed = await provider.refreshArtworkDetailMetadata(id);
+        if (provider.detailRefreshFoundNotFound(id)) {
+          gone = true;
+          return;
+        }
+        if (refreshed == null) {
+          failed = true;
+          return;
+        }
+      }
+      if (!mounted || run != _loadRun) return;
       if (collabProvider != null) {
-        unawaited(
-          collabProvider.refreshCollaboratorsInBackground('artwork', id),
+        final viewerWallet = WalletUtils.canonical(
+          context.read<ProfileProvider>().currentUser?.walletAddress,
         );
+        final viewerOwnsArtwork = artwork.viewerIsOwner == true ||
+            (viewerWallet.isNotEmpty &&
+                WalletUtils.equals(viewerWallet, artwork.walletAddress));
+        if (!viewerOwnsArtwork) {
+          try {
+            await collabProvider.loadCollaborators(
+              'artwork',
+              id,
+              refresh: true,
+              showLoadingIndicator: false,
+            );
+          } catch (error) {
+            if (isEntityNotFoundError(error)) {
+              gone = true;
+            } else if (isEntityForbiddenError(error) ||
+                (mounted && !context.read<ProfileProvider>().isSignedIn)) {
+              // A visitor without an account never edits: no Retry helps.
+              denied = true;
+            } else {
+              failed = true;
+            }
+            return;
+          }
+        }
       }
-    } catch (_) {
-      // Surface a friendly error; provider already logs in debug.
-      _error = l10n?.artDetailLoadFailedMessage;
+      if (!mounted || run != _loadRun) return;
+      final role = _resolveCurrentCollabRole(artwork);
+      if (!_canEditArtwork(role)) {
+        denied = true;
+        return;
+      }
+    } catch (error) {
+      if (isEntityNotFoundError(error)) {
+        gone = true;
+      } else if (isEntityForbiddenError(error)) {
+        denied = true;
+      } else {
+        failed = true;
+      }
     } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-        _seedFromArtworkIfReady();
+      if (mounted && run == _loadRun) {
+        setState(() {
+          _loading = false;
+          _loadFailed = failed;
+          _recordGone = gone;
+          _permissionDenied = denied;
+        });
+        if (!failed && !gone && !denied) _seedFromArtworkIfReady();
       }
     }
   }
@@ -629,8 +995,10 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
             artwork.metadata?['location_name'] ??
             '')
         .toString();
-    _latitudeController.text = artwork.position.latitude.toString();
-    _longitudeController.text = artwork.position.longitude.toString();
+    // An artwork without a recorded place carries 0, 0: that is no place.
+    final place = _recordedPlace(artwork);
+    _latitudeController.text = place?.latitude.toString() ?? '';
+    _longitudeController.text = place?.longitude.toString() ?? '';
     _priceController.text = artwork.price?.toString() ?? '';
     _arScaleController.text = artwork.arScale?.toString() ?? '';
 
@@ -659,11 +1027,86 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
     setState(() {
       _authoredBySelf = next;
       if (next) _artistController.text = selfName!;
+      _saveAccepted = false;
+      _problem = null;
+    });
+  }
+
+  double? _parseNumber(String value) =>
+      double.tryParse(value.trim().replaceAll(',', '.'));
+
+  static LatLng? _recordedPlace(Artwork artwork) =>
+      artwork.hasValidLocation ? artwork.position : null;
+
+  void _changed() {
+    setState(() {
+      _saveAccepted = false;
+      _problem = null;
+    });
+  }
+
+  bool _hasUnsavedChanges(Artwork? artwork) {
+    // Before the record filled the fields there is nothing anyone typed.
+    if (!_seeded || _saveAccepted || artwork == null) return false;
+    final oldLocationName = (artwork.metadata?['locationName'] ??
+            artwork.metadata?['location_name'] ??
+            '')
+        .toString()
+        .trim();
+    final lat = _parseNumber(_latitudeController.text);
+    final lng = _parseNumber(_longitudeController.text);
+    final price = _priceController.text.trim().isEmpty
+        ? null
+        : _parseNumber(_priceController.text);
+    final arFieldsEnabled = AppConfig.enableARViewer && _arEnabled;
+    final scale = !arFieldsEnabled || _arScaleController.text.trim().isEmpty
+        ? artwork.arScale
+        : _parseNumber(_arScaleController.text);
+    final invalidPrice =
+        _priceController.text.trim().isNotEmpty && price == null;
+    final invalidScale = arFieldsEnabled &&
+        _arScaleController.text.trim().isNotEmpty &&
+        scale == null;
+    final tags = _tagsController.text
+        .split(',')
+        .map((tag) => tag.trim())
+        .where((tag) => tag.isNotEmpty)
+        .toList(growable: false);
+    // Words that are no number read as nothing, like an empty field.
+    final invalidPlace =
+        (_latitudeController.text.trim().isNotEmpty && lat == null) ||
+            (_longitudeController.text.trim().isNotEmpty && lng == null);
+    return invalidPlace ||
+        _nextCoverBytes != null ||
+        (arFieldsEnabled && _nextModelBytes != null) ||
+        _titleController.text.trim() != artwork.title ||
+        _artistController.text.trim() != _seededArtistText.trim() ||
+        _authoredBySelf != _initialAuthoredBySelf ||
+        _descriptionController.text.trim() != artwork.description ||
+        _categoryController.text.trim() != artwork.category ||
+        !listEquals(tags, artwork.tags) ||
+        _locationNameController.text.trim() != oldLocationName ||
+        lat != _recordedPlace(artwork)?.latitude ||
+        lng != _recordedPlace(artwork)?.longitude ||
+        invalidPrice ||
+        invalidScale ||
+        price != artwork.price ||
+        scale != artwork.arScale ||
+        (AppConfig.enableARViewer && _arEnabled != artwork.arEnabled);
+  }
+
+  void _pickPoint(LatLng point) {
+    setState(() {
+      _latitudeController.text = point.latitude.toString();
+      _longitudeController.text = point.longitude.toString();
+      _saveAccepted = false;
+      _problem = null;
     });
   }
 
   Future<void> _pickCover() async {
     final l10n = AppLocalizations.of(context)!;
+    final change = _identityChanges;
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.image,
@@ -673,13 +1116,14 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
           ? result.files.first
           : null;
       final bytes = file?.bytes;
+      if (!mounted || change != _identityChanges) return;
       if (file == null || bytes == null) return;
       setState(() {
         _nextCoverBytes = Uint8List.fromList(bytes);
         _nextCoverName = file.name;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || change != _identityChanges) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
       );
@@ -688,6 +1132,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
 
   Future<void> _pickModel() async {
     final l10n = AppLocalizations.of(context)!;
+    final change = _identityChanges;
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
@@ -698,13 +1143,14 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
           ? result.files.first
           : null;
       final bytes = file?.bytes;
+      if (!mounted || change != _identityChanges) return;
       if (file == null || bytes == null) return;
       setState(() {
         _nextModelBytes = Uint8List.fromList(bytes);
         _nextModelName = file.name;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || change != _identityChanges) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
       );
@@ -732,6 +1178,15 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
       fileType: fileType,
       metadata: metadata,
     );
+  }
+
+  /// Says what cannot be saved, on the step where it stands.
+  void _refuse(int step, String sentence) {
+    setState(() {
+      _currentStep = step;
+      _problem = sentence;
+      _reveal++;
+    });
   }
 
   Future<void> _save() async {
@@ -764,9 +1219,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
     final title = _titleController.text.trim();
     final description = _descriptionController.text.trim();
     if (title.isEmpty || description.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
+      _refuse(0, l10n.artworkDraftTitleDescriptionRequired);
       return;
     }
 
@@ -813,11 +1266,20 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
       updates['tags'] = <String>[];
     }
 
-    final lat = double.tryParse(_latitudeController.text.trim());
-    final lng = double.tryParse(_longitudeController.text.trim());
+    final lat = _parseNumber(_latitudeController.text);
+    final lng = _parseNumber(_longitudeController.text);
+    final latRaw = _latitudeController.text.trim();
+    final lngRaw = _longitudeController.text.trim();
+    final place = _recordedPlace(artwork);
+    // A recorded place can be moved, not emptied: say so instead of ignoring it.
+    if ((latRaw.isNotEmpty || lngRaw.isNotEmpty || place != null) &&
+        (lat == null || lng == null || lat.abs() > 90 || lng.abs() > 180)) {
+      _refuse(1, l10n.artistCreatorInvalidCoordinatesToast);
+      return;
+    }
     if (lat != null && lng != null) {
-      if (lat != artwork.position.latitude) updates['latitude'] = lat;
-      if (lng != artwork.position.longitude) updates['longitude'] = lng;
+      if (lat != place?.latitude) updates['latitude'] = lat;
+      if (lng != place?.longitude) updates['longitude'] = lng;
     }
 
     final locationName = _locationNameController.text.trim();
@@ -831,45 +1293,55 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
     }
 
     final nextPriceRaw = _priceController.text.trim();
-    final nextPrice =
-        nextPriceRaw.isEmpty ? null : double.tryParse(nextPriceRaw);
+    final nextPrice = nextPriceRaw.isEmpty ? null : _parseNumber(nextPriceRaw);
     if (nextPriceRaw.isNotEmpty && nextPrice == null) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
+      _refuse(2, l10n.eventCreatorPriceInvalid);
       return;
     }
     if (nextPrice != artwork.price) {
       updates['price'] = nextPrice;
     }
 
-    final nextArScaleRaw = _arScaleController.text.trim();
-    final nextArScale =
-        nextArScaleRaw.isEmpty ? null : double.tryParse(nextArScaleRaw);
-    if (nextArScaleRaw.isNotEmpty && nextArScale == null) {
+    if (AppConfig.enableARViewer) {
+      if (_arEnabled) {
+        final nextArScaleRaw = _arScaleController.text.trim();
+        final nextArScale =
+            nextArScaleRaw.isEmpty ? null : _parseNumber(nextArScaleRaw);
+        if (nextArScaleRaw.isNotEmpty && nextArScale == null) {
+          _refuse(2, l10n.artworkEditScaleInvalid);
+          return;
+        }
+        if (nextArScale != artwork.arScale) {
+          updates['arScale'] = nextArScale;
+        }
+      }
+
+      if (_arEnabled != artwork.arEnabled) {
+        updates['isAREnabled'] = _arEnabled;
+      }
+    }
+
+    final hasUploads = _nextCoverBytes != null ||
+        (AppConfig.enableARViewer && _arEnabled && _nextModelBytes != null);
+    if (updates.isEmpty && !hasUploads) {
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
+        SnackBar(content: Text(l10n.artworkEditNoChanges)),
       );
       return;
     }
-    if (nextArScale != artwork.arScale) {
-      updates['arScale'] = nextArScale;
-    }
 
-    if (_arEnabled != artwork.arEnabled) {
-      updates['isAREnabled'] = _arEnabled;
-    }
+    setState(() {
+      _isSaving = true;
+      _problem = null;
+      _saveAccepted = false;
+    });
 
-    final hasUploads =
-        _nextCoverBytes != null || (_arEnabled && _nextModelBytes != null);
-    if (updates.isEmpty && !hasUploads) {
-      // Nothing differs from the saved record: there is nothing to send and
-      // nothing to announce, so just leave the way the editor was opened.
-      _closeEditor(shellScope: shellScope, navigator: navigator);
-      return;
-    }
-
-    setState(() => _isSaving = true);
+    // An upload can outlast the account that started it. What it returns is
+    // then never written with another account's session.
+    final api = BackendApiService();
+    final account = api.authAccountKey;
+    bool accountLeft() =>
+        account.isNotEmpty && !api.isSessionOfAccount(account);
 
     try {
       if (_nextCoverBytes != null) {
@@ -892,9 +1364,11 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
         if (coverCid != null && coverCid.isNotEmpty) {
           updates['imageCid'] = coverCid;
         }
+        // The second file is not sent with another account's session either.
+        if (accountLeft()) return;
       }
 
-      if (_arEnabled && _nextModelBytes != null) {
+      if (AppConfig.enableARViewer && _arEnabled && _nextModelBytes != null) {
         final upload = await _uploadFile(
           fileBytes: _nextModelBytes!,
           fileName: _nextModelName ?? 'ar_model.glb',
@@ -916,7 +1390,9 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
         }
       }
 
+      if (accountLeft()) return;
       final result = await provider.saveArtwork(widget.artworkId, updates);
+      if (accountLeft()) return;
 
       if (result.status == ArtworkUpdateStatus.alreadyInFlight) {
         // The first request is still running and will report for itself.
@@ -926,11 +1402,16 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
       if (!result.succeeded) {
         // The write did not happen: say so, keep the editor and every field
         // the user typed, and do not leave.
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(_failureMessage(l10n, result.failure, result.hold)),
-          ),
-        );
+        final message = _failureMessage(l10n, result.failure, result.hold);
+        if (mounted) {
+          setState(() {
+            _problem = message;
+            _reveal++;
+          });
+        } else {
+          // The page is gone: the message follows the person.
+          messenger.showKubusSnackBar(SnackBar(content: Text(message)));
+        }
         return;
       }
 
@@ -942,20 +1423,30 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
         SnackBar(content: Text(l10n.commonSavedToast)),
       );
       if (!mounted) return;
+      setState(() {
+        _saveAccepted = true;
+        _nextCoverBytes = null;
+        _nextCoverName = null;
+        _nextModelBytes = null;
+        _nextModelName = null;
+        _isSaving = false;
+      });
       _closeEditor(shellScope: shellScope, navigator: navigator);
     } catch (error) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            _failureMessage(
-              l10n,
-              classifyArtworkUpdateFailure(error),
-              error is ArtworkEditorialHoldException ? error : null,
-            ),
-          ),
-        ),
+      if (accountLeft()) return;
+      final message = _failureMessage(
+        l10n,
+        classifyArtworkUpdateFailure(error),
+        error is ArtworkEditorialHoldException ? error : null,
       );
+      if (!mounted) {
+        messenger.showKubusSnackBar(SnackBar(content: Text(message)));
+        return;
+      }
+      setState(() {
+        _problem = message;
+        _reveal++;
+      });
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);
@@ -988,7 +1479,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
       case ArtworkUpdateFailure.server:
       case ArtworkUpdateFailure.unknown:
       case null:
-        return l10n.commonActionFailedToast;
+        return l10n.artworkEditSaveFailed;
     }
   }
 
@@ -1020,446 +1511,132 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
     }
   }
 
+  Future<void> _leaveWorkspace(
+      Artwork art, DesktopShellScope? shellScope) async {
+    if (_isSaving) {
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.creatorStillSaving),
+        ),
+      );
+      return;
+    }
+    if (_hasUnsavedChanges(art) &&
+        !await CreatorUnsavedGuard.askToLeave(context)) {
+      return;
+    }
+    if (mounted) shellScope?.popScreen();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-
     final provider = context.watch<ArtworkProvider>();
     final profileProvider = context.watch<ProfileProvider>();
     final selfName = AuthoredBySelf.displayNameFor(
       profileProvider.currentUser,
     );
-    final authoredBySelf = _authoredBySelf && selfName != null;
     if (AppConfig.isFeatureEnabled('collabInvites')) {
       context.watch<CollabProvider>();
     }
     final artwork = provider.getArtworkById(widget.artworkId);
-    _seedFromArtworkIfReady();
+    final shellScope = DesktopShellScope.of(context);
+    final steps = [
+      CreatorStep(
+          l10n.artworkCreatorStepBasics, l10n.artworkCreatorStepBasicsHint),
+      CreatorStep(
+          l10n.artworkCreatorStepPlace, l10n.artworkCreatorStepPlaceHint),
+      CreatorStep(
+          l10n.artworkCreatorReview, l10n.artworkCreatorStepPublishHint),
+    ];
 
-    final art = artwork;
-    final coverUrl =
-        art == null ? null : ArtworkMediaResolver.resolveCover(artwork: art);
-
-    final Widget? body = art == null
-        ? null
-        : ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-            children: [
-              if (kIsWeb &&
-                  _canSpatialUpload &&
-                  art.id == ArtworkSpatialUploadScreen.pilotArtworkId) ...[
-                DetailCard(
-                  child: ListTile(
-                    leading: const Icon(Icons.view_in_ar_outlined),
-                    title: Text(l10n.spatialDraftUploadTitle),
-                    subtitle: Text(l10n.spatialDraftUploadEditorSummary),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: _isSaving
-                        ? null
-                        : () {
-                            final check = _spatialUploadCheck;
-                            if (check == null || !_canSpatialUpload) return;
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => ArtworkSpatialUploadScreen(
-                                  artworkId: art.id,
-                                  accountKey: check.$2,
-                                  posterUrl: MediaUrlResolver.resolveDisplayUrl(
-                                      art.imageUrl),
-                                ),
-                              ),
-                            );
-                          },
-                  ),
-                ),
-                const SizedBox(height: DetailSpacing.md),
-              ],
-              DetailCard(
-                padding: const EdgeInsets.all(DetailSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.commonCoverImage,
-                            style: DetailTypography.sectionTitle(context),
-                          ),
-                        ),
-                        // Replace action only once there is a cover: an
-                        // empty slot already offers its one upload button.
-                        if (_nextCoverBytes != null ||
-                            (coverUrl != null && coverUrl.isNotEmpty) ||
-                            art.mediaPreview?.cover != null)
-                          IconButton(
-                            onPressed: _isSaving ? null : _pickCover,
-                            icon: const Icon(Icons.edit_outlined),
-                            tooltip: l10n.commonEdit,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: DetailSpacing.md),
-                    AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(DetailRadius.md),
-                        child: _nextCoverBytes != null
-                            ? Image.memory(_nextCoverBytes!, fit: BoxFit.cover)
-                            : !art.isPublic
-                                ? ArtworkPrivatePreviewImage(
-                                    artworkId: art.id,
-                                    isPublic: false,
-                                    slot: 'cover',
-                                    descriptor: art.mediaPreview,
-                                    descriptorProvided:
-                                        art.mediaPreviewProvided,
-                                    fit: BoxFit.cover,
-                                    publicFallback: Container(
-                                      color: scheme.surfaceContainerHighest,
-                                      child: Icon(
-                                        Icons.image_not_supported,
-                                        color: scheme.outline,
-                                      ),
-                                    ),
-                                  )
-                                : (coverUrl != null && coverUrl.isNotEmpty)
-                                    ? Image.network(
-                                        coverUrl,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) => Container(
-                                          color: scheme.surfaceContainerHighest,
-                                          child: Icon(
-                                            Icons.image_not_supported,
-                                            color: scheme.outline,
-                                          ),
-                                        ),
-                                      )
-                                    // No cover yet: the work's own slot is
-                                    // a studio-coloured media field that
-                                    // offers the one action it needs.
-                                    : KubusAtmosphere(
-                                        key: const ValueKey<String>(
-                                          'artwork_edit_empty_cover',
-                                        ),
-                                        accent: KubusColorRoles.of(
-                                          context,
-                                        ).web3ArtistStudioAccent,
-                                        glyph: Icons.image_outlined,
-                                        glyphAlignment: Alignment.bottomRight,
-                                        framed: false,
-                                        child: Center(
-                                          child: KubusButton(
-                                            onPressed:
-                                                _isSaving ? null : _pickCover,
-                                            icon: Icons
-                                                .add_photo_alternate_outlined,
-                                            label:
-                                                l10n.mapMarkerDialogUploadCover,
-                                            variant:
-                                                KubusButtonVariant.secondary,
-                                          ),
-                                        ),
-                                      ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: DetailSpacing.lg),
-              TextField(
-                controller: _titleController,
-                enabled: !_isSaving,
-                decoration: InputDecoration(labelText: l10n.commonTitle),
-              ),
-              const SizedBox(height: DetailSpacing.md),
-              TextField(
-                controller: _artistController,
-                enabled: !_isSaving,
-                readOnly: authoredBySelf,
-                textCapitalization: TextCapitalization.words,
-                maxLength: 255,
-                decoration: InputDecoration(
-                  labelText: l10n.artworkEditArtistLabel,
-                  helperText: authoredBySelf
-                      ? l10n.artworkAuthoredBySelfFieldHelper
-                      : l10n.artworkEditArtistHelper,
-                  helperMaxLines: 3,
-                ),
-              ),
-              AuthoredBySelfToggle(
-                value: authoredBySelf,
-                profileName: selfName,
-                enabled: !_isSaving,
-                onChanged: (next) => _setAuthoredBySelf(next, selfName),
-              ),
-              const SizedBox(height: DetailSpacing.md),
-              TextField(
-                controller: _descriptionController,
-                enabled: !_isSaving,
-                maxLines: 5,
-                decoration: InputDecoration(labelText: l10n.commonDescription),
-              ),
-              const SizedBox(height: DetailSpacing.md),
-              TextField(
-                controller: _categoryController,
-                enabled: !_isSaving,
-                decoration: InputDecoration(
-                  labelText: l10n.mapMarkerDialogCategoryLabel,
-                ),
-              ),
-              const SizedBox(height: DetailSpacing.md),
-              TextField(
-                controller: _tagsController,
-                enabled: !_isSaving,
-                decoration: InputDecoration(
-                  hintText: l10n.communitySearchSheetHintTags,
-                ),
-              ),
-              const SizedBox(height: DetailSpacing.lg),
-              DetailCard(
-                padding: const EdgeInsets.all(DetailSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.commonPrice,
-                      style: DetailTypography.sectionTitle(context),
-                    ),
-                    const SizedBox(height: DetailSpacing.sm),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _priceController,
-                            enabled: !_isSaving,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              labelText: l10n.commonPrice,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: DetailSpacing.lg),
-              DetailCard(
-                padding: const EdgeInsets.all(DetailSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.exhibitionCreatorLocationLabel,
-                      style: DetailTypography.sectionTitle(context),
-                    ),
-                    const SizedBox(height: DetailSpacing.md),
-                    TextField(
-                      controller: _locationNameController,
-                      enabled: !_isSaving,
-                      decoration: InputDecoration(
-                        labelText: l10n.exhibitionCreatorLocationLabel,
-                      ),
-                    ),
-                    const SizedBox(height: DetailSpacing.md),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _latitudeController,
-                            enabled: !_isSaving,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              labelText: l10n.mapMarkerDialogLatitudeLabel,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: DetailSpacing.md),
-                        Expanded(
-                          child: TextField(
-                            controller: _longitudeController,
-                            enabled: !_isSaving,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              labelText: l10n.mapMarkerDialogLongitudeLabel,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: DetailSpacing.lg),
-              if (AppConfig.enableARViewer) ...[
-                DetailCard(
-                  padding: const EdgeInsets.all(DetailSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.mapArReadyChipLabel,
-                              style: DetailTypography.sectionTitle(context),
-                            ),
-                          ),
-                          Switch(
-                            value: _arEnabled,
-                            onChanged: _isSaving
-                                ? null
-                                : (v) => setState(() => _arEnabled = v),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: DetailSpacing.sm),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _arScaleController,
-                              enabled: !_isSaving,
-                              keyboardType: TextInputType.number,
-                              decoration: InputDecoration(
-                                labelText: l10n.arDetailScaleLabel,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: DetailSpacing.md),
-                          IconButton(
-                            onPressed:
-                                _isSaving || !_arEnabled ? null : _pickModel,
-                            icon: const Icon(Icons.upload_file),
-                            tooltip: l10n.commonEdit,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: DetailSpacing.lg),
-              ],
-              if (!widget.isEmbedded &&
-                  AppConfig.isFeatureEnabled('collabInvites')) ...[
-                CollaborationPanel(
-                  entityType: 'artwork',
-                  entityId: art.id,
-                  myRole: _resolveCurrentCollabRole(art),
-                ),
-                const SizedBox(height: DetailSpacing.lg),
-              ],
-              if (!widget.isEmbedded)
-                FilledButton.icon(
-                  onPressed: _isSaving ||
-                          !_canEditArtwork(_resolveCurrentCollabRole(art))
-                      ? null
-                      : _save,
-                  icon: _isSaving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: InlineLoading(tileSize: 6),
-                        )
-                      : const Icon(Icons.save),
-                  label: Text(l10n.commonSave),
-                ),
-            ],
-          );
-
-    Widget content;
+    Widget stateContent;
     if (_loading) {
-      content = const Center(child: InlineLoading());
-    } else if (_error != null) {
-      content = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(DetailSpacing.xl),
-          child: Text(_error!, textAlign: TextAlign.center),
-        ),
+      stateContent = const KubusPageLoading.reading();
+    } else if (_loadFailed) {
+      stateContent = HomeMessage(
+        l10n.commonDidNotLoad,
+        retry: () => unawaited(_load()),
       );
-    } else if (artwork == null) {
-      content = Center(child: Text(l10n.artworkNotFound));
+    } else if (_recordGone || artwork == null) {
+      stateContent = PublicEntityNotFoundBody(
+        sentence: l10n.activationActionTargetUnavailableToast,
+        showBack: widget.chrome == ArtworkEditChrome.standalone,
+      );
     } else {
-      content = body!;
+      stateContent = const SizedBox.shrink();
     }
 
-    // Exactly one chrome owner. The workspace variant builds the single
-    // creator-shell header (back, title, subject actions) and the sidebar;
-    // bodyOnly builds neither, because its host already has them.
-    if (widget.chrome == ArtworkEditChrome.workspace && art != null) {
-      final shellScope = DesktopShellScope.of(context);
-      return DesktopCreatorShell(
-        title: art.title.isNotEmpty ? art.title : l10n.commonEdit,
-        subtitle: l10n.exhibitionCreatorBasicsTitle,
-        onBack: shellScope?.popScreen,
-        backTooltip: l10n.commonBack,
-        actions: [
-          CreatorSubjectActionsButton(
-            title: art.title.isNotEmpty ? art.title : l10n.commonUntitled,
-            subtitle: l10n.commonActions,
-            actions: _buildSubjectActions(art),
-          ),
-        ],
-        mainContent: content,
-        sidebar: _buildDesktopSidebar(l10n, art),
-      );
+    final frame = CreatorFrame(
+      title: l10n.commonEdit,
+      steps: const [],
+      current: 0,
+      hosted: widget.chrome != ArtworkEditChrome.standalone,
+      reveal: _reveal,
+      onStep: (_) {},
+      onBack: () {
+        if (widget.chrome == ArtworkEditChrome.workspace &&
+            shellScope != null) {
+          shellScope.popScreen();
+        } else if (widget.chrome != ArtworkEditChrome.bodyOnly) {
+          Navigator.of(context).maybePop();
+        }
+      },
+      closeLabel: l10n.commonClose,
+      children: [stateContent],
+    );
+    final sharedState = _recordGone ||
+        _permissionDenied ||
+        (artwork == null && !_loading && !_loadFailed);
+    if (_permissionDenied) {
+      stateContent = CreatorNoAccess(
+          hosted: widget.chrome != ArtworkEditChrome.standalone);
     }
 
-    if (widget.chrome == ArtworkEditChrome.workspace) {
-      // Loading, failed or not found: there is no artwork to title the shell
-      // with, but the way back must not disappear with it.
-      final shellScope = DesktopShellScope.of(context);
-      return Container(
-        color: scheme.surface,
-        child: Column(
-          children: [
-            if (!KubusIslandScope.railHasBackOf(context))
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Padding(
-                  padding: const EdgeInsets.all(DetailSpacing.sm),
-                  child: IconButton(
-                    onPressed: shellScope?.popScreen,
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: l10n.commonBack,
+    final guarded = CreatorUnsavedGuard(
+      dirty: _hasUnsavedChanges(artwork),
+      busy: _isSaving,
+      child: sharedState
+          ? Scaffold(
+              backgroundColor: KubusFamilyColors.of(context).ground,
+              body: SafeArea(child: stateContent),
+            )
+          : artwork == null || _loading || _loadFailed
+              ? frame
+              : Form(
+                  key: _formKey,
+                  child: CreatorFrame(
+                    title: l10n.commonEdit,
+                    steps: steps,
+                    current: _currentStep,
+                    hosted: widget.chrome != ArtworkEditChrome.standalone,
+                    reveal: _reveal,
+                    onStep: (next) {
+                      if (!_isSaving) setState(() => _currentStep = next);
+                    },
+                    onBack: () {
+                      if (_currentStep > 0 && !_isSaving) {
+                        setState(() => _currentStep--);
+                        return;
+                      }
+                      if (widget.chrome == ArtworkEditChrome.workspace &&
+                          shellScope != null) {
+                        unawaited(_leaveWorkspace(artwork, shellScope));
+                      } else if (widget.chrome != ArtworkEditChrome.bodyOnly) {
+                        Navigator.of(context).maybePop();
+                      }
+                    },
+                    closeLabel: l10n.commonClose,
+                    aside: _aside(l10n, artwork),
+                    footer: _footer(l10n, artwork),
+                    children: switch (_currentStep) {
+                      0 => [_basics(l10n, artwork, selfName)],
+                      1 => [_place(l10n)],
+                      _ => [_review(l10n)],
+                    },
                   ),
                 ),
-              ),
-            Expanded(child: content),
-          ],
-        ),
-      );
-    }
-
-    if (widget.chrome != ArtworkEditChrome.standalone) {
-      return Container(color: scheme.surface, child: content);
-    }
-
-    return AnimatedGradientBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          title: Text(l10n.commonEdit),
-          actions: [
-            if (art != null)
-              CreatorSubjectActionsButton(
-                title: art.title.isNotEmpty ? art.title : l10n.commonUntitled,
-                subtitle: l10n.commonActions,
-                actions: _buildSubjectActions(art),
-              ),
-            IconButton(
-              onPressed: _isSaving || _loading ? null : _save,
-              icon: const Icon(Icons.check),
-              tooltip: l10n.commonSave,
-            ),
-          ],
-        ),
-        body: content,
-      ),
     );
+    return guarded;
   }
 }

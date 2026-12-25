@@ -341,6 +341,14 @@ Future<http.Response> _fixture(http.Request request) async {
         'data': {'events': <Object>[]}
       },
     '/api/community/posts' => {'data': <Object>[]},
+    // Who may change a record is part of reading it.
+    '/api/collab/artwork/art-a/members' => {
+        'data': {
+          'members': [
+            {'userId': qaOwner().id, 'role': 'editor'}
+          ]
+        }
+      },
     _ => null,
   };
   if (data == null) return http.Response('{}', 400);
@@ -361,8 +369,7 @@ class _Case {
 }
 
 List<_Case> _cases() => [
-      const _Case(
-          'ar', 'Riverside mural', ArtworkArManagerScreen(artworkId: 'art-a'),
+      const _Case('ar', 'AR marker', ArtworkArManagerScreen(artworkId: 'art-a'),
           label: 'AR'),
       const _Case('event', 'Winter walk',
           EventDetailScreen(eventId: 'walk', initialEvent: _event)),
@@ -441,9 +448,8 @@ List<_Case> _cases() => [
                   timestamp: DateTime.utc(2026, 10, 1)))),
       const _Case('institution', _gallery,
           InstitutionDetailScreen(institutionId: 'venue', embedded: true)),
-      const _Case(
-          'markers', 'Manage markers', ManageMarkersScreen(embedded: true),
-          strip: true),
+      const _Case('markers', 'Markers', ManageMarkersScreen(embedded: true),
+          strip: false),
       const _Case('advanced', 'Profile analytics',
           AdvancedAnalyticsScreen(statType: 'Engagement', embedded: true),
           label: 'Analytics'),
@@ -949,6 +955,7 @@ void main() {
         try {
           await _openInRealShell(tester, _pushedAs(sample),
               signedIn: const {
+                'ar',
                 'owner',
                 'owner-bare',
                 'advanced',
@@ -968,8 +975,9 @@ void main() {
             _oneRailBack(tester, reason: '$width');
             _expectClearCorner(tester, reason: '$width');
             if (width == 1440 &&
-                read == _Read.ready &&
-                _cases().any((c) => c.name == sample.name)) {
+                (sample.name == 'markers' ||
+                    read == _Read.ready &&
+                        _cases().any((c) => c.name == sample.name))) {
               _expectOneHead(tester, sample);
             }
             if (read == _Read.ready && _pictures.contains(sample.name)) {

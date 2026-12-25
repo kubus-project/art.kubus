@@ -9,11 +9,16 @@ import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/app_refresh_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/art/artwork_edit_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_frame.dart';
+import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,13 +40,17 @@ import '../../support/account_session_fixture.dart';
 const _artworkId = 'artwork-1';
 const _wallet = '0xabc';
 
-Artwork _artwork({String title = 'Original title'}) => Artwork(
+Artwork _artwork({
+  String title = 'Original title',
+  LatLng position = const LatLng(46.05, 14.5),
+}) =>
+    Artwork(
       id: _artworkId,
       walletAddress: _wallet,
       title: title,
       artist: 'Artist',
       description: 'Original description',
-      position: const LatLng(46.05, 14.5),
+      position: position,
       rewards: 0,
       createdAt: DateTime(2026, 1, 1),
     );
@@ -80,6 +89,19 @@ class _FakeApi implements ArtworkBackendApi {
       );
 }
 
+/// The same, with the current-record read a private work needs.
+class _ReadingApi extends _FakeApi implements ArtworkCurrentMediaApi {
+  @override
+  Future<ArtworkCurrentMediaDetail> getArtworkCurrentMediaDetail(
+    String identifier, {
+    bool includeAuth = true,
+  }) async =>
+      ArtworkCurrentMediaDetail(
+        artwork: await getArtwork(identifier),
+        publicMediaAllowed: true,
+      );
+}
+
 class _Refresh extends AppRefreshProvider {
   int portfolioTriggers = 0;
 
@@ -91,10 +113,15 @@ class _Refresh extends AppRefreshProvider {
 }
 
 class _Rig {
-  _Rig() {
-    artworks = ArtworkProvider(backendApi: api)..addOrUpdateArtwork(_artwork());
-    profile = ProfileProvider()
-      ..setCurrentUser(
+  _Rig({_FakeApi? api}) : api = api ?? _FakeApi() {
+    artworks = ArtworkProvider(backendApi: this.api)
+      ..addOrUpdateArtwork(_artwork());
+    profile = ProfileProvider();
+    ownerIsHere();
+  }
+
+  /// The signed-in owner's profile has loaded, as after every sign-in.
+  void ownerIsHere() => profile.setCurrentUser(
         UserProfile(
           id: 'user-1',
           walletAddress: _wallet,
@@ -106,9 +133,8 @@ class _Rig {
           updatedAt: DateTime(2020, 1, 1),
         ),
       );
-  }
 
-  final api = _FakeApi();
+  final _FakeApi api;
   final refresh = _Refresh();
 
   /// The collaboration sidebar's role dropdown overflows by a few pixels under
@@ -139,6 +165,8 @@ class _Rig {
         ChangeNotifierProvider<ProfileProvider>.value(value: profile),
         ChangeNotifierProvider<AppRefreshProvider>.value(value: refresh),
         ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
+        ChangeNotifierProvider<NotificationProvider>(
+            create: (_) => NotificationProvider()),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -182,6 +210,28 @@ class _PickedFile extends FilePicker with MockPlatformInterfaceMixin {
       ),
     ]);
   }
+}
+
+/// A picker the person has not answered yet.
+class _HeldPicker extends FilePicker with MockPlatformInterfaceMixin {
+  final answer = Completer<FilePickerResult?>();
+
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    dynamic onFileLoading,
+    bool allowCompression = false,
+    int compressionQuality = 0,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+  }) =>
+      answer.future;
 }
 
 /// Mirrors the contract of `_DesktopShellState`: screens pushed through the
@@ -292,13 +342,14 @@ Future<void> _openWorkspaceEditor(
   WidgetTester tester,
   _Rig rig, {
   List<Widget> below = const <Widget>[],
+  ArtworkEditScreen editor = _workspaceEditor,
 }) async {
   rig.tolerateCollabDropdownOverflow();
   await _setSize(tester, const Size(1440, 900));
   await tester.pumpWidget(
     rig.app(
       _Base(
-        child: _ShellHost(seed: <Widget>[...below, _workspaceEditor]),
+        child: _ShellHost(seed: <Widget>[...below, editor]),
       ),
     ),
   );
@@ -307,13 +358,66 @@ Future<void> _openWorkspaceEditor(
   expect(find.byType(ArtworkEditScreen), findsOneWidget);
 }
 
-Finder get _saveButton => find.widgetWithText(FilledButton, 'Save');
+/// An editor whose uploads answer when the test says so.
+ArtworkEditScreen _heldEditor(List<Completer<Map<String, dynamic>>> uploads) =>
+    ArtworkEditScreen(
+      artworkId: _artworkId,
+      chrome: ArtworkEditChrome.workspace,
+      uploadFile: ({
+        required List<int> fileBytes,
+        required String fileName,
+        required String fileType,
+        Map<String, String>? metadata,
+      }) {
+        final upload = Completer<Map<String, dynamic>>();
+        uploads.add(upload);
+        return upload.future;
+      },
+    );
+
+Future<void> _pickCoverAndSave(WidgetTester tester) async {
+  final uploadCover = find.text('Upload cover');
+  await tester.ensureVisible(uploadCover);
+  await tester.pump();
+  await tester.tap(uploadCover);
+  await _settle(tester);
+  await tester.ensureVisible(_saveButton);
+  await tester.pump();
+  await tester.tap(_saveButton);
+  await tester.pump();
+}
+
+bool _unsaved(WidgetTester tester) =>
+    tester.widget<CreatorUnsavedGuard>(find.byType(CreatorUnsavedGuard)).dirty;
+
+Finder get _saveButton => find.widgetWithText(CreatorButton, 'Save');
+
+Finder _field(String label) => find.descendant(
+      of: find.byWidgetPredicate(
+          (widget) => widget is CreatorTextBox && widget.label == label),
+      matching: find.byType(TextField),
+    );
+
+String _fieldValue(WidgetTester tester, String label) =>
+    tester.widget<TextField>(_field(label)).controller!.text;
+
+Future<void> _enterField(
+  WidgetTester tester,
+  String label,
+  String value,
+) async {
+  final field = _field(label);
+  await tester.ensureVisible(field);
+  await tester.pump();
+  await tester.enterText(field, value);
+  await tester.pump();
+}
 
 Future<void> _editTitle(WidgetTester tester, String value) async {
-  await tester.enterText(
-    find.widgetWithText(TextField, 'Original title'),
-    value,
-  );
+  final field = find.widgetWithText(TextField, 'Original title');
+  await tester.ensureVisible(field);
+  await tester.pump();
+  await tester.enterText(field, value);
   await tester.pump();
 }
 
@@ -337,6 +441,8 @@ void main() {
       await _openWorkspaceEditor(tester, rig);
       await _editTitle(tester, 'New title');
 
+      await tester.ensureVisible(_saveButton);
+      await tester.pump();
       await tester.tap(_saveButton);
       await _settle(tester);
 
@@ -377,6 +483,8 @@ void main() {
       );
       await _editTitle(tester, 'New title');
 
+      await tester.ensureVisible(_saveButton);
+      await tester.pump();
       await tester.tap(_saveButton);
       await _settle(tester);
 
@@ -396,6 +504,8 @@ void main() {
       await _openWorkspaceEditor(tester, rig);
       await _editTitle(tester, 'New title');
 
+      await tester.ensureVisible(_saveButton);
+      await tester.pump();
       await tester.tap(_saveButton);
       await _settle(tester);
 
@@ -409,7 +519,7 @@ void main() {
 
     final l10n = AppLocalizationsEn();
     final failures = <String, ({Object error, String message})>{
-      '400': (error: _http(400), message: l10n.commonActionFailedToast),
+      '400': (error: _http(400), message: l10n.artworkEditSaveFailed),
       '401': (
         error: _http(401),
         message: l10n.communityCommentAuthRequiredToast,
@@ -418,9 +528,9 @@ void main() {
         error: _http(403),
         message: l10n.activationActionUnauthorizedToast,
       ),
-      '409': (error: _http(409), message: l10n.commonActionFailedToast),
+      '409': (error: _http(409), message: l10n.artworkEditSaveFailed),
       '429': (error: _http(429), message: l10n.stateRateLimitDescription),
-      '500': (error: _http(500), message: l10n.commonActionFailedToast),
+      '500': (error: _http(500), message: l10n.artworkEditSaveFailed),
       'timeout (504)': (
         error: _http(504),
         message: l10n.commonNetworkErrorToast
@@ -440,6 +550,8 @@ void main() {
         await _openWorkspaceEditor(tester, rig);
         await _editTitle(tester, 'Edited but unsaved');
 
+        await tester.ensureVisible(_saveButton);
+        await tester.pump();
         await tester.tap(_saveButton);
         await _settle(tester);
 
@@ -456,10 +568,32 @@ void main() {
           'Original title',
         );
         // The button is usable again for a retry.
-        expect(tester.widget<FilledButton>(_saveButton).onPressed, isNotNull);
+        expect(tester.widget<CreatorButton>(_saveButton).onPressed, isNotNull);
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets(
+        'an artwork without a place stays without one when only its title is '
+        'saved', (tester) async {
+      final rig = _Rig();
+      final unplaced = _artwork(position: const LatLng(0, 0));
+      rig.artworks.addOrUpdateArtwork(unplaced);
+      rig.api.onUpdate = (updates) => _artwork(
+            title: 'New title',
+            position: const LatLng(0, 0),
+          );
+      await _openWorkspaceEditor(tester, rig);
+      await _editTitle(tester, 'New title');
+
+      await tester.ensureVisible(_saveButton);
+      await tester.pump();
+      await tester.tap(_saveButton);
+      await _settle(tester);
+
+      expect(rig.api.putBodies.single, {'title': 'New title'});
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets(
         'saving with no changed fields sends nothing and does not claim a '
@@ -468,13 +602,19 @@ void main() {
       rig.api.onUpdate = (updates) => throw StateError('must not be called');
       await _openWorkspaceEditor(tester, rig);
 
+      await tester.ensureVisible(_saveButton);
+      await tester.pump();
       await tester.tap(_saveButton);
       await _settle(tester);
 
       expect(rig.api.putBodies, isEmpty);
       expect(find.text('Saved'), findsNothing);
+      expect(
+        find.text(AppLocalizationsEn().artworkEditNoChanges),
+        findsOneWidget,
+      );
       expect(find.byType(_ShellHost), findsOneWidget);
-      expect(_host(tester).stack, isEmpty);
+      expect(_host(tester).stack, hasLength(1));
       expect(tester.takeException(), isNull);
     });
 
@@ -490,8 +630,9 @@ void main() {
       );
       await _editTitle(tester, 'New title');
 
-      await tester.tap(_saveButton);
+      await tester.ensureVisible(_saveButton);
       await tester.pump();
+      await tester.tap(_saveButton);
       await tester.tap(_saveButton, warnIfMissed: false);
       await tester.pump();
       expect(rig.api.putBodies, hasLength(1));
@@ -508,6 +649,102 @@ void main() {
     });
 
     testWidgets(
+        'a refused coordinate save returns to Place and preserves every typed value',
+        (tester) async {
+      final rig = _Rig();
+      await _openWorkspaceEditor(tester, rig);
+      final l10n = AppLocalizationsEn();
+
+      await _enterField(tester, l10n.commonTitle, 'Typed title');
+      await _enterField(tester, l10n.commonDescription, 'Typed description');
+      await _enterField(tester, l10n.artworkEditArtistLabel, 'Typed artist');
+      final placeStep = find.byKey(const Key('creator_step_1'));
+      await tester.ensureVisible(placeStep);
+      await tester.pump();
+      await tester.tap(placeStep);
+      await tester.pump();
+      await _enterField(
+          tester, l10n.exhibitionCreatorLocationLabel, 'Typed place');
+      await _enterField(
+          tester, l10n.mapMarkerDialogLatitudeLabel, 'not-a-coordinate');
+      await _enterField(tester, l10n.mapMarkerDialogLongitudeLabel, '14.5');
+      final reviewStep = find.byKey(const Key('creator_step_2'));
+      await tester.ensureVisible(reviewStep);
+      await tester.pump();
+      await tester.tap(reviewStep);
+      await tester.pump();
+      await _enterField(
+          tester, l10n.mapMarkerDialogCategoryLabel, 'Typed category');
+      await _enterField(tester, l10n.artworkCreatorTags, 'first, second');
+
+      await tester.ensureVisible(_saveButton);
+      await tester.pump();
+      await tester.tap(_saveButton);
+      await _settle(tester);
+
+      expect(tester.widget<CreatorFrame>(find.byType(CreatorFrame)).current, 1);
+      expect(
+          find.text(l10n.artistCreatorInvalidCoordinatesToast), findsOneWidget);
+      expect(_fieldValue(tester, l10n.exhibitionCreatorLocationLabel),
+          'Typed place');
+      expect(_fieldValue(tester, l10n.mapMarkerDialogLatitudeLabel),
+          'not-a-coordinate');
+      expect(_fieldValue(tester, l10n.mapMarkerDialogLongitudeLabel), '14.5');
+
+      final basicsStep = find.byKey(const Key('creator_step_0'));
+      await tester.ensureVisible(basicsStep);
+      await tester.pump();
+      await tester.tap(basicsStep);
+      await tester.pump();
+      expect(_fieldValue(tester, l10n.commonTitle), 'Typed title');
+      expect(_fieldValue(tester, l10n.commonDescription), 'Typed description');
+      expect(_fieldValue(tester, l10n.artworkEditArtistLabel), 'Typed artist');
+
+      await tester.ensureVisible(reviewStep);
+      await tester.pump();
+      await tester.tap(reviewStep);
+      await tester.pump();
+      expect(_fieldValue(tester, l10n.mapMarkerDialogCategoryLabel),
+          'Typed category');
+      expect(_fieldValue(tester, l10n.artworkCreatorTags), 'first, second');
+      expect(rig.api.putBodies, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final step in [0, 1, 2]) {
+      testWidgets(
+          'a second Save while the first is running sends once from step ${step + 1}',
+          (tester) async {
+        final rig = _Rig();
+        final gate = Completer<Artwork?>();
+        rig.api.onUpdate = (updates) => gate.future;
+        await _openWorkspaceEditor(tester, rig);
+        await _editTitle(tester, 'New title');
+        if (step > 0) {
+          final stepButton = find.byKey(Key('creator_step_$step'));
+          await tester.ensureVisible(stepButton);
+          await tester.pump();
+          await tester.tap(stepButton);
+          await tester.pump();
+        }
+
+        await tester.ensureVisible(_saveButton);
+        await tester.pump();
+        await tester.tap(_saveButton);
+        await tester.tap(_saveButton, warnIfMissed: false);
+        await tester.pump();
+        expect(rig.api.putBodies, hasLength(1));
+
+        gate.complete(_artwork(title: 'New title'));
+        await _settle(tester);
+        expect(rig.api.putBodies, hasLength(1));
+        expect(rig.refresh.portfolioTriggers, 1);
+        expect(_host(tester).stack, isEmpty);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets(
         'leaving the editor while the save is in flight neither throws nor '
         'pops anything else, and the portfolio still learns of the edit',
         (tester) async {
@@ -517,6 +754,8 @@ void main() {
       await _openWorkspaceEditor(tester, rig);
       await _editTitle(tester, 'New title');
 
+      await tester.ensureVisible(_saveButton);
+      await tester.pump();
       await tester.tap(_saveButton);
       await tester.pump();
       _host(tester).removeTop(); // the user pressed Back mid-request
@@ -565,6 +804,8 @@ void main() {
       await _settle(tester);
       await _editTitle(tester, 'New title');
 
+      await tester.ensureVisible(_saveButton);
+      await tester.pump();
       await tester.tap(_saveButton);
       await _settle(tester);
 
@@ -577,6 +818,69 @@ void main() {
   });
 
   group('upload failures before the write', () {
+    testWidgets('turning AR off keeps hidden fields and omits them on save',
+        (tester) async {
+      final rig = _Rig();
+      rig.api.onUpdate = (updates) => _artwork(title: 'Edited but unsaved');
+      FilePicker.platform = _PickedFile();
+      await _openWorkspaceEditor(tester, rig);
+      await _editTitle(tester, 'Edited but unsaved');
+
+      final l10n = AppLocalizationsEn();
+      final continueButton = find.text(l10n.commonContinue);
+      for (var i = 0; i < 2; i++) {
+        await tester.ensureVisible(continueButton);
+        await tester.pump();
+        await tester.tap(continueButton);
+        await tester.pump();
+      }
+
+      final arOn = find.text(l10n.commonOn);
+      await tester.ensureVisible(arOn);
+      await tester.pump();
+      await tester.tap(arOn);
+      await tester.pump();
+
+      await _enterField(tester, l10n.arDetailScaleLabel, '2.5');
+      final selectModel = find.text(l10n.arCreateSelectModelButton);
+      await tester.ensureVisible(selectModel);
+      await tester.pump();
+      await tester.tap(selectModel);
+      await tester.pump();
+      expect(find.text('picked.glb'), findsOneWidget);
+
+      final arOff = find.text(l10n.commonOff);
+      await tester.ensureVisible(arOff);
+      await tester.pump();
+      await tester.tap(arOff);
+      await tester.pump();
+      expect(_field(l10n.arDetailScaleLabel), findsNothing);
+      expect(find.text(l10n.arDetailModelLabel), findsNothing);
+
+      await tester.ensureVisible(arOn);
+      await tester.pump();
+      await tester.tap(arOn);
+      await tester.pump();
+      expect(_fieldValue(tester, l10n.arDetailScaleLabel), '2.5');
+      expect(find.text('picked.glb'), findsOneWidget);
+
+      await tester.ensureVisible(arOff);
+      await tester.pump();
+      await tester.tap(arOff);
+      await tester.pump();
+      final save = _saveButton;
+      await tester.scrollUntilVisible(save, 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pump();
+      await tester.tap(save);
+      await _settle(tester);
+
+      expect(rig.api.putBodies, hasLength(1));
+      expect(rig.api.putBodies.single, {'title': 'Edited but unsaved'});
+      expect(rig.refresh.portfolioTriggers, 1);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
         'a cover upload that fails keeps the editor and the typed values and '
         'never issues the PUT', (tester) async {
@@ -586,8 +890,13 @@ void main() {
       await _openWorkspaceEditor(tester, rig);
       await _editTitle(tester, 'Edited but unsaved');
 
-      await tester.tap(find.text('Upload cover'));
+      final uploadCover = find.text('Upload cover');
+      await tester.ensureVisible(uploadCover);
+      await tester.pump();
+      await tester.tap(uploadCover);
       await _settle(tester);
+      await tester.ensureVisible(_saveButton);
+      await tester.pump();
       await tester.tap(_saveButton);
       await _settle(tester);
 
@@ -596,13 +905,192 @@ void main() {
       expect(find.byType(_ShellHost), findsOneWidget);
       // It failed at the upload, with a visible error, not at a validation.
       expect(
-        find.text(AppLocalizationsEn().commonActionFailedToast),
+        find.text(AppLocalizationsEn().artworkEditSaveFailed),
         findsOneWidget,
       );
       expect(find.text('Edited but unsaved'), findsOneWidget);
       expect(find.text('Saved'), findsNothing);
       expect(rig.refresh.portfolioTriggers, 0);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'a cover that finished uploading after another account signed in is '
+        'never written', (tester) async {
+      final rig = _Rig();
+      rig.api.onUpdate = (updates) => throw StateError('must not be called');
+      FilePicker.platform = _PickedFile();
+      final uploads = <Completer<Map<String, dynamic>>>[];
+      await _openWorkspaceEditor(tester, rig, editor: _heldEditor(uploads));
+      await _pickCoverAndSave(tester);
+      expect(uploads, hasLength(1));
+
+      AccountSessionFixture.start(accountId: 'user-2', wallet: '0xdef');
+      uploads.single.complete({'uploadedUrl': 'https://files.test/cover.png'});
+      await _settle(tester);
+
+      expect(rig.api.putBodies, isEmpty);
+      expect(find.text('Saved'), findsNothing);
+      expect(rig.refresh.portfolioTriggers, 0);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'another account gets neither the typed words nor the chosen cover',
+        (tester) async {
+      final rig = _Rig(api: _ReadingApi())..api.onGet = () => _artwork();
+      rig.api.onUpdate = (updates) => throw StateError('must not be called');
+      final picker = _HeldPicker();
+      FilePicker.platform = picker;
+      await _openWorkspaceEditor(tester, rig);
+      await _editTitle(tester, 'Words of the first person');
+
+      // A sign-out keeps the words for the same person's return.
+      AccountSessionFixture.end();
+      AccountIdentity.notifyListenersChanged();
+      await _settle(tester);
+      // A visitor may not edit, so the form is not shown to one.
+      expect(find.text('Words of the first person'), findsNothing);
+      AccountSessionFixture.start(accountId: 'user-1', wallet: _wallet);
+      rig.ownerIsHere();
+      await _settle(tester);
+      expect(find.text('Words of the first person'), findsOneWidget);
+
+      final uploadCover = find.text('Upload cover');
+      await tester.ensureVisible(uploadCover);
+      await tester.pump();
+      await tester.tap(uploadCover);
+      await tester.pump();
+      AccountSessionFixture.start(accountId: 'user-2', wallet: '0xdef');
+      AccountIdentity.notifyListenersChanged();
+      picker.answer.complete(await _PickedFile().pickFiles());
+      await _settle(tester);
+
+      expect(find.text('Words of the first person'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+
+      // Nor does the first person find them after somebody else was here.
+      AccountSessionFixture.start(accountId: 'user-1', wallet: _wallet);
+      AccountIdentity.notifyListenersChanged();
+      rig.ownerIsHere();
+      await _settle(tester);
+      expect(find.text('Words of the first person'), findsNothing);
+      expect(find.text('Original title'), findsWidgets);
+      expect(_unsaved(tester), isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'a private work is read again for its owner who signs out and back in',
+        (tester) async {
+      final rig = _Rig(api: _ReadingApi());
+      Artwork private() => _artwork().copyWith(isPublic: false);
+      rig.api.onGet = private;
+      rig.artworks.addOrUpdateArtwork(private());
+      await _openWorkspaceEditor(tester, rig);
+      await _editTitle(tester, 'Words before the sign-out');
+
+      // The read that the sign-out starts is still out when they are back.
+      final held = Completer<Artwork>();
+      rig.api.onGet = () => held.future;
+      AccountSessionFixture.end();
+      AccountIdentity.notifyListenersChanged();
+      await tester.pump();
+      await tester.pump();
+      rig.api.onGet = private;
+      AccountSessionFixture.start(accountId: 'user-1', wallet: _wallet);
+      rig.ownerIsHere();
+      await _settle(tester);
+      held.completeError(_http(404));
+      await _settle(tester);
+
+      expect(find.text('Words before the sign-out'), findsOneWidget);
+      expect(find.text(AppLocalizationsEn().commonDidNotLoad), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final model in <bool>[false, true]) {
+      testWidgets(
+          'a ${model ? 'model' : 'cover'} chosen before a sign-out does not '
+          'arrive after it', (tester) async {
+        final rig = _Rig(api: _ReadingApi())..api.onGet = () => _artwork();
+        final picker = _HeldPicker();
+        FilePicker.platform = picker;
+        await _openWorkspaceEditor(tester, rig);
+        if (model) {
+          final reviewStep = find.byKey(const Key('creator_step_2'));
+          await tester.ensureVisible(reviewStep);
+          await tester.pump();
+          await tester.tap(reviewStep);
+          await tester.pump();
+          final arOn = find.text(AppLocalizationsEn().commonOn);
+          await tester.ensureVisible(arOn);
+          await tester.pump();
+          await tester.tap(arOn);
+          await _settle(tester);
+        }
+        final pick = find.text(model
+            ? AppLocalizationsEn().arCreateSelectModelButton
+            : 'Upload cover');
+        await tester.ensureVisible(pick);
+        await tester.pump();
+        await tester.tap(pick);
+        await tester.pump();
+
+        AccountSessionFixture.end();
+        AccountIdentity.notifyListenersChanged();
+        picker.answer.complete(await _PickedFile()
+            .pickFiles(type: model ? FileType.custom : FileType.image));
+        await _settle(tester);
+
+        expect(find.textContaining('picked.'), findsNothing);
+        expect(
+            find.byWidgetPredicate(
+                (widget) => widget is Image && widget.image is MemoryImage),
+            findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('an upload that fails after the page was left is said once',
+        (tester) async {
+      final rig = _Rig();
+      rig.api.onUpdate = (updates) => throw StateError('must not be called');
+      FilePicker.platform = _PickedFile();
+      final uploads = <Completer<Map<String, dynamic>>>[];
+      await _openWorkspaceEditor(tester, rig, editor: _heldEditor(uploads));
+      await _pickCoverAndSave(tester);
+
+      _host(tester).removeTop();
+      await _settle(tester);
+      expect(find.byType(ArtworkEditScreen), findsNothing);
+      uploads.single.completeError(_http(503));
+      await _settle(tester);
+
+      expect(
+        find.text(AppLocalizationsEn().artworkEditSaveFailed),
+        findsOneWidget,
+      );
+      expect(rig.api.putBodies, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'words that are no coordinate are not lost without a question on a '
+        'work that has no place', (tester) async {
+      final rig = _Rig();
+      rig.artworks.addOrUpdateArtwork(_artwork(position: const LatLng(0, 0)));
+      await _openWorkspaceEditor(tester, rig);
+      expect(_unsaved(tester), isFalse);
+      final placeStep = find.byKey(const Key('creator_step_1'));
+      await tester.ensureVisible(placeStep);
+      await tester.pump();
+      await tester.tap(placeStep);
+      await tester.pump();
+      await _enterField(
+          tester, AppLocalizationsEn().mapMarkerDialogLatitudeLabel, 'abc');
+      expect(_unsaved(tester), isTrue);
     });
 
     testWidgets(
@@ -614,15 +1102,24 @@ void main() {
       await _openWorkspaceEditor(tester, rig);
       await _editTitle(tester, 'Edited but unsaved');
 
-      await tester.scrollUntilVisible(
-        find.byType(Switch),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(find.byType(Switch));
+      final reviewStep = find.byKey(const Key('creator_step_2'));
+      await tester.ensureVisible(reviewStep);
+      await tester.pump();
+      await tester.tap(reviewStep);
+      await tester.pump();
+      final arOn = find.text(AppLocalizationsEn().commonOn);
+      await tester.ensureVisible(arOn);
+      await tester.pump();
+      await tester.tap(arOn);
       await _settle(tester);
-      await tester.tap(find.byIcon(Icons.upload_file));
+      final modelUpload =
+          find.text(AppLocalizationsEn().arCreateSelectModelButton);
+      await tester.ensureVisible(modelUpload);
+      await tester.pump();
+      await tester.tap(modelUpload);
       await _settle(tester);
+      await tester.ensureVisible(_saveButton);
+      await tester.pump();
       await tester.tap(_saveButton);
       await _settle(tester);
 
@@ -631,7 +1128,7 @@ void main() {
       expect(find.byType(_ShellHost), findsOneWidget);
       // It failed at the upload, with a visible error, not at a validation.
       expect(
-        find.text(AppLocalizationsEn().commonActionFailedToast),
+        find.text(AppLocalizationsEn().artworkEditSaveFailed),
         findsOneWidget,
       );
       expect(find.text('Saved'), findsNothing);
@@ -657,7 +1154,11 @@ void main() {
       await openStandalone(tester, rig);
       await _editTitle(tester, 'New title');
 
-      await tester.tap(find.byTooltip('Save'));
+      final save = _saveButton;
+      await tester.scrollUntilVisible(save, 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pump();
+      await tester.tap(save);
       await _settle(tester);
 
       expect(find.byType(ArtworkEditScreen), findsNothing);
@@ -676,7 +1177,11 @@ void main() {
       await openStandalone(tester, rig);
       await _editTitle(tester, 'Edited but unsaved');
 
-      await tester.tap(find.byTooltip('Save'));
+      final save = _saveButton;
+      await tester.scrollUntilVisible(save, 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pump();
+      await tester.tap(save);
       await _settle(tester);
 
       expect(find.byType(ArtworkEditScreen), findsOneWidget);
@@ -697,7 +1202,11 @@ void main() {
       await _settle(tester);
       await _editTitle(tester, 'New title');
 
-      await tester.tap(find.byTooltip('Save'));
+      final save = _saveButton;
+      await tester.scrollUntilVisible(save, 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pump();
+      await tester.tap(save);
       await _settle(tester);
 
       expect(find.byType(ArtworkEditScreen), findsOneWidget);

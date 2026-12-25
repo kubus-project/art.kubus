@@ -10,6 +10,9 @@ class CreatorListRow extends StatelessWidget {
     required this.title,
     this.thumb,
     this.meta,
+    this.underTitle,
+    this.titleStyle,
+    this.wrapText = false,
     this.trailing = const <Widget>[],
     this.onTap,
   });
@@ -17,6 +20,9 @@ class CreatorListRow extends StatelessWidget {
   final String title;
   final Widget? thumb;
   final String? meta;
+  final Widget? underTitle;
+  final TextStyle? titleStyle;
+  final bool wrapText;
   final List<Widget> trailing;
   final VoidCallback? onTap;
 
@@ -29,15 +35,16 @@ class CreatorListRow extends StatelessWidget {
       children: [
         Text(
           title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: type.rowTitle,
+          maxLines: wrapText ? null : 2,
+          overflow: wrapText ? null : TextOverflow.ellipsis,
+          style: titleStyle ?? type.rowTitle,
         ),
+        if (underTitle != null) underTitle!,
         if (meta != null)
           Text(
             meta!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            maxLines: wrapText ? null : 1,
+            overflow: wrapText ? null : TextOverflow.ellipsis,
             style: type.small,
           ),
       ],

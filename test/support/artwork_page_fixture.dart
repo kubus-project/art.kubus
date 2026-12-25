@@ -13,6 +13,7 @@ import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/attendance_provider.dart';
 import 'package:art_kubus/providers/artwork_ar_config_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
@@ -481,6 +482,8 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
             create: (_) => ArtworkArConfigProvider()),
         ChangeNotifierProvider<AttendanceProvider>.value(value: attendance),
         ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+        ChangeNotifierProvider<NotificationProvider>(
+            create: (_) => NotificationProvider()),
         if (activationPromptProvider != null)
           ChangeNotifierProvider<ActivationPromptProvider>.value(
               value: activationPromptProvider),

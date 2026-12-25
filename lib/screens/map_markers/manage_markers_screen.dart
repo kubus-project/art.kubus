@@ -2,32 +2,58 @@ import 'dart:async';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
-import '../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/art_marker.dart';
 import '../../providers/marker_management_provider.dart';
-import '../../utils/design_tokens.dart';
-import '../../widgets/creator/creator_kit.dart';
-import '../../widgets/empty_state_card.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../utils/media_url_resolver.dart';
+import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/creator/flat/creator_fields.dart';
+import '../../widgets/creator/flat/creator_list_row.dart';
+import '../../widgets/creator/flat/unsaved_guard.dart';
+import '../../widgets/home/home_parts.dart';
+import '../../widgets/inline_loading.dart';
+import '../../widgets/map/map_record_drawing.dart';
+import '../../services/backend_api_service.dart';
+import '../../widgets/map/marker_model.dart';
+import '../../widgets/spatial/spatial_account_rebuild.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/common/kubus_title_ramp.dart';
+import '../desktop/desktop_shell_scope.dart';
 import 'marker_editor_screen.dart';
 import 'marker_editor_view.dart';
 
-class ManageMarkersScreen extends StatefulWidget {
-  /// When `true` the screen omits its own Scaffold / AppBar because the
-  /// surrounding shell (e.g. [DesktopSubScreen]) already provides one.
+class ManageMarkersScreen extends StatefulWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
+  /// When `true` the screen omits its own island because the desktop shell
+  /// already provides the upright navigation and its one Back.
   final bool embedded;
 
   const ManageMarkersScreen({super.key, this.embedded = false});
 
   @override
+  KubusPlace? get desktopPlace => KubusPlace.profile;
+
+  @override
   State<ManageMarkersScreen> createState() => _ManageMarkersScreenState();
 }
 
-class _ManageMarkersScreenState extends State<ManageMarkersScreen> {
+class _ManageMarkersScreenState extends State<ManageMarkersScreen>
+    with SpatialAccountRebuild<ManageMarkersScreen> {
+  String _account = BackendApiService().authAccountKey;
   final TextEditingController _searchController = TextEditingController();
   String? _selectedMarkerId;
   bool _creatingNew = false;
+  bool _switching = false;
+
+  /// Counts account changes: a choice made before one is not carried out
+  /// after it.
+  int _identityChanges = 0;
 
   @override
   void dispose() {
@@ -35,14 +61,53 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen> {
     super.dispose();
   }
 
-  void _selectMarker(ArtMarker marker) {
+  /// Whether the open editor may go, for the account that asked.
+  Future<bool> _mayLeaveEditor() async {
+    if (_switching) return false;
+    _switching = true;
+    final change = _identityChanges;
+    final leave = await CreatorUnsavedGuard.confirmLeave(
+      ModalRoute.of(context),
+    );
+    if (!mounted || change != _identityChanges) return false;
+    _switching = false;
+    return leave != false;
+  }
+
+  Future<void> _selectMarker(ArtMarker marker) async {
+    if (!_creatingNew && _selectedMarkerId == marker.id) return;
+    if (!await _mayLeaveEditor()) return;
     setState(() {
       _creatingNew = false;
       _selectedMarkerId = marker.id;
     });
   }
 
-  void _startCreate() {
+  /// What stood open belongs to the account that opened it.
+  @override
+  void onAccountIdentityChanged() {
+    final api = BackendApiService();
+    // The provider dropped the previous account's list. The page still stands
+    // here, so it asks for the new account's as soon as that session is held.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || api.hasPendingAccountSwitch) return;
+      unawaited(context.read<MarkerManagementProvider>().initialize());
+    });
+    if (api.isSessionOfAccount(_account)) return;
+    _identityChanges++;
+    _switching = false;
+    // The next account's list is not looked through with the last one's words.
+    _searchController.clear();
+    setState(() {
+      _account = api.pendingAuthAccountKey;
+      _creatingNew = false;
+      _selectedMarkerId = null;
+    });
+  }
+
+  Future<void> _startCreate() async {
+    if (_creatingNew) return;
+    if (!await _mayLeaveEditor()) return;
     setState(() {
       _creatingNew = true;
       _selectedMarkerId = null;
@@ -100,11 +165,6 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen> {
     }
   }
 
-  Color _statusColor(ColorScheme scheme, ArtMarker marker) {
-    if (!marker.isActive) return scheme.outline;
-    return marker.isPublic ? scheme.primary : scheme.secondary;
-  }
-
   bool _matchesQuery(ArtMarker marker, String query) {
     if (query.isEmpty) return true;
     final q = query.toLowerCase();
@@ -116,196 +176,318 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen> {
         subject.contains(q);
   }
 
+  Widget _markerDrawing(ArtMarker marker) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final model = MarkerModel.forMarker(marker);
+    final selected = marker.id == _selectedMarkerId && !_creatingNew;
+    final modelKey = model.image(selected: selected);
+    final cached = MarkerModelSheet.cached(dark);
+    if (cached != null) {
+      return ExcludeSemantics(child: cached.drawing(modelKey));
+    }
+
+    return FutureBuilder<MarkerModelSheet>(
+      future: MarkerModelSheet.load(dark),
+      builder: (context, snapshot) {
+        final sheet = snapshot.data ?? MarkerModelSheet.cached(dark);
+        if (sheet != null) {
+          return ExcludeSemantics(child: sheet.drawing(modelKey));
+        }
+        return ExcludeSemantics(
+          child: MapRecordDrawing(
+            type: marker.type,
+            recordId: marker.subjectId ?? marker.id,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _markerThumbnail(ArtMarker marker) {
+    final fallback = _markerDrawing(marker);
+    final imageUrl = MediaUrlResolver.resolveDisplayUrl(
+      marker.coverImageUrl,
+      maxWidth: 256,
+    );
+    if (imageUrl == null || imageUrl.isEmpty) return fallback;
+
+    return KubusCachedImage(
+      imageUrl: imageUrl,
+      width: 55,
+      height: 55,
+      fit: BoxFit.cover,
+      cacheVersion: KubusCachedImage.versionTokenFromDate(marker.updatedAt),
+      placeholderBuilder: (_) => fallback,
+      errorBuilder: (_, __, ___) => fallback,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final provider = context.watch<MarkerManagementProvider>();
-
     final isWide = widget.embedded || MediaQuery.of(context).size.width >= 980;
     final query = _searchController.text.trim();
     final markers = provider.markers
-        .where((m) => _matchesQuery(m, query))
+        .where((marker) => _matchesQuery(marker, query))
         .toList(growable: false);
 
     final selectedMarker = (!_creatingNew && _selectedMarkerId != null)
         ? provider.markers
-            .where((m) => m.id == _selectedMarkerId)
-            .cast<ArtMarker?>()
-            .firstOrNull
+                .where((marker) => marker.id == _selectedMarkerId)
+                .cast<ArtMarker?>()
+                .firstOrNull ??
+            provider.markerBeingDeleted(_selectedMarkerId)
         : null;
 
-    Widget buildList() {
-      if (provider.isLoading && provider.markers.isEmpty) {
-        return const Center(child: InlineLoading(width: 40, height: 40));
+    void startNewMarker() {
+      if (isWide) {
+        unawaited(_startCreate());
+      } else {
+        unawaited(_openMarkerEditorRoute(marker: null, isNew: true));
+      }
+    }
+
+    Widget buildMarkerRow(ArtMarker marker) {
+      final updated = marker.updatedAt ?? marker.createdAt;
+      final updatedLabel =
+          MaterialLocalizations.of(context).formatShortDate(updated);
+      final selected = marker.id == _selectedMarkerId && !_creatingNew;
+      final subjectLabel =
+          (marker.resolvedExhibitionSummary?.title ?? marker.subjectTitle ?? '')
+              .trim();
+      final largeText = MediaQuery.textScalerOf(context).scale(15) >= 30;
+      final row = CreatorListRow(
+        key: ValueKey<String>('manage-marker-row-${marker.id}'),
+        title: marker.name,
+        titleStyle: selected
+            ? KubusFamilyType.of(context)
+                .rowTitle
+                .copyWith(fontWeight: FontWeight.w800)
+            : null,
+        wrapText: true,
+        underTitle: largeText
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _statusLabel(l10n, marker),
+                    style: KubusFamilyType.of(context).smallStrong,
+                  ),
+                  Text(updatedLabel, style: KubusFamilyType.of(context).small),
+                ],
+              )
+            : null,
+        meta: [
+          _markerTypeLabel(l10n, marker.type),
+          if (subjectLabel.isNotEmpty) subjectLabel,
+        ].join(' · '),
+        thumb: _markerThumbnail(marker),
+        trailing: largeText
+            ? const <Widget>[]
+            : <Widget>[
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                    start: KubusSpace.s8,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 144),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          _statusLabel(l10n, marker),
+                          style: KubusFamilyType.of(context).smallStrong,
+                        ),
+                        Text(
+                          updatedLabel,
+                          style: KubusFamilyType.of(context).small,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+        onTap: () {
+          if (isWide) {
+            unawaited(_selectMarker(marker));
+          } else {
+            unawaited(_openMarkerEditorRoute(marker: marker, isNew: false));
+          }
+        },
+      );
+
+      return Semantics(
+        selected: selected,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              row,
+              if (selected)
+                PositionedDirectional(
+                  start: -KubusSpace.s13,
+                  top: KubusSpace.s8,
+                  child: SizedBox(
+                    width: 4,
+                    height: 55,
+                    child: ColoredBox(
+                      color: KubusFamilyColors.of(context).ink,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final hasOpenEditor = _creatingNew || selectedMarker != null;
+
+    Widget buildListBody() {
+      if (provider.isLoading &&
+          provider.markers.isEmpty &&
+          !provider.hasLoaded) {
+        return const Align(
+          alignment: AlignmentDirectional.topStart,
+          child: InlineLoading(width: 40, height: 40),
+        );
       }
 
-      if (provider.error != null && provider.markers.isEmpty) {
-        return Padding(
-          padding: const EdgeInsets.all(KubusSpacing.md),
-          child: EmptyStateCard(
-            icon: Icons.error_outline,
-            title: l10n.manageMarkersLoadFailedTitle,
-            description: l10n.manageMarkersLoadFailedSubtitle,
-            showAction: true,
-            actionLabel: l10n.manageMarkersRetryButton,
-            onAction: () => unawaited(provider.refresh(force: true)),
-          ),
+      if (provider.readFailed && provider.markers.isEmpty) {
+        return HomeMessage(
+          l10n.commonDidNotLoad,
+          retry: () => unawaited(provider.refresh(force: true)),
+        );
+      }
+
+      if (provider.markers.isEmpty && !provider.hasLoaded) {
+        return const Align(
+          alignment: AlignmentDirectional.topStart,
+          child: InlineLoading(width: 40, height: 40),
         );
       }
 
       if (provider.markers.isEmpty) {
-        return Padding(
-          padding: const EdgeInsets.all(KubusSpacing.md),
-          child: EmptyStateCard(
-            icon: Icons.place_outlined,
-            title: l10n.manageMarkersEmptyTitle,
-            description: l10n.manageMarkersEmptySubtitle,
-            showAction: true,
-            actionLabel: l10n.manageMarkersNewButton,
-            onAction: () {
-              if (isWide) {
-                _startCreate();
-              } else {
-                unawaited(
-                  _openMarkerEditorRoute(marker: null, isNew: true),
-                );
-              }
-            },
-          ),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.manageMarkersEmptyTitle,
+              style: KubusFamilyType.of(context).heading,
+            ),
+            const SizedBox(height: KubusSpace.s8),
+            Text(
+              l10n.manageMarkersEmptySubtitle,
+              style: KubusFamilyType.of(context).body,
+            ),
+          ],
         );
       }
 
-      return ListView.separated(
-        itemCount: markers.length + 1,
-        separatorBuilder: (_, __) =>
-            Divider(height: 1, color: scheme.outline.withValues(alpha: 0.12)),
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(KubusSpacing.md,
-                  KubusSpacing.md, KubusSpacing.md, KubusSpacing.md),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: CreatorSearchField(
-                      controller: _searchController,
-                      hint: l10n.manageMarkersSearchHint,
-                      onChanged: (_) => setState(() {}),
-                      onClear: () => setState(_searchController.clear),
-                    ),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (provider.readFailed) ...[
+            HomeMessage(
+              l10n.commonDidNotLoad,
+              retry: () => unawaited(provider.refresh(force: true)),
+            ),
+            const SizedBox(height: KubusSpace.s21),
+          ],
+          CreatorTextBox(
+            label: l10n.manageMarkersSearchHint,
+            controller: _searchController,
+            onChanged: (_) => setState(() {}),
+            suffix: _searchController.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: l10n.commonClear,
+                    onPressed: () => setState(_searchController.clear),
+                    icon: const KubusIcon(KubusGlyph.close),
                   ),
-                  const SizedBox(width: KubusSpacing.md),
-                  IconButton(
-                    tooltip: l10n.manageMarkersRefreshTooltip,
-                    onPressed: provider.isLoading
-                        ? null
-                        : () => unawaited(provider.refresh(force: true)),
-                    icon: const Icon(Icons.refresh),
+          ),
+          const SizedBox(height: KubusSpace.s13),
+          if (markers.isEmpty)
+            Text(
+              l10n.commonNoResultsFound,
+              style: KubusFamilyType.of(context).body,
+            )
+          else
+            for (final marker in markers) buildMarkerRow(marker),
+        ],
+      );
+    }
+
+    // While the first read failed, its own Retry is the only way to ask again.
+    final canRefresh = !provider.readFailed || provider.markers.isNotEmpty;
+
+    Widget buildListColumn() {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (isWide && hasOpenEditor) ...[
+            Text(
+              l10n.manageMarkersTitle,
+              style: KubusFamilyType.of(context).heading,
+            ),
+            const SizedBox(height: KubusSpace.s13),
+          ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (!isWide) ...[
+                if (canRefresh) ...[
+                  HomeSquare(
+                    KubusGlyph.refresh,
+                    l10n.manageMarkersRefreshTooltip,
+                    () => unawaited(provider.refresh(force: true)),
                   ),
-                  const SizedBox(width: KubusSpacing.xs),
-                  FilledButton.icon(
-                    onPressed: () {
-                      if (isWide) {
-                        _startCreate();
-                      } else {
-                        unawaited(
-                          _openMarkerEditorRoute(marker: null, isNew: true),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.add),
-                    label: Text(l10n.manageMarkersNewButton),
-                  ),
+                  const SizedBox(width: KubusSpace.s8),
                 ],
-              ),
-            );
-          }
-
-          final marker = markers[index - 1];
-          final statusColor = _statusColor(scheme, marker);
-          final updated = marker.updatedAt ?? marker.createdAt;
-          final updatedLabel =
-              MaterialLocalizations.of(context).formatShortDate(updated);
-          final selected = marker.id == _selectedMarkerId && !_creatingNew;
-          final subjectLabel = (marker.resolvedExhibitionSummary?.title ??
-                  marker.subjectTitle ??
-                  '')
-              .trim();
-
-          return ListTile(
-            selected: selected,
-            selectedTileColor: scheme.primary.withValues(alpha: 0.08),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(KubusRadius.sm),
-              side: selected
-                  ? BorderSide(color: scheme.primary.withValues(alpha: 0.35))
-                  : BorderSide.none,
-            ),
-            title: Text(
-              marker.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: KubusTextStyles.actionTileTitle,
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  [
-                    if (subjectLabel.isNotEmpty) subjectLabel,
-                    _markerTypeLabel(l10n, marker.type),
-                  ].join(' \u00b7 '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  '${marker.position.latitude.toStringAsFixed(4)}, ${marker.position.longitude.toStringAsFixed(4)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: KubusTextStyles.detailCaption.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.5),
+                Expanded(
+                  child: CreatorButton(
+                    label: l10n.manageMarkersNewButton,
+                    icon: KubusGlyph.add,
+                    onPressed: startNewMarker,
                   ),
                 ),
-              ],
-            ),
-            trailing: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                CreatorStatusBadge(
-                  label: _statusLabel(l10n, marker),
-                  color: statusColor,
-                ),
-                const SizedBox(height: KubusSpacing.xs),
-                Text(
-                  updatedLabel,
-                  style: KubusTextStyles.detailCaption.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.55),
+              ] else ...[
+                Expanded(
+                  child: CreatorButton(
+                    label: l10n.manageMarkersNewButton,
+                    icon: KubusGlyph.add,
+                    onPressed: startNewMarker,
                   ),
                 ),
+                const SizedBox(width: KubusSpace.s8),
+                if (canRefresh)
+                  HomeSquare(
+                    KubusGlyph.refresh,
+                    l10n.manageMarkersRefreshTooltip,
+                    () => unawaited(provider.refresh(force: true)),
+                  )
+                else
+                  // The button keeps its measure when the read comes back.
+                  const SizedBox(width: 48),
               ],
-            ),
-            onTap: () {
-              if (isWide) {
-                _selectMarker(marker);
-              } else {
-                unawaited(
-                  _openMarkerEditorRoute(marker: marker, isNew: false),
-                );
-              }
-            },
-          );
-        },
+            ],
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          buildListBody(),
+        ],
       );
     }
 
     Widget buildEditorPane() {
       if (_creatingNew) {
         return MarkerEditorView(
+          key: const ValueKey<String>('new-marker-editor'),
           marker: null,
           isNew: true,
-          showHeader: true,
+          hosted: true,
           onClose: () => setState(() => _creatingNew = false),
           onSaved: (saved) => setState(() {
             _creatingNew = false;
@@ -315,50 +497,53 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen> {
       }
 
       if (selectedMarker == null) {
-        return Padding(
-          padding: const EdgeInsets.all(KubusSpacing.md),
-          child: EmptyStateCard(
-            icon: Icons.place_outlined,
-            title: l10n.manageMarkersSelectTitle,
-            description: l10n.manageMarkersSelectSubtitle,
-          ),
+        if (provider.markers.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.manageMarkersSelectTitle,
+              style: KubusFamilyType.of(context).heading,
+            ),
+            const SizedBox(height: KubusSpace.s8),
+            Text(
+              l10n.manageMarkersSelectSubtitle,
+              style: KubusFamilyType.of(context).body,
+            ),
+          ],
         );
       }
 
       return MarkerEditorView(
+        key: ValueKey<String>(selectedMarker.id),
         marker: selectedMarker,
         isNew: false,
-        showHeader: true,
+        hosted: true,
         onClose: () => setState(() => _selectedMarkerId = null),
         onSaved: (_) => setState(() {}),
         onDeleted: () => setState(() => _selectedMarkerId = null),
       );
     }
 
-    final content = isWide
-        ? Row(
-            children: [
-              Flexible(
-                flex: 5,
-                child: buildList(),
-              ),
-              VerticalDivider(
-                  width: 1, color: scheme.outline.withValues(alpha: 0.12)),
-              Flexible(
-                flex: 4,
-                child: buildEditorPane(),
-              ),
-            ],
+    return KubusPage(
+      title: l10n.manageMarkersTitle,
+      slant: KubusSlant.rising,
+      place: KubusPlace.profile,
+      embedded: widget.embedded,
+      shellMenu: widget.embedded,
+      island: !widget.embedded,
+      showTitle: !hasOpenEditor,
+      holdSide: isWide,
+      side: isWide ? <Widget>[buildListColumn()] : const <Widget>[],
+      slivers: <Widget>[
+        if (isWide)
+          SliverFillRemaining(
+            hasScrollBody: true,
+            child: buildEditorPane(),
           )
-        : buildList();
-
-    if (widget.embedded) return CreatorGlassBody(child: content);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.manageMarkersTitle),
-      ),
-      body: content,
+        else
+          SliverToBoxAdapter(child: buildListColumn()),
+      ],
     );
   }
 }

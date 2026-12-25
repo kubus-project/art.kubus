@@ -1725,6 +1725,24 @@ abstract class AppLocalizations {
   /// **'Contribute to the public art map'**
   String get activationGateContributeTitle;
 
+  /// No description provided for @activationGateAddMarkerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a place to the map'**
+  String get activationGateAddMarkerTitle;
+
+  /// No description provided for @activationGateClaimMarkerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim this place'**
+  String get activationGateClaimMarkerTitle;
+
+  /// No description provided for @activationGateClaimInstitutionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim this institution'**
+  String get activationGateClaimInstitutionTitle;
+
   /// No description provided for @activationGateGenericTitle.
   ///
   /// In en, this message translates to:
@@ -8149,7 +8167,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapMarkerDialogNoSubjectsAvailable.
   ///
   /// In en, this message translates to:
-  /// **'No {subjectType} available. Create one first.'**
+  /// **'Nothing to link yet.'**
   String mapMarkerDialogNoSubjectsAvailable(Object subjectType);
 
   /// No description provided for @mapMarkerDialogMiscHint.
@@ -9565,7 +9583,7 @@ abstract class AppLocalizations {
   /// No description provided for @arCreateMarkerFailedToast.
   ///
   /// In en, this message translates to:
-  /// **'Failed to create AR marker. Please try again.'**
+  /// **'The AR marker was not created. Check your connection and that you can add one to this artwork, then try again.'**
   String get arCreateMarkerFailedToast;
 
   /// No description provided for @arShareText.
@@ -22496,7 +22514,7 @@ abstract class AppLocalizations {
   /// No description provided for @manageMarkersTitle.
   ///
   /// In en, this message translates to:
-  /// **'Manage markers'**
+  /// **'Markers'**
   String get manageMarkersTitle;
 
   /// No description provided for @manageMarkersCardSubtitle.
@@ -22516,6 +22534,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search markers'**
   String get manageMarkersSearchHint;
+
+  /// No description provided for @manageMarkersDrawingOnMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Drawing on the map'**
+  String get manageMarkersDrawingOnMap;
+
+  /// No description provided for @manageMarkersNotLinked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not linked. Choose one.'**
+  String get manageMarkersNotLinked;
+
+  /// No description provided for @manageMarkersDrawingNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Drawing {number}'**
+  String manageMarkersDrawingNumber(int number);
 
   /// No description provided for @manageMarkersRefreshTooltip.
   ///
@@ -22550,7 +22586,7 @@ abstract class AppLocalizations {
   /// No description provided for @manageMarkersEmptySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Create your first marker to place an AR experience on the map.'**
+  /// **'Put a work, a place or an event on the map.'**
   String get manageMarkersEmptySubtitle;
 
   /// No description provided for @manageMarkersSelectTitle.
@@ -32145,6 +32181,30 @@ abstract class AppLocalizations {
   /// **'Who made the artwork: a person, group or collective. This is not the uploader or the photographer. Leave blank if unknown.'**
   String get artworkEditArtistHelper;
 
+  /// No description provided for @artworkEditArtistLockedHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Locked while “I am the creator” is on. Turn it off to type a name.'**
+  String get artworkEditArtistLockedHelper;
+
+  /// No description provided for @artworkEditScaleInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the scale as a number, for example 1 or 0.5.'**
+  String get artworkEditScaleInvalid;
+
+  /// No description provided for @artworkEditNoChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing changed.'**
+  String get artworkEditNoChanges;
+
+  /// No description provided for @artworkEditSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your changes were not saved. Your text and files are still here. Try again.'**
+  String get artworkEditSaveFailed;
+
   /// No description provided for @artworkDraftArtistHelper.
   ///
   /// In en, this message translates to:
@@ -32778,7 +32838,7 @@ abstract class AppLocalizations {
   /// No description provided for @arMarkerManagerTitle.
   ///
   /// In en, this message translates to:
-  /// **'AR Marker'**
+  /// **'AR marker'**
   String get arMarkerManagerTitle;
 
   /// No description provided for @arMarkerManagerSubtitle.
@@ -32906,6 +32966,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AR setup saved.'**
   String get arMarkerManagerSavedToast;
+
+  /// No description provided for @arMarkerManagerSaveFailedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'The AR setup was not saved. Your selection is still here. Try again.'**
+  String get arMarkerManagerSaveFailedToast;
 
   /// No description provided for @promotionCheckoutOpenAppButton.
   ///

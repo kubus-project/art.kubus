@@ -591,6 +591,9 @@
   "activationGateFollowVenueTitle": "See this venue’s events in Following",
   "activationGateCommentTitle": "Join this discussion",
   "activationGateContributeTitle": "Contribute to the public art map",
+  "activationGateAddMarkerTitle": "Add a place to the map",
+  "activationGateClaimMarkerTitle": "Claim this place",
+  "activationGateClaimInstitutionTitle": "Claim this institution",
   "activationGateGenericTitle": "Create a free account to {action}",
   "@activationGateGenericTitle": {
     "placeholders": {
@@ -1913,7 +1916,7 @@
       "title": {}
     }
   },
-  "mapMarkerDialogNoSubjectsAvailable": "No {subjectType} available. Create one first.",
+  "mapMarkerDialogNoSubjectsAvailable": "Nothing to link yet.",
   "@mapMarkerDialogNoSubjectsAvailable": {
     "placeholders": {
       "subjectType": {}
@@ -2345,7 +2348,7 @@
   "arSelectedArtworkUnavailableToast": "Selected artwork is no longer available. Refresh data and try again.",
   "arUploadFailedToast": "Upload failed. Please try again.",
   "arMarkerCreatedSwitchToPlaceToast": "AR asset uploaded and marker created. Switching to Place mode.",
-  "arCreateMarkerFailedToast": "Failed to create AR marker. Please try again.",
+  "arCreateMarkerFailedToast": "The AR marker was not created. Check your connection and that you can add one to this artwork, then try again.",
   "arShareText": "Check out this artwork on art.kubus!\n\n\"{title}\"\nby {artist}\n\nAR layers are in development.",
   "@arShareText": {
     "placeholders": {
@@ -5684,16 +5687,20 @@
       "balance": {}
     }
   },
-  "manageMarkersTitle": "Manage markers",
+  "manageMarkersTitle": "Markers",
   "manageMarkersCardSubtitle": "Create, publish, and edit your map markers",
   "manageMarkersQuickActionSubtitle": "Create, publish, and edit markers",
   "manageMarkersSearchHint": "Search markers",
+  "manageMarkersDrawingOnMap": "Drawing on the map",
+  "manageMarkersNotLinked": "Not linked. Choose one.",
+  "manageMarkersDrawingNumber": "Drawing {number}",
+  "@manageMarkersDrawingNumber": {"placeholders": {"number": {"type": "int"}}},
   "manageMarkersRefreshTooltip": "Refresh",
   "manageMarkersStatusDraft": "Draft",
   "manageMarkersStatusPublic": "Public",
   "manageMarkersStatusPrivate": "Private",
   "manageMarkersEmptyTitle": "No markers yet",
-  "manageMarkersEmptySubtitle": "Create your first marker to place an AR experience on the map.",
+  "manageMarkersEmptySubtitle": "Put a work, a place or an event on the map.",
   "manageMarkersSelectTitle": "Select a marker",
   "manageMarkersSelectSubtitle": "Pick a marker from the list or create a new one.",
   "manageMarkersLoadFailedTitle": "Couldn't load markers",
@@ -8118,6 +8125,10 @@
   "daoTreasuryLedgerLabel": "Recorded treasury movements",
   "artworkEditArtistLabel": "Artist / author",
   "artworkEditArtistHelper": "Who made the artwork: a person, group or collective. This is not the uploader or the photographer. Leave blank if unknown.",
+  "artworkEditArtistLockedHelper": "Locked while “I am the creator” is on. Turn it off to type a name.",
+  "artworkEditScaleInvalid": "Enter the scale as a number, for example 1 or 0.5.",
+  "artworkEditNoChanges": "Nothing changed.",
+  "artworkEditSaveFailed": "Your changes were not saved. Your text and files are still here. Try again.",
   "artworkDraftArtistHelper": "Leave blank if the author is unknown.",
   "communitySearchTypeCollections": "Collections",
   "searchCollectionArtworkCount": "{count, plural, =1{1 artwork} other{{count} artworks}}",
@@ -8261,7 +8272,7 @@
   "contributionArtwork": "Add artwork",
   "contributionExhibition": "Add exhibition or event",
   "contributionApplication": "View application status",
-  "arMarkerManagerTitle": "AR Marker",
+  "arMarkerManagerTitle": "AR marker",
   "arMarkerManagerSubtitle": "Set up a printable marker so people can scan and unlock the AR experience.",
   "arMarkerManagerOnlyPngToast": "Only PNG markers are supported.",
   "arMarkerManagerSquareRequiredToast": "Marker must be square (width == height).",
@@ -8317,6 +8328,7 @@
   "arMarkerManagerPreviewTitle": "Preview",
   "arMarkerManagerDownloadButton": "Download marker",
   "arMarkerManagerSavedToast": "AR setup saved.",
+  "arMarkerManagerSaveFailedToast": "The AR setup was not saved. Your selection is still here. Try again.",
   "promotionCheckoutOpenAppButton": "Open app",
   "arCreateArtworkLocationMarkerTitle": "Create artwork location marker",
   "mnemonicRevealCopyUnavailableToast": "Unable to copy the recovery phrase on this device.",
