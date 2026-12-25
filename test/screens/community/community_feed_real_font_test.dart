@@ -32,6 +32,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/community/community_feed_header.dart';
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
@@ -369,10 +370,14 @@ void main() {
           section == 'art' ? l10n.communityArtTab : l10n.communityGroupsTab));
       await _land(tester);
       final head = tester.getRect(find.byType(CommunityFeedHeader)).bottom;
+      // Groups open with their search field. Art opens with the line that says
+      // where it looks: the chosen section already carries the word "Art".
       final first = tester
-          .getRect(find.text(section == 'art'
-              ? l10n.communityArtDiscoveryTitle
-              : l10n.communityGroupsDirectoryTitle))
+          .getRect(section == 'art'
+              ? find.widgetWithText(
+                  HomeLink, l10n.communityArtDiscoveryUseMyLocation)
+              : find.byKey(
+                  const ValueKey<String>('community-group-search-field')))
           .top;
       expect(first - head, inInclusiveRange(34 - 0.01, 35));
       // What closes a line ends on the column's right edge here too.
@@ -814,15 +819,14 @@ void main() {
                   .read<CommunityHubProvider>()
                   .loadGroups(refresh: true, loadMore: false));
               await _land(tester);
-              expect(find.text(l10n.communityGroupsRefreshFailedToast),
-                  findsOneWidget);
+              expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
               expect(find.text('Wall readers'), findsWidgets);
             } else if (pending != null) {
               await tester.enterText(find.byType(TextField), 'mura');
               await _land(tester);
               expect(find.text('mura'), findsOneWidget);
             } else {
-              expect(find.text(l10n.communityGroupsLoadFailed), findsOneWidget);
+              expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
               expect(find.text(l10n.communityGroupsEmptyTitle), findsNothing);
             }
           } else if (state.startsWith('comments')) {
@@ -970,7 +974,11 @@ void main() {
           locale: locale,
         );
         await _land(tester);
-        expect(find.byType(EmptyStateCard), findsOneWidget);
+        // One plain line, no card: this reader starts on For you (Discover).
+        final l10n =
+            AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+        expect(find.byType(EmptyStateCard), findsNothing);
+        expect(find.text(l10n.communityDiscoverEmptyTitle), findsOneWidget);
         await _write(output!, name, tester, errors);
         await _close(tester);
       });

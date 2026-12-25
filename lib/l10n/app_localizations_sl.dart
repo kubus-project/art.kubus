@@ -10604,7 +10604,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonOwner => 'Lastnik';
 
   @override
-  String get commonJoined => 'Pridružen';
+  String get commonJoined => 'V skupini';
 
   @override
   String get commonJoin => 'Pridruži se';
@@ -10930,6 +10930,9 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get communityFeedEmptyDescription =>
       'Sledi ustvarjalcem, institucijam in skupinam, da vidiš njihove posodobitve.';
+
+  @override
+  String get communityUpdatesSignIn => 'Prijavi se, da vidiš svoje novosti.';
 
   @override
   String get communityDiscoverEmptyTitle => 'Za zdaj ni nič za odkriti';
@@ -15029,7 +15032,11 @@ class AppLocalizationsSl extends AppLocalizations {
   String get groupFeedSignInToPostLabel => 'Prijavi se za objavo.';
 
   @override
-  String get groupFeedJoinToPostLabel => 'Pridruži se tej skupini za objavo.';
+  String get communityOfflinePosting => 'Nisi na spletu. Objava ostane tukaj.';
+
+  @override
+  String get groupFeedJoinToPostLabel =>
+      'Pridruži se skupini, da lahko objavljaš.';
 
   @override
   String get analyticsDisabledTitle => 'Analitika onemogočena';
@@ -18700,6 +18707,19 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get peopleRoleInstitution => 'Institucija';
+
+  @override
+  String profilePeopleNotPublic(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count profilov ni javnih.',
+      few: '$count profili niso javni.',
+      two: '$count profila nista javna.',
+      one: '$count profil ni javen.',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get peopleVerifiedLabel => 'Preverjeno';

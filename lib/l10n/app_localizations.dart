@@ -18621,6 +18621,12 @@ abstract class AppLocalizations {
   /// **'Follow artists, institutions, and groups to see updates here.'**
   String get communityFeedEmptyDescription;
 
+  /// No description provided for @communityUpdatesSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to see your updates.'**
+  String get communityUpdatesSignIn;
+
   /// No description provided for @communityDiscoverEmptyTitle.
   ///
   /// In en, this message translates to:
@@ -25601,6 +25607,12 @@ abstract class AppLocalizations {
   /// **'Sign in to post.'**
   String get groupFeedSignInToPostLabel;
 
+  /// No description provided for @communityOfflinePosting.
+  ///
+  /// In en, this message translates to:
+  /// **'You are offline. Your post stays here.'**
+  String get communityOfflinePosting;
+
   /// No description provided for @groupFeedJoinToPostLabel.
   ///
   /// In en, this message translates to:
@@ -31807,6 +31819,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Institution'**
   String get peopleRoleInstitution;
+
+  /// No description provided for @profilePeopleNotPublic.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} profile is not public.} other{{count} profiles are not public.}}'**
+  String profilePeopleNotPublic(int count);
 
   /// No description provided for @peopleVerifiedLabel.
   ///

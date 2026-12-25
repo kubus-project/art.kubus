@@ -5,6 +5,7 @@ import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/user_service.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/profile/profile_people_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -279,7 +280,7 @@ void main() {
           of: find.text('Maja'),
           matching: find.byType(ProfilePersonRow),
         ),
-        matching: find.byType(OutlinedButton),
+        matching: find.byType(HomeLink),
       ),
       findsNothing,
     );
@@ -309,10 +310,10 @@ void main() {
       entries: const [_ana],
       loader: () async => {_ana.wallet},
     );
-    final toggle = find.widgetWithText(OutlinedButton, 'Following');
+    final toggle = find.widgetWithText(HomeLink, 'Following');
     expect(tester.getSize(toggle).height, greaterThanOrEqualTo(44));
     expect(
-      tester.getSemantics(toggle),
+      tester.getSemantics(find.bySemanticsLabel('Follow Ana Kovač')),
       isSemantics(
         label: 'Follow Ana Kovač',
         isButton: true,

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:art_kubus/screens/community/profile_people_screen.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -422,13 +424,22 @@ void main() {
         expect(count, findsOneWidget);
         await tester.tap(count);
         await tester.pumpAndSettle();
-        final sheet = find.byType(BottomSheet);
-        expect(sheet, findsOneWidget,
+        // The list is a page of its own now, with the word as its title.
+        final page = find.byType(ProfilePeopleScreen);
+        expect(page, findsOneWidget,
             reason: 'Opening $label must show its people list');
-        expect(find.descendant(of: sheet, matching: find.textContaining(label)),
-            findsOneWidget);
-        await tester.tap(find.byTooltip('Close'));
+        expect(
+          find.descendant(
+            of: page,
+            matching: find.byWidgetPredicate(
+              (widget) => widget is KubusSquareTitle && widget.title == label,
+            ),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('page_back')));
         await tester.pumpAndSettle();
+        expect(page, findsNothing);
       }
       expect(peopleRequests, {'followers', 'following'});
     });

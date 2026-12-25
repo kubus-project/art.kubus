@@ -8,6 +8,7 @@ import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/models/community_group.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/profile_package.dart';
 import 'package:art_kubus/models/user.dart';
@@ -15,14 +16,18 @@ import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/providers/app_mode_provider.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
+import 'package:art_kubus/providers/community_hub_provider.dart';
+import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/presence_provider.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
+import 'package:art_kubus/screens/community/group_feed_screen.dart';
 import 'package:art_kubus/screens/community/profile_posts_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
@@ -32,6 +37,8 @@ import 'package:art_kubus/widgets/community/community_feed_header.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/community_group_card.dart';
+import 'package:art_kubus/widgets/community/community_art_discovery_feed.dart';
+import 'package:art_kubus/widgets/common/artwork_wall.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart' show HomeLink;
@@ -40,6 +47,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -181,9 +189,7 @@ Map<String, Object?> _feedPostVariant(String kind) {
   final post = _feedPostJson('community-s2-$kind', 1);
   switch (kind) {
     case 'one-picture':
-      post['mediaUrls'] = <String>[
-        'https://api.kubus.site/uploads/tall.png',
-      ];
+      post['mediaUrls'] = <String>['https://api.kubus.site/uploads/tall.png'];
       break;
     case 'several-pictures':
       post['mediaUrls'] = <String>[
@@ -199,9 +205,7 @@ Map<String, Object?> _feedPostVariant(String kind) {
       post['originalPost'] = <String, Object?>{
         ..._feedPostJson('community-s2-original', 2),
         'content': 'The light finally reached the far wall at six.',
-        'mediaUrls': <String>[
-          'https://api.kubus.site/uploads/tall.png',
-        ],
+        'mediaUrls': <String>['https://api.kubus.site/uploads/tall.png'],
       };
       break;
     case 'venue':
@@ -307,12 +311,142 @@ class _FeedApi {
         'data': <String, Object?>{'posts': <String, Object?>{}},
       });
     }
-    return _json(<String, Object?>{
-      'success': true,
-      'data': <Object?>[],
-    });
+    return _json(<String, Object?>{'success': true, 'data': <Object?>[]});
   }
 }
+
+class _GroupFrameHub extends CommunityHubProvider {
+  _GroupFrameHub({
+    required this.group,
+    required this.posts,
+    this.failure,
+  });
+
+  final CommunityGroupSummary group;
+  final List<CommunityPost> posts;
+  String? failure;
+  var loadMoreCalls = 0;
+
+  @override
+  List<CommunityGroupSummary> get groups => <CommunityGroupSummary>[group];
+
+  @override
+  String? get groupsError => null;
+
+  @override
+  bool get groupsInitialized => true;
+
+  @override
+  bool get hasMoreGroups => false;
+
+  @override
+  void showDirectory() {}
+
+  @override
+  List<CommunityPost> visibleGroupPosts(
+    String id, {
+    CommunityInteractionsProvider? interactions,
+  }) =>
+      posts;
+
+  @override
+  bool groupPostsLoading(String id) => false;
+
+  @override
+  bool groupPostsHasMore(String id) => false;
+
+  @override
+  String? groupPostsError(String id) => failure;
+
+  @override
+  Future<void> loadGroupPosts(
+    String id, {
+    required bool loadMore,
+    bool refresh = false,
+  }) async {
+    if (loadMore) loadMoreCalls++;
+    failure = null;
+    notifyListeners();
+  }
+}
+
+CommunityGroupSummary _groupFrameSummary({
+  bool isPublic = true,
+  bool isMember = false,
+  String name = 'Atelier',
+}) =>
+    CommunityGroupSummary(
+      id: 'community-s4-group',
+      name: name,
+      description: 'A place to make, share, and learn together.',
+      coverImage: 'https://api.kubus.site/uploads/detail.png',
+      isPublic: isPublic,
+      ownerWallet: 'group-owner',
+      memberCount: 3,
+      isMember: isMember,
+      isOwner: false,
+    );
+
+Future<void> _pumpGroupFrame(
+  WidgetTester tester, {
+  required Size size,
+  required Locale locale,
+  required Brightness brightness,
+  required String state,
+  String groupName = 'Atelier',
+}) async {
+  final isPrivate = state == 'private';
+  final isMember = state == 'member' || state == 'empty' || state == 'failed';
+  final group = _groupFrameSummary(
+    isPublic: !isPrivate,
+    isMember: isMember,
+    name: groupName,
+  );
+  final hub = _GroupFrameHub(
+    group: group,
+    posts: state == 'member' || state == 'visitor'
+        ? <CommunityPost>[_post()]
+        : const <CommunityPost>[],
+    failure: state == 'failed' ? 'private response detail' : null,
+  );
+  addTearDown(hub.dispose);
+  final screen = GroupFeedScreen(group: group);
+  final l10n = lookupAppLocalizations(locale);
+  // A failing expect while the harness holds FlutterError.onError hangs.
+  final handler = FlutterError.onError;
+  final errors = await pumpProductSurface(
+    tester,
+    size: size,
+    locale: locale,
+    brightness: brightness,
+    textScale: size.width == 320 ? 2 : 1,
+    signedInProfile: isMember ? qaOwner() : null,
+    extraProviders: <SingleChildWidget>[
+      ChangeNotifierProvider<CommunityHubProvider>.value(value: hub),
+    ],
+    child: Builder(
+      builder: (context) => Scaffold(
+        backgroundColor: KubusColorRoles.of(context).ground,
+        body: size.width >= 1200
+            ? _desktop(
+                screen,
+                title: group.isPublic ? group.name : l10n.commonGroup,
+              )
+            : screen,
+      ),
+    ),
+    settle: Duration.zero,
+  );
+  FlutterError.onError = handler;
+  expect(errors, isEmpty);
+  await _pumpFrames(tester);
+  await _precacheVisibleImages(tester);
+  expect(tester.takeException(), isNull);
+}
+
+/// A page title is painted by [KubusSquareTitle], not set as Text.
+Finder _paintedTitle(String title) => find.byWidgetPredicate(
+    (widget) => widget is KubusSquareTitle && widget.title == title);
 
 class _FallbackAppModeProvider extends AppModeProvider {
   bool _isFallback = false;
@@ -372,9 +506,7 @@ Future<void> _pumpFeed(
         ChangeNotifierProvider(create: (_) => ActivationPromptProvider()),
         ChangeNotifierProvider(create: (_) => PublicEntityTakeoverProvider()),
         if (appMode != null)
-          ChangeNotifierProvider<AppModeProvider>.value(
-            value: appMode,
-          ),
+          ChangeNotifierProvider<AppModeProvider>.value(value: appMode),
       ],
       settle: Duration.zero,
     );
@@ -758,32 +890,175 @@ UserProfile _ownerProfile() => UserProfile(
 Future<void> _refreshArtDiscovery(
   CommunityArtDiscoveryProvider provider,
 ) async {
-  await provider.refresh(ArtDiscoverySources(
-    artFeed: (latitude, longitude, radius, {int limit = 30}) async =>
-        const <CommunityPost>[],
-    publicPosts: ({int limit = 30}) async => <CommunityPost>[
-      CommunityPost(
-        id: 'community-s2-art-post',
-        authorName: 'Ana Umetnica',
-        content: 'A new work beside the river.',
-        timestamp: DateTime.utc(2026, 12, 12, 12),
-        mediaUrls: const <String>[
-          'https://api.kubus.site/uploads/wide.png',
-        ],
-        tags: const <String>['river'],
-        category: 'art_drop',
-      ),
-    ],
-    artworks: () async => const <Artwork>[],
-    exhibitions: (location, radius) async => const <Exhibition>[],
-    signals: () async => ArtDiscoverySignals.none,
+  await provider.refresh(
+    ArtDiscoverySources(
+      artFeed: (latitude, longitude, radius, {int limit = 30}) async =>
+          const <CommunityPost>[],
+      publicPosts: ({int limit = 30}) async => <CommunityPost>[
+        CommunityPost(
+          id: 'community-s2-art-post',
+          authorName: 'Ana Umetnica',
+          content: 'A new work beside the river.',
+          timestamp: DateTime.utc(2026, 12, 12, 12),
+          mediaUrls: const <String>['https://api.kubus.site/uploads/wide.png'],
+          tags: const <String>['river'],
+          category: 'art_drop',
+        ),
+      ],
+      artworks: () async => const <Artwork>[],
+      exhibitions: (location, radius) async => const <Exhibition>[],
+      signals: () async => ArtDiscoverySignals.none,
+      selectedArea: () => null,
+      mapCenter: () => null,
+      deviceLocation: ({required bool prompt}) async => null,
+      savedLocation: () async => null,
+      saveLocation: (location) async {},
+      now: () => DateTime.utc(2026, 12, 24),
+    ),
+  );
+}
+
+Future<CommunityArtDiscoveryProvider> _s3ArtDiscovery({
+  bool withLocation = true,
+  bool withPictures = true,
+  bool withWorks = true,
+  int workCount = 2,
+  bool withExhibition = true,
+  bool withPost = true,
+  bool failed = false,
+}) async {
+  final provider = CommunityArtDiscoveryProvider();
+  final location = withLocation
+      ? const ArtDiscoveryLocation(
+          latitude: 46.05,
+          longitude: 14.51,
+          source: ArtDiscoveryLocationSource.mapCenter,
+        )
+      : null;
+  _s3Sources[provider] = ArtDiscoverySources(
+    artFeed: (latitude, longitude, radius, {int limit = 30}) async {
+      if (failed) throw StateError('art feed unavailable');
+      return const <CommunityPost>[];
+    },
+    publicPosts: ({int limit = 30}) async {
+      if (failed) throw StateError('public posts unavailable');
+      if (!withPost) return const <CommunityPost>[];
+      return <CommunityPost>[
+        CommunityPost(
+          id: 'community-s3-post',
+          authorName: 'Ana Umetnica',
+          content: 'A new work beside the river.',
+          timestamp: DateTime.utc(2026, 12, 24, 12),
+          tags: const <String>['river'],
+          category: 'art_drop',
+        ),
+      ];
+    },
+    artworks: () async {
+      if (failed) throw StateError('artworks unavailable');
+      if (!withWorks) return const <Artwork>[];
+      return <Artwork>[
+        for (var index = 0; index < workCount; index++)
+          Artwork(
+            id: 'community-s3-work-$index',
+            title: const [
+              'Light over water',
+              'A room for rain',
+              'Between two banks',
+            ][index],
+            artist: const ['Mira Novak', 'Tomaž Zupan', 'Nika Kranjc'][index],
+            description: '',
+            imageUrl: withPictures
+                ? 'https://api.kubus.site/uploads/artwork.png'
+                : '',
+            position: LatLng(46.051 + index * 0.001, 14.51),
+            rewards: 0,
+            createdAt: DateTime.utc(2026, 12, 24, 12),
+          ),
+      ];
+    },
+    exhibitions: (area, radius) async {
+      if (failed) throw StateError('exhibitions unavailable');
+      if (!withExhibition) return const <Exhibition>[];
+      return <Exhibition>[
+        Exhibition(
+          id: 'community-s3-exhibition',
+          title: 'River rooms',
+          status: 'published',
+          coverUrl: withPictures
+              ? 'https://api.kubus.site/uploads/exhibition.png'
+              : null,
+          locationName: 'Cukrarna',
+          startsAt: DateTime.utc(2026, 12, 20),
+          endsAt: DateTime.utc(2027, 1, 20),
+          createdAt: DateTime.utc(2026, 12, 20),
+        ),
+      ];
+    },
+    signals: () async {
+      if (failed) throw StateError('signals unavailable');
+      return ArtDiscoverySignals.none;
+    },
     selectedArea: () => null,
-    mapCenter: () => null,
+    mapCenter: () => location,
     deviceLocation: ({required bool prompt}) async => null,
     savedLocation: () async => null,
     saveLocation: (location) async {},
-    now: () => DateTime.utc(2026, 12, 24),
-  ));
+    now: () => DateTime.utc(2026, 12, 24, 13),
+  );
+  return provider;
+}
+
+/// What each S3 provider reads. It is read after the page is mounted: signing
+/// in the test person starts a new session, which empties the provider.
+final Expando<ArtDiscoverySources> _s3Sources = Expando<ArtDiscoverySources>();
+
+Future<void> _pumpS3ArtTab(
+  WidgetTester tester,
+  CommunityArtDiscoveryProvider discovery, {
+  required Size size,
+  Locale locale = const Locale('en'),
+  Brightness brightness = Brightness.light,
+  double textScale = 1,
+}) async {
+  final api = _FeedApi(posts: const <Map<String, Object?>>[]);
+  await _pumpFeed(
+    tester,
+    api,
+    size: size,
+    locale: locale,
+    brightness: brightness,
+    textScale: textScale,
+    discovery: discovery,
+  );
+  await _selectSection(tester, api, section: 'art');
+  await discovery.refresh(_s3Sources[discovery]!);
+  await _pumpFrames(tester);
+  await _precacheVisibleImages(tester);
+  expect(tester.takeException(), isNull);
+}
+
+Finder _artScrollable() => find
+    .descendant(
+      of: find.byType(CommunityArtDiscoveryFeed),
+      matching: find.byType(Scrollable),
+    )
+    .first;
+
+Future<void> _scrollArtTo(WidgetTester tester, Finder target) async {
+  await tester.scrollUntilVisible(target, 200, scrollable: _artScrollable());
+  await Scrollable.ensureVisible(tester.element(target), alignment: 0.4);
+  await _pumpFrames(tester);
+  await _precacheVisibleImages(tester);
+}
+
+Future<void> _scrollArtToEnd(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.drag(_artScrollable(), const Offset(0, -600));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  await _pumpFrames(tester);
+  await _precacheVisibleImages(tester);
 }
 
 Future<void> _capture(
@@ -836,14 +1111,20 @@ void main() {
       'detail.png',
       await _pictures.imageBytes(width: 720, height: 540),
     );
+    _pictures.registerImage(
+      'artwork.png',
+      await _pictures.imageBytes(width: 720, height: 900),
+    );
+    _pictures.registerImage(
+      'exhibition.png',
+      await _pictures.imageBytes(width: 720, height: 540),
+    );
     Directory(folder).createSync(recursive: true);
   });
   setUp(() async {
     final fallback = PublicFallbackService();
     await fallback.resetForTesting();
-    fallback.bindHttpClient(
-      MockClient((_) async => http.Response('', 503)),
-    );
+    fallback.bindHttpClient(MockClient((_) async => http.Response('', 503)));
     AccountIdentity.resetForTesting();
     AccountIdentity.notifyListenersChanged();
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
@@ -887,10 +1168,16 @@ void main() {
       );
       final context = tester.element(find.byType(CommunityPostCard));
       final l10n = AppLocalizations.of(context)!;
-      expect(find.text('3'), findsOneWidget,
-          reason: 'the comment action uses the server count');
-      expect(find.text(l10n.commonCommentsCount(3)), findsOneWidget,
-          reason: 'Replies uses the same server count');
+      expect(
+        find.text('3'),
+        findsOneWidget,
+        reason: 'the comment action uses the server count',
+      );
+      expect(
+        find.text(l10n.commonCommentsCount(3)),
+        findsOneWidget,
+        reason: 'Replies uses the same server count',
+      );
       await _capture(tester, folder, 'post-$name', size);
     });
   }
@@ -903,11 +1190,7 @@ void main() {
           final size = Size(width, width >= 1200 ? 900 : 844);
           final api = _FeedApi();
           await _pumpFeed(tester, api, size: size);
-          await _selectFeedTab(
-            tester,
-            api: api,
-            following: following,
-          );
+          await _selectFeedTab(tester, api: api, following: following);
           await _capture(
             tester,
             folder,
@@ -928,9 +1211,9 @@ void main() {
   ]) {
     _communityVisualTest('S2 post fixture: $kind', (tester) async {
       const size = Size(390, 844);
-      final api = _FeedApi(posts: <Map<String, Object?>>[
-        _feedPostVariant(kind),
-      ]);
+      final api = _FeedApi(
+        posts: <Map<String, Object?>>[_feedPostVariant(kind)],
+      );
       final imageRequestsBefore = _pictures.requests;
       await _pumpFeed(tester, api, size: size);
       if (kind == 'text-only') {
@@ -961,8 +1244,9 @@ void main() {
     });
   }
 
-  _communityVisualTest('S2 Groups and Art show their returned rows',
-      (tester) async {
+  _communityVisualTest('S2 Groups and Art show their returned rows', (
+    tester,
+  ) async {
     const size = Size(390, 844);
     final api = _FeedApi();
     final discovery = CommunityArtDiscoveryProvider();
@@ -973,10 +1257,7 @@ void main() {
     expect(find.text('River walkers'), findsOneWidget);
     final groupCard = find.byType(CommunityGroupCard);
     expect(groupCard, findsOneWidget);
-    for (final glyph in [
-      KubusGlyph.add,
-      KubusGlyph.comment,
-    ]) {
+    for (final glyph in [KubusGlyph.add]) {
       expect(
         find.descendant(
           of: groupCard,
@@ -1005,9 +1286,277 @@ void main() {
     await _capture(tester, folder, 'feed-art-390-en-light', size);
   });
 
+  const artViews = <(String, Size, Locale, Brightness)>[
+    ('390-en-light', Size(390, 844), Locale('en'), Brightness.light),
+    ('390-en-dark', Size(390, 844), Locale('en'), Brightness.dark),
+    ('390-sl-light', Size(390, 844), Locale('sl'), Brightness.light),
+    ('390-sl-dark', Size(390, 844), Locale('sl'), Brightness.dark),
+    ('1440-en-light', Size(1440, 900), Locale('en'), Brightness.light),
+    ('1440-en-dark', Size(1440, 900), Locale('en'), Brightness.dark),
+    ('1440-sl-light', Size(1440, 900), Locale('sl'), Brightness.light),
+    ('1440-sl-dark', Size(1440, 900), Locale('sl'), Brightness.dark),
+  ];
+  for (final (name, size, locale, brightness) in artViews) {
+    _communityVisualTest('S3 Art wall $name', (tester) async {
+      final discovery = await _s3ArtDiscovery(
+        workCount: size.width >= 1200 ? 3 : 2,
+      );
+      addTearDown(discovery.dispose);
+      await _pumpS3ArtTab(
+        tester,
+        discovery,
+        size: size,
+        locale: locale,
+        brightness: brightness,
+      );
+
+      expect(find.byType(ArtworkWall), findsOneWidget);
+      final wall = tester.getRect(find.byType(ArtworkWall));
+      expect(
+        ArtworkWall.columnsFor(wall.width),
+        size.width >= 1200 ? 3 : 2,
+        reason: 'the shared wall uses the accepted phone or desktop geometry',
+      );
+      expect(find.text('Light over water'), findsOneWidget);
+      expect(find.text('Mira Novak'), findsOneWidget);
+      if (size.width >= 1200) {
+        // One reading column: the wall stands on the edge of the post's words.
+        expect(
+          wall.left,
+          tester.getRect(find.text('A new work beside the river.')).left,
+        );
+      }
+      await _capture(tester, folder, 'art-$name', size);
+
+      // The ranked rows follow the wall, below the first screen.
+      await _scrollArtTo(tester, find.text('River rooms'));
+      expect(find.text('River rooms'), findsOneWidget);
+      await _capture(tester, folder, 'art-$name-exhibition', size);
+      await _scrollArtTo(tester, find.text('A new work beside the river.'));
+      expect(find.text('A new work beside the river.'), findsOneWidget);
+      await _scrollArtToEnd(tester);
+      await _capture(tester, folder, 'art-$name-end', size);
+    });
+  }
+
+  _communityVisualTest('S3 Art without artwork pictures uses wall drawings', (
+    tester,
+  ) async {
+    const size = Size(390, 844);
+    final discovery = await _s3ArtDiscovery(withPictures: false);
+    addTearDown(discovery.dispose);
+    await _pumpS3ArtTab(tester, discovery, size: size);
+    expect(
+      find.byKey(
+        const ValueKey<String>(
+          'artwork-wall-drawing:community-s3-work-0:light',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey<String>(
+          'artwork-wall-drawing:community-s3-work-1:light',
+        ),
+      ),
+      findsOneWidget,
+    );
+    await _capture(tester, folder, 'art-no-pictures', size);
+  });
+
+  _communityVisualTest('S3 Art failed and empty states', (tester) async {
+    const size = Size(390, 844);
+    final failed = await _s3ArtDiscovery(failed: true);
+    addTearDown(failed.dispose);
+    await _pumpS3ArtTab(tester, failed, size: size);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(CommunityArtDiscoveryFeed)),
+    )!;
+    expect(failed.error, isNotNull);
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    await _capture(tester, folder, 'art-failed', size);
+
+    final empty = await _s3ArtDiscovery(
+      withWorks: false,
+      withExhibition: false,
+      withPost: false,
+    );
+    addTearDown(empty.dispose);
+    await _pumpS3ArtTab(tester, empty, size: size);
+    expect(empty.error, isNull);
+    expect(find.text(l10n.communityArtDiscoveryEmptyTitle), findsOneWidget);
+    expect(find.text(l10n.commonRefresh), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsNothing);
+    await _capture(tester, folder, 'art-empty', size);
+  });
+
+  _communityVisualTest('S3 Art without a location offers the location action', (
+    tester,
+  ) async {
+    const size = Size(390, 844);
+    final discovery = await _s3ArtDiscovery(withLocation: false);
+    addTearDown(discovery.dispose);
+    await _pumpS3ArtTab(tester, discovery, size: size);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(CommunityArtDiscoveryFeed)),
+    )!;
+    expect(discovery.location, isNull);
+    expect(find.text(l10n.communityArtDiscoverySubtitlePublic), findsOneWidget);
+    expect(find.text(l10n.communityArtDiscoveryUseMyLocation), findsOneWidget);
+    await _capture(tester, folder, 'art-no-location', size);
+  });
+
+  _communityVisualTest('S3 Art at 320 with Slovene text at 2.0', (
+    tester,
+  ) async {
+    const size = Size(320, 844);
+    final discovery = await _s3ArtDiscovery();
+    addTearDown(discovery.dispose);
+    await _pumpS3ArtTab(
+      tester,
+      discovery,
+      size: size,
+      locale: const Locale('sl'),
+      textScale: 2,
+    );
+    await _capture(tester, folder, 'art-320-sl-2x', size);
+    await _scrollArtTo(tester, find.byType(ArtworkWall));
+    expect(
+      ArtworkWall.columnsFor(
+        tester.getRect(find.byType(ArtworkWall)).width,
+        textScale: 2,
+      ),
+      1,
+    );
+    expect(tester.takeException(), isNull);
+    await _capture(tester, folder, 'art-320-sl-2x-wall', size);
+    await _scrollArtTo(tester, find.text('River rooms'));
+    await _capture(tester, folder, 'art-320-sl-2x-exhibition', size);
+    await _scrollArtToEnd(tester);
+    expect(tester.takeException(), isNull);
+    await _capture(tester, folder, 'art-320-sl-2x-end', size);
+  });
+
+  for (final (view, size, locale, brightness) in views) {
+    _communityVisualTest('S4 Groups directory frame $view', (tester) async {
+      final api = _FeedApi();
+      await _pumpFeed(
+        tester,
+        api,
+        size: size,
+        locale: locale,
+        brightness: brightness,
+      );
+      if (size.width >= 1200) {
+        // The desktop page reads the directory with its sidebar, so the tab
+        // may have nothing left to ask.
+        final l10n = lookupAppLocalizations(locale);
+        await tester.tap(find.text(l10n.desktopCommunityTabGroups).first);
+        for (var i = 0;
+            i < 200 && find.byType(CommunityGroupCard).evaluate().isEmpty;
+            i++) {
+          await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 5)));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        await _pumpFrames(tester);
+        await _precacheVisibleImages(tester);
+      } else {
+        await _selectSection(tester, api, section: 'groups');
+      }
+      expect(find.byType(CommunityGroupCard), findsOneWidget);
+      await _capture(tester, folder, 's4-directory-$view', size);
+    });
+
+    for (final state in const <String>[
+      'member',
+      'visitor',
+      'private',
+      'empty',
+      'failed',
+    ]) {
+      _communityVisualTest('S4 group $state frame $view', (tester) async {
+        await _pumpGroupFrame(
+          tester,
+          size: size,
+          locale: locale,
+          brightness: brightness,
+          state: state,
+        );
+        final groupName = _paintedTitle('Atelier');
+        if (state == 'private') {
+          expect(groupName, findsNothing);
+          expect(find.text('Atelier'), findsNothing);
+          expect(
+              find.text(lookupAppLocalizations(locale)
+                  .communityCreateGroupPrivateHint),
+              findsOneWidget);
+        } else {
+          expect(groupName, findsOneWidget);
+        }
+        if (state == 'failed') {
+          expect(find.text(lookupAppLocalizations(locale).commonDidNotLoad),
+              findsOneWidget);
+          expect(find.text(lookupAppLocalizations(locale).commonRetry),
+              findsOneWidget);
+        }
+        await _capture(tester, folder, 's4-group-$state-$view', size);
+      });
+    }
+
+    _communityVisualTest('S4 long group name frame $view', (tester) async {
+      const name = 'Atelier in the old riverside halls';
+      await _pumpGroupFrame(
+        tester,
+        size: size,
+        locale: locale,
+        brightness: brightness,
+        state: 'member',
+        groupName: name,
+      );
+      expect(_paintedTitle(name), findsOneWidget);
+      await _capture(tester, folder, 's4-group-long-name-$view', size);
+    });
+  }
+
+  _communityVisualTest('S4 directory at 320px with 2x Slovene text',
+      (tester) async {
+    const size = Size(320, 844);
+    final api = _FeedApi();
+    await _pumpFeed(
+      tester,
+      api,
+      size: size,
+      locale: const Locale('sl'),
+      brightness: Brightness.dark,
+      textScale: 2,
+    );
+    await _selectSection(tester, api, section: 'groups');
+    await _capture(tester, folder, 's4-directory-320-sl-2x-dark', size);
+  });
+
+  _communityVisualTest('S4 group at 320px with a long name and 2x Slovene text',
+      (tester) async {
+    const size = Size(320, 844);
+    const name = 'Atelier in the old riverside halls';
+    await _pumpGroupFrame(
+      tester,
+      size: size,
+      locale: const Locale('sl'),
+      brightness: Brightness.dark,
+      state: 'member',
+      groupName: name,
+    );
+    expect(_paintedTitle(name), findsOneWidget);
+    await _capture(tester, folder, 's4-group-long-name-320-sl-2x-dark', size);
+  });
+
   for (final brightness in Brightness.values) {
-    _communityVisualTest('S2 Slovene ${brightness.name} feed frame',
-        (tester) async {
+    _communityVisualTest('S2 Slovene ${brightness.name} feed frame', (
+      tester,
+    ) async {
       const size = Size(390, 844);
       await _pumpFeed(
         tester,
@@ -1036,8 +1585,9 @@ void main() {
     await _capture(tester, folder, 'feed-for-you-390-en-dark', size);
   });
 
-  _communityVisualTest('S2 narrow Slovene feed at 2.0 text scale',
-      (tester) async {
+  _communityVisualTest('S2 narrow Slovene feed at 2.0 text scale', (
+    tester,
+  ) async {
     const size = Size(320, 844);
     await _pumpFeed(
       tester,
@@ -1087,8 +1637,9 @@ void main() {
     }
   });
 
-  _communityVisualTest('S2 feed loading, empty and failed frames',
-      (tester) async {
+  _communityVisualTest('S2 feed loading, empty and failed frames', (
+    tester,
+  ) async {
     const size = Size(390, 844);
     final pending = _FeedApi()..pendingPosts = Completer<void>();
     final pendingRead = pending.pendingPosts!;
@@ -1113,13 +1664,7 @@ void main() {
     expect(find.byType(CommunityPostCard), findsWidgets);
 
     final empty = _FeedApi(posts: <Map<String, Object?>>[]);
-    await _pumpFeed(
-      tester,
-      empty,
-      size: size,
-      guest: true,
-      selectForYou: true,
-    );
+    await _pumpFeed(tester, empty, size: size, guest: true, selectForYou: true);
     expect(find.byType(CommunityPostCard), findsNothing);
     final l10n = AppLocalizations.of(
       tester.element(find.byType(CommunityFeedSections)),
@@ -1158,10 +1703,12 @@ void main() {
     await _pumpFrames(tester);
     expect(find.byType(CommunityPostCard), findsWidgets);
     expect(
-      find.text(AppLocalizations.of(
-        tester.element(find.byType(CommunityFeedSections)),
-      )!
-          .commonOffline),
+      find.text(
+        AppLocalizations.of(
+          tester.element(find.byType(CommunityFeedSections)),
+        )!
+            .commonOffline,
+      ),
       findsOneWidget,
     );
     await _capture(tester, folder, 'feed-offline', size);
@@ -1173,8 +1720,9 @@ void main() {
     await _capture(tester, folder, 'feed-guest', size);
   });
 
-  _communityVisualTest('S2 feed search and buffered new-post banner frames',
-      (tester) async {
+  _communityVisualTest('S2 feed search and buffered new-post banner frames', (
+    tester,
+  ) async {
     const size = Size(390, 844);
     await _pumpFeed(tester, _FeedApi(), size: size);
     final l10n = AppLocalizations.of(
@@ -1241,8 +1789,9 @@ void main() {
   });
 
   for (final status in const [503, 404]) {
-    _communityVisualTest(status == 404 ? 'post gone' : 'post failed',
-        (tester) async {
+    _communityVisualTest(status == 404 ? 'post gone' : 'post failed', (
+      tester,
+    ) async {
       const size = Size(390, 844);
       final api = _PostApi()..postStatus = status;
       await _pumpPost(tester, api, size: size);
@@ -1339,13 +1888,19 @@ void main() {
       );
       expect(find.byType(CommunityPostCard), findsOneWidget);
       if (width < 1200) {
-        expect(card.flatFeed, isTrue,
-            reason: 'the phone history uses the flat Feed row');
+        expect(
+          card.flatFeed,
+          isTrue,
+          reason: 'the phone history uses the flat Feed row',
+        );
         final media = tester.getRect(find.byType(CommunityPostMediaCarousel));
         final heading = tester.getRect(find.text('Posts'));
         expect(heading.left, closeTo(21, .01));
-        expect(media.left, closeTo(heading.left, .01),
-            reason: 'the posts stand under the name');
+        expect(
+          media.left,
+          closeTo(heading.left, .01),
+          reason: 'the posts stand under the name',
+        );
         expect(width - media.right, closeTo(21, .01));
       }
       if (width >= 1200) {
@@ -1362,10 +1917,16 @@ void main() {
           findsOneWidget,
           reason: 'the standalone person post page paints its family ground',
         );
-        expect(find.byKey(const Key('page_back')), findsOneWidget,
-            reason: 'the shell owns the one Back control');
-        expect(find.byType(AppBar), findsNothing,
-            reason: 'the page does not add a second Back row');
+        expect(
+          find.byKey(const Key('page_back')),
+          findsOneWidget,
+          reason: 'the shell owns the one Back control',
+        );
+        expect(
+          find.byType(AppBar),
+          findsNothing,
+          reason: 'the page does not add a second Back row',
+        );
         final frame = tester.getRect(
           find.byKey(const ValueKey<String>('profile-posts-page-frame')),
         );

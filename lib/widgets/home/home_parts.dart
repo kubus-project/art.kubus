@@ -85,7 +85,11 @@ class HomeLink extends StatelessWidget {
     final removes =
         destructive ? KubusColorRoles.of(context).destructive : null;
     Widget child = ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+        // With an icon the target is 44 px wide with the icon and its gap, so
+        // a short word is not pushed away from its icon.
+        constraints: BoxConstraints(
+            minHeight: 44,
+            minWidth: icon == null ? 44 : 44 - 20 - KubusSpace.s8),
         child: Align(
             widthFactor: 1,
             heightFactor: 1,
@@ -197,8 +201,16 @@ class HomeHeading extends StatelessWidget {
 
 class HomePhoto extends StatelessWidget {
   const HomePhoto(this.url,
-      {super.key, this.programme, this.recordId, this.artwork = false});
+      {super.key,
+      this.programme,
+      this.recordId,
+      this.artwork = false,
+      this.glyph});
   final String? url;
+
+  /// What stands on the empty square of a thing that has no picture and no
+  /// drawing of its own, such as a group.
+  final KubusGlyph? glyph;
 
   /// A work: without a picture it shows the drawing of its own page.
   final bool artwork;
@@ -213,7 +225,12 @@ class HomePhoto extends StatelessWidget {
             ? LayoutBuilder(
                 builder: (_, box) => ArtworkCoverFallback(
                     recordId: recordId, small: box.biggest.shortestSide <= 72))
-            : ColoredBox(color: KubusFamilyColors.of(context).offset);
+            : ColoredBox(
+                color: KubusFamilyColors.of(context).offset,
+                child: glyph == null
+                    ? null
+                    : Center(child: KubusIcon(glyph!, size: 24)),
+              );
     if (src == null || src.isEmpty) return blank;
     return Image.network(src,
         fit: BoxFit.cover,

@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/community_group.dart';
 import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/community/community_group_card.dart';
 import 'package:art_kubus/widgets/community/community_group_sections.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -85,6 +88,9 @@ MockClient _api({int joinStatus = 200, Map<String, Object?>? joinBody}) {
 /// The Groups list as the mobile tab builds it: the sections widget with a card
 /// whose Join action goes through the real hub. A failed join is caught here
 /// as the screen's handler does, so the list keeps its last state.
+String _facts(int members) =>
+    '${_l10n.commonPublic} · ${_l10n.commonMembersCount(members)}';
+
 Widget _host(CommunityHubProvider hub) {
   return ChangeNotifierProvider<CommunityHubProvider>.value(
     value: hub,
@@ -102,14 +108,11 @@ Widget _host(CommunityHubProvider hub) {
                 discoverableGroups: hub.discoverableGroups,
                 cardBuilder: (group) => CommunityGroupCard(
                   group: group,
-                  accentColor: Colors.teal,
-                  variant: CommunityGroupCardVariant.mobile,
                   onOpenGroupFeed: () {},
                   onToggleMembership: () {
                     unawaited(
                         hub.joinGroup(group.id).catchError((Object _) {}));
                   },
-                  timeAgoBuilder: (_) => '',
                 ),
               ),
             ],
@@ -163,9 +166,138 @@ void main() {
     expect(find.text(_l10n.commonJoined), findsOneWidget);
   });
 
+  testWidgets('group rows use the Slovene plural for member counts',
+      (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('sl'));
+    final groups = <CommunityGroupSummary>[
+      for (final count in const <int>[1, 2, 3, 5])
+        CommunityGroupSummary(
+          id: 'group-$count',
+          name: 'Group $count',
+          isPublic: true,
+          ownerWallet: '',
+          memberCount: count,
+          isMember: false,
+          isOwner: false,
+        ),
+    ];
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('sl'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: ListView(
+          children: [
+            for (final group in groups)
+              CommunityGroupCard(
+                group: group,
+                onOpenGroupFeed: () {},
+                onToggleMembership: () {},
+              ),
+          ],
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    for (final count in const <int>[1, 2, 3, 5]) {
+      expect(
+        find.textContaining(l10n.commonMembersCount(count)),
+        findsOneWidget,
+      );
+    }
+  });
+
+  testWidgets('a member reads what is new, a visitor what the group is about',
+      (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    CommunityGroupSummary group(String id,
+            {required bool member, String? about, String? said}) =>
+        CommunityGroupSummary(
+          id: id,
+          name: id,
+          description: about,
+          isPublic: true,
+          ownerWallet: '',
+          memberCount: 3,
+          isMember: member,
+          isOwner: false,
+          latestPost: said == null
+              ? null
+              : GroupPostPreview(
+                  id: 'post-$id',
+                  content: said,
+                  createdAt: DateTime.now().subtract(const Duration(days: 2)),
+                ),
+        );
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: ListView(children: [
+          for (final row in [
+            group('member', member: true, about: 'About one', said: 'New one'),
+            group('visitor',
+                member: false, about: 'About two', said: 'New two'),
+            group('quiet', member: true, about: 'About three'),
+            group('unsaid', member: false, said: 'New four'),
+          ])
+            CommunityGroupCard(
+              group: row,
+              onOpenGroupFeed: () {},
+              onToggleMembership: () {},
+            ),
+        ]),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final ago = l10n.commonTimeAgoDays(2);
+    expect(find.text('$ago · New one'), findsOneWidget);
+    expect(find.text('About one'), findsNothing);
+    expect(find.text('About two'), findsOneWidget);
+    expect(find.textContaining('New two'), findsNothing);
+    expect(find.text('About three'), findsOneWidget);
+    expect(find.text('$ago · New four'), findsOneWidget);
+    // The picture stands beside the name, however long the words under it.
+    expect(
+      tester.getTopLeft(find.byType(HomePhoto).first).dy,
+      moreOrLessEquals(tester.getTopLeft(find.text('member')).dy, epsilon: 4),
+    );
+  });
+
+  testWidgets('an unknown member count is left out of the group row',
+      (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: CommunityGroupCard(
+          group: CommunityGroupSummary(
+            id: 'group-unknown-count',
+            name: 'Group without a count',
+            isPublic: true,
+            ownerWallet: '',
+            memberCount: 0,
+            isMember: false,
+            isOwner: false,
+          ),
+          onOpenGroupFeed: () {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.commonPublic), findsOneWidget);
+    expect(find.text(l10n.commonMembersCount(0)), findsNothing);
+  });
+
   testWidgets(
-      'the phone group card is flat: no chip, tile, border or radius, and its '
-      'actions are 48 px links', (tester) async {
+      'the phone group row is flat with one open target and a 44 px membership link',
+      (tester) async {
     final hub = await loadedHub(_api());
     addTearDown(hub.dispose);
     await tester.pumpWidget(_host(hub));
@@ -188,20 +320,16 @@ void main() {
       expect(decoration.borderRadius, isNull, reason: '$decoration');
       expect(decoration.gradient, isNull);
     }
-    // Every action keeps its place and a 48 px target.
-    for (final label in [
-      _l10n.commonJoin,
-      _l10n.commonJoined,
-      _l10n.communityOpenGroupFeedButton,
-    ]) {
-      final action = find.ancestor(
-        of: find.text(label).first,
-        matching: find.byType(TextButton),
-      );
-      expect(action, findsWidgets, reason: label);
-      expect(tester.getSize(action.first).height, greaterThanOrEqualTo(48),
-          reason: label);
+    final membershipLinks = find.descendant(
+      of: cards,
+      matching: find.byType(HomeLink),
+    );
+    expect(membershipLinks, findsNWidgets(2));
+    for (final link in tester.widgetList<HomeLink>(membershipLinks)) {
+      expect(
+          tester.getSize(find.byWidget(link)).height, greaterThanOrEqualTo(44));
     }
+    expect(find.text(_l10n.communityOpenGroupFeedButton), findsNothing);
     // Names are list heads, 17/600, under section heads of 21/800 (contract
     // 4.2): 21 px to the first name, 34 px above the second head.
     final yours = find.text(_l10n.communityGroupsJoinedSectionTitle);
@@ -219,19 +347,14 @@ void main() {
         tester.getTopLeft(find.text('Group g-joined')).dy -
             tester.getBottomLeft(yours).dy,
         21);
-    final joinedOpenLink = find
-        .ancestor(
-          of: find.text(_l10n.communityOpenGroupFeedButton).first,
-          matching: find.byType(TextButton),
-        )
-        .first;
+    final lastJoinedRow = find.byWidgetPredicate((widget) =>
+        widget is KubusPressable && widget.label.startsWith('Group g-joined,'));
     expect(
-        tester.getTopLeft(discover).dy -
-            tester.getBottomLeft(joinedOpenLink).dy,
+        tester.getTopLeft(discover).dy - tester.getBottomLeft(lastJoinedRow).dy,
         34);
-    // The plain facts stay readable on their own.
-    expect(find.text(_l10n.commonPublic), findsWidgets);
-    expect(find.textContaining('member'), findsWidgets);
+    // The plain facts stay readable, one line under each name.
+    expect(find.text(_facts(5)), findsOneWidget);
+    expect(find.text(_facts(3)), findsOneWidget);
   });
 
   testWidgets(
@@ -256,6 +379,14 @@ void main() {
       expect(
           spokenNode(tester, RegExp('^$name')).label, isNot(contains(other)));
     }
+    expectSpokenButton(tester, RegExp('^Group g-open,'));
+    expectSpokenButton(tester, 'Join Group g-open');
+    expectInOrder(await tabOrder(tester, 4), <Pattern>[
+      RegExp('^Group g-joined,'),
+      'Joined Group g-joined',
+      RegExp('^Group g-open,'),
+      'Join Group g-open',
+    ]);
     semantics.dispose();
   });
 
@@ -296,8 +427,8 @@ void main() {
     expect(find.text(_l10n.communityGroupsDiscoverSectionTitle), findsNothing);
     expect(find.text(_l10n.commonJoin), findsNothing);
     expect(find.text(_l10n.commonJoined), findsNWidgets(2));
-    expect(find.text(_l10n.commonMembersCount(4)), findsOneWidget);
-    expect(find.text(_l10n.commonMembersCount(5)), findsOneWidget);
+    expect(find.text(_facts(4)), findsOneWidget);
+    expect(find.text(_facts(5)), findsOneWidget);
   });
 
   testWidgets(
@@ -317,6 +448,6 @@ void main() {
     expect(
         find.text(_l10n.communityGroupsDiscoverSectionTitle), findsOneWidget);
     expect(find.text(_l10n.commonJoin), findsOneWidget);
-    expect(find.text(_l10n.commonMembersCount(3)), findsOneWidget);
+    expect(find.text(_facts(3)), findsOneWidget);
   });
 }

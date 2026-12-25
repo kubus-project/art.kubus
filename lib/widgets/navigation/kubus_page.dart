@@ -51,6 +51,7 @@ class KubusPage extends StatefulWidget {
     this.embedded = false,
     this.appBar,
     this.holdSide = false,
+    this.contentReach = 0,
     this.island = true,
     this.showBack = true,
     this.backHeld = false,
@@ -108,6 +109,11 @@ class KubusPage extends StatefulWidget {
   /// On desktop the title and [side] keep their place while the content
   /// scrolls: for a page that shows the chosen item beside its list.
   final bool holdSide;
+
+  /// The content starts this far left of its column, for rows whose own
+  /// targets reach out of it (a flat post's action row). The page's other
+  /// parts then step back in by the same amount.
+  final double contentReach;
 
   /// Off for a focused task (account entry), where a phone then has Back
   /// alone, and where the providers the island reads are missing.
@@ -396,7 +402,9 @@ class KubusPage extends StatefulWidget {
           )
         : null;
     final content = SliverPadding(
-      padding: EdgeInsets.only(left: split ? 0 : readingX, right: grid.gutter),
+      padding: EdgeInsets.only(
+          left: split ? 0 : math.max(0, readingX - contentReach),
+          right: grid.gutter),
       sliver: SliverMainAxisGroup(key: contentKey, slivers: slivers),
     );
     final room = SliverToBoxAdapter(child: SizedBox(height: bottom));
@@ -411,7 +419,7 @@ class KubusPage extends StatefulWidget {
     final sideBlock = Padding(
       padding: EdgeInsets.only(
         left: grid.titleX - hang,
-        right: grid.gap - hang,
+        right: math.max(0, grid.gap - hang - contentReach),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -430,7 +438,7 @@ class KubusPage extends StatefulWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            width: grid.readingX,
+            width: grid.readingX - contentReach,
             child: SingleChildScrollView(
               padding: EdgeInsets.only(top: top, bottom: bottom),
               child: sideBlock,
@@ -458,7 +466,7 @@ class KubusPage extends StatefulWidget {
           SliverCrossAxisGroup(
             slivers: [
               SliverConstrainedCrossAxis(
-                maxExtent: grid.readingX,
+                maxExtent: grid.readingX - contentReach,
                 sliver: SliverToBoxAdapter(child: sideBlock),
               ),
               SliverCrossAxisExpanded(flex: 1, sliver: content),

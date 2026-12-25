@@ -2,6 +2,7 @@ import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/common/artwork_wall.dart';
+import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +54,21 @@ void main() {
     // The third work stands under the first one, the fourth under the second.
     expect(_at(tester, 2).dx, 0);
     expect(_at(tester, 3).dy, lessThan(_at(tester, 2).dy));
+  });
+
+  testWidgets('a narrower picture starts on the line of its caption',
+      (tester) async {
+    await _pump(
+      tester,
+      const ArtworkWall(items: [
+        ArtworkWallItem(
+            id: 'w0', title: 'Work', imageUrl: 'https://example.test/a.png'),
+      ]),
+    );
+    final picture =
+        tester.widget<KubusCachedImage>(find.byType(KubusCachedImage));
+    expect(picture.fit, BoxFit.contain);
+    expect(picture.alignment, Alignment.bottomLeft);
   });
 
   testWidgets('desktop: four columns stepping down 21', (tester) async {

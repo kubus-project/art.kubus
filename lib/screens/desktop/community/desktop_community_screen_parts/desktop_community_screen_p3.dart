@@ -817,22 +817,16 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
 
   void _openGroupFromPost(CommunityGroupReference group) {
     final summary = communityGroupSummaryFromReference(group);
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      shellScope.pushScreen(
-        DesktopSubScreen(
-          title: summary.isPublic
-              ? summary.name
-              : AppLocalizations.of(context)!.commonGroup,
-          child: GroupFeedScreen.inShell(context, summary),
-        ),
-      );
-      return;
-    }
-    Navigator.push(
+    final l10n = AppLocalizations.of(context)!;
+    unawaited(openInShell(
       context,
-      MaterialPageRoute(builder: (_) => GroupFeedScreen(group: summary)),
-    );
+      title: summary.isPublic && summary.name.trim().isNotEmpty
+          ? summary.name.trim()
+          : l10n.commonGroup,
+      page: GroupFeedScreen.inShell(context, summary),
+      phonePage: GroupFeedScreen(group: summary),
+      phonePageOwnsIsland: true,
+    ));
   }
 
   void _handleRepostTap(CommunityPost post) {

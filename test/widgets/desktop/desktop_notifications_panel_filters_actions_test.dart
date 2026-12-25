@@ -1,4 +1,5 @@
 import 'package:art_kubus/models/recent_activity.dart';
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/utils/notification_activity_filter.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/screens/home_updates_screen.dart';
@@ -15,6 +16,9 @@ class _Recent extends RecentActivityProvider {
 
   @override
   bool get isLoading => false;
+
+  @override
+  bool get initialized => true;
 
   @override
   String? get error => null;
@@ -74,6 +78,18 @@ void main() {
     final errors = await pumpProductSurface(
       tester,
       child: const HomeUpdatesScreen(),
+      // Updates belong to an account: a guest sees the way to sign in instead.
+      signedInProfile: UserProfile(
+        id: 'profile-updates-owner',
+        userId: 'updates-owner',
+        walletAddress: '',
+        username: 'updates-owner',
+        displayName: 'Updates owner',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      ),
       extraProviders: [
         ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
       ],

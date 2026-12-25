@@ -10,68 +10,15 @@ const WidgetStatePropertyAll<OutlinedBorder> _squareButtonShape =
     WidgetStatePropertyAll<OutlinedBorder>(RoundedRectangleBorder());
 
 /// The style of every icon button beside the Feed's flat controls.
-const ButtonStyle _squareIconButtonStyle =
-    ButtonStyle(shape: _squareButtonShape);
+const ButtonStyle _squareIconButtonStyle = ButtonStyle(
+  shape: _squareButtonShape,
+);
 
 /// An icon button that closes a line: its icon ends on the column's edge and
 /// the 48 px target reaches inwards (contract 4.3).
 const AlignmentGeometry _iconOnRightEdge = AlignmentDirectional.centerEnd;
 
 extension _CommunityScreenStatePart2 on _CommunityScreenState {
-  Widget _buildGroupDirectoryHeader() {
-    final roles = KubusColorRoles.of(context);
-    final l10n = AppLocalizations.of(context)!;
-
-    // Plain lines on the ground: no tile, fill, border or radius.
-    return Padding(
-      key: const ValueKey<String>('group_directory_header'),
-      // No space above: the list's own top puts the first line of every section
-      // 34 px under the head (contract 7.6).
-      padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          KubusIcon(
-            KubusGlyph.community,
-            color: roles.foreground,
-            size: KubusHeaderMetrics.actionIcon,
-          ),
-          const SizedBox(width: KubusSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(
-                  container: true,
-                  header: true,
-                  child: Text(
-                    l10n.communityGroupsDirectoryTitle,
-                    style: KubusTextStyles.flatSectionHead.copyWith(
-                      color: roles.foreground,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.xs),
-                // No text below 15 px (contract 4.2), in the muted role.
-                Semantics(
-                  container: true,
-                  child: Text(
-                    l10n.communityGroupsDirectoryDescription,
-                    style: KubusTypography.content(
-                      fontSize: 15,
-                      height: 1.45,
-                      color: roles.foregroundMuted,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildGroupSearchField() {
     final l10n = AppLocalizations.of(context)!;
     final query = _groupSearchController.text;
@@ -111,61 +58,21 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     );
   }
 
-  Widget _buildGroupErrorBanner(String message) {
-    final scheme = Theme.of(context).colorScheme;
+  Widget _buildGroupErrorBanner() {
     final l10n = AppLocalizations.of(context)!;
-    return Container(
-      key: const ValueKey<String>('group_error_banner'),
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      margin: const EdgeInsets.only(bottom: KubusSpacing.sm + 4),
-      // A square block: no radius.
-      color: scheme.errorContainer,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.warning_amber_rounded, color: scheme.onErrorContainer),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  message,
-                  // Contract 4.2: no text below 15 px.
-                  style: KubusTypography.content(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onErrorContainer,
-                  ),
-                ),
-                // Under the message, so neither squeezes the other at a large
-                // text size, and in the block's own ink: the active colour
-                // cannot be read on the error fill (contract 4.3).
-                KubusFlatLink(
-                  onPressed: () =>
-                      context.read<CommunityHubProvider>().retryGroups(),
-                  label: l10n.commonRetry,
-                  color: scheme.onErrorContainer,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return HomeMessage(
+      l10n.commonDidNotLoad,
+      retry: () => context.read<CommunityHubProvider>().retryGroups(),
     );
   }
 
   Widget _buildGroupCard(CommunityGroupSummary group) {
     return CommunityGroupCard(
       group: group,
-      accentColor:
-          Provider.of<ThemeProvider>(context, listen: false).accentColor,
-      variant: CommunityGroupCardVariant.mobile,
       onOpenGroupFeed: () => _openGroupFeed(group),
       onToggleMembership:
           group.isOwner ? null : () => _handleGroupMembershipToggle(group),
       isMembershipActionInFlight: _groupActionsInFlight.contains(group.id),
-      timeAgoBuilder: _getTimeAgo,
     );
   }
 
@@ -180,7 +87,6 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
         _feedHorizontalInset,
         KubusIslandMetrics.contentClearance(context),
       ),
-      flat: true,
       postBuilder: (context, post) => _buildArtPostCard(post),
       onRefresh: () => _ensureArtFeedLoaded(force: true),
       onUseMyLocation: () =>
@@ -231,8 +137,9 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
           matchesTerms(post.authorUsername ?? '', terms);
       final tagMatch = tagTerms.isNotEmpty &&
           post.tags.any((tag) => matchesTerms(tag, tagTerms));
-      final mentionMatch =
-          post.mentions.any((mention) => matchesTerms(mention, terms));
+      final mentionMatch = post.mentions.any(
+        (mention) => matchesTerms(mention, terms),
+      );
       final groupMatch = matchesTerms(post.group?.name ?? '', terms);
       return contentMatch ||
           authorMatch ||
@@ -298,7 +205,9 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                           cornerRadiusFactor: 0,
                           minTapHeight: 48,
                           onTap: () => openProfileIdentity(
-                              context, post.authorIdentityData),
+                            context,
+                            post.authorIdentityData,
+                          ),
                           titleStyle: KubusTypography.content(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
@@ -324,8 +233,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                 IconButton(
                   tooltip: l10n.commonShare,
                   style: _squareIconButtonStyle,
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
                   padding: EdgeInsets.zero,
                   alignment: _iconOnRightEdge,
                   onPressed: () {
@@ -443,8 +354,9 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
   }
 
   Widget _buildPostCardForPost(CommunityPost post) {
-    final sourceIndex =
-        _communityPosts.indexWhere((item) => item.id == post.id);
+    final sourceIndex = _communityPosts.indexWhere(
+      (item) => item.id == post.id,
+    );
     if (sourceIndex == -1) {
       return const SizedBox.shrink();
     }
@@ -459,8 +371,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       return const SizedBox.shrink();
     }
     final post = _communityPosts[index];
-    post.commentCount = commentsProvider.displayCountForPost(post.id,
-        knownCount: post.commentCount);
+    post.commentCount = commentsProvider.displayCountForPost(
+      post.id,
+      knownCount: post.commentCount,
+    );
     final commentsExpanded = _expandedCommentPostIds.contains(post.id);
     return CommunityPostCard(
       post: post,
@@ -469,7 +383,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
         Navigator.push(
           context,
           MaterialPageRoute(
-              builder: (context) => PostDetailScreen(post: target)),
+            builder: (context) => PostDetailScreen(post: target),
+          ),
         );
       },
       onOpenProfileIdentity: (identity) =>
@@ -478,8 +393,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       onOpenComments: () => _toggleInlineComments(index),
       onRepost: () {
         if (post.postType == 'repost' &&
-            Provider.of<ProfileProvider>(context, listen: false)
-                .isCurrentAccountActor(
+            Provider.of<ProfileProvider>(
+              context,
+              listen: false,
+            ).isCurrentAccountActor(
               accountId: post.authorUserId,
               wallet: post.authorWallet,
             )) {
@@ -521,7 +438,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     });
     if (willExpand) {
       unawaited(
-          context.read<CommunityCommentsProvider>().loadComments(post.id));
+        context.read<CommunityCommentsProvider>().loadComments(post.id),
+      );
     }
   }
 
@@ -579,8 +497,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
             _inlineCommentControllers[post.id] != controller) {
           return;
         }
-        post.commentCount = commentsProvider.displayCountForPost(post.id,
-            knownCount: post.commentCount);
+        post.commentCount = commentsProvider.displayCountForPost(
+          post.id,
+          knownCount: post.commentCount,
+        );
         ProfilePackageMutationTracker.postUpdated(post: post);
         context.read<CommunityHubProvider>().takeCommentDraftForAuth(post.id);
         if (controller.text.trim() != text ||
@@ -600,9 +520,12 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
         if (!mounted || commentsProvider.session != session) return;
         messenger.showKubusSnackBar(
           SnackBar(
-              content: Text(e is CommentSendUnconfirmed
+            content: Text(
+              e is CommentSendUnconfirmed
                   ? l10n.postDetailCommentSendUnconfirmed
-                  : l10n.postDetailAddCommentFailedToast)),
+                  : l10n.postDetailAddCommentFailedToast,
+            ),
+          ),
         );
       }
     }
@@ -635,10 +558,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
               // Avatars are squares (contract 12).
               cornerRadiusFactor: 0,
               minTapHeight: 48,
-              onTap: () => openProfileIdentity(
-                context,
-                comment.authorIdentityData,
-              ),
+              onTap: () =>
+                  openProfileIdentity(context, comment.authorIdentityData),
               titleStyle: lineStyle(roles.foreground, weight: FontWeight.w800),
               subtitleStyle: lineStyle(roles.foregroundMuted),
             ),
@@ -657,8 +578,9 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                   // The button below says what it is, its count and its state.
                   excludeFromSemantics: true,
                   child: KubusFlatTap(
-                    inkKey:
-                        ValueKey<String>('inline_comment_like_${comment.id}'),
+                    inkKey: ValueKey<String>(
+                      'inline_comment_like_${comment.id}',
+                    ),
                     semanticLabel: [
                       l10n.communityPostActionLike,
                       if (comment.likeCount > 0)
@@ -680,14 +602,17 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                         ScaffoldMessenger.of(context).showKubusSnackBar(
                           SnackBar(
                             content: Text(
-                                l10n.postDetailUpdateCommentLikeFailedToast),
+                              l10n.postDetailUpdateCommentLikeFailedToast,
+                            ),
                           ),
                         );
                       }
                     },
                     child: ConstrainedBox(
-                      constraints:
-                          const BoxConstraints(minWidth: 48, minHeight: 48),
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
                       child: Padding(
                         padding: const EdgeInsets.only(right: KubusSpacing.sm),
                         child: Row(
@@ -821,8 +746,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                     tooltip: l10n.commonCancel,
                     padding: EdgeInsets.zero,
                     alignment: _iconOnRightEdge,
-                    constraints:
-                        const BoxConstraints(minWidth: 48, minHeight: 48),
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
                     style: _squareIconButtonStyle,
                     onPressed: () {
                       _applyState(() {
@@ -868,8 +795,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                   onPressed: submitInlineComment,
                   padding: EdgeInsets.zero,
                   alignment: _iconOnRightEdge,
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
                   style: _squareIconButtonStyle,
                   icon: KubusIcon(KubusGlyph.send, color: roles.active),
                 ),
@@ -918,9 +847,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       return _handleFeedFabPressed();
     }
     final roles = KubusColorRoles.of(context);
-    final fence = CommunitySessionFence(
-      context.read<CommunityHubProvider>(),
-    );
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
     final chosen = await showAccountModalBottomSheet<
         ({KubusGlyph glyph, String label, VoidCallback onTap})>(
       context: context,

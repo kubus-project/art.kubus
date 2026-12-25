@@ -1,14 +1,36 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/community_group.dart';
+import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/providers/app_mode_provider.dart';
 import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
+import 'package:art_kubus/providers/community_subject_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/screens/community/group_feed_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+
+import '../../support/semantics_tree.dart';
+
+/// A page title is painted by [KubusSquareTitle], not set as Text.
+Finder _painted(String title) => find.byWidgetPredicate(
+    (widget) => widget is KubusSquareTitle && widget.title == title);
+
+/// A private name may not be written, painted as a title, or spoken.
+const _privateNotice =
+    'Only the owner and members can see the group and its posts.';
+
+void _expectNameHidden() {
+  expect(find.text('Private studio'), findsNothing);
+  expect(_painted('Private studio'), findsNothing);
+  expect(find.bySemanticsLabel(RegExp('Private studio')), findsNothing);
+}
 
 class _IdleGroupHub extends CommunityHubProvider {
   var directoryShown = false;
@@ -22,9 +44,12 @@ class _IdleGroupHub extends CommunityHubProvider {
   var groupPostsLoadCalls = 0;
   var directoryInitialized = false;
   var directoryHasMore = false;
+  var groupPostHasMore = false;
+  var groupPostsBusy = false;
   CommunityGroupSummary? directoryResult;
   CommunityGroupSummary? nextDirectoryResult;
   String? directoryError;
+  String? groupPostError;
   final List<CommunityGroupSummary> directoryRows = <CommunityGroupSummary>[];
 
   @override
@@ -92,7 +117,36 @@ class _IdleGroupHub extends CommunityHubProvider {
     bool refresh = false,
   }) async {
     groupPostsLoadCalls++;
+    if (loadMore) groupPostHasMore = false;
+    groupPostError = null;
+    notifyListeners();
   }
+
+  @override
+  List<CommunityPost> visibleGroupPosts(
+    String id, {
+    CommunityInteractionsProvider? interactions,
+  }) =>
+      const <CommunityPost>[];
+
+  @override
+  bool groupPostsLoading(String id) => groupPostsBusy;
+
+  @override
+  bool groupPostsHasMore(String id) => groupPostHasMore;
+
+  @override
+  String? groupPostsError(String id) => groupPostError;
+}
+
+class _SignedInProfile extends ProfileProvider {
+  @override
+  bool get isSignedIn => true;
+}
+
+class _OfflineAppMode extends AppModeProvider {
+  @override
+  bool get isIpfsFallbackMode => true;
 }
 
 CommunityGroupSummary _group({required bool isPublic}) => CommunityGroupSummary(
@@ -106,7 +160,12 @@ CommunityGroupSummary _group({required bool isPublic}) => CommunityGroupSummary(
       isOwner: false,
     );
 
-Widget _surface({required Widget child, _IdleGroupHub? hub}) {
+Widget _surface({
+  required Widget child,
+  _IdleGroupHub? hub,
+  ProfileProvider? profile,
+  AppModeProvider? appMode,
+}) {
   return MaterialApp(
     locale: const Locale('en'),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -120,8 +179,13 @@ Widget _surface({required Widget child, _IdleGroupHub? hub}) {
           create: (_) => CommunityInteractionsProvider(),
         ),
         ChangeNotifierProvider<ProfileProvider>(
-          create: (_) => ProfileProvider(),
+          create: (_) => profile ?? ProfileProvider(),
         ),
+        ChangeNotifierProvider<CommunitySubjectProvider>(
+          create: (_) => CommunitySubjectProvider(),
+        ),
+        if (appMode != null)
+          ChangeNotifierProvider<AppModeProvider>.value(value: appMode),
       ],
       child: child,
     ),
@@ -137,10 +201,62 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(KubusSquareTitle), findsOneWidget);
-    expect(find.text('Ljubljana makers'), findsOneWidget);
+    expect(_painted('Ljubljana makers'), findsOneWidget);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(GroupFeedScreen)))!;
+    expect(find.text('${l10n.commonPublic} · ${l10n.commonMembersCount(214)}'),
+        findsOneWidget);
     expect(find.text('Join'), findsOneWidget);
     expect(find.byTooltip('Back'), findsOneWidget);
     expect(find.byTooltip('Share'), findsNothing);
+  });
+
+  testWidgets('phone: the action, the composer and the posts share one column',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_surface(
+      profile: _SignedInProfile(),
+      child: GroupFeedScreen(
+        group: _group(isPublic: true).copyWith(isMember: true),
+      ),
+    ));
+    await tester.pump();
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(GroupFeedScreen)))!;
+    final joined = tester.getRect(find.ancestor(
+        of: find.text(l10n.commonJoined),
+        matching: find.byWidgetPredicate((w) => w is TextButton)));
+    final field = tester.getRect(find.byType(TextField).first);
+    expect(joined.left, 21);
+    expect(field.left, 21);
+    expect(joined.width, 168);
+    // The page's one ink action is Post; being a member is only outlined.
+    final style = tester
+        .widget<TextButton>(find.ancestor(
+            of: find.text(l10n.commonJoined),
+            matching: find.byWidgetPredicate((w) => w is TextButton)))
+        .style!;
+    final colors =
+        KubusFamilyColors.of(tester.element(find.byType(GroupFeedScreen)));
+    expect(style.backgroundColor!.resolve({}), colors.ground);
+    expect(style.side!.resolve({})!.color, colors.ink);
+    expect(field.top - joined.bottom, 34);
+  });
+
+  testWidgets('group title falls back when the name is blank', (tester) async {
+    await tester.pumpWidget(_surface(
+      child: GroupFeedScreen(
+        group: _group(isPublic: true).copyWith(name: '  '),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(GroupFeedScreen)))!;
+    expect(_painted(l10n.commonGroup), findsOneWidget);
   });
 
   testWidgets('private non-member sees no private details or actions',
@@ -156,8 +272,8 @@ void main() {
     final hub = tester
         .element(find.byType(GroupFeedScreen))
         .read<CommunityHubProvider>() as _IdleGroupHub;
-    expect(find.text('Private studio'), findsNothing);
-    expect(find.text('Not available'), findsOneWidget);
+    _expectNameHidden();
+    expect(find.text(_privateNotice), findsOneWidget);
     expect(find.byTooltip('More'), findsNothing);
     expect(find.byTooltip('Back'), findsOneWidget);
     expect(find.text('Join'), findsNothing);
@@ -179,8 +295,108 @@ void main() {
 
     expect(hub.directoryLoadCalls, greaterThan(0));
     expect(hub.groupPostsLoadCalls, 0);
-    expect(find.text('Private studio'), findsNothing);
-    expect(find.text('Not available'), findsOneWidget);
+    _expectNameHidden();
+    expect(find.text(_privateNotice), findsOneWidget);
+  });
+
+  testWidgets('the page keeps its name and Back while the first posts load',
+      (tester) async {
+    final hub = _IdleGroupHub()..groupPostsBusy = true;
+    await tester.pumpWidget(_surface(
+      hub: hub,
+      child: GroupFeedScreen(group: _group(isPublic: true)),
+    ));
+    await tester.pump();
+
+    expect(_painted('Ljubljana makers'), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
+    expect(find.byType(KubusSectionLoading), findsOneWidget);
+    expect(find.text('This did not load.'), findsNothing);
+  });
+
+  testWidgets('a failed group post read uses one shared retry', (tester) async {
+    final hub = _IdleGroupHub()..groupPostError = 'private detail';
+    await tester.pumpWidget(_surface(
+      hub: hub,
+      child: GroupFeedScreen(group: _group(isPublic: true)),
+    ));
+    await tester.pump();
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(GroupFeedScreen)))!;
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    final beforeRetry = hub.groupPostsLoadCalls;
+    await tester.tap(find.text(l10n.commonRetry));
+    await tester.pump();
+    expect(hub.groupPostsLoadCalls, beforeRetry + 1);
+    expect(find.text(l10n.commonDidNotLoad), findsNothing);
+  });
+
+  testWidgets('group post page two has an accessible continuation',
+      (tester) async {
+    final hub = _IdleGroupHub()..groupPostHasMore = true;
+    await tester.pumpWidget(_surface(
+      hub: hub,
+      child: GroupFeedScreen(group: _group(isPublic: true)),
+    ));
+    await tester.pump();
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(GroupFeedScreen)))!;
+    expect(find.text(l10n.savedItemsLoadMoreButton), findsOneWidget);
+    await tester.tap(find.text(l10n.savedItemsLoadMoreButton));
+    await tester.pump();
+    expect(hub.groupPostsLoadCalls, 1);
+    expect(find.text(l10n.savedItemsLoadMoreButton), findsNothing);
+  });
+
+  testWidgets('group page Back, More, and post paging are keyboard controls',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    final hub = _IdleGroupHub()..groupPostHasMore = true;
+    await tester.pumpWidget(_surface(
+      hub: hub,
+      child: GroupFeedScreen(group: _group(isPublic: true)),
+    ));
+    await tester.pump();
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(GroupFeedScreen)))!;
+    // Back is an icon button: its name is its tooltip.
+    final back = spokenNodes(tester)
+        .where((node) => node.tooltip == l10n.commonBack)
+        .toList();
+    expect(back, hasLength(1));
+    expect(back.single.flagsCollection.isButton, isTrue);
+    expect(back.single.hasAction(SemanticsAction.tap), isTrue);
+    expect(back.single.hasAction(SemanticsAction.focus), isTrue);
+    expectSpokenButton(tester, l10n.commonMore);
+    expectSpokenButton(tester, l10n.savedItemsLoadMoreButton);
+    semantics.dispose();
+  });
+
+  testWidgets('offline post feedback says the group draft stays here',
+      (tester) async {
+    final profile = _SignedInProfile();
+    final appMode = _OfflineAppMode();
+    await tester.pumpWidget(_surface(
+      profile: profile,
+      appMode: appMode,
+      child: GroupFeedScreen(
+        group: _group(isPublic: true).copyWith(isMember: true),
+      ),
+    ));
+    await tester.pump();
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(GroupFeedScreen)))!;
+    await tester.enterText(find.byType(TextField).first, 'A saved draft');
+    await tester.tap(find.text(l10n.commonPost));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.communityOfflinePosting), findsOneWidget);
+    expect(find.text('A saved draft'), findsOneWidget);
   });
 
   testWidgets('private directory error offers an explicit retry',
@@ -192,9 +408,12 @@ void main() {
     ));
     await tester.pump();
 
-    expect(find.text('Retry'), findsOneWidget);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(GroupFeedScreen)))!;
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
     final beforeRetry = hub.directoryLoadCalls;
-    await tester.tap(find.text('Retry'));
+    await tester.tap(find.text(l10n.commonRetry));
     await tester.pump();
     expect(hub.directoryLoadCalls, beforeRetry + 1);
   });
@@ -209,13 +428,13 @@ void main() {
     ));
     await tester.pump();
     expect(hub.groupPostsLoadCalls, 0);
-    expect(find.text('Private studio'), findsNothing);
-    expect(find.text('Not available'), findsNothing);
+    _expectNameHidden();
+    expect(find.text(_privateNotice), findsNothing);
     hub.directoryResult = private.copyWith(isMember: true);
     await tester.tap(find.text('Clear search'));
     await tester.pump();
     expect(hub.currentGroupSearchQuery, isEmpty);
-    expect(find.text('Private studio'), findsOneWidget);
+    expect(_painted('Private studio'), findsOneWidget);
   });
 
   testWidgets('private gate can continue beyond the first directory page',
@@ -232,14 +451,14 @@ void main() {
     ));
     await tester.pump();
 
-    expect(find.text('Not available'), findsNothing);
+    expect(find.text(_privateNotice), findsNothing);
     expect(hub.groupPostsLoadCalls, 0);
     expect(find.text('Load more'), findsOneWidget);
     await tester.tap(find.text('Load more'));
     await tester.pump();
 
-    expect(find.text('Not available'), findsNothing);
-    expect(find.text('Private studio'), findsOneWidget);
+    expect(find.text(_privateNotice), findsNothing);
+    expect(_painted('Private studio'), findsOneWidget);
   });
 
   testWidgets('authorized private member recovers after session reset',
@@ -263,8 +482,8 @@ void main() {
     await tester.pump();
 
     expect(hub.directoryLoadCalls, greaterThan(before));
-    expect(find.text('Private studio'), findsOneWidget);
-    expect(find.text('Not available'), findsNothing);
+    expect(_painted('Private studio'), findsOneWidget);
+    expect(find.text(_privateNotice), findsNothing);
   });
 
   testWidgets('embedded feed follows shell width and leaves back to the shell',
@@ -281,14 +500,13 @@ void main() {
     await tester.pump();
 
     expect(find.byTooltip('Back'), findsNothing);
-    expect(find.text('About'), findsOneWidget);
+    expect(find.text('About'), findsNothing);
     expect(find.text('Group and posts'), findsNothing);
 
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();
     expect(find.text('About'), findsNothing);
-    expect(
-        find.text('People who make or follow art together.'), findsOneWidget);
+    expect(find.text('People who make or follow art together.'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -343,9 +561,9 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(_surface(child: entry));
     await tester.pumpAndSettle();
-    expect(find.text('Private studio'), findsNothing);
+    _expectNameHidden();
     expect(find.byTooltip('More'), findsNothing);
-    expect(find.text('Not available'), findsOneWidget);
+    expect(find.text(_privateNotice), findsOneWidget);
   });
 
   testWidgets('group More action opens About sheet', (tester) async {
@@ -358,11 +576,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('About'), findsOneWidget);
     expect(
-        find.descendant(
-            of: find.byType(BottomSheet),
-            matching: find.text('People who make or follow art together.')),
-        findsOneWidget);
-    await tester.tap(find.byTooltip('Close'));
+        find.text('People who make or follow art together.'), findsOneWidget);
+    Navigator.of(tester.element(find.text('About'))).pop();
     await tester.pumpAndSettle();
   });
 }

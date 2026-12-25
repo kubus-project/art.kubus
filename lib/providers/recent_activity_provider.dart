@@ -331,9 +331,10 @@ class RecentActivityProvider extends ChangeNotifier {
           if (!isCurrent()) return;
           final hasSession = await _backend.restoreExistingSession();
           if (!isCurrent()) return;
-          final rows = hasSession
-              ? await _backend.getNotificationsOrThrow(limit: 100)
-              : <Map<String, dynamic>>[];
+          if (!hasSession) {
+            throw StateError('The notification session could not be restored');
+          }
+          final rows = await _backend.getNotificationsOrThrow(limit: 100);
           if (!isCurrent()) return;
           _remoteRows = rows;
           return;

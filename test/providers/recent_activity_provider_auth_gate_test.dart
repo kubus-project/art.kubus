@@ -33,6 +33,21 @@ class _AlwaysNewNotifications extends NotificationProvider {
   bool get hasNew => true;
 }
 
+class _UnrestorableSessionApi implements BackendApiService {
+  @override
+  Future<void> loadAuthToken() async {}
+
+  @override
+  Future<bool> restoreExistingSession({
+    bool allowRefresh = true,
+    String? expectedBrowserSessionToken,
+  }) async =>
+      false;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -61,6 +76,33 @@ void main() {
 
     expect(requestPaths, isEmpty);
     expect(provider.error, isNull);
+    expect(provider.activities, isEmpty);
+  });
+
+  test('signed-in owner with an unrestorable session records a failed read',
+      () async {
+    BackendApiService().setAuthTokenForTesting(_accountAToken);
+    final profile = ProfileProvider()..setCurrentUser(_profile('account-a'));
+    final provider = RecentActivityProvider(
+      backendApiService: _UnrestorableSessionApi(),
+      localNotificationsReader: () async => <Map<String, dynamic>>[],
+      localReadStateReader: (_) async => <String>{},
+      recentActionsReader: (_) async => <Map<String, dynamic>>[],
+    )..bindProfileProvider(profile);
+    addTearDown(() {
+      provider.dispose();
+      profile.dispose();
+      AccountIdentity.resetForTesting();
+    });
+
+    await provider.initialize(force: true);
+
+    expect(provider.initialized, isTrue);
+    expect(provider.failedReadSources,
+        contains(RecentActivityReadSource.notifications));
+    expect(provider.error, isNotNull,
+        reason:
+            'a signed-in owner without a restored session has not read an empty list');
     expect(provider.activities, isEmpty);
   });
 

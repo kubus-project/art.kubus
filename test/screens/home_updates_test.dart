@@ -4,16 +4,21 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/models/recent_activity.dart';
+import 'package:art_kubus/providers/app_mode_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/home/home_activity.dart';
 import 'package:art_kubus/screens/home_updates_screen.dart';
 import 'package:art_kubus/core/place_navigation.dart';
 import 'package:provider/provider.dart';
+import '../support/account_session_fixture.dart';
 import '../support/product_surface_harness.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/widgets/home/home_updates.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/services/notification_handler.dart';
@@ -41,6 +46,8 @@ class _Recent extends RecentActivityProvider {
   @override
   bool isLoading = true;
   @override
+  bool initialized = false;
+  @override
   String? error;
   @override
   List<RecentActivity> activities = [];
@@ -64,6 +71,38 @@ class _Recent extends RecentActivityProvider {
   void update() => notifyListeners();
 }
 
+class _OfflineAppMode extends AppModeProvider {
+  @override
+  bool get isIpfsFallbackMode => true;
+}
+
+class _UnrestorableUpdatesApi implements BackendApiService {
+  @override
+  Future<void> loadAuthToken() async {}
+
+  @override
+  Future<bool> restoreExistingSession({
+    bool allowRefresh = true,
+    String? expectedBrowserSessionToken,
+  }) async =>
+      false;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+UserProfile _signedInProfile(String accountId) => UserProfile(
+      id: 'profile-$accountId',
+      userId: accountId,
+      walletAddress: '',
+      username: accountId,
+      displayName: accountId,
+      bio: '',
+      avatar: '',
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    );
+
 void main() {
   testWidgets('a user HomeEntry title keeps plain text styling',
       (tester) async {
@@ -83,11 +122,13 @@ void main() {
         'empty, loading and retry with live provider changes for ${updates ? "Updates" : "Lately"}',
         (tester) async {
       final p = _Recent();
+      addTearDown(p.dispose);
       final previous = FlutterError.onError;
       final errors = await pumpProductSurface(tester,
           child: updates
               ? const HomeUpdatesScreen()
               : const Scaffold(body: HomeActivity()),
+          signedInProfile: updates ? _signedInProfile('updates-owner') : null,
           extraProviders: [
             ChangeNotifierProvider<RecentActivityProvider>.value(value: p)
           ]);
@@ -98,6 +139,7 @@ void main() {
           tester.widget<HomeMessage>(find.byType(HomeMessage)).text;
       expect(status(), l.commonLoading);
       p.isLoading = false;
+      p.initialized = true;
       p.update();
       await tester.pump();
       expect(
@@ -105,11 +147,22 @@ void main() {
           updates
               ? l.homeNoNotificationsTitle
               : l.homeNoRecentActivityDescription);
+      if (updates) {
+        p.initialized = false;
+        p.update();
+        await tester.pump();
+        expect(status(), l.commonLoading);
+        p.initialized = true;
+        p.update();
+        await tester.pump();
+        expect(status(), l.homeNoNotificationsTitle);
+      }
       p.error = 'test unavailable';
       p.update();
       await tester.pump();
-      expect(status(),
-          updates ? l.homeUnableToLoadNotificationsTitle : l.commonDidNotLoad);
+      // R61 and R69: a failed read uses the common failure line, never empty copy.
+      expect(status(), l.commonDidNotLoad);
+      expect(find.text(l.homeNoNotificationsTitle), findsNothing);
       final count = p.calls;
       await tester.tap(find.text(l.commonRetry));
       expect(p.calls, count + 1);
@@ -133,38 +186,124 @@ void main() {
     });
   }
 
-  testWidgets('Updates keeps cached rows and labels a failed list as stale',
+  testWidgets('guest Updates has a sign-in link and no empty state',
       (tester) async {
     final provider = _Recent()
       ..isLoading = false
-      ..error = 'notification read failed'
-      ..activities = [
-        RecentActivity(
-          id: 'cached-notice',
-          category: ActivityCategory.comment,
-          title: 'Cached comment',
-          description: 'A cached update',
-          timestamp: DateTime.now(),
-          isRead: false,
-        ),
-      ];
+      ..initialized = true;
+    addTearDown(provider.dispose);
+    final previous = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
       child: const HomeUpdatesScreen(),
+      routes: <String, WidgetBuilder>{
+        '/sign-in': (_) => const Scaffold(body: Text('sign-in destination')),
+      },
       extraProviders: [
         ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
       ],
     );
+    FlutterError.onError = previous;
     expect(errors, isEmpty);
 
-    final l = AppLocalizations.of(tester.element(find.byType(HomeMessage)))!;
-    expect(find.text(l.homeNotificationsMayBeOutOfDate), findsOneWidget);
+    final l = AppLocalizations.of(
+      tester.element(find.byType(HomeUpdatesScreen)),
+    )!;
+    final signIn = find.text(l.communityUpdatesSignIn);
+    expect(signIn, findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is KubusSquareTitle && widget.title == l.homeBoardUpdates,
+      ),
+      findsOneWidget,
+    );
     expect(find.text(l.homeNoNotificationsTitle), findsNothing);
-    expect(find.text('Cached comment'), findsOneWidget);
-    expect(find.text(l.commonRetry), findsOneWidget);
+    expect(find.byTooltip(l.commonRefresh), findsNothing);
+    expect(find.bySemanticsLabel(l.commonRefresh), findsNothing);
+
+    await tester.ensureVisible(signIn);
+    await tester.pump();
+    await tester.tap(signIn);
+    await tester.pumpAndSettle();
+    expect(find.text('sign-in destination'), findsOneWidget);
   });
 
-  testWidgets('stale Updates hint and Retry fit at 320 px with 2x text',
+  testWidgets('unrestorable signed-in session shows failed read and Retry',
+      (tester) async {
+    AccountSessionFixture.start(accountId: 'updates-owner');
+    addTearDown(AccountSessionFixture.end);
+    final profile = ProfileProvider()
+      ..setCurrentUser(_signedInProfile('updates-owner'));
+    final provider = RecentActivityProvider(
+      backendApiService: _UnrestorableUpdatesApi(),
+      localNotificationsReader: () async => <Map<String, dynamic>>[],
+      localReadStateReader: (_) async => <String>{},
+      recentActionsReader: (_) async => <Map<String, dynamic>>[],
+    )..bindProfileProvider(profile);
+    addTearDown(() {
+      provider.dispose();
+      profile.dispose();
+    });
+
+    await provider.initialize(force: true);
+    final previous = FlutterError.onError;
+    final errors = await pumpProductSurface(
+      tester,
+      child: const HomeUpdatesScreen(),
+      profileProvider: profile,
+      extraProviders: [
+        ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
+      ],
+    );
+    FlutterError.onError = previous;
+    expect(errors, isEmpty);
+
+    final l = AppLocalizations.of(
+      tester.element(find.byType(HomeMessage).first),
+    )!;
+    expect(find.text(l.commonDidNotLoad), findsOneWidget);
+    final retry = find.text(l.commonRetry);
+    expect(retry, findsOneWidget);
+    expect(
+        find.ancestor(
+            of: retry,
+            matching:
+                find.byWidgetPredicate((widget) => widget is HomeMessage)),
+        findsOneWidget);
+    expect(find.text(l.homeNoNotificationsTitle), findsNothing);
+  });
+
+  testWidgets('offline Updates never calls the unavailable read empty',
+      (tester) async {
+    final provider = _Recent()
+      ..isLoading = false
+      ..initialized = true;
+    addTearDown(provider.dispose);
+    final mode = _OfflineAppMode();
+    addTearDown(mode.dispose);
+    final previous = FlutterError.onError;
+    final errors = await pumpProductSurface(
+      tester,
+      child: const HomeUpdatesScreen(),
+      signedInProfile: _signedInProfile('updates-owner'),
+      extraProviders: [
+        ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
+        ChangeNotifierProvider<AppModeProvider>.value(value: mode),
+      ],
+    );
+    FlutterError.onError = previous;
+    expect(errors, isEmpty);
+
+    final l = AppLocalizations.of(
+      tester.element(find.byType(HomeUpdatesScreen)),
+    )!;
+    expect(find.text(l.commonOffline), findsOneWidget);
+    expect(find.text(l.homeNoNotificationsTitle), findsNothing);
+    expect(find.text(l.commonRetry), findsNothing);
+  });
+
+  testWidgets('Updates keeps cached rows under the failed-read message',
       (tester) async {
     final provider = _Recent()
       ..isLoading = false
@@ -179,11 +318,55 @@ void main() {
           isRead: false,
         ),
       ];
+    addTearDown(provider.dispose);
+    final previous = FlutterError.onError;
+    final errors = await pumpProductSurface(
+      tester,
+      child: const HomeUpdatesScreen(),
+      signedInProfile: _signedInProfile('updates-owner'),
+      extraProviders: [
+        ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
+      ],
+    );
+    FlutterError.onError = previous;
+    expect(errors, isEmpty);
+
+    final l = AppLocalizations.of(tester.element(find.byType(HomeMessage)))!;
+    // R61 and R69: failed refreshes keep rows below the common failure line.
+    expect(find.text(l.commonDidNotLoad), findsOneWidget);
+    expect(find.text(l.homeNotificationsMayBeOutOfDate), findsNothing);
+    expect(find.text(l.homeNoNotificationsTitle), findsNothing);
+    expect(find.text('Cached comment'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text(l.commonDidNotLoad)).dy,
+      lessThan(tester.getTopLeft(find.text('Cached comment')).dy),
+    );
+    expect(find.text(l.commonRetry), findsOneWidget);
+  });
+
+  testWidgets('failed Updates line and Retry fit at 320 px with 2x text',
+      (tester) async {
+    final provider = _Recent()
+      ..isLoading = false
+      ..error = 'notification read failed'
+      ..activities = [
+        RecentActivity(
+          id: 'cached-notice',
+          category: ActivityCategory.comment,
+          title: 'Cached comment',
+          description: 'A cached update',
+          timestamp: DateTime.now(),
+          isRead: false,
+        ),
+      ];
+    addTearDown(provider.dispose);
+    final previous = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
       child: const HomeUpdatesScreen(),
       size: const Size(320, 900),
       textScale: 2,
+      signedInProfile: _signedInProfile('updates-owner'),
       extraProviders: [
         ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
       ],
@@ -191,8 +374,10 @@ void main() {
 
     final context = tester.element(find.byType(HomeMessage).first);
     final l = AppLocalizations.of(context)!;
+    FlutterError.onError = previous;
     expect(errors, isEmpty);
-    expect(find.text(l.homeNotificationsMayBeOutOfDate), findsOneWidget);
+    // R61 and R69 replace the stale hint with the common failed-read line.
+    expect(find.text(l.commonDidNotLoad), findsOneWidget);
     expect(find.text(l.commonRetry), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -200,15 +385,15 @@ void main() {
   for (final (locale, expected) in <(Locale, String)>[
     (
       const Locale('en'),
-      'You might not see the latest notifications here yet.',
+      'This did not load.',
     ),
     (
       const Locale('sl'),
-      'Tu morda še ne vidiš najnovejših obvestil.',
+      'To se ni naložilo.',
     ),
   ]) {
     testWidgets(
-        'stale notification hint uses consulted copy in '
+        'failed Updates line uses common localized copy in '
         '${locale.languageCode}', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -217,12 +402,13 @@ void main() {
           locale: locale,
           home: Builder(
             builder: (context) => Text(
-              AppLocalizations.of(context)!.homeNotificationsMayBeOutOfDate,
+              AppLocalizations.of(context)!.commonDidNotLoad,
             ),
           ),
         ),
       );
 
+      // R61 and R69 name the shared failure line for failed reads.
       expect(find.text(expected), findsOneWidget);
     });
   }
@@ -241,6 +427,8 @@ void main() {
           isRead: false,
         ),
       ];
+    addTearDown(provider.dispose);
+    final previous = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
       child: Builder(
@@ -256,6 +444,7 @@ void main() {
         ChangeNotifierProvider<RecentActivityProvider>.value(value: provider)
       ],
     );
+    FlutterError.onError = previous;
     expect(errors, isEmpty);
 
     await tester.tap(find.text('Open notifications'));
@@ -280,9 +469,12 @@ void main() {
           isRead: false,
         ),
       ];
+    addTearDown(provider.dispose);
     final handler = NotificationHandler();
+    final previous = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
+      signedInProfile: _signedInProfile('updates-owner'),
       child: Builder(builder: (context) {
         handler.onNavigate = (destination) {
           NotificationNavigation.dispatch(context, destination);
@@ -303,6 +495,7 @@ void main() {
         ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
       ],
     );
+    FlutterError.onError = previous;
     addTearDown(() => handler.onNavigate = null);
     expect(errors, isEmpty);
 
@@ -344,13 +537,17 @@ void main() {
           isRead: false,
         ),
       ];
+    addTearDown(provider.dispose);
+    final previous = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
       child: const HomeScreen(),
+      signedInProfile: _signedInProfile('updates-owner'),
       extraProviders: [
         ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
       ],
     );
+    FlutterError.onError = previous;
     expect(errors, isEmpty);
 
     await tester.tap(find.byTooltip('Notifications'));
@@ -417,7 +614,7 @@ void main() {
               (w) => w is KubusIcon && w.glyph == KubusGlyph.refresh)
         ]) {
           await tester.ensureVisible(target);
-          await tester.pumpAndSettle();
+          await tester.pump();
           await tester.tap(target);
           await tester.pumpAndSettle();
         }
@@ -460,12 +657,55 @@ void main() {
     await tester.tap(find.byType(HomeLink));
     expect(retried, 1);
   });
+
+  testWidgets('update rows use 17 px text, 15 px time and spoken unread',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    final now = DateTime(2026, 12, 25, 12);
+    await tester.pumpWidget(surface(UpdateList(
+      <UpdateEntry>[
+        UpdateEntry(
+          'Ana',
+          now,
+          KubusGlyph.like,
+          false,
+          () {},
+          id: 'unread-row',
+          description: 'A new response',
+        ),
+      ],
+      now,
+      (_) => 'Just now',
+    )));
+
+    final title = tester.widget<Text>(find.text('Ana'));
+    final description = tester.widget<Text>(find.text('A new response'));
+    final time = tester.widget<Text>(find.text('Just now'));
+    expect(title.style?.fontSize, 17);
+    expect(title.style?.fontWeight, FontWeight.w800);
+    expect(description.style?.fontSize, 17);
+    expect(time.style?.fontSize, 15);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SizedBox && widget.width == 13 && widget.height == 13,
+      ),
+      findsOneWidget,
+    );
+    final row = find.byKey(const ValueKey<String>('update:unread-row'));
+    expect(tester.getSemantics(row).label, contains('unread'));
+    semantics.dispose();
+  });
+
   testWidgets('real categories persist only the field that was changed',
       (tester) async {
     NotificationPreferenceSettings? next;
     await tester.pumpWidget(surface(UpdatePreferences(
         const NotificationPreferenceSettings(), (v) => next = v)));
     await tester.pumpAndSettle();
+    expect(find.byType(KubusCheckSquare), findsWidgets,
+        reason: 'R60.1 requires the family square with a tick for on/off rows');
+    expect(find.byType(Switch), findsNothing);
     await tester.tap(find.text('Community notifications', findRichText: true));
     expect(next!.community, isFalse);
     expect(next!.art, isTrue);

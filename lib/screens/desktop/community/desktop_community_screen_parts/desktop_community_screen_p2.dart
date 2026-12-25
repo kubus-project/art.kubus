@@ -17,13 +17,16 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         _arOnly.remove(tab);
       }
     }
-    unawaited(following
-        ? _loadFollowingFeed(sortOverride: next)
-        : _loadDiscoverFeed(sortOverride: next));
+    unawaited(
+      following
+          ? _loadFollowingFeed(sortOverride: next)
+          : _loadDiscoverFeed(sortOverride: next),
+    );
   }
 
   List<Map<String, dynamic>> _parseProfileSearchResults(
-      Map<String, dynamic> payload) {
+    Map<String, dynamic> payload,
+  ) {
     final results = <Map<String, dynamic>>[];
 
     void addEntries(List<dynamic>? entries) {
@@ -39,8 +42,9 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
 
     final dynamic resultsNode = payload['results'];
     if (resultsNode is Map<String, dynamic>) {
-      addEntries((resultsNode['profiles'] as List?) ??
-          (resultsNode['results'] as List?));
+      addEntries(
+        (resultsNode['profiles'] as List?) ?? (resultsNode['results'] as List?),
+      );
     } else if (resultsNode is List) {
       addEntries(resultsNode);
     }
@@ -48,7 +52,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     final dynamic dataNode = payload['data'];
     if (dataNode is Map<String, dynamic>) {
       addEntries(
-          (dataNode['profiles'] as List?) ?? (dataNode['results'] as List?));
+        (dataNode['profiles'] as List?) ?? (dataNode['results'] as List?),
+      );
     } else if (dataNode is List) {
       addEntries(dataNode);
     }
@@ -91,11 +96,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       context,
       result,
       onProfile: (userId) => _openUserProfileModal(userId: userId),
-      onArtwork: (artworkId) => openArtwork(
-        context,
-        artworkId,
-        source: 'desktop_community_search',
-      ),
+      onArtwork: (artworkId) =>
+          openArtwork(context, artworkId, source: 'desktop_community_search'),
       onCollection: (collectionId, title) =>
           CreatorShellNavigation.openCollectionDetailWorkspace(
         context,
@@ -136,9 +138,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     );
   }
 
-  Map<String, dynamic>? _promotionRailItemToSuggestion(
-    HomeRailItem item,
-  ) {
+  Map<String, dynamic>? _promotionRailItemToSuggestion(HomeRailItem item) {
     if (item.entityType != PromotionEntityType.profile &&
         item.entityType != PromotionEntityType.institution) {
       return null;
@@ -225,10 +225,12 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       final contentMatch = post.content.toLowerCase().contains(query);
       final authorMatch = post.authorName.toLowerCase().contains(query) ||
           (post.authorUsername?.toLowerCase().contains(query) ?? false);
-      final tagMatch =
-          post.tags.any((t) => t.toLowerCase().contains(normalizedTagQuery));
-      final mentionMatch =
-          post.mentions.any((m) => m.toLowerCase().contains(query));
+      final tagMatch = post.tags.any(
+        (t) => t.toLowerCase().contains(normalizedTagQuery),
+      );
+      final mentionMatch = post.mentions.any(
+        (m) => m.toLowerCase().contains(query),
+      );
       final groupMatch =
           post.group?.name.toLowerCase().contains(query) ?? false;
       return contentMatch ||
@@ -246,10 +248,15 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   }
 
   Widget _timelinePosts(
-      CommunityTimeline list, String tab, ThemeProvider theme) {
+    CommunityTimeline list,
+    String tab,
+    ThemeProvider theme,
+  ) {
     final l = AppLocalizations.of(context)!;
-    final posts = _sortPosts(_filterPostsForQuery(list.posts),
-        list.following ? _followingSortMode : _discoverSortMode);
+    final posts = _sortPosts(
+      _filterPostsForQuery(list.posts),
+      list.following ? _followingSortMode : _discoverSortMode,
+    );
     final refresh = list.following ? _loadFollowingFeed : _loadDiscoverFeed;
     final query = _feedQuery.isNotEmpty;
     Future<void> refreshTimeline() async {
@@ -279,10 +286,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     Widget failure(Future<void> Function() retry) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              l.commonDidNotLoad,
-              style: KubusFamilyType.of(context).subheading,
-            ),
+            Text(l.commonDidNotLoad,
+                style: KubusFamilyType.of(context).subheading),
             _feedLink(l.commonRetry, () => unawaited(retry())),
           ],
         );
@@ -293,30 +298,41 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       }
       if (list.error != null) return failure(refresh);
       if (query) {
-        return _feedNotice(l.desktopCommunityEmptySearchBody, l.commonClear,
-            () => _communitySearchController.clearQueryWithContext(context));
+        return _feedNotice(
+          l.desktopCommunityEmptySearchBody,
+          l.commonClear,
+          () => _communitySearchController.clearQueryWithContext(context),
+        );
       }
       if (_arOnly.contains(tab)) {
         return _feedNotice(
-            l.desktopCommunityNoAr,
-            l.desktopCommunityFilterAllPosts,
-            () => _changeTimeline(tab, arOnly: false));
+          l.desktopCommunityNoAr,
+          l.desktopCommunityFilterAllPosts,
+          () => _changeTimeline(tab, arOnly: false),
+        );
       }
       if (list.following) {
         return _feedNotice(
-            l.desktopCommunityEmptyFollowingBody, l.commonRefresh, refresh);
+          l.desktopCommunityEmptyFollowingBody,
+          l.commonRefresh,
+          refresh,
+        );
       }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l.desktopCommunityEmptyDiscoverTitle,
-              style: KubusFamilyType.of(context).subheading),
+          Text(
+            l.desktopCommunityEmptyDiscoverTitle,
+            style: KubusFamilyType.of(context).subheading,
+          ),
           _feedLink(
             l.communityFeedComposerEntry,
-            () => unawaited(_requestComposer(
-              intent: CommunityComposeIntent.post,
-              open: _openComposeDialog,
-            )),
+            () => unawaited(
+              _requestComposer(
+                intent: CommunityComposeIntent.post,
+                open: _openComposeDialog,
+              ),
+            ),
           ),
         ],
       );
@@ -353,74 +369,98 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     ];
     if (posts.isEmpty) {
       if (hasContribution) {
-        rows.add(const Padding(
-          padding: EdgeInsets.only(left: CommunityPostCard.flatActionReach),
-          child: ContextualContributionCard(
-            returnRoute: '/community',
-            desktopFeed: true,
-          ),
-        ));
-      }
-      rows.add(onColumn(status()));
-    } else {
-      for (var index = 0; index <= posts.length; index++) {
-        if (hasContribution && index == contributionIndex) {
-          rows.add(const Padding(
+        rows.add(
+          const Padding(
             padding: EdgeInsets.only(left: CommunityPostCard.flatActionReach),
             child: ContextualContributionCard(
               returnRoute: '/community',
               desktopFeed: true,
             ),
-          ));
+          ),
+        );
+      }
+      rows.add(onColumn(status()));
+    } else {
+      for (var index = 0; index <= posts.length; index++) {
+        if (hasContribution && index == contributionIndex) {
+          rows.add(
+            const Padding(
+              padding: EdgeInsets.only(left: CommunityPostCard.flatActionReach),
+              child: ContextualContributionCard(
+                returnRoute: '/community',
+                desktopFeed: true,
+              ),
+            ),
+          );
         }
         if (index < posts.length) {
           final post = posts[index];
-          rows.add(CommunityFeedArrival(
-            key: ValueKey<String>('community_post_${post.id}'),
-            child: _buildPostCard(post, theme),
-          ));
+          rows.add(
+            CommunityFeedArrival(
+              key: ValueKey<String>('community_post_${post.id}'),
+              child: _buildPostCard(post, theme),
+            ),
+          );
         }
       }
     }
     if (posts.isNotEmpty && list.loadingMore) {
       // As tall as the link it stands in for, so nothing moves under it.
-      rows.add(onColumn(ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: _feedLoading(l.commonLoading),
-      )));
+      rows.add(
+        onColumn(
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: _feedLoading(l.commonLoading),
+          ),
+        ),
+      );
     } else if (posts.isNotEmpty && list.moreError != null) {
-      rows.add(onColumn(failure(() => _loadTimeline(
-            list,
-            list.following ? _followingSortMode : _discoverSortMode,
-            loadMore: true,
-          ))));
+      rows.add(
+        onColumn(
+          failure(
+            () => _loadTimeline(
+              list,
+              list.following ? _followingSortMode : _discoverSortMode,
+              loadMore: true,
+            ),
+          ),
+        ),
+      );
     } else if (posts.isNotEmpty && list.hasMore) {
-      rows.add(onColumn(_feedLink(
-        l.communityFeedMore,
-        () => unawaited(_loadTimeline(
-          list,
-          list.following ? _followingSortMode : _discoverSortMode,
-          loadMore: true,
-        )),
-      )));
+      rows.add(
+        onColumn(
+          _feedLink(
+            l.communityFeedMore,
+            () => unawaited(
+              _loadTimeline(
+                list,
+                list.following ? _followingSortMode : _discoverSortMode,
+                loadMore: true,
+              ),
+            ),
+          ),
+        ),
+      );
     }
 
     return RefreshIndicator(
-        onRefresh: refreshTimeline,
-        color: KubusFamilyColors.of(context).active,
-        child: ListView.builder(
-            key: PageStorageKey('desktop-timeline-$tab'),
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: KubusSpace.s55),
-            itemCount: rows.length,
-            itemBuilder: (context, index) => rows[index]));
+      onRefresh: refreshTimeline,
+      color: KubusFamilyColors.of(context).active,
+      child: ListView.builder(
+        key: PageStorageKey('desktop-timeline-$tab'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: KubusSpace.s55),
+        itemCount: rows.length,
+        itemBuilder: (context, index) => rows[index],
+      ),
+    );
   }
 
   Widget _buildArtFeed(ThemeProvider themeProvider) {
     final query = _feedQuery;
     return CommunityArtDiscoveryFeed(
-      flat: true,
       padding: const EdgeInsets.only(bottom: KubusSpace.s55),
+      columnInset: CommunityPostCard.flatActionReach,
       postBuilder: (context, post) => _buildPostCard(post, themeProvider),
       onRefresh: () => _loadArtFeed(force: true),
       onUseMyLocation: () => _loadArtFeed(force: true, promptForLocation: true),
@@ -483,10 +523,12 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   void _openArtDropComposer() {
     _arInfoOpen = true;
     _openComposeDialog();
-    unawaited(_showARAttachmentInfo().whenComplete(() {
-      _arInfoOpen = false;
-      if (mounted) _focusComposer();
-    }));
+    unawaited(
+      _showARAttachmentInfo().whenComplete(() {
+        _arInfoOpen = false;
+        if (mounted) _focusComposer();
+      }),
+    );
   }
 
   Widget _buildGroupsTab(ThemeProvider themeProvider) {
@@ -524,7 +566,14 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
             padding: const EdgeInsets.only(
                 left: CommunityPostCard.flatActionReach,
                 bottom: KubusSpace.s55),
-            itemCount: 2,
+            itemCount: 2 +
+                (matches &&
+                        hasGroups &&
+                        communityProvider.hasMoreGroups &&
+                        !isLoading &&
+                        error == null
+                    ? 1
+                    : 0),
             itemBuilder: (context, index) {
               if (index == 0) {
                 return Padding(
@@ -535,20 +584,23 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                         child: KubusSearchBar(
                           key: const Key('desktop-group-search'),
                           style: KubusSearchBarStyle.flat(
-                              KubusColorRoles.of(context)),
+                            KubusColorRoles.of(context),
+                          ),
                           controller: _groupSearchController,
                           hintText: l10n.desktopCommunityGroupsSearchHint,
                           onChanged: (value) {
                             _applyState(() {});
                             _groupSearchDebounce?.cancel();
-                            _groupSearchDebounce =
-                                Timer(const Duration(milliseconds: 300), () {
-                              communityProvider.loadGroups(
-                                refresh: true,
-                                search: value.trim(),
-                                loadMore: false,
-                              );
-                            });
+                            _groupSearchDebounce = Timer(
+                              const Duration(milliseconds: 300),
+                              () {
+                                communityProvider.loadGroups(
+                                  refresh: true,
+                                  search: value.trim(),
+                                  loadMore: false,
+                                );
+                              },
+                            );
                           },
                           onSubmitted: (value) {
                             _groupSearchDebounce?.cancel();
@@ -566,22 +618,30 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                   ),
                 );
               }
+              if (index == 2) {
+                return Center(
+                  child: _feedLink(
+                    l10n.savedItemsLoadMoreButton,
+                    () => communityProvider.loadGroups(
+                      loadMore: true,
+                      search: communityProvider.currentGroupSearchQuery,
+                    ),
+                  ),
+                );
+              }
               if (!requested) return const SizedBox.shrink();
               Widget sections() => CommunityGroupSections(
                     flat: true,
                     joinedGroups: joinedGroups,
                     discoverableGroups: discoverableGroups,
-                    cardBuilder: (group) =>
-                        _buildGroupCard(group, themeProvider),
+                    cardBuilder: _buildGroupCard,
                   );
               if (error != null) {
                 final retain = matches && hasGroups;
-                final retry = _feedNotice(
-                    retain
-                        ? l10n.communityGroupsRefreshFailedToast
-                        : l10n.communityGroupsLoadFailed,
-                    l10n.commonRetry,
-                    communityProvider.retryGroups);
+                final retry = HomeMessage(
+                  l10n.commonDidNotLoad,
+                  retry: communityProvider.retryGroups,
+                );
                 return retain ? Column(children: [retry, sections()]) : retry;
               }
               if (!matches || (isLoading && !hasGroups)) {
@@ -591,9 +651,11 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                 final query = communityProvider.currentGroupSearchQuery;
                 return Padding(
                   padding: const EdgeInsets.only(top: KubusSpace.s34),
-                  child: _feedNotice(query.isEmpty
-                      ? l10n.desktopCommunityEmptyGroupsBody
-                      : l10n.communityGroupsEmptySearchDescription(query)),
+                  child: _feedNotice(
+                    query.isEmpty
+                        ? l10n.desktopCommunityEmptyGroupsBody
+                        : l10n.communityGroupsEmptySearchDescription(query),
+                  ),
                 );
               }
               return sections();
@@ -639,10 +701,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         unawaited(_requestComposer(intent: intent, open: _openComposeDialog));
         break;
       case CommunityComposeIntent.artDrop:
-        unawaited(_requestComposer(
-          intent: intent,
-          open: _openArtDropComposer,
-        ));
+        unawaited(_requestComposer(intent: intent, open: _openArtDropComposer));
         break;
       case CommunityComposeIntent.startChat:
         // Back in Messages, where the new-conversation entry is.
@@ -671,7 +730,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       if (!fence.isCurrent) return;
       if (kDebugMode) {
         debugPrint(
-            'DesktopCommunityScreen: failed to update group membership: $e');
+          'DesktopCommunityScreen: failed to update group membership: $e',
+        );
       }
       if (!mounted) return;
       final l10n = AppLocalizations.of(context)!;
@@ -687,45 +747,29 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     }
   }
 
-  Widget _buildGroupCard(
-      CommunityGroupSummary group, ThemeProvider themeProvider) {
+  Widget _buildGroupCard(CommunityGroupSummary group) {
     final actionKey =
         '${context.read<CommunityHubProvider>().session}:${group.id}';
     void open() => _openDirectoryGroup(group);
-    // Keep the entire desktop row clickable, including its whitespace.
-    return KubusFlatTap.around(
-        onTap: open,
-        child: CommunityGroupCard(
-          group: group,
-          accentColor: themeProvider.accentColor,
-          variant: CommunityGroupCardVariant.mobile,
-          onToggleMembership: () =>
-              unawaited(_handleGroupMembershipToggle(group)),
-          isMembershipActionInFlight: _groupActionsInFlight.contains(actionKey),
-          onOpenGroupFeed: open,
-          timeAgoBuilder: (dateTime) => _formatTimeAgo(dateTime),
-        ));
+    return CommunityGroupCard(
+      group: group,
+      onToggleMembership: () => unawaited(_handleGroupMembershipToggle(group)),
+      isMembershipActionInFlight: _groupActionsInFlight.contains(actionKey),
+      onOpenGroupFeed: open,
+    );
   }
 
   void _openDirectoryGroup(CommunityGroupSummary group) {
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      shellScope.pushScreen(
-        DesktopSubScreen(
-          title: group.isPublic
-              ? group.name
-              : AppLocalizations.of(context)!.commonGroup,
-          child: GroupFeedScreen.inShell(context, group),
-        ),
-      );
-    } else {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => GroupFeedScreen(group: group),
-        ),
-      );
-    }
+    final l10n = AppLocalizations.of(context)!;
+    unawaited(openInShell(
+      context,
+      title: group.isPublic && group.name.trim().isNotEmpty
+          ? group.name.trim()
+          : l10n.commonGroup,
+      page: GroupFeedScreen.inShell(context, group),
+      phonePage: GroupFeedScreen(group: group),
+      phonePageOwnsIsland: true,
+    ));
   }
 
   String _formatTimeAgo(DateTime? dateTime) {

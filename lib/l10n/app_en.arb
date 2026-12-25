@@ -4582,6 +4582,7 @@
   "communityArtTab": "Art",
   "communityFeedEmptyTitle": "No posts yet",
   "communityFeedEmptyDescription": "Follow artists, institutions, and groups to see updates here.",
+  "communityUpdatesSignIn": "Sign in to see your updates.",
   "communityDiscoverEmptyTitle": "Nothing to discover yet",
   "communityDiscoverEmptyDescription": "New discussions, artworks, and cultural updates will appear here.",
   "communityNewPostsBanner": "Show {count, plural, =1{1 new post} other{{count} new posts}}",
@@ -6375,6 +6376,7 @@
   "profileAboutDescription": "Open art platform for discovering public art and connecting artists, institutions, and communities. AR layers are in development.",
   "profileAboutCopyright": "Copyright (c) 2024 kubus Project",
   "groupFeedSignInToPostLabel": "Sign in to post.",
+  "communityOfflinePosting": "You are offline. Your post stays here.",
   "groupFeedJoinToPostLabel": "Join this group to post.",
   "analyticsDisabledTitle": "Analytics disabled",
   "analyticsDisabledDescription": "This feature is currently turned off.",
@@ -7934,6 +7936,14 @@
   "stateLoadingMore": "Loading more",
   "peopleRoleArtist": "Artist",
   "peopleRoleInstitution": "Institution",
+  "profilePeopleNotPublic": "{count, plural, one{{count} profile is not public.} other{{count} profiles are not public.}}",
+  "@profilePeopleNotPublic": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "peopleVerifiedLabel": "Verified",
   "peopleFollowToggleSemantic": "Follow {name}",
   "@peopleFollowToggleSemantic": {

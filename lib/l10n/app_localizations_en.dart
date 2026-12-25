@@ -10806,6 +10806,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Follow artists, institutions, and groups to see updates here.';
 
   @override
+  String get communityUpdatesSignIn => 'Sign in to see your updates.';
+
+  @override
   String get communityDiscoverEmptyTitle => 'Nothing to discover yet';
 
   @override
@@ -14845,6 +14848,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get groupFeedSignInToPostLabel => 'Sign in to post.';
 
   @override
+  String get communityOfflinePosting =>
+      'You are offline. Your post stays here.';
+
+  @override
   String get groupFeedJoinToPostLabel => 'Join this group to post.';
 
   @override
@@ -18478,6 +18485,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get peopleRoleInstitution => 'Institution';
+
+  @override
+  String profilePeopleNotPublic(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count profiles are not public.',
+      one: '$count profile is not public.',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get peopleVerifiedLabel => 'Verified';

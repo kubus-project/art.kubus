@@ -3994,7 +3994,7 @@
   "commonUnknown": "Neznano",
   "commonUnnamed": "Brez imena",
   "commonOwner": "Lastnik",
-  "commonJoined": "Pridružen",
+  "commonJoined": "V skupini",
   "commonJoin": "Pridruži se",
   "commonPublic": "Javno",
   "commonPrivate": "Zasebno",
@@ -4114,6 +4114,7 @@
   "communityArtTab": "Umetnost",
   "communityFeedEmptyTitle": "Še ni objav",
   "communityFeedEmptyDescription": "Sledi ustvarjalcem, institucijam in skupinam, da vidiš njihove posodobitve.",
+  "communityUpdatesSignIn": "Prijavi se, da vidiš svoje novosti.",
   "communityDiscoverEmptyTitle": "Za zdaj ni nič za odkriti",
   "communityDiscoverEmptyDescription": "Kmalu preveri znova za nove objave.",
   "communityNewPostsBanner": "Pokaži {count, plural, one{{count} novo objavo} two{{count} novi objavi} few{{count} nove objave} other{{count} novih objav}}",
@@ -5720,7 +5721,8 @@
     }
   },
   "groupFeedSignInToPostLabel": "Prijavi se za objavo.",
-  "groupFeedJoinToPostLabel": "Pridruži se tej skupini za objavo.",
+  "communityOfflinePosting": "Nisi na spletu. Objava ostane tukaj.",
+  "groupFeedJoinToPostLabel": "Pridruži se skupini, da lahko objavljaš.",
   "analyticsDisabledTitle": "Analitika onemogočena",
   "analyticsDisabledDescription": "Ta funkcija je trenutno izklopljena.",
   "analyticsNoProfileSelectedTitle": "Profil ni izbran",
@@ -7709,6 +7711,14 @@
   "stateLoadingMore": "Nalaganje dodatnih vsebin",
   "peopleRoleArtist": "Umetnik",
   "peopleRoleInstitution": "Institucija",
+  "profilePeopleNotPublic": "{count, plural, one{{count} profil ni javen.} two{{count} profila nista javna.} few{{count} profili niso javni.} other{{count} profilov ni javnih.}}",
+  "@profilePeopleNotPublic": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "peopleVerifiedLabel": "Preverjeno",
   "peopleFollowToggleSemantic": "Sledi: {name}",
   "@peopleFollowToggleSemantic": {
