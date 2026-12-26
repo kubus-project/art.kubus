@@ -13,6 +13,7 @@ import '../../screens/web3/institution/institution_claim_sheet.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_family_brand.dart';
 import '../common/keyboard_inset_padding.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_screen_header.dart';
@@ -290,7 +291,10 @@ class InstitutionSelector extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(membership.institutionName),
+                  KubusFamilyBrandText(
+                    membership.institutionName,
+                    style: KubusFamilyType.of(context).body,
+                  ),
                   Text(
                     roleLabel(l10n, membership.role),
                     style: KubusFamilyType.of(context).small,
@@ -532,26 +536,55 @@ class _DirectoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
     final location =
         institution.address.trim().isEmpty ? null : institution.address.trim();
-    return ListTile(
+    return ConstrainedBox(
       key: ValueKey('directory-${institution.id}'),
-      contentPadding: EdgeInsets.zero,
-      title: Text(institution.name),
-      subtitle: location == null
-          ? null
-          : Text(location,
-              style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.7))),
-      trailing: onClaim != null
-          ? FilledButton(
-              onPressed: onClaim,
-              child: Text(l10n.verificationInstitutionClaimAction),
-            )
-          : Text(
-              l10n.verificationInstitutionAlreadyManaged,
-              style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.7)),
+      constraints: const BoxConstraints(minHeight: KubusSpace.s55),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  KubusFamilyBrandText(
+                    institution.name,
+                    style: type.rowTitle.copyWith(color: colors.ink),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (location != null)
+                    KubusFamilyBrandText(
+                      location,
+                      style: type.small.copyWith(color: colors.secondary),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
             ),
+            const SizedBox(width: KubusSpace.s13),
+            if (onClaim != null)
+              FilledButton(
+                onPressed: onClaim,
+                child: Text(l10n.verificationInstitutionClaimAction),
+              )
+            else
+              Flexible(
+                child: Text(
+                  l10n.verificationInstitutionAlreadyManaged,
+                  style: type.small.copyWith(color: colors.secondary),
+                  textAlign: TextAlign.end,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

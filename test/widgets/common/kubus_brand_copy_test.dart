@@ -197,6 +197,103 @@ void main() {
     expect(offenders, isEmpty);
   });
 
+  test('record and people copy goes through the family brand renderer', () {
+    final plainFields = <String, List<RegExp>>{
+      'lib/widgets/common/programme_detail_head.dart': [
+        RegExp(r'\bText\(\s*title,\s*key:\s*textKey'),
+      ],
+      'lib/widgets/detail/gallery_presentation.dart': [
+        RegExp(r'\bText\(\s*artwork\.(?:title|artist|description)'),
+      ],
+      'lib/widgets/community/community_post_card_flat.dart': [
+        RegExp(r'\bText\(\s*event\.title'),
+      ],
+      'lib/screens/community/profile_screen_methods.dart': [
+        RegExp(r'\bText\(\s*artwork\.title'),
+      ],
+      'lib/screens/community/profile_posts_screen.dart': [
+        RegExp(r'\bText\(\s*name,\s*style:\s*titleStyle'),
+      ],
+      'lib/widgets/community/community_subject_picker.dart': [
+        RegExp(r'\bText\(\s*preview\.(?:title|subtitle)'),
+      ],
+      'lib/widgets/community/community_search_institution_tile.dart': [
+        RegExp(r'\bText\(\s*name,\s*style:'),
+      ],
+      'lib/widgets/common/programme_relation_row.dart': [
+        RegExp(r'\bText\(title,\s*style:\s*type\.rowTitle'),
+      ],
+      'lib/widgets/common/artwork_wall.dart': [
+        RegExp(r'\bText\(title,\s*style:\s*type\.rowTitle'),
+        RegExp(r'\bText\(credit,\s*style:\s*type\.small'),
+      ],
+      'lib/widgets/home/home_parts.dart': [
+        RegExp(r'\bText\(entry\.title'),
+      ],
+      'lib/screens/events/event_detail_screen.dart': [
+        RegExp(r'\bText\(exhibition\.title'),
+      ],
+      'lib/screens/events/exhibition_detail_screen.dart': [
+        RegExp(r'\bText\(event\.title'),
+      ],
+      'lib/screens/events/exhibition_list_screen.dart': [
+        RegExp(r'\bText\(exhibition\.title'),
+      ],
+      'lib/screens/events/exhibition_creator_screen.dart': [
+        RegExp(r'\bText\(event\.title'),
+      ],
+      'lib/screens/art/collection_settings_screen.dart': [
+        RegExp(r'\bText\(art\.title'),
+      ],
+      'lib/screens/art/found_screen.dart': [
+        RegExp(r'\bText\(find\.artwork\.title'),
+        RegExp(r'\bText\(title,\s*semanticsLabel:'),
+      ],
+      'lib/screens/art/artwork_edit_screen.dart': [
+        RegExp(
+            r'\bText\(l10n\.artistGalleryDeleteConfirmBody\(artwork\.title\)'),
+        RegExp(r'\bText\(l10n\.artistGalleryDeletedToast\(artwork\.title\)'),
+      ],
+      'lib/widgets/artwork_detail/management.dart': [
+        RegExp(
+            r'\bText\(l10n\.artistGalleryDeleteConfirmBody\(artwork\.title\)'),
+        RegExp(r'\bText\(l10n\.artistGalleryDeletedToast\(artwork\.title\)'),
+      ],
+      'lib/screens/web3/artist/artist_portfolio_screen.dart': [
+        RegExp(r'\bText\(l10n\.artistGalleryDeleteConfirmBody\(title\)'),
+        RegExp(r'\bText\(l10n\.artistGalleryDeletedToast\(artwork\.title\)'),
+      ],
+      'lib/screens/art/ar_screen.dart': [
+        RegExp(r'\bText\(l10n\.arMarkerNearbyToast\(marker\.name\)'),
+      ],
+      'lib/widgets/ar_marker_scanner.dart': [
+        RegExp(r"\bText\(artworkData\['title'\]"),
+        RegExp(r"\bText\(artworkData\['description'\]"),
+        RegExp(r'\bText\(dialogL10n\.arMarkerScannerByArtist'),
+      ],
+      'lib/screens/spatial/artwork_spatial_source_screen.dart': [
+        RegExp(r'\bText\(artwork\.title\.trim\(\)'),
+      ],
+      'lib/screens/spatial/spatial_library_detail_screen.dart': [
+        RegExp(r'\bText\(display\.title'),
+      ],
+      'lib/widgets/verification/institution_verification_panel.dart': [
+        RegExp(r'\bText\(membership\.institutionName'),
+      ],
+      'lib/screens/community/group_feed_screen.dart': [
+        RegExp(r'\bText\(summary\.name'),
+      ],
+    };
+    final offenders = <String>[];
+    for (final entry in plainFields.entries) {
+      final source = File(entry.key).readAsStringSync();
+      if (entry.value.any((pattern) => pattern.hasMatch(source))) {
+        offenders.add(entry.key);
+      }
+    }
+    expect(offenders, isEmpty);
+  });
+
   testWidgets('the shared profile has no brand strip', (tester) async {
     await pumpProfileSurface(
       tester,

@@ -299,8 +299,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (slivers.isEmpty) continue;
       if (hasPrevious) {
         result.add(
-          const SliverToBoxAdapter(
-            child: SizedBox(height: KubusSpace.s55),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: section == ProfileSection.ownerTools
+                  ? KubusSpace.s34
+                  : KubusSpace.s55,
+            ),
           ),
         );
       }

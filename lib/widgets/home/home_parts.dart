@@ -420,7 +420,8 @@ class HomeRow extends StatelessWidget {
                           children: [
                             if (compact && date.trim().isNotEmpty)
                               Text(date, style: type.smallStrong),
-                            Text(entry.title, style: type.rowTitle),
+                            KubusFamilyBrandText(entry.title,
+                                style: type.rowTitle),
                             if (schedule.detail.isNotEmpty)
                               Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -437,8 +438,10 @@ class HomeRow extends StatelessWidget {
                                     ),
                                     const SizedBox(width: KubusSpace.s8),
                                     Expanded(
-                                        child: Text(schedule.detail,
-                                            style: type.small)),
+                                        child: KubusFamilyBrandText(
+                                      schedule.detail,
+                                      style: type.small,
+                                    )),
                                   ]),
                           ],
                         )),

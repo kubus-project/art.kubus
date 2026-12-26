@@ -402,7 +402,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
             )) {
           _showRepostOptions(post);
         } else {
-          _showRepostModal(post);
+          _showRepostFlow(post);
         }
       },
       onShare: () => _sharePost(index),

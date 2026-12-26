@@ -11,7 +11,6 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../community/profile_section_order.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/kubus_count_format.dart';
-import '../../../utils/design_tokens.dart';
 import '../../../utils/wallet_utils.dart';
 import '../../../utils/artwork_author_key.dart';
 import '../../../widgets/states/kubus_product_states.dart';
@@ -996,92 +995,41 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   void _openAnalyticsDialog(String wallet) {
     final l10n = AppLocalizations.of(context)!;
-    showKubusDialog<void>(
+    unawaited(showKubusSheet<void>(
       context: context,
-      builder: (dialogContext) {
-        final scheme = Theme.of(dialogContext).colorScheme;
-        return KubusAlertDialog(
-          backgroundColor: scheme.surface,
-          title: Text(
-            l10n.navigationScreenAnalytics,
-            style: KubusTypography.inter(fontWeight: FontWeight.w700),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Open the unified analytics experience and choose the context to land on first.',
-                style: KubusTypography.inter(
-                  fontSize: 13,
-                  color: scheme.onSurface.withValues(alpha: 0.75),
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 16),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.person_outline, color: scheme.primary),
-                title: Text(
-                  l10n.profileAnalyticsProfileTitle,
-                  style: KubusTypography.inter(fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  'Profile reach, follower growth, views, and public signals.',
-                  style: KubusTypography.inter(fontSize: 12),
-                ),
-                onTap: () {
-                  Navigator.pop(dialogContext);
-                  _openDesktopShellAwareScreen(
-                    AdvancedAnalyticsScreen(
-                      statType: '',
-                      walletAddress: wallet,
-                      initialContext: AnalyticsExperienceContext.profile,
-                      contexts: const <AnalyticsExperienceContext>[
-                        AnalyticsExperienceContext.profile,
-                        AnalyticsExperienceContext.community,
-                      ],
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.forum_outlined, color: scheme.secondary),
-                title: Text(
-                  l10n.profileAnalyticsCommunityTitle,
-                  style: KubusTypography.inter(fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  'Community posting and engagement metrics in the same analytics surface.',
-                  style: KubusTypography.inter(fontSize: 12),
-                ),
-                onTap: () {
-                  Navigator.pop(dialogContext);
-                  _openDesktopShellAwareScreen(
-                    AdvancedAnalyticsScreen(
-                      statType: '',
-                      walletAddress: wallet,
-                      initialContext: AnalyticsExperienceContext.community,
-                      contexts: const <AnalyticsExperienceContext>[
-                        AnalyticsExperienceContext.profile,
-                        AnalyticsExperienceContext.community,
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(l10n.commonClose),
+      title: l10n.navigationScreenAnalytics,
+      builder: (sheetContext) {
+        void open(AnalyticsExperienceContext start) {
+          Navigator.pop(sheetContext);
+          _openDesktopShellAwareScreen(
+            AdvancedAnalyticsScreen(
+              statType: '',
+              walletAddress: wallet,
+              initialContext: start,
+              contexts: const <AnalyticsExperienceContext>[
+                AnalyticsExperienceContext.profile,
+                AnalyticsExperienceContext.community,
+              ],
+            ),
+          );
+        }
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            KubusOptionRow(
+              label: l10n.profileAnalyticsProfileTitle,
+              onTap: () => open(AnalyticsExperienceContext.profile),
+            ),
+            KubusOptionRow(
+              label: l10n.profileAnalyticsCommunityTitle,
+              onTap: () => open(AnalyticsExperienceContext.community),
             ),
           ],
         );
       },
-    );
+    ));
   }
 
   /// Identity hero: the cover is the canvas, the avatar and the glass identity

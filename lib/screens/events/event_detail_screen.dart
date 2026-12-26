@@ -38,7 +38,10 @@ import '../../utils/map_coordinate_rules.dart';
 import '../../utils/programme_schedule.dart';
 import '../../utils/programme_clock.dart';
 import '../../utils/poap_eligibility.dart';
+import '../../widgets/creator/creator_poap_section.dart'
+    show localizedPoapRarityLabel;
 import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_kind_square.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_island.dart';
@@ -68,11 +71,10 @@ import '../../widgets/detail/record_when.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
-import '../../widgets/glass_components.dart';
 import '../../widgets/kubus_snackbar.dart';
 import '../../widgets/profile/family_page_measure.dart';
-import '../../utils/design_tokens.dart';
 import '../../providers/activation_prompt_provider.dart';
+import 'exhibition_link_picker.dart' show pickEventExhibitions;
 
 Uri? _publicRegistrationUri(KubusEvent event) {
   final raw = event.registrationUrl?.trim();
@@ -428,86 +430,19 @@ class _EventDetailScreenState extends State<EventDetailScreen>
         .where((e) => !alreadyLinked.contains(e.id))
         .toList();
 
-    if (candidates.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.eventCreatorNoExhibitionsToLink)),
-      );
-      return;
-    }
-
-    final selectedIds = <String>{};
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      useBackdropFilterOverride: !isPublicEditorialEntry,
-      builder: (dialogContext) {
-        closeWithAccount(ModalRoute.of(dialogContext), since: asked);
-        return StatefulBuilder(
-          builder: (context, setLocalState) {
-            return KubusAlertDialog(
-              opaque: isPublicEditorialEntry,
-              title: Text(
-                l10n.selectExhibitionsDialogTitle,
-                style: KubusTypography.inter(fontWeight: FontWeight.w700),
-              ),
-              content: SizedBox(
-                width: 520,
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: candidates.length,
-                  itemBuilder: (context, index) {
-                    final exhibition = candidates[index];
-                    final checked = selectedIds.contains(exhibition.id);
-                    return CheckboxListTile(
-                      value: checked,
-                      onChanged: (v) {
-                        setLocalState(() {
-                          if (v == true) {
-                            selectedIds.add(exhibition.id);
-                          } else {
-                            selectedIds.remove(exhibition.id);
-                          }
-                        });
-                      },
-                      title: Text(
-                        exhibition.title,
-                        style: KubusTypography.inter(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      controlAffinity: ListTileControlAffinity.leading,
-                      contentPadding: EdgeInsets.zero,
-                    );
-                  },
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: Text(
-                    l10n.commonCancel,
-                    style: KubusTypography.inter(),
-                  ),
-                ),
-                FilledButton(
-                  onPressed: selectedIds.isEmpty
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(true),
-                  child: Text(
-                    l10n.commonLink,
-                    style: KubusTypography.inter(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-      },
+    final chosen = await pickEventExhibitions(
+      context,
+      candidates: candidates,
+      opaque: isPublicEditorialEntry,
+      onRouteOpened: (route) => closeWithAccount(route, since: asked),
     );
-
-    if (confirmed != true || selectedIds.isEmpty) return;
+    if (chosen.isEmpty) return;
 
     try {
-      await events.linkEventExhibitions(widget.eventId, selectedIds.toList());
+      await events.linkEventExhibitions(
+        widget.eventId,
+        [for (final exhibition in chosen) exhibition.id],
+      );
       if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonSavedToast)),
@@ -1529,7 +1464,7 @@ class _EventPoapCard extends StatelessWidget {
               style: KubusFamilyType.of(context).subheading,
             ),
           ),
-          const SizedBox(height: DetailSpacing.md),
+          const SizedBox(height: KubusSpace.s13),
           PoapDetailCard(
             title: status.poap.title.trim().isNotEmpty
                 ? status.poap.title
@@ -1539,7 +1474,7 @@ class _EventPoapCard extends StatelessWidget {
                 : l10n.eventDetailPoapDescription,
             code: status.poap.code,
             iconUrl: status.poap.iconUrl,
-            rarityLabel: status.poap.rarity,
+            rarityLabel: localizedPoapRarityLabel(l10n, status.poap.rarity),
             rewardLabel: AppConfig.web3Enabled && status.poap.rewardKub8 > 0
                 ? '+${status.poap.rewardKub8} KUB8'
                 : null,
@@ -1778,7 +1713,8 @@ class _LinkedExhibitionCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(exhibition.title, style: type.rowTitle),
+                        KubusFamilyBrandText(exhibition.title,
+                            style: type.rowTitle),
                         if (dateRange != null ||
                             canManage && statusLabel != null)
                           Text(
@@ -1893,7 +1829,7 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
           description: descriptionParts.join(' • '),
           code: poap.poap.code,
           iconUrl: poap.poap.iconUrl,
-          rarityLabel: poap.poap.rarity,
+          rarityLabel: localizedPoapRarityLabel(l10n, poap.poap.rarity),
           rewardLabel: AppConfig.web3Enabled && poap.poap.rewardKub8 > 0
               ? '+${poap.poap.rewardKub8} KUB8'
               : null,

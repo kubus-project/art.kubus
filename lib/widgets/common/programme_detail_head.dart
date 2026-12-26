@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/programme_schedule.dart';
+import 'kubus_family_brand.dart';
 
 class ProgrammeRecordName extends StatelessWidget {
   const ProgrammeRecordName(
@@ -34,7 +35,7 @@ class ProgrammeRecordName extends StatelessWidget {
                 fontSize: own, height: desktop ? 48 / 44 : 38 / 34);
           }
           final measure = TextPainter(
-            text: TextSpan(text: title, style: base),
+            text: KubusFamilyBrandText.span(title, style: base),
             textDirection: Directionality.of(context),
             textScaler: MediaQuery.textScalerOf(context),
             maxLines: 2,
@@ -56,7 +57,7 @@ class ProgrammeRecordName extends StatelessWidget {
             if (word.isEmpty) continue;
             bool fits(TextStyle style) {
               final wordMeasure = TextPainter(
-                text: TextSpan(text: word, style: style),
+                text: KubusFamilyBrandText.span(word, style: style),
                 textDirection: Directionality.of(context),
                 textScaler: MediaQuery.textScalerOf(context),
                 maxLines: 1,
@@ -83,7 +84,7 @@ class ProgrammeRecordName extends StatelessWidget {
             headingLevel: 1,
             label: title,
             child: ExcludeSemantics(
-              child: Text(
+              child: KubusFamilyBrandText(
                 title,
                 key: textKey,
                 softWrap: true,

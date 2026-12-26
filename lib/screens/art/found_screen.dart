@@ -23,6 +23,7 @@ import '../../widgets/achievement/badge_drawing.dart';
 import '../../widgets/achievement/badge_models.dart';
 import '../../widgets/common/found_work_cube.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_page.dart';
@@ -489,7 +490,7 @@ class _FoundScreenState extends State<FoundScreen>
     final rewards = visitRewards(find.result, l10n);
     final badge = find.badge;
     return [
-      Text(find.artwork.title, style: type.heading),
+      KubusFamilyBrandText(find.artwork.title, style: type.heading),
       SizedBox(height: wide ? KubusSpace.s8 : 3),
       Text(find.artwork.recordedArtist ?? l10n.commonUnknownArtist,
           style: line),
@@ -587,10 +588,12 @@ class _FoundScreenState extends State<FoundScreen>
                     style: line.copyWith(
                         color: KubusFamilyColors.of(context).secondary)),
                 // The drawing shows the rarity; aloud it follows the name.
-                Text(title,
-                    semanticsLabel: '$title, '
-                        '${badgeRarityName(l10n, badgeSteps(badge.rarity))}',
-                    style: line.copyWith(fontWeight: FontWeight.w800)),
+                KubusFamilyBrandText(
+                  title,
+                  semanticsLabel: '$title, '
+                      '${badgeRarityName(l10n, badgeSteps(badge.rarity))}',
+                  style: line.copyWith(fontWeight: FontWeight.w800),
+                ),
                 if (step.isNotEmpty) Text(step, style: line),
               ],
             ),

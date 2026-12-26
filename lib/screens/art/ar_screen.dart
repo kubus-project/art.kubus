@@ -1068,7 +1068,9 @@ class _ARScreenState extends State<ARScreen>
         final l10n = AppLocalizations.of(context)!;
         ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(
-            content: Text(l10n.arMarkerNearbyToast(marker.name)),
+            content: KubusFamilyBrandText(
+              l10n.arMarkerNearbyToast(marker.name),
+            ),
             action: SnackBarAction(
               label: l10n.commonView,
               onPressed: () {

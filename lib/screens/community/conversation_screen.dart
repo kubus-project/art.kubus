@@ -11,6 +11,7 @@ import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/messaging/thread_widgets.dart';
 import '../../widgets/messaging/inbox_widgets.dart';
 import '../../widgets/common/kubus_focus_ring.dart';
+import '../../widgets/common/kubus_pressable.dart';
 import '../../utils/user_profile_navigation.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -3527,39 +3528,86 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
                           );
                           final subtitle = formatted.secondary;
 
-                          return ListTile(
-                            leading: KubusIdentityAvatar(
-                              avatarUrl: effectiveAvatar,
-                              wallet: wallet.isNotEmpty ? wallet : rawUsername,
-                              allowFabricatedFallback: false,
+                          void selectSuggestion() {
+                            final ret =
+                                wallet.isNotEmpty ? wallet : rawUsername;
+                            // A walletless suggestion is named by its account id.
+                            final accountId = wallet.isEmpty
+                                ? (suggestion['userId'] ??
+                                        suggestion['user_id'])
+                                    ?.toString()
+                                    .trim()
+                                : null;
+                            if (kDebugMode) {
+                              debugPrint(
+                                  'AddMemberDialog: tapped suggestion -> username="$rawUsername" wallet="$wallet" returning="$ret"');
+                            }
+                            Navigator.of(dialogCtx).pop(_AddMemberChoice(
+                              ret,
+                              accountId: accountId,
+                            ));
+                          }
+
+                          final type = KubusFamilyType.of(context);
+                          final colors = KubusFamilyColors.of(context);
+                          return KubusPressable(
+                            label: [
+                              formatted.primary,
+                              if (subtitle != null) subtitle,
+                            ].join(', '),
+                            onPressed: selectSuggestion,
+                            focusGap: 0,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minHeight: KubusSpace.s55,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: KubusSpace.s8,
+                                ),
+                                child: Row(
+                                  children: [
+                                    KubusIdentityAvatar(
+                                      avatarUrl: effectiveAvatar,
+                                      wallet: wallet.isNotEmpty
+                                          ? wallet
+                                          : rawUsername,
+                                      radius: KubusSpace.s21,
+                                      allowFabricatedFallback: false,
+                                    ),
+                                    const SizedBox(width: KubusSpace.s13),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          KubusFamilyBrandText(
+                                            formatted.primary,
+                                            style: type.rowTitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          if (subtitle != null) ...[
+                                            const SizedBox(
+                                                height: KubusSpace.s8),
+                                            Text(
+                                              subtitle,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: type.smallStrong.copyWith(
+                                                color: colors.secondary,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
-                            title: Text(formatted.primary),
-                            subtitle: subtitle == null
-                                ? null
-                                : Text(
-                                    subtitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                            onTap: () {
-                              final ret =
-                                  wallet.isNotEmpty ? wallet : rawUsername;
-                              // A walletless suggestion is named by its account id.
-                              final accountId = wallet.isEmpty
-                                  ? (suggestion['userId'] ??
-                                          suggestion['user_id'])
-                                      ?.toString()
-                                      .trim()
-                                  : null;
-                              if (kDebugMode) {
-                                debugPrint(
-                                    'AddMemberDialog: tapped suggestion -> username="$rawUsername" wallet="$wallet" returning="$ret"');
-                              }
-                              Navigator.of(dialogCtx).pop(_AddMemberChoice(
-                                ret,
-                                accountId: accountId,
-                              ));
-                            },
                           );
                         },
                       ),

@@ -27,6 +27,7 @@ import '../../providers/profile_provider.dart';
 import '../../utils/wallet_utils.dart';
 import '../desktop/desktop_shell.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 
 class CollectionSettingsScreen extends StatefulWidget {
   final int collectionIndex;
@@ -217,8 +218,9 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
         size: KubusDialogSize.compact,
         backgroundColor: scheme.surfaceContainerHighest,
         title: Text(l10n.collectionSettingsDeleteDialogTitle),
-        content:
-            Text(l10n.collectionSettingsDeleteDialogContent(collection.name)),
+        content: KubusFamilyBrandText(
+          l10n.collectionSettingsDeleteDialogContent(collection.name),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -351,7 +353,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                           }
                         });
                       },
-                      title: Text(art.title),
+                      title: KubusFamilyBrandText(art.title),
                       subtitle: Text(
                         art.recordedArtist ??
                             AppLocalizations.of(context)!.commonUnknownArtist,

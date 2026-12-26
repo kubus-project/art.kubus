@@ -38,6 +38,7 @@ import '../../widgets/collaboration_panel.dart';
 import '../../widgets/common/subject_options_sheet.dart';
 import '../../widgets/common/artwork_cover_fallback.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_glyph.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
@@ -465,7 +466,9 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
         size: KubusDialogSize.compact,
         backgroundColor: scheme.surfaceContainerHighest,
         title: Text(l10n.artistGalleryDeleteArtworkTitle),
-        content: Text(l10n.artistGalleryDeleteConfirmBody(artwork.title)),
+        content: KubusFamilyBrandText(
+          l10n.artistGalleryDeleteConfirmBody(artwork.title),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -515,7 +518,11 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
       artworkProvider.removeArtwork(artwork.id);
       navigator.maybePop();
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.artistGalleryDeletedToast(artwork.title))),
+        SnackBar(
+          content: KubusFamilyBrandText(
+            l10n.artistGalleryDeletedToast(artwork.title),
+          ),
+        ),
       );
     } catch (error) {
       if (!mounted) return;

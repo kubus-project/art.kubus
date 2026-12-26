@@ -7,26 +7,20 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
   Widget _buildSearchSuggestionsList({
     required List<Map<String, dynamic>> suggestions,
     required String searchType,
-    required ThemeProvider themeProvider,
-    required ColorScheme scheme,
     required void Function(Map<String, dynamic>) onSelect,
   }) {
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
       itemCount: suggestions.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) {
           return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: KubusSpace.s13),
             child: Text(
               searchType == 'tags'
                   ? AppLocalizations.of(context)!.communityPopularTagsTitle
                   : AppLocalizations.of(context)!.communitySuggestionsTitle,
-              style: KubusTypography.inter(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface.withValues(alpha: 0.6),
-              ),
+              style: KubusFamilyType.of(context).smallStrong,
             ),
           );
         }
@@ -34,8 +28,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         return _buildSearchResultTile(
           result: suggestion,
           searchType: searchType,
-          themeProvider: themeProvider,
-          scheme: scheme,
           onTap: () => onSelect(suggestion),
         );
       },
@@ -45,20 +37,16 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
   Widget _buildSearchResultsList({
     required List<Map<String, dynamic>> results,
     required String searchType,
-    required ThemeProvider themeProvider,
-    required ColorScheme scheme,
     required void Function(Map<String, dynamic>) onSelect,
   }) {
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
       itemCount: results.length,
       itemBuilder: (context, index) {
         final result = results[index];
         return _buildSearchResultTile(
           result: result,
           searchType: searchType,
-          themeProvider: themeProvider,
-          scheme: scheme,
           onTap: () => onSelect(result),
         );
       },
@@ -68,10 +56,10 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
   Widget _buildSearchResultTile({
     required Map<String, dynamic> result,
     required String searchType,
-    required ThemeProvider themeProvider,
-    required ColorScheme scheme,
     required VoidCallback onTap,
   }) {
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
     if (searchType == 'tags') {
       final tag = result['tag'] ?? result['name'] ?? '';
       final rawCount = result['count'] ?? result['search_count'] ?? 0;
@@ -79,50 +67,16 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           rawCount is num ? rawCount : num.tryParse(rawCount.toString()) ?? 0;
       final isCustom = result['isCustom'] == true;
 
-      return ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: themeProvider.accentColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(
-            Icons.tag,
-            color: themeProvider.accentColor,
-            size: 20,
-          ),
-        ),
-        title: Text(
-          '#$tag',
-          style: KubusTypography.inter(
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurface,
-          ),
-        ),
+      return _buildFlatSearchResultRow(
+        label: '#$tag',
+        title: KubusFamilyBrandText('#$tag', style: type.rowTitle),
         subtitle: isCustom
-            ? Text(
-                AppLocalizations.of(context)!.communitySearchAddNewTag,
-                style: KubusTypography.inter(
-                  fontSize: 12,
-                  color: scheme.onSurface.withValues(alpha: 0.6),
-                ),
-              )
+            ? AppLocalizations.of(context)!.communitySearchAddNewTag
             : count > 0
-                ? Text(
-                    AppLocalizations.of(context)!.communitySearchTagUses(count),
-                    style: KubusTypography.inter(
-                      fontSize: 12,
-                      color: scheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  )
+                ? AppLocalizations.of(context)!.communitySearchTagUses(count)
                 : null,
-        trailing: Icon(
-          Icons.add_circle_outline,
-          size: 20,
-          color: scheme.onSurface.withValues(alpha: 0.72),
-        ),
+        leading: Icon(Icons.tag, size: 18, color: colors.active),
+        trailing: Icon(Icons.add, size: 18, color: colors.secondary),
         onTap: onTap,
       );
     } else if (searchType == 'profiles') {
@@ -131,28 +85,20 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         fallbackLabel: AppLocalizations.of(context)!.commonUnknownArtist,
       );
 
-      return ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
+      return _buildFlatSearchResultRow(
+        label: [
+          identity.label,
+          if (identity.username != null) identity.username
+        ].join(', '),
         title: ProfileIdentitySummary(
           identity: identity,
           layout: ProfileIdentityLayout.row,
           avatarRadius: 20,
           allowFabricatedFallback: true,
-          onTap: onTap,
-          titleStyle: KubusTypography.inter(
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurface,
-          ),
-          subtitleStyle: KubusTypography.inter(
-            fontSize: 12,
-            color: scheme.onSurface.withValues(alpha: 0.6),
-          ),
+          titleStyle: type.rowTitle,
+          subtitleStyle: type.small.copyWith(color: colors.secondary),
         ),
-        trailing: Icon(
-          Icons.add_circle_outline,
-          size: 20,
-          color: scheme.onSurface.withValues(alpha: 0.72),
-        ),
+        trailing: Icon(Icons.add, size: 18, color: colors.secondary),
         onTap: onTap,
       );
     } else if (searchType == 'artworks') {
@@ -167,58 +113,33 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           ? null
           : MediaUrlResolver.resolveDisplayUrl(image.toString());
 
-      return ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
-        leading: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: themeProvider.accentColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(KubusRadius.sm),
-          ),
-          child: resolvedImage != null
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(KubusRadius.sm),
-                  child: Image.network(
-                    resolvedImage,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Icon(
-                      Icons.image,
-                      color: themeProvider.accentColor,
-                    ),
-                  ),
-                )
-              : Icon(
-                  Icons.view_in_ar,
-                  color: themeProvider.accentColor,
-                ),
-        ),
-        title: Text(
-          title,
-          style: KubusTypography.inter(
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurface,
-          ),
+      return _buildFlatSearchResultRow(
+        label: [title.toString(), artist.toString()].join(', '),
+        title: KubusFamilyBrandText(
+          title.toString(),
+          style: type.rowTitle,
+          maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        subtitle: Text(
-          AppLocalizations.of(context)!.commonByArtist(artist.toString()),
-          style: KubusTypography.inter(
-            fontSize: 12,
-            color: scheme.onSurface.withValues(alpha: 0.6),
-          ),
+        subtitle:
+            AppLocalizations.of(context)!.commonByArtist(artist.toString()),
+        leading: SizedBox.square(
+          dimension: KubusSpace.s55,
+          child: resolvedImage == null
+              ? Icon(Icons.view_in_ar, size: 20, color: colors.secondary)
+              : KubusCachedImage(
+                  imageUrl: resolvedImage,
+                  width: KubusSpace.s55,
+                  height: KubusSpace.s55,
+                  fit: BoxFit.cover,
+                ),
         ),
-        trailing: Icon(
-          Icons.add_circle_outline,
-          size: 20,
-          color: scheme.onSurface.withValues(alpha: 0.72),
-        ),
+        trailing: Icon(Icons.add, size: 18, color: colors.secondary),
         onTap: onTap,
       );
     } else if (searchType == 'institutions') {
       return CommunitySearchInstitutionTile(
         institution: result,
-        accentColor: themeProvider.accentColor,
         fallbackName:
             AppLocalizations.of(context)!.communitySearchFallbackInstitution,
         onTap: onTap,
@@ -228,30 +149,18 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           AppLocalizations.of(context)!.communitySearchFallbackScreen;
       final icon = result['icon'] as IconData? ?? Icons.open_in_new;
 
-      return ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: themeProvider.accentColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, color: themeProvider.accentColor, size: 20),
-        ),
-        title: Text(
+      return _buildFlatSearchResultRow(
+        label: name.toString(),
+        title: KubusFamilyBrandText(
           name.toString(),
-          style: KubusTypography.inter(fontWeight: FontWeight.w600),
+          style: type.rowTitle,
+          maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        subtitle: Text(
-          AppLocalizations.of(context)!.communityOpenScreenSubtitle,
-          style: KubusTypography.inter(
-            fontSize: 12,
-            color: scheme.onSurface.withValues(alpha: 0.6),
-          ),
-        ),
-        trailing: const Icon(Icons.chevron_right, size: 20),
+        subtitle: AppLocalizations.of(context)!.communityOpenScreenSubtitle,
+        leading: Icon(icon, size: 18, color: colors.secondary),
+        trailing:
+            const KubusIcon(KubusGlyph.chevron, size: 16, quarterTurns: 3),
         onTap: onTap,
       );
     } else if (searchType == 'posts') {
@@ -267,42 +176,81 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           ? content.trim()
           : AppLocalizations.of(context)!.communityViewPostButton;
 
-      return ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: themeProvider.accentColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(Icons.article_outlined,
-              color: themeProvider.accentColor, size: 20),
-        ),
+      return _buildFlatSearchResultRow(
+        label: '$author, $snippet',
         title: KubusFamilyBrandText(
           snippet,
-          style: KubusTypography.inter(fontWeight: FontWeight.w600),
+          style: type.rowTitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        subtitle: Text(
-          author,
-          style: KubusTypography.inter(
-            fontSize: 12,
-            color: scheme.onSurface.withValues(alpha: 0.6),
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: const Icon(Icons.chevron_right, size: 20),
+        subtitle: author,
+        leading:
+            Icon(Icons.article_outlined, size: 18, color: colors.secondary),
+        trailing:
+            const KubusIcon(KubusGlyph.chevron, size: 16, quarterTurns: 3),
         onTap: onTap,
       );
     }
 
     // Default tile
-    return ListTile(
-      title: Text(result.toString()),
+    return _buildFlatSearchResultRow(
+      label: result.toString(),
+      title: KubusFamilyBrandText(result.toString(), style: type.rowTitle),
       onTap: onTap,
+    );
+  }
+
+  Widget _buildFlatSearchResultRow({
+    required String label,
+    required Widget title,
+    String? subtitle,
+    Widget? leading,
+    Widget? trailing,
+    required VoidCallback onTap,
+  }) {
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    return KubusPressable(
+      label: label,
+      onPressed: onTap,
+      focusGap: 0,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: KubusSpace.s55),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+          child: Row(
+            children: [
+              if (leading != null) ...[
+                SizedBox.square(dimension: KubusSpace.s55, child: leading),
+                const SizedBox(width: KubusSpace.s13),
+              ],
+              Expanded(
+                child: subtitle == null
+                    ? title
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          title,
+                          const SizedBox(height: KubusSpace.s8),
+                          KubusFamilyBrandText(
+                            subtitle,
+                            style: type.small.copyWith(color: colors.secondary),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+              ),
+              if (trailing != null) ...[
+                const SizedBox(width: KubusSpace.s13),
+                trailing,
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -342,28 +290,18 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       );
       return null;
     }
-    return showAccountModalBottomSheet<CommunityGroupSummary>(
+    final l10n = AppLocalizations.of(pageContext)!;
+    return showKubusSheet<CommunityGroupSummary>(
       context: pageContext,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        height: MediaQuery.of(ctx).size.height * 0.6,
-        decoration: BoxDecoration(
-          color: Theme.of(ctx).colorScheme.surface,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(KubusRadius.xl),
-          ),
-        ),
+      title: l10n.communityGroupPickerTitle,
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.sizeOf(ctx).height * 0.6,
         child: CommunityGroupPickerContent(
-          title: AppLocalizations.of(ctx)!.communityGroupPickerTitle,
           groups: joined,
-          showHandle: true,
-          headerPadding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
-          listPadding: const EdgeInsets.symmetric(horizontal: 16),
           subtitleBuilder: (group) => group.description?.isNotEmpty == true
               ? group.description!
               : AppLocalizations.of(ctx)!.communityGroupNoDescription,
           onSelect: (group) => Navigator.of(ctx).pop(group),
-          headerTrailing: const SizedBox.shrink(),
         ),
       ),
     );

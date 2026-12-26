@@ -1,6 +1,10 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_offset_block.dart';
+import '../navigation/kubus_island.dart';
+
 /// The opening of a profile page (ruling R76): one cover picture behind a
 /// portrait that looks over its lower edge.
 ///
@@ -40,11 +44,18 @@ class ProfileOpeningGeometry {
     final coverWidth = (page - 40) * masterWidth / 1400;
     final scale = coverWidth / masterWidth;
     final master = _masterHeight(coverRatio);
+    final plateLeft = math.max(
+      masterPlateLeft * scale,
+      KubusIslandMetrics.uprightRailLeft(page) +
+          KubusIslandMetrics.thickness +
+          KubusOffsetBlock.desktopDepth +
+          KubusSpace.s21,
+    );
     return ProfileOpeningGeometry._(
       coverWidth: coverWidth,
       coverHeight: master * scale,
       plate: masterPlate * scale,
-      plateLeft: masterPlateLeft * scale,
+      plateLeft: plateLeft,
       masterLeft: 0,
       masterTop: 0,
       masterHeight: master,

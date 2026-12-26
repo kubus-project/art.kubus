@@ -55,6 +55,8 @@ import '../../services/map_data_controller.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
+import '../../widgets/creator/creator_poap_section.dart'
+    show localizedPoapRarityLabel;
 import '../../widgets/common/kubus_arrival.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/map/marker_model.dart';
@@ -4874,7 +4876,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                     : l10n.exhibitionDetailPoapDescription,
                 code: poap.poap.code,
                 iconUrl: poap.poap.iconUrl,
-                rarityLabel: poap.poap.rarity,
+                rarityLabel: localizedPoapRarityLabel(l10n, poap.poap.rarity),
                 rewardLabel: AppConfig.web3Enabled && poap.poap.rewardKub8 > 0
                     ? l10n.recentActivityKub8AmountDescription(
                         poap.poap.rewardKub8)

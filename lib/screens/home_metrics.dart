@@ -22,6 +22,7 @@ import 'web3/institution/institution_analytics.dart';
 import 'activity/advanced_analytics_screen.dart';
 import '../widgets/common/kubus_account_watch.dart';
 import '../widgets/common/kubus_whole_words.dart';
+import '../widgets/glass_components.dart' show KubusAlertDialog;
 
 bool homeHasPublicCounter(
     HomeActivityMetric metric, Map<String, int>? counters) {
@@ -350,7 +351,7 @@ class HomeMetrics extends StatelessWidget {
         context: context,
         builder: (dialogContext) {
           final type = KubusFamilyType.of(context);
-          return AlertDialog(
+          return KubusAlertDialog(
               backgroundColor: KubusFamilyColors.of(context).ground,
               title: KubusWholeWords(
                   child: Text(l10n.homeStatsTrendTitle(displayTitle),

@@ -12,6 +12,7 @@ import '../utils/design_tokens.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'common/kubus_square_button.dart';
+import 'common/kubus_family_brand.dart';
 
 /// Professional QR/Marker Scanner for AR Artwork Discovery
 class ARMarkerScanner extends StatefulWidget {
@@ -206,7 +207,7 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
         builder: (dialogContext) {
           final dialogL10n = AppLocalizations.of(dialogContext)!;
           return KubusAlertDialog(
-            title: Text(
+            title: KubusFamilyBrandText(
               (artworkData['title']?.toString().trim().isNotEmpty ?? false)
                   ? artworkData['title'].toString()
                   : dialogL10n.arMarkerScannerDefaultArtworkTitle,
@@ -217,12 +218,17 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (artworkData['artist'] != null)
-                  Text(dialogL10n.arMarkerScannerByArtist(
-                      artworkData['artist'].toString())),
+                  KubusFamilyBrandText(
+                    dialogL10n.arMarkerScannerByArtist(
+                      artworkData['artist'].toString(),
+                    ),
+                  ),
                 if (artworkData['description'] != null)
                   Padding(
                     padding: const EdgeInsets.only(top: KubusSpacing.sm),
-                    child: Text(artworkData['description'].toString()),
+                    child: KubusFamilyBrandText(
+                      artworkData['description'].toString(),
+                    ),
                   ),
                 const SizedBox(height: KubusSpacing.md),
                 Text(dialogL10n.arMarkerScannerLaunchViewerPrompt),

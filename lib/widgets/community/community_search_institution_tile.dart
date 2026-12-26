@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../utils/design_tokens.dart';
 import '../../utils/avatar_media.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../avatar_widget.dart';
+import '../common/kubus_family_brand.dart';
 import '../common/kubus_cached_image.dart';
+import '../common/kubus_pressable.dart';
 import '../../utils/media_url_resolver.dart';
 
 /// One institution row in the community search picker, read from the migrated
@@ -15,13 +17,11 @@ class CommunitySearchInstitutionTile extends StatelessWidget {
   const CommunitySearchInstitutionTile({
     super.key,
     required this.institution,
-    required this.accentColor,
     required this.fallbackName,
     required this.onTap,
   });
 
   final Map<String, dynamic> institution;
-  final Color accentColor;
   final String fallbackName;
   final VoidCallback onTap;
 
@@ -47,7 +47,8 @@ class CommunitySearchInstitutionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     final name = _text(institution, const ['name', 'title']) ?? fallbackName;
     final subtitle = [
       _text(institution, const ['institutionType']),
@@ -64,65 +65,74 @@ class CommunitySearchInstitutionTile extends StatelessWidget {
     final id =
         _text(institution, const ['institutionId', 'institution_id', 'id']);
     final fallback = id == null
-        ? Icon(Icons.location_city, color: accentColor, size: 20)
+        ? Icon(Icons.location_city, color: colors.secondary, size: 22)
         : AvatarWidget(
             wallet: '',
             subjectId: id,
             avatarUrl: AvatarMedia.managerPicture(institution),
             isInstitution: true,
-            radius: 20,
+            radius: KubusSpace.s21,
             cornerRadiusFactor: 0,
             fetchMissingAvatar: false,
             enableProfileNavigation: false,
             showStatusIndicator: false,
           );
 
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
-      leading: Container(
-        width: 40,
-        height: 40,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: accentColor.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.zero,
-        ),
-        child: coverRef == null
-            ? Center(child: fallback)
-            : KubusCachedImage(
-                imageUrl: coverRef,
-                width: 40,
-                height: 40,
-                fit: BoxFit.cover,
-                placeholderBuilder: (_) => Center(child: fallback),
-                errorBuilder: (_, __, ___) => Center(child: fallback),
+    return KubusPressable(
+      label: [name, if (subtitle.isNotEmpty) subtitle].join(', '),
+      onPressed: onTap,
+      focusGap: 0,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: KubusSpace.s55),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: KubusSpace.s55,
+                child: coverRef == null
+                    ? Center(child: fallback)
+                    : KubusCachedImage(
+                        imageUrl: coverRef,
+                        width: KubusSpace.s55,
+                        height: KubusSpace.s55,
+                        fit: BoxFit.cover,
+                        placeholderBuilder: (_) => Center(child: fallback),
+                        errorBuilder: (_, __, ___) => Center(child: fallback),
+                      ),
               ),
-      ),
-      title: Text(
-        name,
-        style: KubusTypography.inter(
-          fontWeight: FontWeight.w600,
-          color: scheme.onSurface,
-        ),
-        overflow: TextOverflow.ellipsis,
-      ),
-      subtitle: subtitle.isEmpty
-          ? null
-          : Text(
-              subtitle,
-              style: KubusTypography.inter(
-                fontSize: 12,
-                color: scheme.onSurface.withValues(alpha: 0.6),
+              const SizedBox(width: KubusSpace.s13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    KubusFamilyBrandText(
+                      name,
+                      style: type.rowTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: KubusSpace.s8),
+                      KubusFamilyBrandText(
+                        subtitle,
+                        style: type.smallStrong.copyWith(
+                          color: colors.secondary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ],
+                ),
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-      trailing: Icon(
-        Icons.chevron_right,
-        size: 20,
-        color: scheme.onSurface.withValues(alpha: 0.68),
+              const SizedBox(width: KubusSpace.s13),
+              Icon(Icons.chevron_right, size: 18, color: colors.secondary),
+            ],
+          ),
+        ),
       ),
-      onTap: onTap,
     );
   }
 }

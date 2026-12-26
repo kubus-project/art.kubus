@@ -18,6 +18,7 @@ import '../../utils/artwork_media_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/wallet_utils.dart';
 import '../../widgets/common/artwork_cover_fallback.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/profile/profile_page_body.dart';
@@ -823,7 +824,7 @@ class _ArtworkSheetRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
+                      KubusFamilyBrandText(
                         artwork.title,
                         style: KubusFamilyType.of(context).rowTitle,
                       ),

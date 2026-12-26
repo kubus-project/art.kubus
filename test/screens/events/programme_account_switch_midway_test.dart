@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
@@ -208,7 +209,7 @@ Future<void> _landForNext(
 }
 
 Future<void> _pickFirst(WidgetTester tester, _Page page) async {
-  await _tap(tester, find.byType(CheckboxListTile).first);
+  await _tap(tester, find.byType(KubusCheckSquare).first);
   await _tap(tester, find.widgetWithText(FilledButton, page.l10n.commonLink));
 }
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/kubus_family_tokens.dart';
+import 'kubus_family_brand.dart';
 import 'kubus_kind_square.dart';
 import 'kubus_pressable.dart';
 
@@ -63,7 +64,7 @@ class ProgrammeRelationRow extends StatelessWidget {
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: type.rowTitle),
+        KubusFamilyBrandText(title, style: type.rowTitle),
         const SizedBox(height: KubusSpace.s8),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,

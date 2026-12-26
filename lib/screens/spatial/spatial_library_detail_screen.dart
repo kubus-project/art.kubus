@@ -129,8 +129,11 @@ class _SpatialLibraryDetailScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title:
-            Text(display.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: KubusFamilyBrandText(
+          display.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: <Widget>[
           if (actions.overflow.isNotEmpty)
             IconButton(

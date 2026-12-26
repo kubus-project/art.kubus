@@ -60,8 +60,8 @@ import '../../widgets/common/kubus_title_ramp.dart' show KubusSlant;
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/states/kubus_product_states.dart';
 import '../art/ar_sheets.dart' show showAccountKubusSheet;
-import '../../widgets/common/kubus_sheet.dart';
 import '../../widgets/community/community_likes_sheet.dart';
+import '../../widgets/community/community_repost_flow.dart';
 
 class GroupFeedScreen extends StatefulWidget with DesktopPageHead {
   const GroupFeedScreen({
@@ -602,7 +602,10 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                 children: [
                   Text(l10n.communityComposerTargetGroupLabel,
                       style: KubusFamilyType.of(context).body),
-                  Text(summary.name, style: KubusFamilyType.of(context).body),
+                  KubusFamilyBrandText(
+                    summary.name,
+                    style: KubusFamilyType.of(context).body,
+                  ),
                 ],
               ),
             ),
@@ -1119,7 +1122,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
             )) {
           _showRepostOptions(post);
         } else {
-          _showRepostModal(post);
+          _showRepostFlow(post);
         }
       },
       onShare: () => _sharePost(post),
@@ -1358,6 +1361,50 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     );
   }
 
+  Future<void> _showRepostFlow(CommunityPost post) async {
+    if (!mounted) return;
+    await showCommunityRepostFlow(
+      context,
+      onQuickRepost: () => _quickRepost(post),
+      onWriteRepost: () => _showRepostModal(post),
+    );
+  }
+
+  Future<void> _quickRepost(CommunityPost post) async {
+    if (!mounted) return;
+    final fence =
+        CommunitySessionFence(context.read<CommunityInteractionsProvider>());
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    try {
+      await BackendApiService().createRepost(
+        originalPostId: post.id,
+        content: null,
+      );
+      BackendApiService().trackAnalyticsEvent(
+        eventType: 'repost_created',
+        postId: post.id,
+        metadata: const {'has_comment': false},
+      );
+      if (!mounted || !fence.isCurrent) return;
+      setState(() {
+        post.shareCount = (post.shareCount + 1).clamp(0, 1 << 30);
+      });
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(l10n.postDetailRepostSuccessToast)),
+      );
+    } catch (error) {
+      if (!fence.isCurrent || error is CommunitySessionChanged) return;
+      if (kDebugMode) {
+        debugPrint('GroupFeedScreen: quick repost failed: $error');
+      }
+      if (!mounted) return;
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(l10n.postDetailRepostFailedToast)),
+      );
+    }
+  }
+
   void _showRepostModal(CommunityPost post) {
     if (!mounted) return;
     final theme = Theme.of(context);
@@ -1513,19 +1560,13 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
 
   Future<void> _showRepostOptions(CommunityPost post) async {
     if (!mounted) return;
-    final l10n = AppLocalizations.of(context)!;
-
-    final shouldUnrepost = await showKubusSheet<bool>(
-      context: context,
-      title: l10n.communityRepostButtonLabel,
-      builder: (sheetContext) => KubusOptionRow(
-        label: l10n.communityUnrepostAction,
-        destructive: true,
-        onTap: () => Navigator.pop(sheetContext, true),
-      ),
+    await showCommunityRepostFlow(
+      context,
+      undoOnly: true,
+      onQuickRepost: () {},
+      onWriteRepost: () {},
+      onUndo: () => _unrepostPost(post),
     );
-    if (!mounted || shouldUnrepost != true) return;
-    await _unrepostPost(post);
   }
 
   Future<void> _unrepostPost(CommunityPost post) async {
