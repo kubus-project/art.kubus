@@ -483,7 +483,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('closing comments before the next frame cancels pending scroll', (
+  testWidgets('pressing comments twice before a frame scrolls once to Talk', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -536,23 +536,31 @@ void main() {
       tester.element(find.byType(ArtDetailScreen)),
     )!;
 
-    // Both callbacks run before Flutter builds the open state, matching a
-    // rapid open then close while the pending scroll waits for endOfFrame.
+    // Round 2: the thread stands open, so the icon only goes to it. A second
+    // press before the next frame replaces the first scroll and reads nothing
+    // twice.
     commentsToggle.onPressed!();
     commentsToggle.onPressed!();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(tester.widget<KubusPressable>(commentsAction).label,
         l10n.commonComments);
-    expect(tester.widget<KubusPressable>(commentsAction).selected, isFalse);
-    expect(scrollable.position.pixels, startingOffset);
+    expect(tester.widget<KubusPressable>(commentsAction).selected, isNot(true));
+    // This short record may already stand at its end; Talk is in view.
+    expect(scrollable.position.pixels, greaterThanOrEqualTo(startingOffset));
+    expect(
+        tester
+            .getRect(find.byKey(const ValueKey('art-detail-comments-heading')))
+            .overlaps(tester.getRect(find.byType(CustomScrollView))),
+        isTrue);
     expect(artworkProvider.isLoading('load_comments_$_artworkId'), isTrue);
     expect(tester.takeException(), isNull);
 
     commentsCompleter.complete(const <ArtworkComment>[]);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('work-empty')), findsNothing);
-    expect(find.byKey(const Key('work-invite')), findsNothing);
+    expect(find.byKey(const Key('work-empty'), skipOffstage: false),
+        findsOneWidget);
   });
 }

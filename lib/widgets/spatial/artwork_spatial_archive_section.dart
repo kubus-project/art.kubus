@@ -26,6 +26,7 @@ import '../../screens/spatial/spatial_library_detail_screen.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import '../kubus_button.dart';
+import '../common/programme_load_failure.dart';
 import '../common/kubus_glyph.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -226,16 +227,15 @@ class _ArtworkSpatialArchiveSectionState
         drafts.isEmpty &&
         !canCapture &&
         !_canUpload &&
-        !historyLoading &&
         error == null) {
       return const SizedBox.shrink();
     }
 
     final showHistoryError = !hasPublic && error != null;
     final historyError = showHistoryError
-        ? HomeMessage(
-            l10n.commonDidNotLoad,
-            retry: () => unawaited(
+        ? ProgrammeLoadFailure(
+            message: l10n.commonDidNotLoad,
+            onRetry: () => unawaited(
               provider.loadSpatialHistory(widget.artwork.id, refresh: true),
             ),
           )
@@ -252,7 +252,7 @@ class _ArtworkSpatialArchiveSectionState
               Expanded(
                 child: Semantics(
                   headingLevel: 2,
-                  child: Text(l10n.spatialUploadWord, style: type.subheading),
+                  child: Text(l10n.spatialUploadWord, style: type.section),
                 ),
               ),
               if (hasPublic)

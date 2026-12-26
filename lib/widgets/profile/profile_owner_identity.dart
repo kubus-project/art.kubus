@@ -4,132 +4,65 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
-import '../../utils/profile_handle.dart';
 import '../detail/expandable_detail_text.dart';
-import '../kubus_button.dart';
+import '../common/kubus_square_button.dart';
 import 'profile_facts.dart';
 
-/// The owner's counterpart of the public hero's Follow + Message: one primary
-/// Edit action in the same [ProfileIdentityHero] composition. Owners do not
-/// get relationship actions; they get editing here, and everything else about
-/// their profile reads like anyone else's.
-class ProfileOwnerActions extends StatelessWidget {
-  const ProfileOwnerActions({
+/// The two owner actions keep a 55 px face and the same measured wrap rule on
+/// phone and desktop.
+class ProfileOwnerPrimaryActions extends StatelessWidget {
+  const ProfileOwnerPrimaryActions({
     super.key,
     required this.editLabel,
+    required this.publicViewLabel,
     required this.onEdit,
-    this.width,
+    required this.onPublicView,
   });
 
   final String editLabel;
+  final String publicViewLabel;
   final VoidCallback onEdit;
-  final double? width;
+  final VoidCallback onPublicView;
 
   @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: KubusSpace.s8,
-      runSpacing: KubusSpace.s8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        SizedBox(
-          width: width,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: KubusButton(
-              onPressed: onEdit,
-              label: editLabel,
-              variant: KubusButtonVariant.secondary,
-              form: true,
-              isFullWidth: width != null,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// A portrait that opens the existing owner profile editor with one spoken
-/// action name and no badge or edit mark painted over the image.
-class ProfileOwnerPortrait extends StatelessWidget {
-  const ProfileOwnerPortrait({
-    super.key,
-    required this.avatar,
-    required this.label,
-    required this.onPressed,
-  });
-
-  final Widget avatar;
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-        message: label,
-        // The picture's own description would be read into the action's
-        // name, so the action speaks alone.
-        excludeFromSemantics: true,
-        child: Semantics(
-          button: true,
-          label: label,
-          onTap: onPressed,
-          excludeSemantics: true,
-          child: InkWell(
-            onTap: onPressed,
-            child: avatar,
-          ),
-        ),
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final edit = KubusSquareButton(
+            key: const ValueKey<String>('profile-edit-button'),
+            label: editLabel,
+            onPressed: onEdit,
+            minHeight: 55,
+          );
+          final publicView = KubusSquareButton(
+            key: const ValueKey<String>('profile-public-view-button'),
+            label: publicViewLabel,
+            onPressed: onPublicView,
+            outlined: true,
+            minHeight: 55,
+          );
+          final scale = MediaQuery.textScalerOf(context).scale(1);
+          if (constraints.maxWidth < 254 * scale) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                edit,
+                const SizedBox(height: KubusSpace.s13),
+                publicView,
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: edit),
+              const SizedBox(width: KubusSpace.s13),
+              Expanded(child: publicView),
+            ],
+          );
+        },
       );
 }
 
-/// The spoken owner identity: under the head on a phone (R73), in the reading
-/// column on desktop.
-class ProfileOwnerIdentityText extends StatelessWidget {
-  const ProfileOwnerIdentityText({
-    super.key,
-    required this.displayName,
-    this.handle,
-    this.roleLabel,
-    this.desktop = false,
-  });
-
-  final String displayName;
-  final String? handle;
-  final String? roleLabel;
-  final bool desktop;
-
-  @override
-  Widget build(BuildContext context) {
-    final type = KubusFamilyType.of(context);
-    final normalizedHandle = ProfileHandle.normalize(handle);
-    final role = (roleLabel ?? '').trim();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          displayName,
-          key: const ValueKey<String>('profile-owner-display-name'),
-          style: KubusTypography.content(
-            fontSize: desktop ? 34 : 24,
-            fontWeight: FontWeight.w700,
-          ).copyWith(height: desktop ? 38 / 34 : 29 / 24),
-        ),
-        if (normalizedHandle != null) ...[
-          const SizedBox(height: KubusSpace.s8),
-          Text(normalizedHandle, style: type.small),
-        ],
-        if (role.isNotEmpty) ...[
-          const SizedBox(height: KubusSpace.s8),
-          Text(role, style: type.small),
-        ],
-      ],
-    );
-  }
-}
-
-/// The owner uses the visitor profile's numeral layout and touch treatment,
-/// adding Collections as its fifth figure.
+/// The owner's figures use the visitor profile's measured numeral layout.
 class ProfileOwnerStatistics extends StatelessWidget {
   const ProfileOwnerStatistics({
     super.key,
@@ -143,10 +76,12 @@ class ProfileOwnerStatistics extends StatelessWidget {
     required this.onWorks,
     required this.onCollections,
     this.includeWorks = true,
+    this.desktop,
   });
 
   /// R73: an institution's own figures leave "Works" out.
   final bool includeWorks;
+  final bool? desktop;
 
   final int? postsCount;
   final int? followersCount;
@@ -164,6 +99,7 @@ class ProfileOwnerStatistics extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return ProfileFactsStatistics.items(
+      desktop: desktop,
       items: [
         ProfileFactValue(
           label: l10n.userProfilePostsStatLabel,
@@ -285,7 +221,7 @@ class ProfileOwnerPracticeBlock extends StatelessWidget {
             collapsedMaxLines: 5,
             textAlign: TextAlign.start,
             alignment: CrossAxisAlignment.start,
-            style: KubusTextStyles.lede.copyWith(color: roles.foreground),
+            style: profileBioStyle(context).copyWith(color: roles.foreground),
           )
         else
           Text(
@@ -306,10 +242,10 @@ class ProfileOwnerPracticeBlock extends StatelessWidget {
           socialLinks!,
         ],
         if (status.isNotEmpty) ...[
-          const SizedBox(height: KubusSpace.s21),
+          const SizedBox(height: KubusSpace.s13),
           Wrap(
             spacing: KubusSpace.s21,
-            runSpacing: KubusSpace.s8,
+            runSpacing: KubusSpace.s13,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: status,
           ),

@@ -4,10 +4,10 @@ import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'profile_section_order.dart';
 import '../../utils/kubus_count_format.dart';
-import '../../utils/kubus_date_format.dart';
 import '../../utils/wallet_utils.dart';
 import '../../utils/artwork_author_key.dart';
 import '../../widgets/states/kubus_product_states.dart';
@@ -39,6 +39,7 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../widgets/profile/profile_gone_body.dart';
 import '../../widgets/profile/profile_page_body.dart';
 import '../../widgets/profile/profile_facts.dart';
+import '../../widgets/profile/profile_opening.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/home/home_parts.dart';
@@ -69,6 +70,7 @@ class UserProfileScreen extends StatefulWidget {
   final Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>?
       initialCriticalPackageFuture;
   final Future<ProfileExtendedPackage?>? initialExtendedPackageFuture;
+  final bool publicPreview;
 
   const UserProfileScreen({
     super.key,
@@ -80,6 +82,7 @@ class UserProfileScreen extends StatefulWidget {
     this.initialCriticalPackage,
     this.initialCriticalPackageFuture,
     this.initialExtendedPackageFuture,
+    this.publicPreview = false,
   });
 
   @override
@@ -125,32 +128,38 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       initialExtendedPackageFuture: widget.initialExtendedPackageFuture,
       initialPackage: widget.initialPackage,
       initialPackageFuture: widget.initialPackageFuture,
+      resolveFollowState: !widget.publicPreview,
     );
     _profileController.addListener(_syncProfileControllerState);
     _syncProfileControllerState();
-    unawaited(_profileController.load());
+    unawaited(_profileController.load(forceRefresh: widget.publicPreview));
     // Listen for incoming posts via socket to update profile feed in real-time.
     // The try/catch must live *inside* the async closure: wrapping the
     // invocation instead only guards the synchronous act of starting the
     // Future, so a connect() failure would escape as an uncaught zone error.
-    (() async {
-      try {
-        await SocketService().connect();
-        if (!mounted) return;
-        SocketService().addPostListener(_handleIncomingPost);
-      } catch (_) {}
-    })();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      try {
-        final wp = Provider.of<WalletProvider>(context, listen: false);
-        wp.addListener(_onWalletChanged);
-      } catch (_) {}
-    });
+    if (!widget.publicPreview) {
+      (() async {
+        try {
+          await SocketService().connect();
+          if (!mounted) return;
+          SocketService().addPostListener(_handleIncomingPost);
+        } catch (_) {}
+      })();
+    }
+    if (!widget.publicPreview) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        try {
+          final wp = Provider.of<WalletProvider>(context, listen: false);
+          wp.addListener(_onWalletChanged);
+        } catch (_) {}
+      });
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (widget.publicPreview) return;
     PendingActionProvider? pending;
     try {
       pending = context.read<PendingActionProvider>();
@@ -164,6 +173,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   void _onPendingActionsChanged() {
+    if (widget.publicPreview) return;
     final pending = _pendingActions;
     if (pending == null ||
         pending.settledRevision <= _lastHandledPendingRevision) {
@@ -193,6 +203,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Future<void> _refreshSettledFollow() async {
+    if (widget.publicPreview) return;
     final scope = AccountCacheScope.capture();
     final statsProvider = context.read<StatsProvider>();
     await _profileController.refreshFollowStateFromServer();
@@ -259,7 +270,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   /// the web host shows its failed state (provider no-ops otherwise); the
   /// screen's own retry stays available in every case.
   void _signalPublicTakeoverFailed() {
-    if (!mounted) return;
+    if (!mounted || widget.publicPreview) return;
     try {
       unawaited(
         context.read<PublicEntityTakeoverProvider>().markEntityFailed(
@@ -274,7 +285,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   /// frame, so a pending public takeover can hand the page over to the app. It
   /// is an answer, not a failure: no Refresh, and the entity URL stays.
   void _signalPublicTakeoverResolved() {
-    if (!mounted) return;
+    if (!mounted || widget.publicPreview) return;
     try {
       unawaited(
         context.read<PublicEntityTakeoverProvider>().markEntityResolvedNotFound(
@@ -297,6 +308,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   void _handleIncomingPost(Map<String, dynamic> data) async {
+    if (widget.publicPreview) return;
     await _profileController.handleIncomingPostData(data);
   }
 
@@ -305,7 +317,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       final interactionsProvider =
           context.read<CommunityInteractionsProvider>();
       final savedItemsProvider = context.read<SavedItemsProvider>();
-      await _profileController.refreshFollowStateFromServer();
+      if (!widget.publicPreview) {
+        await _profileController.refreshFollowStateFromServer();
+      }
       await _profileController.refreshPostInteractions(
         interactionsProvider: interactionsProvider,
         savedItemsProvider: savedItemsProvider,
@@ -341,6 +355,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Future<void> _toggleFollow() async {
+    if (widget.publicPreview) return;
     final profile = user;
     if (profile == null ||
         _isFollowMutationInFlight ||
@@ -554,8 +569,18 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         hostId: user?.profileId,
         builder: (context) => Focus(
           focusNode: _pageFocus,
+          autofocus: widget.publicPreview,
           skipTraversal: true,
           includeSemantics: false,
+          onKeyEvent: (node, event) {
+            if (widget.publicPreview &&
+                event is KeyDownEvent &&
+                event.logicalKey == LogicalKeyboardKey.escape) {
+              Navigator.of(context).maybePop();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
           child: _buildProfileWithGallery(context),
         ),
       );
@@ -565,7 +590,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   Widget _withPhoneIsland(BuildContext context, Widget child) {
     return KubusPhoneDetailFrame(
-      place: KubusPlace.profile,
+      place: _viewerIsSubject || widget.publicPreview
+          ? KubusPlace.profile
+          : KubusPlace.community,
+      showIsland: !widget.publicPreview,
+      bottomBar: widget.publicPreview
+          ? ProfilePreviewBar(
+              phone: true,
+              onExit: () => Navigator.of(context).maybePop(),
+            )
+          : null,
       child: child,
     );
   }
@@ -607,6 +641,19 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
     final roles = KubusColorRoles.of(context);
     final facts = _buildProfileFacts(isPublicEntityView);
+    final toolbarActions = <ProfileHeadAction>[
+      ProfileHeadAction(
+        glyph: KubusGlyph.share,
+        tooltip: l10n.userProfileShareTooltip,
+        onPressed: _shareProfile,
+      ),
+      if (!_viewerIsSubject && !widget.publicPreview)
+        ProfileHeadAction(
+          glyph: KubusGlyph.more,
+          tooltip: l10n.commonMore,
+          onPressed: _showMoreOptions,
+        ),
+    ];
     final sections = <ProfileSection, List<Widget>>{
       for (final section in publicProfileSections)
         section: _publicSectionWidgets(
@@ -620,57 +667,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
     final scaffold = Scaffold(
       backgroundColor: isPublicEntityView ? roles.surface : Colors.transparent,
-      appBar: AppBar(
-        backgroundColor:
-            isPublicEntityView ? roles.surface : Colors.transparent,
-        elevation: 0,
-        surfaceTintColor: isPublicEntityView ? roles.surface : null,
-        scrolledUnderElevation: 0,
-        flexibleSpace: isPublicEntityView
-            ? DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: roles.rule)),
-                ),
-              )
-            : null,
-        title: null,
-        automaticallyImplyLeading: false,
-        leadingWidth: KubusSpace.s21 + 48,
-        leading: Navigator.of(context).canPop()
-            ? Padding(
-                padding: const EdgeInsets.only(left: KubusSpace.s21),
-                child: HomeSquare(
-                  KubusGlyph.back,
-                  l10n.commonBack,
-                  () => Navigator.of(context).maybePop(),
-                  key: const Key('page_back'),
-                ),
-              )
-            : null,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: KubusSpace.s21),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                HomeSquare(
-                  KubusGlyph.share,
-                  l10n.userProfileShareTooltip,
-                  _shareProfile,
-                ),
-                if (!_viewerIsSubject) ...[
-                  const SizedBox(width: KubusSpace.s8),
-                  HomeSquare(
-                    KubusGlyph.more,
-                    l10n.commonMore,
-                    _showMoreOptions,
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
       body: CommunityMediaViewport(
           child: ProfilePageBody(
         facts: facts,
@@ -687,17 +683,22 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         isFollowing: user!.isFollowing,
         isFollowLoading: _isFollowMutationInFlight,
         isFollowPending: _profileController.isFollowPending,
-        showFollow: user!.followTargetId != null,
-        showMessage: user!.supportsMessaging,
+        showFollow: widget.publicPreview || user!.followTargetId != null,
+        showMessage: widget.publicPreview || user!.supportsMessaging,
         onFollow: () => unawaited(_toggleFollow()),
         onMessage: () => unawaited(_openMessageConversation(l10n)),
-        toolbarActions: const <ProfileHeadAction>[],
+        toolbarActions: toolbarActions,
+        onBack: Navigator.of(context).canPop()
+            ? () => Navigator.of(context).maybePop()
+            : null,
         heroTag: widget.heroTag,
+        publicPreview: widget.publicPreview,
       )),
     );
     final content = isPublicEntityView
         ? scaffold
         : ColoredBox(color: roles.ground, child: scaffold);
+    if (widget.publicPreview) return content;
     return PublicEntityTakeoverReady(
       type: ShareEntityType.profile,
       entityId: widget.userId,
@@ -705,12 +706,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
-  Widget _holdProfileUrl(Widget child) => PublicEntityTakeoverReady(
-        type: ShareEntityType.profile,
-        entityId: widget.userId,
-        signalReady: false,
-        child: child,
-      );
+  Widget _holdProfileUrl(Widget child) {
+    if (widget.publicPreview) return child;
+    return PublicEntityTakeoverReady(
+      type: ShareEntityType.profile,
+      entityId: widget.userId,
+      signalReady: false,
+      child: child,
+    );
+  }
 
   Future<void> _showMoreOptions() async {
     if (_viewerIsSubject) return;
@@ -817,6 +821,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       case ProfileSection.publicArt:
         final sections = <Widget>[];
         final publicArtCount = _publicStreetArtAddedCount;
+        final documentedProfileKey = _documentedArtworksProfileKey;
         if (_profileController.isLoadingExtended ||
             _profileController.publicArtLoadFailed ||
             _documentedArtworks.isNotEmpty ||
@@ -824,14 +829,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           sections.add(
             ProfileArtworkWallSection(
               title: l10n.profilePublicArtAddedTitle,
-              subtitle: l10n.profilePublicArtAddedSubtitle,
               items: _documentedArtworks,
+              totalCount: _profileController.documentedArtworksTotal,
               countLabel:
                   publicArtCount == null ? null : _formatCount(publicArtCount),
               slantedTitle: false,
               isLoading: _profileController.isLoadingExtended,
               loadFailed: _profileController.publicArtLoadFailed,
               onRetry: _retryExtendedLoad,
+              onViewAll: documentedProfileKey == null
+                  ? null
+                  : () => ProfileScreenMethods.showDocumentedArtworks(
+                        context,
+                        profileKey: documentedProfileKey,
+                        knownTotal: _profileController.documentedArtworksTotal,
+                      ),
               onOpen: (id) => openArtwork(context, id, source: 'user_profile'),
             ),
           );
@@ -874,6 +886,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       case ProfileSection.ownerTools:
         return const <Widget>[];
     }
+  }
+
+  String? get _documentedArtworksProfileKey {
+    final profile = user;
+    if (profile == null) return null;
+    final wallet = profile.walletAddress?.trim() ?? '';
+    if (wallet.isNotEmpty) return wallet;
+    final profileId = profile.profileId?.trim() ?? '';
+    return profileId.isNotEmpty ? profileId : profile.id;
   }
 
   ProfileFacts _buildProfileFacts(bool isPublicEntityView) {
@@ -958,6 +979,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
     return GalleryPanel(
       worksWall: true,
+      titleSquare: 8,
       hideWhenEmpty: true,
       topGap: 0,
       worksCount: countLabel == null
@@ -975,13 +997,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         data,
         fallbackTitle: l10n.userProfileCollectionFallbackTitle,
       );
-      final countLabel = collection.artworkCount == null
-          ? null
-          : l10n.userProfileArtworksCountLabel(collection.artworkCount!);
       rows.add(
         ProfileCollectionRelationRow(
           title: collection.title,
-          countLabel: countLabel,
+          count: collection.artworkCount,
+          recordId: collection.coverRecordId,
           imageUrl: collection.imageUrl,
           onOpen: collection.id == null || collection.id!.isEmpty
               ? null
@@ -1019,7 +1039,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           title: event.title,
           dateLabel: event.startWall == null
               ? null
-              : _formatDateLabel(l10n, event.startWall),
+              : profileEventDayLabel(
+                  event.startWall!,
+                  Localizations.localeOf(context).toLanguageTag(),
+                ),
           location: location == null || location.isEmpty ? null : location,
           recordId: event.id,
           imageUrl: event.imageUrl,
@@ -1147,19 +1170,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             userId: widget.userId,
             username: user?.username,
             displayName: user?.name,
+            publicOnly: true,
           ),
         ),
       ),
     );
-  }
-
-  String _formatDateLabel(AppLocalizations l10n, DateTime? date) {
-    if (date == null) return l10n.commonTba;
-    return KubusDateFormat.range(
-      date,
-      date,
-      locale: Localizations.localeOf(context).toLanguageTag(),
-    )!;
   }
 
   void _showBlockConfirmation() {

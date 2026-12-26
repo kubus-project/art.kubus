@@ -422,6 +422,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get markerWorkPainting => 'Painting';
 
   @override
+  String get markerWorkMosaic => 'Mosaic';
+
+  @override
+  String get artworkCloseByTitle => 'Close by';
+
+  @override
   String get markerWorkMural => 'Mural';
 
   @override
@@ -1334,7 +1340,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareMessageTitle => 'Send in message';
 
   @override
-  String get shareMessageSearchHint => 'Search profiles…';
+  String get shareMessageSearchHint => 'Search profiles';
 
   @override
   String get shareMessageNoteHint => 'Add a message (optional)';
@@ -10507,6 +10513,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonYou => 'You';
 
   @override
+  String get profilePublicViewLabel => 'Public view';
+
+  @override
+  String get profilePublicViewNotice => 'This is what others see.';
+
+  @override
+  String get profileExitPublicViewLabel => 'Exit preview';
+
+  @override
+  String get profileAddCoverLabel => 'Add a cover';
+
+  @override
+  String get profileFiguresLabel => 'Figures';
+
+  @override
+  String profileCollectionKindLine(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count works',
+      one: '1 work',
+    );
+    return 'Collection · $_temp0';
+  }
+
+  @override
   String get commonUnknown => 'Unknown';
 
   @override
@@ -15809,6 +15841,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String exhibitionDetailHostedBy(Object name) {
     return 'Hosted by $name';
   }
+
+  @override
+  String get recordFactStarts => 'Starts';
+
+  @override
+  String get recordFactEnds => 'Ends';
+
+  @override
+  String get recordSoonTitle => 'Soon';
+
+  @override
+  String get recordFactWhere => 'Where';
+
+  @override
+  String get recordFactOpenToday => 'Open today';
+
+  @override
+  String get recordFactWorks => 'Works';
+
+  @override
+  String get recordFactHostedBy => 'Hosted by';
+
+  @override
+  String get recordOpeningInvite => 'Invite';
 
   @override
   String get exhibitionDetailManagementTitle => 'Management';
@@ -21596,6 +21652,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get workAddComment => 'Add comment';
 
   @override
+  String get workWriteComment => 'Write a comment';
+
+  @override
+  String workShowAllComments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Show all $count comments',
+      one: 'Show 1 comment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get workCoordinates => 'Coordinates';
+
+  @override
   String get workPostComment => 'Post comment';
 
   @override
@@ -23707,6 +23780,43 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get introActionBeforeMethod =>
       'What you started is kept. It goes on once you have an account.';
+
+  @override
+  String get profileCoverPlacementTitle => 'Cover picture';
+
+  @override
+  String get profileCoverPlacementInstruction =>
+      'Zoom in, then drag either picture.';
+
+  @override
+  String get profileCoverPlacementDesktop => 'Desktop';
+
+  @override
+  String get profileCoverPlacementPhone => 'Phone';
+
+  @override
+  String get profileCoverPlacementZoom => 'Zoom';
+
+  @override
+  String get profileCoverPlacementShowSafeArea => 'Show safe area';
+
+  @override
+  String get profileCoverPlacementSharedHelp =>
+      'Both views share one cover. Try 1920 × 1080.';
+
+  @override
+  String get profileCoverPlacementReset => 'Reset';
+
+  @override
+  String get profileCoverPlacementUseCover => 'Use cover';
+
+  @override
+  String get profileCoverPlacementMoving =>
+      'Moving pictures keep their own crop.';
+
+  @override
+  String get profileCoverPlacementSmall =>
+      'This picture is small and may look soft.';
 
   @override
   String get gangTipBillyClosedMonday =>

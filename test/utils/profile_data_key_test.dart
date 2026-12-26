@@ -97,9 +97,19 @@ void main() {
       authorProfileId: _profileId,
     );
 
-    final authored = requests.single;
-    expect(authored.url.path, '/api/artworks');
+    // The works this person documented are asked for too, by the same
+    // profile id and as anyone would see them.
+    expect(requests, hasLength(2));
+    final authored = requests.singleWhere((r) => r.url.path == '/api/artworks');
     expect(authored.url.queryParameters['authorProfileId'], _profileId);
+    final documented = requests.singleWhere((r) => r != authored);
+    expect(documented.url.path, contains(_profileId));
+    expect(documented.url.queryParameters['relationship'], 'documented');
+    expect(documented.headers.keys.map((k) => k.toLowerCase()),
+        isNot(contains('authorization')));
+    for (final request in requests) {
+      expect('${request.url}', isNot(contains(_userId)));
+    }
   });
 
   test('a legacy wallet-only profile keeps the wallet route', () async {

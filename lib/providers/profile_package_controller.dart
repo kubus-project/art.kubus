@@ -80,6 +80,8 @@ class ProfilePackageController extends ChangeNotifier {
     Future<UserFollowMutationResult> Function(User target, bool shouldFollow)?
         followMutation,
     Future<bool?> Function(User target)? followStateResolver,
+    bool resolveFollowState = true,
+    this.publicPostsOnly = false,
   })  : _walletAddress = walletAddress.trim(),
         _backendApiService = backendApiService ?? BackendApiService(),
         _username = username?.trim(),
@@ -92,10 +94,13 @@ class ProfilePackageController extends ChangeNotifier {
         _initialExtendedPackageFuture = initialExtendedPackageFuture ??
             initialPackageFuture?.then((package) => package?.extended),
         _followMutation = followMutation,
-        _followStateResolver = followStateResolver {
-    AccountIdentity.addListener(_clearFollowStateForViewer);
-    AccountIdentity.addSessionStartListener(_refreshFollowStateForViewer);
-    _followOutbox.addListener(_handleFollowOutboxChanged);
+        _followStateResolver = followStateResolver,
+        _readsFollowState = resolveFollowState {
+    if (_readsFollowState) {
+      AccountIdentity.addListener(_clearFollowStateForViewer);
+      AccountIdentity.addSessionStartListener(_refreshFollowStateForViewer);
+      _followOutbox.addListener(_handleFollowOutboxChanged);
+    }
     final package = initialPackage;
     if (package != null && package.isComplete) {
       _package = package;
@@ -122,6 +127,10 @@ class ProfilePackageController extends ChangeNotifier {
   final Future<ProfileExtendedPackage?>? _initialExtendedPackageFuture;
   final Future<UserFollowMutationResult> Function(User, bool)? _followMutation;
   final Future<bool?> Function(User)? _followStateResolver;
+  final bool _readsFollowState;
+
+  /// Pages of posts hold only what everybody may see.
+  final bool publicPostsOnly;
   final PublicActionOutboxService _followOutbox = PublicActionOutboxService();
 
   ProfilePackage? _package;
@@ -322,9 +331,11 @@ class ProfilePackageController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    AccountIdentity.removeListener(_clearFollowStateForViewer);
-    AccountIdentity.removeSessionStartListener(_refreshFollowStateForViewer);
-    _followOutbox.removeListener(_handleFollowOutboxChanged);
+    if (_readsFollowState) {
+      AccountIdentity.removeListener(_clearFollowStateForViewer);
+      AccountIdentity.removeSessionStartListener(_refreshFollowStateForViewer);
+      _followOutbox.removeListener(_handleFollowOutboxChanged);
+    }
     _postsSession.start();
     super.dispose();
   }
@@ -344,7 +355,8 @@ class ProfilePackageController extends ChangeNotifier {
   }
 
   void _refreshFollowStateForViewer() {
-    if (_disposed ||
+    if (!_readsFollowState ||
+        _disposed ||
         AccountCacheScope.capture().account.isEmpty ||
         _backendApiService.hasPendingAccountSwitch) {
       return;
@@ -389,8 +401,11 @@ class ProfilePackageController extends ChangeNotifier {
             allowStale: true,
           );
       if (cached != null && cached.isComplete) {
-        applyCritical(cached);
-        unawaited(_restoreQueuedFollow());
+        applyCritical(
+          cached,
+          isFollowingOverride: _readsFollowState ? null : false,
+        );
+        if (_readsFollowState) unawaited(_restoreQueuedFollow());
         if (includeExtended) {
           unawaited(loadExtended(forceRefresh: false));
         }
@@ -406,6 +421,7 @@ class ProfilePackageController extends ChangeNotifier {
               _walletAddress,
               forceRefresh: forceRefresh,
               username: _username,
+              includeFollowState: _readsFollowState,
             );
       if (epoch != _loadEpoch) return;
       final critical = outcome.valueOrNull;
@@ -422,12 +438,13 @@ class ProfilePackageController extends ChangeNotifier {
       }
       applyCritical(
         critical,
-        isFollowingOverride: scope.isCurrent ? null : false,
+        isFollowingOverride:
+            !_readsFollowState || !scope.isCurrent ? false : null,
       );
-      if (!scope.isCurrent) {
+      if (_readsFollowState && !scope.isCurrent) {
         scheduleMicrotask(_refreshFollowStateForViewer);
       }
-      unawaited(_restoreQueuedFollow());
+      if (_readsFollowState) unawaited(_restoreQueuedFollow());
       if (includeExtended) {
         unawaited(loadExtended(forceRefresh: forceRefresh));
       }
@@ -454,6 +471,7 @@ class ProfilePackageController extends ChangeNotifier {
       _walletAddress,
       forceRefresh: true,
       username: _username,
+      includeFollowState: _readsFollowState,
     );
     if (epoch != _loadEpoch || _disposed || !scope.isCurrent) return;
     if (critical != null && critical.isComplete) {
@@ -466,7 +484,7 @@ class ProfilePackageController extends ChangeNotifier {
       }
     }
     await loadExtended(forceRefresh: true);
-    await _reconcilePendingFollow();
+    if (_readsFollowState) await _reconcilePendingFollow();
   }
 
   bool _applyCriticalPreservingFollowState(
@@ -486,8 +504,11 @@ class ProfilePackageController extends ChangeNotifier {
 
     final preserveFollowState = followRevision != _followStateRevision ||
         _pendingFollowMutation != null;
-    applyCritical(critical);
-    if (preserveFollowState && current != null) {
+    applyCritical(
+      critical,
+      isFollowingOverride: _readsFollowState ? null : false,
+    );
+    if (_readsFollowState && preserveFollowState && current != null) {
       patchUser((latest) => latest.copyWith(
             isFollowing: current.isFollowing,
             followersCount: current.followersCount,
@@ -902,6 +923,7 @@ class ProfilePackageController extends ChangeNotifier {
               limit: pageSize,
               authorWallet: wallet,
               authorUserId: userId,
+              publicOnly: publicPostsOnly,
               onRawPageCount: (count) => rawPageCount = count,
             );
       if (!_postsSession.isCurrent(session)) return;
@@ -1006,6 +1028,7 @@ class ProfilePackageController extends ChangeNotifier {
               limit: pageSize,
               authorWallet: wallet,
               authorUserId: userId,
+              publicOnly: publicPostsOnly,
               onRawPageCount: (count) => rawPageCount = count,
             );
       if (!_postsSession.isCurrent(session)) return;
@@ -1122,6 +1145,9 @@ class ProfilePackageController extends ChangeNotifier {
   }
 
   Future<UserFollowMutationResult?> toggleFollow() {
+    if (!_readsFollowState) {
+      return Future<UserFollowMutationResult?>.value();
+    }
     final target = user;
     if (target == null) return Future<UserFollowMutationResult?>.value();
     final targetIdentity = _followIdentity(target);
@@ -1279,6 +1305,7 @@ class ProfilePackageController extends ChangeNotifier {
   }
 
   Future<bool?> reconcileFollowState() async {
+    if (!_readsFollowState) return false;
     if (_pendingFollowMutation != null) {
       return _reconcilePendingFollow();
     }
@@ -1304,6 +1331,7 @@ class ProfilePackageController extends ChangeNotifier {
   }
 
   Future<void> refreshFollowStateFromServer() async {
+    if (!_readsFollowState) return;
     await reconcileFollowState();
   }
 
@@ -1373,7 +1401,12 @@ class ProfilePackageController extends ChangeNotifier {
   /// profile opens again: show it as pending instead of offering a second one.
   Future<void> _restoreQueuedFollow() async {
     final target = user;
-    if (_disposed || target == null || _pendingFollowMutation != null) return;
+    if (!_readsFollowState ||
+        _disposed ||
+        target == null ||
+        _pendingFollowMutation != null) {
+      return;
+    }
     final scope = AccountCacheScope.capture();
     final identity = _followIdentity(target);
     final targetId = _followActionTarget(target);
@@ -1879,6 +1912,7 @@ class ProfilePackageController extends ChangeNotifier {
         _walletAddress,
         forceRefresh: true,
         username: _username,
+        includeFollowState: _readsFollowState,
       );
       if (fresh == null ||
           !fresh.isComplete ||

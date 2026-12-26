@@ -92,6 +92,7 @@ void _mockHistory(
 Future<void> _pumpPostsScreen(
   WidgetTester tester, {
   required bool embedded,
+  bool publicOnly = false,
   Size size = const Size(900, 1400),
 }) async {
   tester.view.physicalSize = size;
@@ -102,6 +103,7 @@ Future<void> _pumpPostsScreen(
     displayName: 'Ana Kovac',
     initialCriticalPackage: ProfileFixtures.critical(),
     embedded: embedded,
+    publicOnly: publicOnly,
   );
   await tester.pumpWidget(
     MultiProvider(
@@ -137,6 +139,51 @@ void main() {
   tearDown(() {
     BackendApiService().setHttpClient(createPlatformHttpClient());
   });
+
+  for (final publicOnly in [true, false]) {
+    testWidgets(
+        'private and draft posts on every page: '
+        '${publicOnly ? 'hidden from others' : 'the owner keeps them'}',
+        (tester) async {
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.url.path != '/api/community/posts') {
+          return http.Response('{}', 400);
+        }
+        final page = int.parse(request.url.queryParameters['page'] ?? '1');
+        return _json(<String, Object?>{
+          'data': page == 1
+              ? [
+                  for (var i = 1; i <= 20; i++)
+                    {
+                      ..._postPayload(i),
+                      if (i == 2) 'visibility': 'private',
+                    }
+                ]
+              : [
+                  _postPayload(21),
+                  {..._postPayload(22), 'isPublic': 'no'},
+                ],
+        });
+      }));
+      await _pumpPostsScreen(tester, embedded: false, publicOnly: publicOnly);
+      final seen = <String>{};
+      for (var step = 0; step < 40; step++) {
+        for (var i = 1; i <= 22; i++) {
+          if (find.text('History post number $i').evaluate().isNotEmpty) {
+            seen.add('$i');
+          }
+        }
+        await tester.drag(find.byType(ListView), const Offset(0, -600));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+
+      expect(seen, {
+        for (var i = 1; i <= 22; i++)
+          if (!publicOnly || (i != 2 && i != 22)) '$i',
+      });
+    });
+  }
 
   testWidgets('a failed later page keeps the posts and offers Retry',
       (tester) async {

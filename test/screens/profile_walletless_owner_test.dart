@@ -9,7 +9,7 @@ import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/widgets/profile/profile_facts.dart';
-import 'package:art_kubus/widgets/profile/profile_owner_identity.dart';
+import 'package:flutter/foundation.dart' show ValueKey;
 import 'package:art_kubus/screens/community/profile_screen.dart'
     as mobile_owner;
 import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
@@ -188,13 +188,8 @@ void main() {
               : desktop_owner.ProfileScreen)),
         )!;
 
-        if (surface == ProfileSurface.mobileOwner) {
-          final more = find.byTooltip(l10n.profileMoreOptionsTitle);
-          await tester.ensureVisible(more);
-          await tester.pump();
-          await tester.tap(more);
-          await tester.pump();
-        }
+        // R76: the phone head has no More menu; its entries stand under
+        // "Account" on the page itself.
         expect(find.text(l10n.navigationScreenAnalytics), findsNothing);
         expect(find.byTooltip(l10n.navigationScreenAnalytics), findsNothing);
       });
@@ -592,13 +587,13 @@ void main() {
           injectedProfileProvider: profileProvider,
           size: size,
         );
-        expect(find.text('Owner A profile name'), findsWidgets);
+        expect(find.textContaining('Owner A profile name'), findsWidgets);
 
         AccountSessionFixture.start(accountId: accountB);
         AccountIdentity.notifyListenersChanged();
         await tester.pump();
 
-        expect(find.text('Owner A profile name'), findsNothing);
+        expect(find.textContaining('Owner A profile name'), findsNothing);
         final ownerScreen = find.byType(
           surface == ProfileSurface.mobileOwner
               ? mobile_owner.ProfileScreen
@@ -609,7 +604,8 @@ void main() {
         expect(
           find.descendant(
             of: ownerScreen,
-            matching: find.byType(ProfileOwnerPortrait),
+            matching:
+                find.byKey(const ValueKey<String>('profile-opening-name')),
           ),
           findsNothing,
           reason: 'the former account picture and identity must be withheld',
@@ -639,8 +635,8 @@ void main() {
               .copyWith(displayName: 'Owner B profile name'),
         );
         await tester.pump();
-        expect(find.text('Owner B profile name'), findsWidgets);
-        expect(find.text('Owner A profile name'), findsNothing);
+        expect(find.textContaining('Owner B profile name'), findsWidgets);
+        expect(find.textContaining('Owner A profile name'), findsNothing);
       });
     }
   });

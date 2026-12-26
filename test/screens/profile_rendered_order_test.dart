@@ -8,17 +8,17 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
-import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/profile/profile_facts.dart';
+import 'package:art_kubus/widgets/profile/profile_opening.dart';
+import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
 import 'package:art_kubus/widgets/profile/profile_page_body.dart';
-import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
-import 'package:art_kubus/widgets/profile/profile_owner_identity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/profile_fixtures.dart';
+import '../support/profile_image_http_fixture.dart';
 import '../support/profile_screen_harness.dart';
 
 /// The shared section order (`profile_section_order.dart`) as it is actually
@@ -57,6 +57,14 @@ void main() {
             : find.text(text);
     expect(finder, findsWidgets, reason: '"$text" is not rendered');
     return tester.getTopLeft(finder.first);
+  }
+
+  /// R76: on the desktop board "Account" shares its row with "Badges".
+  void expectAccountBesideBadges(WidgetTester tester, AppLocalizations l10n) {
+    final badges = at(tester, l10n.userProfileAchievementsTitle);
+    final account = at(tester, l10n.settingsGroupAccount);
+    expect(account.dy, closeTo(badges.dy, 8));
+    expect(account.dx, greaterThan(badges.dx));
   }
 
   void expectOrder(
@@ -218,30 +226,38 @@ void main() {
       );
       expectPartOrder(tester, artistOrder(user));
 
-      // The identity starts on the title line; everything read below it starts
-      // on the reading line. Public art and posts share one row, 55 apart.
-      final grid = KubusGrid.forWidth(1440);
-      expect(tester.getTopLeft(find.byType(ProfileFactsIdentity)).dx,
-          closeTo(grid.titleX, 0.5));
+      // The opening identity sits in the person column. Below it, posts and
+      // authored works use the content column; public lists use the person one.
+      final geometry = ProfileOpeningGeometry.desktop(width: 1440);
+      expect(
+          tester
+              .getTopLeft(
+                find.byKey(const ValueKey<String>('profile-opening-name')),
+              )
+              .dx,
+          closeTo(geometry.personLeft, 0.5));
       for (final (label, part) in <(String, Finder)>[
         ('identity', find.text(user.bio)),
         ('statistics', statistics),
-        ('work', works),
       ]) {
-        expect(tester.getTopLeft(part).dx, closeTo(grid.readingX, 0.5),
+        expect(tester.getTopLeft(part).dx, closeTo(geometry.personLeft, 0.5),
             reason: label);
       }
+      expect(tester.getTopLeft(works).dx, closeTo(geometry.contentLeft, 0.5));
       final publicArt = tester.getRect(find.byWidgetPredicate((widget) =>
           widget is ProfileArtworkWallSection && widget.title != null));
       final posts = tester.getRect(activity);
-      expect(publicArt.left, closeTo(grid.readingX, 0.5));
+      expect(publicArt.left, closeTo(geometry.personLeft, 0.5));
       expect(posts.top, closeTo(publicArt.top, 0.5));
-      // Posts are given their action row's reach on the left of their column.
-      expect(posts.left + CommunityPostCard.flatActionReach - publicArt.right,
-          closeTo(KubusSpace.s55, 0.5));
-      expect(tester.getTopLeft(recognition).dx,
-          greaterThanOrEqualTo(grid.readingX));
-      expect(posts.right, lessThanOrEqualTo(grid.readingX + 900));
+      // The action row reaches left; the post text and first icon align with
+      // the content column's line.
+      expect(
+        posts.left + CommunityPostCard.flatActionReach,
+        closeTo(geometry.contentLeft, 0.5),
+      );
+      expect(posts.right, closeTo(geometry.coverWidth, 0.5));
+      expect(
+          tester.getTopLeft(recognition).dx, closeTo(geometry.personLeft, 0.5));
     });
 
     testWidgets(
@@ -301,8 +317,8 @@ void main() {
         ('work', l10n.exhibitionCreatorWorksStep),
         ('activity', l10n.userProfilePostsTitle),
         ('recognition', l10n.userProfileAchievementsTitle),
-        ('owner tools', l10n.settingsGroupAccount),
       ]);
+      expectAccountBesideBadges(tester, l10n);
     });
 
     testWidgets('desktop artist, two columns @ 1440', (tester) async {
@@ -367,39 +383,61 @@ void main() {
       expect(stats.dy, lessThan(posts.dy));
       expect(stats.dy, lessThan(recognition.dy));
       expect(tools.dy, greaterThan(posts.dy));
-      expect(tools.dy, greaterThan(recognition.dy));
+      // R76: "Account" stands beside "Badges", not under it.
+      expect(tools.dy, closeTo(recognition.dy, 8));
+      expect(tools.dx, greaterThan(recognition.dx));
     });
 
     testWidgets(
         'desktop owner keeps the cover and sections when the shell narrows the board',
         (tester) async {
-      final user = ProfileFixtures.user(
-        isArtist: true,
-        showAchievements: true,
-        coverImageUrl: 'https://example.invalid/owner-cover.png',
-      );
-      await pumpProfileSurface(
-        tester,
-        surface: ProfileSurface.desktopOwnerInShell,
-        user: user,
-        posts: ProfileFixtures.posts(),
-        size: const Size(1200, 900),
-        contentWidth: 720,
-      );
+      // R76: only a cover that arrives keeps the small portrait.
+      final fixture = ProfileImageHttpFixture();
+      await tester.runAsync(fixture.prepare);
+      final previous = debugNetworkImageHttpClientProvider;
+      debugNetworkImageHttpClientProvider =
+          () => fixture.createHttpClient(null);
+      try {
+        final user = ProfileFixtures.user(
+          isArtist: true,
+          showAchievements: true,
+          coverImageUrl: 'https://media.example.test/wide.png',
+        );
+        await pumpProfileSurface(
+          tester,
+          surface: ProfileSurface.desktopOwnerInShell,
+          user: user,
+          posts: ProfileFixtures.posts(),
+          size: const Size(1200, 900),
+          contentWidth: 720,
+        );
+        for (var round = 0; round < 6; round++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 60)),
+          );
+          await pumpProfileFrames(tester, count: 3);
+        }
 
-      // Packet 3.5 keeps the owner head in the family identity parts at this
-      // narrower shell width too.
-      expect(find.byType(ProfileOwnerPortrait), findsOneWidget);
-      expect(find.byType(ProfileIdentityHero), findsNothing);
-      expect(
-          find.byType(ProfileCoverMedia, skipOffstage: false), findsOneWidget);
-      final l10n = l10nOf(tester);
-      expectOrder(tester, [
-        ('work', l10n.exhibitionCreatorWorksStep),
-        ('activity', l10n.userProfilePostsTitle),
-        ('recognition', l10n.userProfileAchievementsTitle),
-        ('owner tools', l10n.settingsGroupAccount),
-      ]);
+        // Packet 3.5 keeps the owner head in the family identity parts at this
+        // narrower shell width too.
+        expect(find.byType(ProfilePortraitPlate), findsOneWidget);
+        expect(find.byType(ProfileLargePortrait), findsNothing);
+        expect(
+          find.byKey(const ValueKey<String>('profile-opening-cover')),
+          findsOneWidget,
+        );
+        final l10n = l10nOf(tester);
+        expectOrder(tester, [
+          ('work', l10n.exhibitionCreatorWorksStep),
+          ('activity', l10n.userProfilePostsTitle),
+          ('recognition', l10n.userProfileAchievementsTitle),
+          ('owner tools', l10n.settingsGroupAccount),
+        ]);
+      } finally {
+        debugNetworkImageHttpClientProvider = previous;
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 2));
     });
 
     testWidgets('wide desktop owner opens both people lists from inline counts',
@@ -439,7 +477,7 @@ void main() {
         );
         expect(count, findsOneWidget);
         await tester.tap(count);
-        await tester.pumpAndSettle();
+        await pumpProfileFrames(tester);
         // The list is a page of its own now, with the word as its title.
         final page = find.byType(ProfilePeopleScreen);
         expect(page, findsOneWidget,

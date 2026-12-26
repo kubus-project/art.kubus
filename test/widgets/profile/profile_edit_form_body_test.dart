@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -5,6 +7,7 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/widgets/profile/profile_edit_form_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as image_lib;
 
 class _Harness {
   _Harness()
@@ -85,6 +88,32 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('cover preview keeps its decoded master ratio', (tester) async {
+    final picture = image_lib.Image(width: 120, height: 120)
+      ..clear(image_lib.ColorRgb8(90, 110, 130));
+    final bytes = Uint8List.fromList(image_lib.encodePng(picture));
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: SizedBox(
+          width: 300,
+          child: ProfileEditCoverPreview(
+            image: MemoryImage(bytes),
+            isBusy: false,
+          ),
+        ),
+      ),
+    ));
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 40)),
+      );
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+
+    final size = tester.getSize(find.byType(ProfileEditCoverPreview));
+    expect(size.width / size.height, closeTo(4 / 3, 0.001));
+  });
+
   testWidgets('generic profile: identity, links, privacy; no role fields',
       (tester) async {
     final h = _Harness();

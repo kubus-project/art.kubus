@@ -355,6 +355,8 @@ void main() {
       'lib/widgets/auth/interrupted_introduction_offer.dart',
       // The block list the story rows wait for belongs to one account.
       'lib/widgets/home/home_stories.dart',
+      // Drops the answer of a nearby read the account before asked for.
+      'lib/widgets/detail/close_by_row.dart',
     };
     expect(
       filesMatching(

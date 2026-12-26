@@ -1,0 +1,401 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/art_marker.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
+import 'package:art_kubus/widgets/common/kubus_glyph.dart';
+import 'package:art_kubus/widgets/detail/record_opening.dart';
+import 'package:art_kubus/widgets/map/map_record_drawing.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/profile_image_http_fixture.dart';
+
+void main() {
+  test('record picture columns follow the profile opening at 1440', () {
+    final geometry = RecordOpeningGeometry.desktop(
+      width: 1440,
+      aspectRatio: 16 / 9,
+      artwork: false,
+    );
+
+    expect(geometry.pictureLeft, 0);
+    expect(geometry.pictureWidth, closeTo(899, .01));
+    expect(geometry.pictureRight, closeTo(899, .01));
+    expect(geometry.squareLeft, closeTo(144, .01));
+    expect(geometry.squareSize, closeTo(254, .01));
+    expect(geometry.contentLeft, closeTo(419, .01));
+    expect(geometry.personLeft, closeTo(920, .01));
+  });
+
+  test('artwork uses all three approved desktop picture widths', () {
+    final wide = RecordOpeningGeometry.desktop(
+      width: 1440,
+      aspectRatio: 3 / 2,
+      artwork: true,
+    );
+    final middle = RecordOpeningGeometry.desktop(
+      width: 1440,
+      aspectRatio: 1,
+      artwork: true,
+    );
+    final tall = RecordOpeningGeometry.desktop(
+      width: 1440,
+      aspectRatio: 2 / 3,
+      artwork: true,
+    );
+
+    expect(wide.pictureWidth, closeTo(899, .01));
+    expect(middle.pictureWidth, closeTo(755, .01));
+    expect(tall.pictureLeft, closeTo(419, .01));
+    expect(tall.pictureWidth, closeTo(480, .01));
+    expect(tall.pictureHeight, lessThanOrEqualTo(720));
+    expect(wide.squareTop, closeTo(wide.pictureBottom, .01));
+    expect(tall.squareTop + tall.squareSize, closeTo(tall.pictureBottom, .01));
+  });
+
+  testWidgets('artwork picture and hanging square use the three width bands',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final fixture = ProfileImageHttpFixture();
+    await tester.runAsync(() async {
+      fixture.registerImage(
+        'wide.png',
+        await fixture.imageBytes(width: 960, height: 640),
+      );
+      fixture.registerImage(
+        'square.png',
+        await fixture.imageBytes(width: 800, height: 800),
+      );
+      fixture.registerImage(
+        'tall.png',
+        await fixture.imageBytes(width: 600, height: 900),
+      );
+    });
+    final oldImageClientProvider = debugNetworkImageHttpClientProvider;
+    debugNetworkImageHttpClientProvider = () => fixture.createHttpClient(null);
+    addTearDown(
+        () => debugNetworkImageHttpClientProvider = oldImageClientProvider);
+
+    for (final (name, width, left) in <(String, double, double)>[
+      ('wide.png', 899, 0),
+      // R77.2: a near-square work stands from 144 to 899.
+      ('square.png', 755, 144),
+      ('tall.png', 480, 419),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RecordOpening(
+            picture: RecordOpeningPicture(
+              url: 'https://example.test/$name',
+              semanticLabel: 'Artwork photograph',
+            ),
+            square: const ColoredBox(color: Colors.white),
+            squarePosition: RecordSquarePosition.hangingUnderPicture,
+            artwork: true,
+            artworkFallback: const MapRecordDrawing(
+              type: ArtMarkerType.artwork,
+              recordId: 'record-frame-artwork',
+            ),
+            kindLine: const Text('Artwork'),
+            name: 'A framed work',
+          ),
+        ),
+      );
+      for (var frame = 0; frame < 8; frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final picture = tester.getRect(
+        find.byKey(const ValueKey<String>('record-opening-picture')),
+      );
+      final square = tester.getRect(
+        find.byKey(const ValueKey<String>('record-opening-square')),
+      );
+      expect(picture.left, closeTo(left, 1));
+      expect(picture.width, closeTo(width, 1));
+      expect(
+        name == 'tall.png' ? square.bottom : square.top,
+        closeTo(picture.bottom, 1),
+      );
+    }
+    // Before the framework checks that painting variables are unset.
+    debugNetworkImageHttpClientProvider = oldImageClientProvider;
+  });
+
+  test('phone keeps the 167.5 square at 390 and scales at 320', () {
+    final phone = RecordOpeningGeometry.phone(
+      width: 390,
+      aspectRatio: 16 / 9,
+      artwork: false,
+    );
+    final narrow = RecordOpeningGeometry.phone(
+      width: 320,
+      aspectRatio: 16 / 9,
+      artwork: false,
+    );
+
+    expect(phone.pictureWidth, 390);
+    expect(phone.squareLeft, 21);
+    expect(phone.squareSize, closeTo(167.5, .01));
+    expect(narrow.pictureWidth, 320);
+    expect(narrow.squareLeft, 21);
+    expect(narrow.squareSize, closeTo(132.5, .01));
+  });
+
+  testWidgets('a record opening without a photograph keeps its square content',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RecordOpening(
+          square: const Text('Date square'),
+          squarePosition: RecordSquarePosition.overPicture,
+          kindLine: const Text('Event'),
+          name: 'A record with no photograph',
+          actions: const <Widget>[],
+        ),
+      ),
+    );
+
+    expect(find.text('Date square'), findsOneWidget);
+    expect(find.byKey(const ValueKey('record-opening-picture')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'the date square paints the ground over a photograph in both themes',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final fixture = ProfileImageHttpFixture();
+    await tester.runAsync(() async {
+      fixture.registerImage(
+        'record.png',
+        await fixture.imageBytes(width: 960, height: 540),
+      );
+    });
+    final oldImageClientProvider = debugNetworkImageHttpClientProvider;
+    debugNetworkImageHttpClientProvider = () => fixture.createHttpClient(null);
+    addTearDown(
+        () => debugNetworkImageHttpClientProvider = oldImageClientProvider);
+
+    for (final theme in [ThemeData.light(), ThemeData.dark()]) {
+      late Color expectedGround;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Builder(
+            builder: (context) {
+              expectedGround = KubusFamilyColors.of(context).ground;
+              return RecordOpening(
+                picture: const RecordOpeningPicture(
+                  url: 'https://example.test/record.png',
+                  semanticLabel: 'Event photograph',
+                ),
+                square: const ColoredBox(color: Colors.pink),
+                kindLine: const Text('Event'),
+                name: 'A pictured event',
+              );
+            },
+          ),
+        ),
+      );
+      for (var frame = 0; frame < 8; frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      final square = find.byKey(
+        const ValueKey<String>('record-opening-square'),
+      );
+      final surface = tester.widget<ColoredBox>(
+        find.descendant(of: square, matching: find.byType(ColoredBox)).first,
+      );
+      expect(surface.color, expectedGround);
+      expect(surface.color, isNot(Colors.transparent));
+      expect(tester.takeException(), isNull);
+    }
+    // Before the framework checks that painting variables are unset.
+    debugNetworkImageHttpClientProvider = oldImageClientProvider;
+  });
+
+  for (final width in [390.0, 1440.0]) {
+    testWidgets(
+        'a failed picture keeps the record credit, not its own, at $width',
+        (tester) async {
+      tester.view.physicalSize = Size(width, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      for (final record in [true, false]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Material(
+              child: SingleChildScrollView(
+                child: RecordOpening(
+                  key: ValueKey<bool>(record),
+                  picture: RecordOpeningPicture(
+                    url: 'https://example.test/missing-$record.png',
+                    semanticLabel: 'Event photograph',
+                  ),
+                  square: const SizedBox.expand(),
+                  kindLine: const Text('Event'),
+                  name: 'An event',
+                  pictureCaption: const Text('Official source'),
+                  captionCreditsRecord: record,
+                ),
+              ),
+            ),
+          ),
+        );
+        for (var frame = 0; frame < 8; frame++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.byKey(const ValueKey<String>('record-opening-picture')),
+            findsNothing);
+        expect(find.text('Official source'),
+            record ? findsOneWidget : findsNothing);
+      }
+    });
+  }
+
+  testWidgets('the phone shows facts of its own without a description',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Material(
+          child: SingleChildScrollView(
+            child: RecordOpening(
+              square: SizedBox.expand(),
+              kindLine: Text('Event'),
+              name: 'An undated event',
+              phoneFacts: [Text('12 EUR'), Text('40 places')],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('12 EUR'), findsOneWidget);
+    expect(find.text('40 places'), findsOneWidget);
+  });
+
+  testWidgets('opening actions keep their own callbacks when tapped once',
+      (tester) async {
+    var firstCalls = 0;
+    var secondCalls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: RecordOpeningActionPair(
+              firstLabel: 'Save',
+              secondLabel: 'Invite',
+              first: KubusButton(
+                key: const ValueKey<String>('first-action'),
+                onPressed: () => firstCalls++,
+                label: 'Save',
+                glyph: KubusGlyph.save,
+                isFullWidth: true,
+                form: true,
+              ),
+              second: KubusButton(
+                key: const ValueKey<String>('second-action'),
+                onPressed: () => secondCalls++,
+                label: 'Invite',
+                glyph: KubusGlyph.mail,
+                variant: KubusButtonVariant.secondary,
+                isFullWidth: true,
+                form: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey<String>('first-action')));
+    await tester.pump();
+    expect(firstCalls, 1);
+    expect(secondCalls, 0);
+    await tester.tap(find.byKey(const ValueKey<String>('second-action')));
+    await tester.pump();
+    expect(firstCalls, 1);
+    expect(secondCalls, 1);
+  });
+
+  testWidgets('picture request headers reach the shared cached image',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RecordOpening(
+          picture: const RecordOpeningPicture(
+            url: 'https://example.test/record.png',
+            headers: <String, String>{'X-Record-Image': 'approved'},
+            semanticLabel: 'Record photograph',
+          ),
+          square: const SizedBox.shrink(),
+          kindLine: const Text('Event'),
+          name: 'A record',
+        ),
+      ),
+    );
+
+    final image = tester.widget<KubusCachedImage>(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('record-opening-picture')),
+        matching: find.byType(KubusCachedImage),
+      ),
+    );
+    expect(image.headers, const <String, String>{'X-Record-Image': 'approved'});
+  });
+
+  testWidgets('320 px at 200 percent text has no overflow', (tester) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          // A page scrolls; only the width is fixed.
+          child: SingleChildScrollView(
+            child: RecordOpening(
+              square: const Text('Date square'),
+              squarePosition: RecordSquarePosition.overPicture,
+              kindLine: const Text('Exhibition'),
+              name: 'A very long exhibition title that wraps across two lines',
+              lineUnderName: const Text('A long place name in Ljubljana'),
+              actions: const <Widget>[],
+              facts: const <Widget>[Text('The last fact')],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+  });
+}

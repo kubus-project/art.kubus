@@ -1,19 +1,18 @@
 import 'package:art_kubus/widgets/avatar_widget.dart';
-import 'package:art_kubus/widgets/profile/profile_owner_identity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/profile_fixtures.dart';
 import '../../support/profile_screen_harness.dart';
 
-/// Packet 3.5 and R73: your own portrait is mounted bare, with no padded
-/// secondary frame; pressing it is the picture action.
+/// R76: the large portrait has no added frame in the no-cover composition.
 void main() {
   for (final surface in const [
     ProfileSurface.mobileOwner,
     ProfileSurface.desktopOwner,
   ]) {
-    testWidgets('${surface.name}: avatar is mounted bare, no legacy frame',
+    testWidgets(
+        '${surface.name}: large avatar is mounted without a legacy frame',
         (tester) async {
       await pumpProfileSurface(
         tester,
@@ -25,7 +24,9 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 600));
 
-      final mount = find.byType(ProfileOwnerPortrait);
+      final mount = find.byKey(
+        const ValueKey<String>('profile-opening-large-portrait'),
+      );
       expect(mount, findsOneWidget);
       final avatar =
           find.descendant(of: mount, matching: find.byType(AvatarWidget));

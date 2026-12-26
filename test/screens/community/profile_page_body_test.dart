@@ -11,8 +11,9 @@ import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:art_kubus/widgets/profile/profile_facts.dart';
 import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
-import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
+import 'package:art_kubus/widgets/profile/profile_avatar_mount.dart';
 import 'package:art_kubus/widgets/common/artwork_wall.dart';
+import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
@@ -69,6 +70,44 @@ void main() {
     final items = tester.widget<ArtworkWall>(find.byType(ArtworkWall)).items;
     expect(items.first.imageUrl, contains('own.png'));
     expect(items.last.imageUrl, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('documented work View all appears from a known total',
+      (tester) async {
+    var opened = false;
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: ProfileArtworkWallSection(
+            title: 'Public art added',
+            slantedTitle: false,
+            items: const <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 'documented-first',
+                'title': 'First documented work',
+                'markerType': 'street_art',
+              },
+              <String, dynamic>{
+                'id': 'documented-second',
+                'title': 'Second documented work',
+                'markerType': 'street_art',
+              },
+            ],
+            totalCount: 9,
+            onOpen: (_) {},
+            onViewAll: () => opened = true,
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    expect(find.text('View all'), findsOneWidget);
+    await tester.tap(find.text('View all'));
+    expect(opened, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -271,6 +310,9 @@ void main() {
         expect(find.byType(InlineLoading), findsNothing,
             reason: '$surface ${profile.label}');
 
+        // R76: the opening is tall; on a phone Retry is reached by scrolling.
+        await tester.ensureVisible(find.text(l10n.commonRetry));
+        await tester.pump();
         await tester.tap(find.text(l10n.commonRetry));
         await tester.pumpAndSettle();
 
@@ -680,8 +722,14 @@ void main() {
 
       expect(
           compareReadingOrder(worksPosition, publicArtPosition), lessThan(0));
-      expect(
-          compareReadingOrder(publicArtPosition, postsPosition), lessThan(0));
+      if (surface == ProfileSurface.mobilePublic) {
+        expect(
+            compareReadingOrder(publicArtPosition, postsPosition), lessThan(0));
+      } else {
+        // R76: on the desktop board "Public art added" stands beside Posts.
+        expect(publicArtPosition.dx, greaterThan(postsPosition.dx));
+        expect(worksPosition.dy, lessThan(postsPosition.dy));
+      }
       expectNoUnexpectedRenderErrors();
     }
   });
@@ -695,16 +743,17 @@ void main() {
       size: const Size(1440, 900),
       posts: ProfileFixtures.posts(),
     );
-    final heading = find.descendant(
-      of: find.byType(ProfilePostsPreviewBlock),
-      matching: find.byType(KubusSquareTitle),
+    // R76: "Posts." stands in the word column, the posts where pictures start.
+    final heading = find.byWidgetPredicate(
+      (widget) => widget is KubusSquareTitle && widget.title == 'Posts',
     );
+    final geometry = ProfileOpeningGeometry.desktop(width: 1440);
     final author = find
         .byKey(ValueKey<String>(
             'community-post-author-${ProfileFixtures.posts().first.id}'))
         .first;
-    expect(tester.getTopLeft(author).dx,
-        closeTo(tester.getTopLeft(heading).dx, 0.5));
+    expect(tester.getTopLeft(heading).dx, closeTo(geometry.plateLeft, 0.5));
+    expect(tester.getTopLeft(author).dx, closeTo(geometry.contentLeft, 0.5));
     expectNoUnexpectedRenderErrors();
   });
 
@@ -731,7 +780,8 @@ void main() {
     expect(find.byType(ArtistBadge), findsNothing);
     expect(find.byType(InstitutionBadge), findsNothing);
     expect(find.byType(ProfileAvatarMount), findsNothing);
-    expect(find.text('Institution'), findsOneWidget);
+    // R76: the role stands on one line with the handle.
+    expect(find.textContaining('\u00b7 Institution'), findsOneWidget);
 
     final paragraph = tester.renderObject<RenderParagraph>(
       find.byKey(const ValueKey<String>('profile_display_name')),
@@ -758,7 +808,8 @@ void main() {
     expect(find.byType(ArtistBadge), findsNothing);
     expect(find.byType(InstitutionBadge), findsNothing);
     expect(find.byType(ProfileAvatarMount), findsNothing);
-    expect(find.text('Institution'), findsOneWidget);
+    // R76: the role stands on one line with the handle.
+    expect(find.textContaining('\u00b7 Institution'), findsOneWidget);
     expectNoUnexpectedRenderErrors();
   });
 
@@ -877,11 +928,13 @@ void main() {
     final collections = tester.getRect(sections.last);
     expect(collections.top - events.bottom, closeTo(55, 0.5));
     expect(find.byType(ProgrammeCoverFallback), findsOneWidget);
+    // A collection shows its first work's kind drawing, never a folder.
+    expect(find.byType(ArtworkWallDrawing), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.folder,
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.byIcon(Icons.arrow_forward), findsNothing);
     expectNoUnexpectedRenderErrors();

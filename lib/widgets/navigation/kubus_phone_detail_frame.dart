@@ -20,11 +20,13 @@ class KubusPhoneDetailFrame extends StatelessWidget {
     required this.child,
     required this.place,
     this.showIsland = true,
+    this.bottomBar,
   });
 
   final Widget child;
   final KubusPlace place;
   final bool showIsland;
+  final Widget? bottomBar;
 
   @override
   Widget build(BuildContext context) {
@@ -35,10 +37,11 @@ class KubusPhoneDetailFrame extends StatelessWidget {
         context.read<NotificationProvider?>() != null &&
         context.read<CollabProvider?>() != null;
     // Detached previews do not own a tab shell to return to.
-    if (!showIsland ||
-        !isPhone ||
-        context.read<MainTabProvider?>() == null ||
-        !hasIslandProviders) {
+    if (!isPhone ||
+        (bottomBar == null &&
+            (!showIsland ||
+                context.read<MainTabProvider?>() == null ||
+                !hasIslandProviders))) {
       return child;
     }
 
@@ -46,8 +49,11 @@ class KubusPhoneDetailFrame extends StatelessWidget {
       backgroundColor: Colors.transparent,
       resizeToAvoidBottomInset: false,
       body: child,
-      bottomNavigationBar:
-          keyboardVisible ? null : KubusPhoneIsland(current: place),
+      bottomNavigationBar: keyboardVisible
+          ? null
+          : showIsland
+              ? bottomBar ?? KubusPhoneIsland(current: place)
+              : bottomBar,
     );
   }
 }

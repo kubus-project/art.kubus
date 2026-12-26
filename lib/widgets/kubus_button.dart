@@ -101,6 +101,9 @@ class KubusButton extends StatelessWidget {
   /// 2 px ink outline when it is not the filled action.
   final bool form;
 
+  /// Room beside the label; less than the usual where two buttons share a row.
+  final double? horizontalPadding;
+
   const KubusButton({
     super.key,
     required this.onPressed,
@@ -115,6 +118,7 @@ class KubusButton extends StatelessWidget {
     this.variant = KubusButtonVariant.primary,
     this.useGlassOverlay = false,
     this.form = false,
+    this.horizontalPadding,
   });
 
   /// The label of a button that cannot be pressed (R63.1): secondary, and on
@@ -258,8 +262,8 @@ class KubusButton extends StatelessWidget {
         // Core actions keep a 44 px minimum target on every platform.
         minimumSize: WidgetStatePropertyAll(Size(44, form ? 55 : 44)),
         tapTargetSize: MaterialTapTargetSize.padded,
-        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(
-          horizontal: KubusSpacing.lg,
+        padding: WidgetStatePropertyAll(EdgeInsets.symmetric(
+          horizontal: horizontalPadding ?? KubusSpacing.lg,
           vertical: KubusSpacing.md,
         )),
         shape: WidgetStatePropertyAll(RoundedRectangleBorder(

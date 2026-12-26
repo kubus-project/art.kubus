@@ -1,19 +1,6 @@
 part of 'artwork_detail_page.dart';
 
 extension _Conversation on _ArtworkDetailState {
-  void _toggleTalk(ArtworkProvider provider, {bool scroll = false}) {
-    _update(() => _showComments = !_showComments);
-    if (!_showComments) {
-      _commentsScrollGeneration++;
-      return;
-    }
-    if (scroll) {
-      unawaited(_openCommentsAndScroll(provider));
-    } else if (!provider.isLoading('load_comments_${widget.artworkId}')) {
-      unawaited(provider.loadComments(widget.artworkId));
-    }
-  }
-
   Future<bool> _auth(String label) async {
     final session = _capturePageSession();
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
@@ -165,74 +152,118 @@ extension _Conversation on _ArtworkDetailState {
     _commentController.clear();
   }
 
-  Widget _conversation(Artwork artwork, ArtworkProvider provider, bool signed) {
+  Widget _conversation(
+      Artwork artwork, ArtworkProvider provider, bool signed, double reading) {
     final l = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    final comments = provider.getComments(artwork.id);
+    final colors = KubusFamilyColors.of(context);
+    // Newest first; the page shows two until asked for the rest.
+    final comments = [...provider.getComments(artwork.id)]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final loading = provider.isLoading('load_comments_${artwork.id}');
     final failed = provider.commentLoadError(artwork.id) != null;
-    final toggle =
-        _showComments ? l.artworkDetailHideComments : l.commonComments;
+    final known = provider.commentsKnown(artwork.id);
+    if (_commentsRead && !known && !loading && !failed) {
+      // The answer was dropped with an account change: ask again rather than
+      // call the thread empty.
+      _commentsRead = false;
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => unawaited(_readComments()));
+    }
+    int total(List<ArtworkComment> rows) =>
+        rows.fold(0, (sum, row) => sum + 1 + total(row.replies));
+    final shown = _allComments ? comments : comments.take(2);
     void refresh() {
-      if (!_showComments) _update(() => _showComments = !_showComments);
+      _commentsRead = true;
       unawaited(provider.loadComments(artwork.id, force: true));
     }
 
-    return _stack(key: _commentsSectionKey, [
-      KubusSquareTitle(
-          key: const Key('art-detail-comments-heading'),
-          title: l.workTalk,
-          headingLevel: 2,
-          slant: KubusSlant.falling,
-          overLowEnd: Row(mainAxisSize: MainAxisSize.min, children: [
-            _action(context, 'refresh', KubusGlyph.refresh, l.commonRefresh,
-                loading ? null : refresh),
-            const SizedBox(width: 8),
-            _action(context, 'disclosure', KubusGlyph.chevron, toggle,
-                () => _toggleTalk(provider),
-                selected: _showComments, turns: _showComments ? 2 : 0)
-          ]),
-          underHighEnd: artwork.reportedCommentsCount == null
-              ? null
-              : Text(l.commonCommentsCount(artwork.commentsCount),
-                  style: type.smallStrong, key: const Key('work-total'))),
-      if (_showComments) ...[
-        if (loading)
-          const InlineLoading()
-        else if (failed) ...[
-          Text(l.communityCommentsLoadFailed, style: type.body),
-          _action(context, 'retry-thread', KubusGlyph.refresh, l.commonRetry,
-              refresh,
-              text: l.commonRetry)
-        ] else if (comments.isEmpty) ...[
-          Text(l.postDetailNoCommentsTitle,
-              key: const Key('work-empty'), style: type.rowTitle),
-          const SizedBox(height: 8),
-          Text(l.workPrompt, key: const Key('work-invite'), style: type.small),
-          const SizedBox(height: 13)
-        ],
-        for (final comment in comments)
-          ..._buildCommentTree(
-              artwork: artwork, comment: comment, provider: provider, depth: 0),
-        if (!loading)
-          KeyedSubtree(
-              key: _composerKey,
-              child: !signed
-                  ? _action(context, 'join', KubusGlyph.signin, l.workJoin,
-                      () => _write(artwork), text: l.workJoin)
-                  : !_writing || !KubusGrid.of(context).isDesktop
-                      ? SizedBox(
-                          width: double.infinity,
-                          child: _action(context, 'compose', KubusGlyph.comment,
-                              l.workAddComment, () => _write(artwork),
-                              text: l.workPrompt,
-                              outline: true,
-                              height: 55,
-                              compose: true))
-                      : _editor(artwork, provider))
-      ]
-    ]);
+    return _WhenNear(
+        key: ValueKey(('talk', _sessionGeneration)),
+        onNear: () => unawaited(_readComments()),
+        child: RecordChapter(
+            key: _commentsSectionKey,
+            head: KubusSquareTitle(
+                key: const Key('art-detail-comments-heading'),
+                title: l.workTalk,
+                headingLevel: 2,
+                slant: KubusSlant.falling,
+                // The drawn size of the chapter word, and the drawn room
+                // under its lowest square on a narrow window.
+                contentGap: KubusSpace.s34 + KubusSpace.s8,
+                square: 8),
+            body: _reading(
+                reading,
+                Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (loading)
+                        const InlineLoading()
+                      else ...[
+                        if (failed)
+                          KeyedSubtree(
+                              key: const Key('work-retry-thread'),
+                              child: ProgrammeLoadFailure(
+                                  message: l.stateReadFailedTitle,
+                                  onRetry: refresh))
+                        else if (comments.isEmpty && known) ...[
+                          Text(l.postDetailNoCommentsTitle,
+                              key: const Key('work-empty'),
+                              style: type.rowTitle),
+                          const SizedBox(height: 8),
+                          Text(l.workPrompt,
+                              key: const Key('work-invite'), style: type.small),
+                        ],
+                        for (final comment in shown)
+                          Container(
+                              // A linked name's 44 px target takes its own
+                              // room above the name.
+                              padding: EdgeInsets.only(
+                                  top: comment.userId.trim().isEmpty ? 13 : 2,
+                                  bottom: 21),
+                              decoration: BoxDecoration(
+                                  border: Border(
+                                      top: BorderSide(
+                                          color: colors.offset, width: 2))),
+                              child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: _buildCommentTree(
+                                      artwork: artwork,
+                                      comment: comment,
+                                      provider: provider,
+                                      depth: 0))),
+                        if (!_allComments && comments.length > 2)
+                          _textLink(
+                              'all',
+                              l.workShowAllComments(total(comments)),
+                              () => _update(() => _allComments = true)),
+                        KeyedSubtree(
+                            key: _composerKey,
+                            child: !signed
+                                ? _textLink(
+                                    'join', l.workJoin, () => _write(artwork))
+                                : !_writing || !KubusGrid.of(context).isDesktop
+                                    ? _textLink('compose', l.workWriteComment,
+                                        () => _write(artwork))
+                                    : _editor(artwork, provider))
+                      ]
+                    ]))));
   }
+
+  Widget _textLink(String id, String label, VoidCallback onPressed) => Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: TextButton(
+          key: Key('work-$id'),
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(44, 48),
+              alignment: AlignmentDirectional.centerStart,
+              foregroundColor: KubusFamilyColors.of(context).active,
+              textStyle: placeLinkStyle(context)),
+          child: Text(label)));
 
   Widget _buildCommentItem(
       {required Artwork artwork,
@@ -250,124 +281,133 @@ extension _Conversation on _ArtworkDetailState {
         : DateFormat.yMMMd(l10n.localeName)
             .add_Hm()
             .format(comment.createdAt.toLocal());
+    final name = KubusFamilyBrandText(comment.userName,
+        key: ValueKey('work-author-${comment.id}'), style: type.rowTitle);
+    final author = comment.userId.trim();
     return Padding(
         key: _postedId == comment.id ? _postedKey : null,
-        padding: EdgeInsets.only(left: depth > 0 ? 21 : 0, bottom: 21),
-        child: Row(
+        padding: EdgeInsets.only(
+            left: depth > 0 ? 21 : 0,
+            top: depth > 0 ? (author.isEmpty ? 13 : 2) : 0),
+        child: Column(
             key: ValueKey('work-root-${comment.id}'),
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox.square(
-                  key: ValueKey('work-person-${comment.id}'),
-                  dimension: 44,
-                  child: Center(
-                      child: KubusIdentityAvatar(
-                          avatarUrl: comment.userAvatarUrl,
-                          wallet: comment.userId,
-                          radius: 17,
-                          enableProfileNavigation: true))),
-              const SizedBox(width: 13),
-              Expanded(
-                  child: _stack([
-                Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      KubusFamilyBrandText(comment.userName,
-                          key: ValueKey('work-author-${comment.id}'),
-                          style:
-                              type.body.copyWith(fontWeight: FontWeight.w800)),
-                      Text(time, style: type.small),
-                      if (comment.isEdited)
-                        Text(l10n.commonEditedTag, style: type.small),
-                      if (mine)
-                        _action(
-                            context,
-                            'more-${comment.id}',
-                            KubusGlyph.more,
-                            l10n.commonMore,
-                            () => _showCommentOptions(
-                                comment: comment, provider: provider))
-                    ]),
-                KubusFamilyBrandText(comment.content,
-                    key: ValueKey('work-message-${comment.id}'),
-                    style: type.body),
-                const SizedBox(height: 8),
-                Wrap(spacing: 13, children: [
-                  _action(
-                      context,
-                      'like-${comment.id}',
-                      KubusGlyph.like,
-                      liked
-                          ? l10n.commentUnlikeTooltip
-                          : l10n.commentLikeTooltip, () async {
-                    if (await _auth(l10n.workSignInForLike) && mounted) {
-                      await provider.toggleCommentLike(artwork.id, comment.id);
-                    }
-                  },
-                      active: liked,
-                      text: comment.likesCount > 0
-                          ? comment.likesCount.toString()
-                          : null,
-                      width: comment.likesCount < 10 ? 48 : null,
-                      height: 48),
-                  _action(
-                      context,
-                      'reply-${comment.id}',
-                      KubusGlyph.reply,
-                      l10n.workReplyTo(comment.userName),
-                      () => _write(artwork, comment),
-                      text: l10n.commonReply,
-                      height: 48),
-                  if (comment.isEdited && comment.originalContent != null)
-                    _action(context, 'history-${comment.id}', KubusGlyph.time,
-                        l10n.commentHistoryTitle, () {
-                      showKubusDialog<void>(
-                        context: context,
-                        builder: (dialogContext) {
-                          _ownedSurfaces
-                              .trackRoute(ModalRoute.of(dialogContext));
-                          return KubusAlertDialog(
-                            title: Text(l10n.commentHistoryTitle),
-                            content: SingleChildScrollView(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    l10n.commentHistoryCurrentLabel,
-                                    style: DetailTypography.cardTitle(context),
-                                  ),
-                                  const SizedBox(height: DetailSpacing.sm),
-                                  SelectableText(
-                                    comment.content,
-                                    style: DetailTypography.body(context),
-                                  ),
-                                  const SizedBox(height: DetailSpacing.lg),
-                                  Text(
-                                    l10n.commentHistoryOriginalLabel,
-                                    style: DetailTypography.cardTitle(context),
-                                  ),
-                                  const SizedBox(height: DetailSpacing.sm),
-                                  SelectableText(
-                                    comment.originalContent ?? '',
-                                    style: DetailTypography.body(context),
-                                  ),
-                                ],
-                              ),
+              // Name left, time right.
+              Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    author.isEmpty
+                        ? name
+                        : KubusPressable(
+                            key: ValueKey('work-person-${comment.id}'),
+                            label:
+                                l10n.artworkAuthorOpenProfile(comment.userName),
+                            onPressed: () => unawaited(
+                                UserProfileNavigation.open(context,
+                                    userId: author)),
+                            child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                    minWidth: 44, minHeight: 44),
+                                child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    widthFactor: 1,
+                                    heightFactor: 1,
+                                    child: name))),
+                    Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (comment.isEdited)
+                            Text(l10n.commonEditedTag, style: type.small),
+                          Text(time, style: type.small),
+                          if (mine)
+                            _action(
+                                context,
+                                'more-${comment.id}',
+                                KubusGlyph.more,
+                                l10n.commonMore,
+                                () => _showCommentOptions(
+                                    comment: comment, provider: provider))
+                        ])
+                  ]),
+              if (author.isEmpty) const SizedBox(height: 8),
+              KubusFamilyBrandText(comment.content,
+                  key: ValueKey('work-message-${comment.id}'),
+                  style: type.body),
+              const SizedBox(height: 8),
+              Wrap(spacing: 13, children: [
+                _action(context, 'like-${comment.id}', KubusGlyph.like,
+                    liked ? l10n.commentUnlikeTooltip : l10n.commentLikeTooltip,
+                    () async {
+                  if (await _auth(l10n.workSignInForLike) && mounted) {
+                    await provider.toggleCommentLike(artwork.id, comment.id);
+                  }
+                },
+                    active: liked,
+                    text: comment.likesCount > 0
+                        ? comment.likesCount.toString()
+                        : null,
+                    width: comment.likesCount < 10 ? 48 : null,
+                    height: 48,
+                    flush: true),
+                _action(
+                    context,
+                    'reply-${comment.id}',
+                    KubusGlyph.reply,
+                    l10n.workReplyTo(comment.userName),
+                    () => _write(artwork, comment),
+                    text: l10n.commonReply,
+                    height: 48),
+                if (comment.isEdited && comment.originalContent != null)
+                  _action(context, 'history-${comment.id}', KubusGlyph.time,
+                      l10n.commentHistoryTitle, () {
+                    showKubusDialog<void>(
+                      context: context,
+                      builder: (dialogContext) {
+                        _ownedSurfaces.trackRoute(ModalRoute.of(dialogContext));
+                        return KubusAlertDialog(
+                          title: Text(l10n.commentHistoryTitle),
+                          content: SingleChildScrollView(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  l10n.commentHistoryCurrentLabel,
+                                  style: DetailTypography.cardTitle(context),
+                                ),
+                                const SizedBox(height: DetailSpacing.sm),
+                                SelectableText(
+                                  comment.content,
+                                  style: DetailTypography.body(context),
+                                ),
+                                const SizedBox(height: DetailSpacing.lg),
+                                Text(
+                                  l10n.commentHistoryOriginalLabel,
+                                  style: DetailTypography.cardTitle(context),
+                                ),
+                                const SizedBox(height: DetailSpacing.sm),
+                                SelectableText(
+                                  comment.originalContent ?? '',
+                                  style: DetailTypography.body(context),
+                                ),
+                              ],
                             ),
-                            actions: [
-                              TextButton(
-                                onPressed: () =>
-                                    Navigator.of(dialogContext).pop(),
-                                child: Text(l10n.commonClose),
-                              ),
-                            ],
-                          );
-                        },
-                      );
-                    })
-                ])
-              ]))
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.of(dialogContext).pop(),
+                              child: Text(l10n.commonClose),
+                            ),
+                          ],
+                        );
+                      },
+                    );
+                  })
+              ])
             ]));
   }
 

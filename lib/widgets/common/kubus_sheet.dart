@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../glass_components.dart';
 import 'kubus_whole_words.dart';
@@ -33,7 +34,13 @@ Future<T?> showKubusSheet<T>({
             Expanded(
               child: Semantics(
                 header: true,
-                child: titleContent ?? KubusWholeWords(child: Text(title)),
+                child: titleContent ??
+                    KubusWholeWords(
+                      child: Text(
+                        title,
+                        style: KubusFamilyType.of(dialogContext).subheading,
+                      ),
+                    ),
               ),
             ),
             IconButton(
@@ -88,4 +95,46 @@ Future<T?> showKubusSheet<T>({
       ),
     ),
   );
+}
+
+/// One choice in a sheet: its words on the sheet's left edge, the whole width
+/// to press.
+class KubusOptionRow extends StatelessWidget {
+  const KubusOptionRow({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.destructive = false,
+  });
+
+  final String label;
+
+  /// Null while the choice cannot be made.
+  final VoidCallback? onTap;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    return Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        enabled: onTap != null,
+        contentPadding: EdgeInsets.zero,
+        minTileHeight: 48,
+        shape: const RoundedRectangleBorder(),
+        title: Text(
+          label,
+          style: KubusFamilyType.of(context).rowTitle.copyWith(
+                color: onTap == null
+                    ? colors.secondary
+                    : destructive
+                        ? KubusColorRoles.of(context).destructive
+                        : colors.ink,
+              ),
+        ),
+        onTap: onTap,
+      ),
+    );
+  }
 }

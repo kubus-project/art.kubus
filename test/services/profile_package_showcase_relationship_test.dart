@@ -307,6 +307,13 @@ void main() {
           ],
         });
       }
+      if (request.url.path == '/api/profiles/$profileId/artworks') {
+        return _json(<String, Object?>{
+          'relationship': 'documented',
+          'data': <Object?>[],
+          'pagination': <String, Object?>{'total': 0},
+        });
+      }
       return http.Response('Not found', 404);
     }));
     final profile = User(
@@ -332,13 +339,24 @@ void main() {
       user: profile,
     );
 
-    expect(requests, hasLength(1));
-    expect(requests.single.url.path, '/api/artworks');
-    expect(requests.single.url.queryParameters['authorProfileId'], profileId);
-    expect(requests.single.url.queryParameters['mine'], isNull);
+    // The authored works by author profile, and "Public art added" under the
+    // same profile id (R76: every profile has it, without a wallet too).
+    expect(requests.map((request) => request.url.path), <String>[
+      '/api/artworks',
+      '/api/profiles/$profileId/artworks',
+    ]);
+    expect(requests.first.url.queryParameters['authorProfileId'], profileId);
+    expect(requests.first.url.queryParameters['mine'], isNull);
+    expect(requests.last.url.queryParameters['relationship'], 'documented');
+    expect(requests.last.headers.containsKey('authorization'), isFalse);
+    expect(
+      requests.any((request) => request.url.toString().contains(accountId)),
+      isFalse,
+    );
     expect(sections.authored.single['id'], 'foreign-uploaded-work');
     expect(sections.authoredTotal, 1);
     expect(sections.documented, isEmpty);
+    expect(sections.documentedUnavailable, isFalse);
   });
 
   test('walletless profile refuses a generic list without appliedFilters echo',

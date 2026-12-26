@@ -431,6 +431,12 @@ class AppLocalizationsSl extends AppLocalizations {
   String get markerWorkPainting => 'Slika';
 
   @override
+  String get markerWorkMosaic => 'Mozaik';
+
+  @override
+  String get artworkCloseByTitle => 'V bližini';
+
+  @override
   String get markerWorkMural => 'Stenska poslikava';
 
   @override
@@ -1342,7 +1348,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get shareMessageTitle => 'Pošlji v sporočilu';
 
   @override
-  String get shareMessageSearchHint => 'Išči profile…';
+  String get shareMessageSearchHint => 'Išči profile';
 
   @override
   String get shareMessageNoteHint => 'Dodaj sporočilo (neobvezno)';
@@ -10615,6 +10621,34 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonYou => 'Ti';
 
   @override
+  String get profilePublicViewLabel => 'Javni profil';
+
+  @override
+  String get profilePublicViewNotice => 'Tako te vidijo drugi.';
+
+  @override
+  String get profileExitPublicViewLabel => 'Zapri predogled';
+
+  @override
+  String get profileAddCoverLabel => 'Dodaj naslovno sliko';
+
+  @override
+  String get profileFiguresLabel => 'Številke';
+
+  @override
+  String profileCollectionKindLine(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count del',
+      few: '$count dela',
+      two: '$count deli',
+      one: '$count delo',
+    );
+    return 'Zbirka · $_temp0';
+  }
+
+  @override
   String get commonUnknown => 'Neznano';
 
   @override
@@ -16004,6 +16038,30 @@ class AppLocalizationsSl extends AppLocalizations {
   String exhibitionDetailHostedBy(Object name) {
     return 'Gostitelj: $name';
   }
+
+  @override
+  String get recordFactStarts => 'Začetek';
+
+  @override
+  String get recordFactEnds => 'Konec';
+
+  @override
+  String get recordSoonTitle => 'Kmalu';
+
+  @override
+  String get recordFactWhere => 'Kje';
+
+  @override
+  String get recordFactOpenToday => 'Danes odprto';
+
+  @override
+  String get recordFactWorks => 'Dela';
+
+  @override
+  String get recordFactHostedBy => 'Organizator';
+
+  @override
+  String get recordOpeningInvite => 'Povabi';
 
   @override
   String get exhibitionDetailManagementTitle => 'Upravljanje';
@@ -21844,6 +21902,25 @@ class AppLocalizationsSl extends AppLocalizations {
   String get workAddComment => 'Dodaj komentar';
 
   @override
+  String get workWriteComment => 'Napiši komentar';
+
+  @override
+  String workShowAllComments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Pokaži vseh $count komentarjev',
+      few: 'Pokaži vse $count komentarje',
+      two: 'Pokaži $count komentarja',
+      one: 'Pokaži vseh $count komentar',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get workCoordinates => 'Koordinate';
+
+  @override
   String get workPostComment => 'Objavi komentar';
 
   @override
@@ -24025,6 +24102,43 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get introActionBeforeMethod =>
       'Tvoje dejanje te počaka. Nadaljuje se, ko imaš račun.';
+
+  @override
+  String get profileCoverPlacementTitle => 'Naslovna slika';
+
+  @override
+  String get profileCoverPlacementInstruction =>
+      'Povečaj sliko in premakni enega od izrezov.';
+
+  @override
+  String get profileCoverPlacementDesktop => 'Računalnik';
+
+  @override
+  String get profileCoverPlacementPhone => 'Telefon';
+
+  @override
+  String get profileCoverPlacementZoom => 'Povečava';
+
+  @override
+  String get profileCoverPlacementShowSafeArea => 'Pokaži varno območje';
+
+  @override
+  String get profileCoverPlacementSharedHelp =>
+      'Za oba izreza uporabi eno sliko. Poskusi z 1920 × 1080.';
+
+  @override
+  String get profileCoverPlacementReset => 'Ponastavi';
+
+  @override
+  String get profileCoverPlacementUseCover => 'Uporabi sliko';
+
+  @override
+  String get profileCoverPlacementMoving =>
+      'Gibljive slike ohranijo svoj izrez.';
+
+  @override
+  String get profileCoverPlacementSmall =>
+      'Slika je majhna in bo morda videti mehka.';
 
   @override
   String get gangTipBillyClosedMonday => '';

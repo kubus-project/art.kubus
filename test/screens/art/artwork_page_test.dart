@@ -14,12 +14,13 @@ import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.
     as wide;
 import 'package:art_kubus/screens/web3/artist/artwork_ar_manager_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
-import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/artwork_detail/artwork_detail_page.dart';
 import 'package:art_kubus/widgets/collaboration_panel.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/detail/place_square.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -60,7 +61,15 @@ class _MismatchedDetailProvider extends SampleProvider {
       super.getArtworkById(artworkId)?.copyWith(id: 'resolved-$artworkId');
 }
 
-Finder part(String id) => find.byKey(Key('work-$id'));
+// The parts under the opening are slivers of their own: below the fold they are
+// built but offstage.
+Finder part(String id) {
+  final on = find.byKey(Key('work-$id'));
+  return on.evaluate().isNotEmpty
+      ? on
+      : find.byKey(Key('work-$id'), skipOffstage: false);
+}
+
 Future<void> press(WidgetTester tester, String id) async {
   final target = part(id);
   expect(target, findsOneWidget);
@@ -70,6 +79,10 @@ Future<void> press(WidgetTester tester, String id) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
 }
+
+/// Closes what lies on top: a sheet on a phone, a panel on a wide window.
+void closeTop(WidgetTester tester) =>
+    tester.state<NavigatorState>(find.byType(Navigator).last).pop();
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -212,7 +225,8 @@ void main() {
       expect(find.textContaining('CC0'), findsOneWidget);
       expect(find.textContaining('https://source.example.test/promoted'),
           findsOneWidget);
-      expect(find.textContaining('Gallery source'), findsOneWidget);
+      expect(find.textContaining('Gallery source', skipOffstage: false),
+          findsOneWidget);
 
       await tester.tap(find.bySemanticsLabel('Open photo 1 of 2'));
       await tester.pump(const Duration(milliseconds: 350));
@@ -240,7 +254,7 @@ void main() {
               matching:
                   find.textContaining('https://source.example.test/gallery')),
           findsOneWidget);
-      await tester.tap(find.byTooltip('Close').last);
+      closeTop(tester);
       await tester.pump(const Duration(milliseconds: 350));
 
       final promoted = provider.getArtworkById(artworkKey)!;
@@ -268,7 +282,9 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(find.textContaining('Explicit cover source'), findsOneWidget);
-      expect(find.textContaining('Gallery credit cannot replace cover'),
+      expect(
+          find.textContaining('Gallery credit cannot replace cover',
+              skipOffstage: false),
           findsNothing);
 
       provider.addOrUpdateArtwork(promoted.copyWith(
@@ -281,9 +297,11 @@ void main() {
         ],
       ));
       await tester.pumpAndSettle();
-      expect(find.textContaining('First duplicate source'), findsOneWidget);
-      expect(find.textContaining('Second duplicate source'), findsNothing);
-      expect(find.textContaining('Third source'), findsOneWidget);
+      Finder written(String text) =>
+          find.textContaining(text, skipOffstage: false);
+      expect(written('First duplicate source'), findsOneWidget);
+      expect(written('Second duplicate source'), findsNothing);
+      expect(written('Third source'), findsOneWidget);
     });
   }
 
@@ -292,11 +310,12 @@ void main() {
     testWidgets('round 2 rectangles and headings $size', (tester) async {
       final fixture = await showWork(tester, size);
       expect(find.byType(KubusBackSquare), findsOneWidget);
-      expect(find.byType(ArtworkName), findsOneWidget);
+      expect(find.byKey(const Key('work-name')), findsOneWidget);
       expect(find.text('Vrt na zidu'), findsOneWidget);
       expect(
           tester
-              .widget<KubusSquareTitle>(find.byType(KubusSquareTitle))
+              .widget<KubusSquareTitle>(
+                  find.byType(KubusSquareTitle, skipOffstage: false))
               .headingLevel,
           2);
       expect(
@@ -316,52 +335,74 @@ void main() {
         }
       }
 
+      // R77 artwork opening: drawn picture widths, the words beside or under
+      // it, the 254 (phone 167.5) square and the chapters on the content edge.
       if (desktop) {
-        check('picture', 0, 0, 479.33, 719);
-        check('name', 500.33, 82, 784.58, 66);
-        check('responses', 500.33, 213, 324.25, 48);
-        check('map', 730.48, 377, 209.17, 48);
-        check('directions', 960.66, 377, 209.17, 48);
-        check('visit', 500.33, 481, 209.16, 48);
-        check('gallery-1', 500.33, 626, 209.17, 167.33);
-        check('gallery-2', 730.48, 647, 209.17, 167.33);
-        check('gallery-3', 960.66, 668, 209.17, 167.33);
-        check('views', 1190.83, 282, 94.08, 69);
-        check('discoveries', 1305.91, 282, 94.08, 69);
+        check('picture', 419, 0, 480, 720);
+        check('name', 920, 187, 200.3, 48);
+        check('responses', 920, 381, 480, 48);
+        check('map', 144, 466, 254, 283);
+        check('directions', 920, 308, 233.5, 60);
+        check('scan', 1166.5, 308, 233.5, 60);
+        check('visit', 419, 1253.4, 220, 48);
+        check('gallery-1', 419, 843, 313, 250.4);
+        check('gallery-2', 753, 864, 313, 250.4);
+        check('gallery-3', 1087, 885, 313, 250.4);
+        // Round 2: the figures are one quiet table after Talk.
+        check('figures', 419, 1865.4, 480, 166);
       } else {
         check('picture', 0, 0, 390, 520);
-        check('name', 21, 625, 348, 48);
-        check('responses', 21, 738, 348, 48);
-        check('map', 21, 1009, 167.5, 48);
-        check('directions', 201.5, 1009, 167.5, 48);
-        check('visit', 21, 1112, 167.5, 48);
-        check('gallery-1', 21, 1253, 107.33, 134.17);
-        check('gallery-2', 141.33, 1274, 107.33, 134.17);
-        check('gallery-3', 261.66, 1295, 107.33, 134.17);
+        check('name', 21, 750.5, 153.6, 38);
+        check('responses', 21, 934.5, 348, 48);
+        check('map', 21, 520, 167.5, 167.5);
+        check('directions', 21, 861.5, 167.5, 60);
+        check('scan', 201.5, 861.5, 167.5, 60);
+        check('visit', 21, 1426.7, 220, 48);
+        check('gallery-1', 21, 1131.5, 107.33, 134.17);
+        check('gallery-2', 141.33, 1152.5, 107.33, 134.17);
+        check('gallery-3', 261.66, 1173.5, 107.33, 134.17);
         // R48: the gallery no longer repeats the cover's credit (two lines).
-        check('views', 21, 1513.17, 167.5, 59);
-        check('discoveries', 201.5, 1513.17, 167.5, 59);
+        // 8 more: the drawn room under Talk. on a narrow window.
+        check('figures', 21, 2188.8, 348, 166);
       }
+      final l = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
       for (final id in [
         'like',
         'comments',
         'share',
         'save',
-        'map',
-        'directions',
         'visit',
-        'scan',
         'more',
-        'disclosure',
-        'refresh'
+        // Round 2: the thread stands open, so it has no disclosure or
+        // refresh control.
+        'compose',
+        // R77: the pair is two buttons, the map is the place square.
+        'directions',
+        'scan',
+        desktop ? 'map' : 'open-map',
       ]) {
-        final button = tester.widget<KubusPressable>(part(id));
-        expect(button.label, isNotEmpty);
-        expect(button.onPressed, isNotNull);
+        expect(part(id), findsOneWidget, reason: id);
+        final widget = tester.widget(part(id));
+        final (String label, Object? onPressed) = switch (widget) {
+          KubusPressable w => (w.label, w.onPressed),
+          KubusButton w => (w.label, w.onPressed),
+          TextButton w => ((w.child! as Text).data!, w.onPressed),
+          PlaceSquare w => (l.commonOpenOnMap, w.onOpenMap),
+          _ => throw StateError('unknown control $id: $widget'),
+        };
+        expect(label, isNotEmpty);
+        expect(onPressed, isNotNull);
         await Scrollable.ensureVisible(tester.element(part(id)), alignment: .5);
         await tester.pump();
-        expect(find.bySemanticsLabel(button.label), findsOneWidget);
+        expect(find.bySemanticsLabel(label), findsOneWidget, reason: id);
       }
+      // As on the event page, Back belongs to the opening and scrolls with it.
+      await Scrollable.ensureVisible(
+          tester
+              .element(find.byType(KubusBackSquare, skipOffstage: false).first),
+          alignment: .5);
+      await tester.pump();
       await tester.tap(find.byType(KubusBackSquare));
       expect(fixture.calls, contains('back'));
     });
@@ -426,7 +467,7 @@ void main() {
         ..readBarrier = ready
         ..threadFailed = true;
       await showWork(tester, size, sample: p);
-      expect(find.byType(ArtworkName), findsNothing);
+      expect(find.byKey(const Key('work-name')), findsNothing);
       expect(part('retry'), findsNothing);
       ready.complete();
       await tester.pumpAndSettle();
@@ -435,7 +476,7 @@ void main() {
       expect(p.calls.where((s) => s == 'view'), isEmpty);
       p.offline = false;
       await press(tester, 'retry');
-      expect(find.byType(ArtworkName), findsOneWidget);
+      expect(find.byKey(const Key('work-name')), findsOneWidget);
       expect(viewedArtworkIds, [artworkKey]);
       expect(p.calls.where((s) => s == 'view'), hasLength(1));
       p.notifyListeners();
@@ -444,7 +485,15 @@ void main() {
       await press(tester, 'comments');
       expect(part('root-first'), findsOneWidget);
       expect(part('empty'), findsNothing);
-      await press(tester, 'retry-thread');
+      // Round 2: a failed read is the shared sentence with a Retry link.
+      final retry = find.descendant(
+          of: part('retry-thread'),
+          matching: find.byType(TextButton, skipOffstage: false),
+          matchRoot: true);
+      await Scrollable.ensureVisible(tester.element(retry), alignment: .5);
+      await tester.pump();
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
       expect(part('retry-thread'), findsNothing);
       expect(p.calls, contains('refresh'));
     });
@@ -458,7 +507,7 @@ void main() {
         sample: _CachedNotFoundProvider(),
       );
 
-      expect(find.byType(ArtworkName), findsNothing);
+      expect(find.byKey(const Key('work-name')), findsNothing);
       expect(part('retry'), findsNothing);
       expect(viewedArtworkIds, isEmpty);
       expect(provider.calls.where((s) => s == 'view'), isEmpty);
@@ -473,7 +522,7 @@ void main() {
         sample: _MismatchedDetailProvider(),
       );
 
-      expect(find.byType(ArtworkName), findsNothing);
+      expect(find.byKey(const Key('work-name')), findsNothing);
       expect(viewedArtworkIds, isEmpty);
       expect(provider.calls.where((s) => s == 'view'), isEmpty);
     });
@@ -569,7 +618,7 @@ void main() {
         await tester.tap(find.text('Not now'));
         await tester.pumpAndSettle();
         expect(find.text('Not now'), findsNothing);
-        expect(find.byType(ArtworkName), findsOneWidget);
+        expect(find.byKey(const Key('work-name')), findsOneWidget);
       }
       expect(p.calls.where((c) => c.contains(':')), isEmpty);
     });
@@ -577,15 +626,15 @@ void main() {
         (tester) async {
       for (final network in ['devnet', 'mainnet-beta']) {
         await showWork(tester, size, network: network);
-        final l =
-            AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+        final l = AppLocalizations.of(
+            tester.element(find.byKey(const Key('work-name'))))!;
         await press(tester, 'more');
         final enabled = network == 'devnet' &&
             AppConfig.enableWeb3 &&
             AppConfig.enableNFTMinting;
         expect(find.text(l.artworkDetailMintNft),
             enabled ? findsOneWidget : findsNothing);
-        Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+        closeTop(tester);
         await tester.pumpAndSettle();
       }
     });
@@ -610,10 +659,11 @@ void main() {
     });
     testWidgets('options stand where they are drawn $size', (tester) async {
       await showWork(tester, size);
+      // The options stand where the event page has them.
       expect(
           tester.getRect(part('more')),
           desktop
-              ? const Rect.fromLTWH(1352, 40, 48, 48)
+              ? const Rect.fromLTWH(1352, 34, 48, 48)
               : const Rect.fromLTWH(321, 21, 48, 48));
       expect(
           find.ancestor(
@@ -626,14 +676,16 @@ void main() {
       await tester.pump();
       final moved = tester.getTopLeft(part('name')).dy - name;
       expect(moved, lessThan(-100));
+      // As on the event page, the options belong to the opening and move
+      // with it.
       expect(tester.getTopLeft(part('more')).dy,
-          closeTo(desktop ? 40 + moved : 21, .01));
+          closeTo((desktop ? 34 : 21) + moved, .01));
     });
     testWidgets('a screen reader meets Back and the options first $size',
         (tester) async {
       await showWork(tester, size);
-      final l10n =
-          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final l10n = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
       final spoken = tester.semantics
           .simulatedAccessibilityTraversal()
           .map((node) => node.label)
@@ -689,11 +741,8 @@ void main() {
             ArtworkReservationKind.publication,
             reservation,
           ));
-      final l10n =
-          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
-      final closeTooltip =
-          MaterialLocalizations.of(tester.element(find.byType(ArtworkName)))
-              .closeButtonTooltip;
+      final l10n = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
 
       Future<void> expectUnpublishDisabled() async {
         await press(tester, 'more');
@@ -703,7 +752,7 @@ void main() {
         );
         expect(unpublishRow, findsOneWidget);
         expect(tester.widget<ListTile>(unpublishRow).onTap, isNull);
-        await tester.tap(find.byTooltip(closeTooltip).last);
+        closeTop(tester);
         await tester.pump(const Duration(milliseconds: 350));
         await tester.pump();
       }
@@ -724,8 +773,8 @@ void main() {
         accountId: 'account-a',
         initialProfile: _profileForAccount('account-a'),
       );
-      final l10n =
-          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final l10n = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
 
       await press(tester, 'more');
       await tester.tap(find.text(l10n.commonDelete).last);
@@ -754,7 +803,7 @@ void main() {
       expect(viewedArtworkIds, isEmpty);
       ready.complete();
       await tester.pumpAndSettle();
-      expect(find.byType(ArtworkName), findsOneWidget);
+      expect(find.byKey(const Key('work-name')), findsOneWidget);
       expect(find.text(l10n.artDetailLoadFailedMessage), findsNothing);
       expect(viewedArtworkIds, [artworkKey]);
     });
@@ -762,8 +811,8 @@ void main() {
     testWidgets('stale visit failure is discarded after account change',
         (tester) async {
       final provider = await showWork(tester, size);
-      final l10n =
-          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final l10n = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
       final gate = Completer<void>();
       provider.visit.confirmBarrier = gate;
       await press(tester, 'visit');
@@ -808,8 +857,8 @@ void main() {
       final provider = await showWork(tester, size);
       final gate = Completer<void>();
       provider.visit.confirmBarrier = gate;
-      final l10n =
-          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final l10n = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
       final firstTap = tester.widget<KubusPressable>(part('visit')).onPressed!;
 
       firstTap();
@@ -835,8 +884,8 @@ void main() {
         return;
       }
       final provider = await showWork(tester, size, signerReady: true);
-      final l10n =
-          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final l10n = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
       await press(tester, 'more');
       await tester.tap(find.text(l10n.artworkDetailMintNft).last);
       await tester.pump(const Duration(milliseconds: 350));
@@ -862,8 +911,8 @@ void main() {
         return;
       }
       final provider = await showWork(tester, size, signerReady: true);
-      final l10n =
-          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final l10n = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
 
       await press(tester, 'more');
       await tester.tap(find.text(l10n.commonDelete).last);
@@ -876,7 +925,7 @@ void main() {
         matching: find.byType(ListTile),
       );
       expect(tester.widget<ListTile>(deleteRow).enabled, isFalse);
-      Navigator.of(tester.element(find.byType(BottomSheet).last)).pop();
+      closeTop(tester);
       await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text(l10n.commonCancel).last);
       await tester.pumpAndSettle();
@@ -892,7 +941,7 @@ void main() {
         matching: find.byType(ListTile),
       );
       expect(tester.widget<ListTile>(editionRow).enabled, isFalse);
-      Navigator.of(tester.element(find.byType(BottomSheet).last)).pop();
+      closeTop(tester);
       await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text(l10n.commonCancel).last);
       await tester.pumpAndSettle();
@@ -907,8 +956,8 @@ void main() {
       provider.addOrUpdateArtwork(
           provider.getArtworkById(artworkKey)!.copyWith(isPublic: false));
       await tester.pump();
-      final l10n =
-          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final l10n = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
 
       await press(tester, 'more');
       await tester.tap(find.text(l10n.commonPublish).last);
@@ -928,7 +977,7 @@ void main() {
       await tester.pump();
       expect(provider.publishCallCount, 1);
 
-      Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+      closeTop(tester);
       await tester.pump(const Duration(milliseconds: 350));
       gate.complete();
       await tester.pumpAndSettle();
@@ -937,8 +986,8 @@ void main() {
     testWidgets('private artwork share explains why no link is available $size',
         (tester) async {
       final provider = await showWork(tester, size);
-      final l10n =
-          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final l10n = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
       await press(tester, 'more');
       expect(find.text('Share'), findsOneWidget);
       final artwork = provider.getArtworkById(artworkKey)!;
@@ -1086,7 +1135,8 @@ void main() {
         (tester) async {
       final p = await showWork(tester, size,
           description: List.filled(20, 'One line').join('\n'));
-      final l = AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final l = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
       for (final label in [l.detailShowMore, l.detailShowLess]) {
         final action = find.text(label);
         await Scrollable.ensureVisible(tester.element(action), alignment: .5);
@@ -1104,9 +1154,9 @@ void main() {
     testWidgets('15 a credit equal to the cover is written once $size',
         (tester) async {
       await showWork(tester, size);
-      expect(find.byKey(const Key('work-caption-1')), findsOneWidget);
-      expect(find.byKey(const Key('work-source')), findsNothing);
-      expect(find.byKey(const Key('work-scope')), findsNothing);
+      expect(part('caption-1'), findsOneWidget);
+      expect(part('source'), findsNothing);
+      expect(part('scope'), findsNothing);
       expect(find.textContaining('Mique Multipraktik'), findsOneWidget);
     });
     testWidgets('name ladder and gallery cardinality $size', (tester) async {
@@ -1117,8 +1167,10 @@ void main() {
         'Vrt na zidu pod zadnjo ulično svetilko na robu starega mesta'
       ].indexed) {
         await showWork(tester, size, name: name, extras: n);
+        // R77.4: 44 beside the picture and 34 on the phone, one step smaller
+        // past two lines.
         expect(tester.widget<Text>(part('name')).style!.fontSize,
-            n < 2 ? (desktop ? 63 : 44) : (desktop ? 44 : 34));
+            n < 2 ? (desktop ? 44 : 34) : (desktop ? 34 : 29));
         expect(find.text(name), findsOneWidget);
         for (int i = 1; i <= 3; i++) {
           expect(part('gallery-$i'), i <= n ? findsOneWidget : findsNothing);
@@ -1133,7 +1185,6 @@ void main() {
         'save',
         'visit',
         'comments',
-        'refresh',
         'like-first',
         'reply-first'
       ]) {
@@ -1145,7 +1196,6 @@ void main() {
             'like:$artworkKey',
             'save:$artworkKey',
             'visit:$marker',
-            'refresh',
             'react:first'
           ]));
       expect(find.text('Replying to Neža'), findsOneWidget);
@@ -1227,7 +1277,7 @@ void main() {
       expect(part('share'), findsNothing);
       await press(tester, 'more');
       expect(find.text('Share'), findsNothing);
-      await tester.tap(find.byTooltip('Close').last);
+      closeTop(tester);
       await tester.pump(const Duration(milliseconds: 350));
 
       provider.addOrUpdateArtwork(provider
@@ -1279,11 +1329,12 @@ void main() {
       await press(tester, 'more');
       await tester.tap(find.text('Delete').last);
       await tester.pump(const Duration(milliseconds: 350));
-      final l = AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final l = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
       expect(find.text(l.artistGalleryDeleteArtworkTitle), findsOneWidget);
 
       unawaited(showDialog<void>(
-        context: tester.element(find.byType(ArtworkName)),
+        context: tester.element(find.byKey(const Key('work-name'))),
         builder: (_) => const AlertDialog(
           key: Key('unrelated-dialog'),
           content: Text('Unrelated dialog remains'),
@@ -1314,8 +1365,8 @@ void main() {
     testWidgets('share copy rechecks current artwork visibility $size',
         (tester) async {
       final provider = await showWork(tester, size);
-      final l10n =
-          AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
+      final l10n = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
       final clipboardCalls = <MethodCall>[];
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -1387,7 +1438,7 @@ void main() {
           await tester.tap(find.text('Cancel'));
           await tester.pumpAndSettle();
           expect(p.calls, isNot(contains('back')));
-          expect(find.byType(ArtworkName), findsOneWidget);
+          expect(find.byKey(const Key('work-name')), findsOneWidget);
         }
       }
     });
@@ -1414,8 +1465,8 @@ void main() {
           case 'scan':
             expect(find.text('scanner destination'), findsOneWidget);
         }
-        Navigator.of(
-                tester.element(find.byType(ArtworkName, skipOffstage: false)))
+        Navigator.of(tester.element(
+                find.byKey(const Key('work-name'), skipOffstage: false)))
             .pop();
         await tester.pumpAndSettle();
       }
@@ -1424,9 +1475,11 @@ void main() {
         (tester) async {
       await showWork(tester, size, sparse: true);
       expect(find.text('Artist unknown'), findsOneWidget);
-      expect(find.text('No photo yet'), findsOneWidget);
+      // R77 (artwork-bare): the kind's drawing takes the large place and no
+      // caption is drawn; the words are still spoken.
+      expect(find.bySemanticsLabel('No photo yet'), findsOneWidget);
       expect(tester.getSize(part('picture')).width,
-          closeTo(desktop ? 324.25 : 240, 1));
+          closeTo(desktop ? 437 : 348, 1));
       for (final id in [
         'map',
         'directions',
@@ -1439,16 +1492,23 @@ void main() {
         expect(part(id), findsNothing);
       }
       await press(tester, 'comments');
+      // Round 2: the thread stands open; a guest is offered the sign-in link.
       expect(part('join'), findsOneWidget);
-      await press(tester, 'disclosure');
-      expect(part('join'), findsNothing);
+      expect(part('compose'), findsNothing);
+      // The history read's wait for a stored session ends on the test clock.
+      await tester.pump(const Duration(seconds: 2));
     });
     testWidgets('failed request keeps the photograph frame $size',
         (tester) async {
       await showWork(tester, size, fail: true, extras: 0);
-      expect(find.text('The photo didn’t load.'), findsOneWidget);
+      // R77: the opening says a failed photograph in the shared words.
+      expect(find.text('This did not load.'), findsOneWidget);
       final frame = tester.getRect(part('picture'));
-      await press(tester, 'retry-photo');
+      await Scrollable.ensureVisible(tester.element(find.text('Retry')),
+          alignment: .5);
+      await tester.pump();
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
       expect(tester.getSize(part('picture')), frame.size);
     });
   }
@@ -1491,29 +1551,32 @@ void main() {
       sample: sample,
       spatialCaptureCount: 1,
     );
-    final story = tester.getRect(part('story'));
-    final date = tester.getRect(part('date'));
-    expect(date.left, closeTo(story.right + 21, 1));
-    final archive = tester.getRect(find.text('Model'));
-    expect(archive.top - story.bottom, greaterThanOrEqualTo(89));
-    expect(archive.left, closeTo(story.left, 1));
+    // R77: the words and facts stand in the column beside the picture, the
+    // chapters below it on one content edge.
+    final picture = tester.getRect(part('picture'));
+    final name = tester.getRect(find.byKey(const Key('work-name')));
+    final facts = tester.getRect(part('facts'));
+    expect(name.left, greaterThan(picture.right));
+    expect(facts.left, closeTo(name.left, 1));
+    final archive = tester.getRect(find.text('Model', skipOffstage: false));
+    expect(archive.top, greaterThan(picture.bottom));
+    expect(archive.left, closeTo(tester.getRect(part('figures')).left, 1));
     expect(tester.takeException(), isNull);
   });
   testWidgets('on a very wide window the page keeps the 1440 grid, centred',
       (tester) async {
     await showWork(tester, const Size(2400, 1300));
     const outer = (2400 - 1440) / 2;
-    final grid = KubusGrid.forWidth(1440);
-    // Only the photograph reaches the window's edge.
+    // R77: the opening keeps the drawn widths on the centred page, as the
+    // event page does; a tall photograph starts at 419.
     final picture = tester.getRect(part('picture'));
-    expect(picture.left, closeTo(0, 1));
-    expect(picture.right, closeTo(outer + grid.readingX - grid.gap, 1));
-    expect(tester.getRect(find.byType(ArtworkName)).left,
-        closeTo(outer + grid.readingX, 1));
-    expect(
-        tester.getRect(part('story')).left, closeTo(outer + grid.readingX, 1));
+    expect(picture.left, closeTo(outer + 419, 1));
+    expect(picture.right, closeTo(outer + 899, 1));
+    expect(tester.getRect(find.byKey(const Key('work-name'))).left,
+        closeTo(outer + 920, 1));
+    expect(tester.getRect(part('facts')).left, closeTo(outer + 920, 1));
     expect(tester.getRect(part('date')).right,
-        lessThanOrEqualTo(outer + 1440 - grid.gutter + 1));
+        lessThanOrEqualTo(outer + 1440 - 40 + 1));
     expect(tester.takeException(), isNull);
   });
   for (final size in [

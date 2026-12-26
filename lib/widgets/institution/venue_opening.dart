@@ -6,223 +6,10 @@ import '../../l10n/app_localizations.dart';
 import '../../models/institution.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
-import '../common/kubus_kind_square.dart';
 import '../common/kubus_square_button.dart';
-import '../common/programme_cover.dart';
-import '../common/programme_detail_head.dart';
-import '../common/programme_load_failure.dart';
-import '../../utils/kubus_entity_semantics.dart';
-import '../profile/profile_cover_field.dart';
 
 /// Room between two parts of the head.
 const double _partGap = KubusSpace.s21;
-
-/// The opening of a venue page: its photograph, or its drawing where there is
-/// none, with the photograph's credit under it.
-class VenueCover extends StatelessWidget {
-  const VenueCover({
-    super.key,
-    required this.recordId,
-    required this.coverUrl,
-    required this.photo,
-    required this.grid,
-    required this.availableHeight,
-    required this.semanticLabel,
-    this.credit,
-  });
-
-  final String recordId;
-  final String? coverUrl;
-  final ProgrammeCoverPhoto photo;
-  final KubusGrid grid;
-  final double availableHeight;
-  final String semanticLabel;
-  final Widget? credit;
-
-  @override
-  Widget build(BuildContext context) {
-    final drawing = ProfileCoverField(
-      cover: ProfileCover(
-        subjectId: recordId,
-        isArtist: false,
-        isInstitution: true,
-      ),
-    );
-    final size = photo.size;
-    final url = coverUrl;
-    return ProgrammeCoverOpening(
-      pictureKey: ValueKey<String>(
-          size == null ? 'venue-cover-drawing' : 'venue-cover-photo'),
-      grid: grid,
-      drawing: drawing,
-      drawingAspectRatio: 2,
-      drawingBleedsOnPhone: true,
-      photographBuilder: size == null || url == null
-          ? null
-          : (onImageSize) => Semantics(
-                image: true,
-                label: semanticLabel,
-                child: ProgrammePhotoImage(
-                  imageUrl: url,
-                  onImageSize: onImageSize,
-                  fallback: drawing,
-                ),
-              ),
-      photoIdentity: url,
-      knownAspectRatio: size == null ? null : size.width / size.height,
-      drawingCaption: photo.retry == null
-          ? null
-          : ProgrammeLoadFailure(
-              message: AppLocalizations.of(context)!.workPhotoFailed,
-              onRetry: photo.retry!,
-            ),
-      credit: credit,
-      availableHeight: availableHeight,
-    );
-  }
-}
-
-/// Kind, "Verified", the record's name and its disciplines, with the venue's
-/// own mark beside them when it has one.
-class VenueIdentity extends StatelessWidget {
-  const VenueIdentity({
-    super.key,
-    required this.name,
-    required this.kind,
-    required this.disciplines,
-    required this.verified,
-    required this.desktop,
-    this.portrait,
-    this.logo,
-    this.trailing,
-  });
-
-  final String name;
-  final String? kind;
-  final List<String> disciplines;
-  final bool verified;
-  final bool desktop;
-
-  /// The manager's picture, beside the words.
-  final Widget? portrait;
-
-  /// The venue's own mark: above the words, or under them beside a portrait.
-  final Widget? logo;
-
-  /// Beside the kind line: the page's share action over a drawing.
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final type = KubusFamilyType.of(context);
-    final line = [
-      if (kind != null) kind!,
-      if (verified) l10n.institutionDetailVerifiedChip,
-    ].join(' \u00b7 ');
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (line.isNotEmpty || trailing != null) ...[
-          Row(
-            children: [
-              if (line.isNotEmpty) ...[
-                const KubusKindSquare(kind: KubusEntityKind.institution),
-                const SizedBox(width: KubusSpace.s8),
-              ],
-              Expanded(child: Text(line, style: type.smallStrong)),
-              if (trailing != null) trailing!,
-            ],
-          ),
-          const SizedBox(height: KubusSpace.s8),
-        ],
-        ProgrammeRecordName(
-          name,
-          desktop: desktop,
-          textKey: const ValueKey<String>('venue-name'),
-        ),
-      ],
-    );
-    final below = <Widget>[
-      if (disciplines.isNotEmpty)
-        Wrap(
-          spacing: KubusSpace.s13,
-          runSpacing: KubusSpace.s8,
-          children: [
-            for (final discipline in disciplines)
-              Text(discipline, style: type.small),
-          ],
-        ),
-      if (portrait != null && logo != null) logo!,
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (portrait == null) ...[
-          // The venue's own mark stands above, so the name keeps the page's line.
-          if (logo != null) ...[
-            Align(alignment: AlignmentDirectional.centerStart, child: logo!),
-            const SizedBox(height: KubusSpace.s13),
-          ],
-          words,
-        ] else
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              portrait!,
-              const SizedBox(width: KubusSpace.s13),
-              Expanded(child: words),
-            ],
-          ),
-        for (final part in below) ...[
-          const SizedBox(height: KubusSpace.s8),
-          Align(alignment: AlignmentDirectional.centerStart, child: part),
-        ],
-      ],
-    );
-  }
-}
-
-/// Follow venue (filled, filling the row) beside the 48 px save square.
-class VenueActions extends StatelessWidget {
-  const VenueActions({
-    super.key,
-    required this.follow,
-    required this.save,
-    required this.desktop,
-  });
-
-  final Widget? follow;
-  final Widget save;
-  final bool desktop;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = KubusFamilyColors.of(context).ink;
-    final square = SizedBox.square(
-      dimension: 48,
-      child: DecoratedBox(
-        decoration: BoxDecoration(border: Border.all(color: ink, width: 2)),
-        child: Center(child: save),
-      ),
-    );
-    final button = follow;
-    if (button == null) {
-      return Align(alignment: AlignmentDirectional.centerStart, child: square);
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (desktop)
-          Flexible(child: SizedBox(width: 320, child: button))
-        else
-          Expanded(child: button),
-        const SizedBox(width: _partGap),
-        square,
-      ],
-    );
-  }
-}
 
 /// Words about the listing itself, under a 2 px rule.
 class VenueNotice extends StatelessWidget {
@@ -288,6 +75,7 @@ class VenueAccountBand extends StatelessWidget {
     required this.following,
     required this.followBusy,
     required this.followPending,
+    this.showProfileLink = true,
   });
 
   final String name;
@@ -298,6 +86,7 @@ class VenueAccountBand extends StatelessWidget {
   final bool following;
   final bool followBusy;
   final bool followPending;
+  final bool showProfileLink;
 
   @override
   Widget build(BuildContext context) {
@@ -329,20 +118,21 @@ class VenueAccountBand extends StatelessWidget {
         children: [
           Text(name, style: type.subheading),
           if (at.isNotEmpty) Text(at, style: type.small),
-          TextButton.icon(
-            key: const ValueKey<String>('institution-linked-account-profile'),
-            onPressed: onProfile,
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(48, 48),
-              alignment: AlignmentDirectional.centerStart,
-              textStyle: venueCreditStyle(context)
-                  .copyWith(decoration: TextDecoration.underline),
-              foregroundColor: KubusFamilyColors.of(context).active,
+          if (showProfileLink)
+            TextButton.icon(
+              key: const ValueKey<String>('institution-linked-account-profile'),
+              onPressed: onProfile,
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(48, 48),
+                alignment: AlignmentDirectional.centerStart,
+                textStyle: venueCreditStyle(context)
+                    .copyWith(decoration: TextDecoration.underline),
+                foregroundColor: KubusFamilyColors.of(context).active,
+              ),
+              icon: const KubusIcon(KubusGlyph.external, size: 18),
+              label: Text(l10n.institutionDetailAccountProfileAction),
             ),
-            icon: const KubusIcon(KubusGlyph.external, size: 18),
-            label: Text(l10n.institutionDetailAccountProfileAction),
-          ),
           if (follow != null || message != null) ...[
             const SizedBox(height: KubusSpace.s8),
             _Halves(first: follow, second: message),
@@ -439,6 +229,8 @@ class VenueImageCredit extends StatelessWidget {
     final sourceLabel =
         attribution.commonsFileTitle ?? l10n.institutionDetailSourceLink;
     return VenueCreditLine(
+      // Under a cover the facts run on as one wrapping line.
+      runOn: cover,
       parts: [
         (text: label, child: Text(label, style: style)),
         if (licenceUrl != null && licence != null)
@@ -476,7 +268,11 @@ class VenueImageCredit extends StatelessWidget {
 /// fit, otherwise one under the other without dots, so that no dot ever starts
 /// or ends a line. Stacked, the lines stand equally far apart.
 class VenueCreditLine extends StatelessWidget {
-  const VenueCreditLine({super.key, required this.parts});
+  const VenueCreditLine({super.key, required this.parts, this.runOn = false});
+
+  /// Where the parts do not fit one line, run on instead of standing one
+  /// under the other.
+  final bool runOn;
 
   final List<({String text, Widget child})> parts;
 
@@ -504,6 +300,28 @@ class VenueCreditLine extends StatelessWidget {
       for (final part in parts) {
         // A link is never narrower than its 44 px target.
         total += math.max(44, widthOf(part.text));
+      }
+      if (total > constraints.maxWidth && runOn) {
+        // Every part keeps its 44 px; the rows overlap by the empty room in
+        // it, so the words run on as lines of one text.
+        final line = scaler.scale(21) + 4;
+        return Wrap(
+          spacing: KubusSpace.s13,
+          runSpacing: math.min(0, line - 44),
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final part in parts)
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: part.child,
+                ),
+              ),
+          ],
+        );
       }
       if (total > constraints.maxWidth) {
         // A link's one line stands in the middle of its 44 px. Words that are

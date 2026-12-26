@@ -7,7 +7,7 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/common/kubus_square_button.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -115,6 +115,8 @@ void main() {
     final prior = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
+      // What follows the record opening (R77) starts under the fold.
+      size: const Size(390, 2400),
       profileProvider: profileProvider,
       signedInProfile: viewerA,
       child: const InstitutionDetailScreen(institutionId: _institutionId),

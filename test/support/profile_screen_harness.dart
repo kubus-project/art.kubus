@@ -102,6 +102,17 @@ enum ProfileSurface {
 final List<FlutterErrorDetails> unexpectedRenderErrors =
     <FlutterErrorDetails>[];
 
+/// Advance animated profile surfaces without waiting for perpetual loading or
+/// shimmer tickers to become idle.
+Future<void> pumpProfileFrames(
+  WidgetTester tester, {
+  int count = 4,
+}) async {
+  for (var frame = 0; frame < count; frame++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 Future<void> pumpProfileSurface(
   WidgetTester tester, {
   required ProfileSurface surface,
@@ -150,6 +161,9 @@ Future<void> pumpProfileSurface(
   AccountVerificationProvider? accountVerification,
   ProfileProvider? injectedProfileProvider,
   EventsProvider? eventsProvider,
+
+  /// Badges with set numbers; a fresh [TaskProvider] otherwise.
+  TaskProvider? taskProvider,
 
   /// Paint the theme ground under the screen, as the app shell does, so a
   /// screenshot of a transparent screen is not composited on white.
@@ -252,7 +266,8 @@ Future<void> pumpProfileSurface(
         ChangeNotifierProvider<ChatProvider>(create: (_) => ChatProvider()),
         ChangeNotifierProvider<WalletProvider>(create: (_) => WalletProvider()),
         ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
-        ChangeNotifierProvider<TaskProvider>(create: (_) => TaskProvider()),
+        ChangeNotifierProvider<TaskProvider>(
+            create: (_) => taskProvider ?? TaskProvider()),
         ChangeNotifierProvider<ArtworkProvider>(
             create: (_) => ArtworkProvider()),
         ChangeNotifierProvider<SavedItemsProvider>(

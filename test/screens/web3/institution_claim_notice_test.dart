@@ -153,7 +153,8 @@ class _Backend {
 Future<List<String>> _pump(
   WidgetTester tester,
   _Backend backend, {
-  Size size = const Size(390, 844),
+  // Tall: what follows the record opening on a phone (R77) starts under the fold.
+  Size size = const Size(390, 2400),
   Locale locale = const Locale('en'),
   Brightness brightness = Brightness.light,
   bool embedded = false,
@@ -243,15 +244,19 @@ void main() {
           expect(find.byKey(const ValueKey('profile-hero-avatar-mount')),
               findsNothing);
           final name = find.text('Umetnostna galerija Maribor');
-          expect(cover.width, closeTo(cover.height * 2, 0.1));
+          // R77: the drawing is a square.
+          expect(cover.width, closeTo(cover.height, 0.1));
           if (size.width == 320) {
+            expect(cover.width, closeTo(278, 0.1));
             expect(tester.getTopLeft(name).dy, greaterThan(cover.bottom));
           } else {
-            // R50, R51: the drawing has the left column; the head is beside it.
-            expect(cover.left, closeTo(155, 1));
+            // R77: the square takes the large place at 419; the name is beside
+            // it and the claim follows under the opening.
+            expect(cover.left, closeTo(419, 1));
+            expect(cover.width, closeTo(437, 1));
             expect(cover.right, lessThan(tester.getRect(name).left));
-            expect(tester.getRect(find.byKey(_claimButton)).left,
-                greaterThan(cover.right));
+            expect(tester.getRect(find.byKey(_claimButton)).top,
+                greaterThan(cover.bottom));
           }
           expect(
               find.ancestor(of: name, matching: find.byType(LiquidGlassPanel)),
@@ -312,7 +317,7 @@ void main() {
       final prior = FlutterError.onError;
       await pumpProductSurface(
         tester,
-        size: const Size(390, 844),
+        size: const Size(390, 2400),
         child: ValueListenableBuilder<String>(
           valueListenable: venue,
           builder: (_, id, __) => InstitutionDetailScreen(institutionId: id),
@@ -373,7 +378,7 @@ void main() {
       expect(find.text('Prevzemi ta profil'), findsOneWidget);
     });
 
-    testWidgets('claim control scrolls with the notice above the address',
+    testWidgets('claim control scrolls with the notice under the opening',
         (tester) async {
       for (final embedded in [false, true]) {
         final errors = await _pump(
@@ -383,7 +388,9 @@ void main() {
         );
         expect(errors, isEmpty);
         final button = find.byKey(_claimButton);
-        final address = find.textContaining('Strossmayerjeva');
+        // R77: the claim follows the opening, which names the address first.
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
         expect(button.hitTestable(), findsOneWidget);
         expect(
           find.ancestor(of: button, matching: find.byType(CustomScrollView)),
@@ -391,21 +398,20 @@ void main() {
         );
         expect(tester.getTopLeft(button).dy,
             greaterThan(tester.getBottomLeft(find.text(_noticeTitle)).dy));
-        expect(tester.getBottomLeft(button).dy,
-            lessThan(tester.getTopLeft(address).dy));
-        await tester.ensureVisible(address);
+        final address =
+            find.byKey(const ValueKey<String>('institution-address'));
+        expect(tester.getBottomLeft(address).dy,
+            lessThan(tester.getTopLeft(button).dy));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 3000));
         await tester.pumpAndSettle();
         expect(address.hitTestable(), findsOneWidget);
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, 800));
-        await tester.pumpAndSettle();
-        expect(button.hitTestable(), findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
       }
     });
 
     testWidgets('fits phone and desktop, light and dark, embedded or not',
         (tester) async {
-      for (final size in const [Size(390, 844), Size(1440, 900)]) {
+      for (final size in const [Size(390, 2400), Size(1440, 2400)]) {
         for (final brightness in Brightness.values) {
           for (final embedded in const [false, true]) {
             final errors = await _pump(

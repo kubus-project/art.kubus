@@ -14,7 +14,10 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'package:provider/provider.dart';
+
+import '../../support/profile_screen_harness.dart';
 
 Widget _harness(
   Widget child, {
@@ -195,7 +198,7 @@ void main() {
     chat.response.complete(const ConversationCreateOutcome(
       recipientUnavailable: true,
     ));
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
     await tester.pumpWidget(const SizedBox.shrink());
     chat.dispose();
   });
@@ -241,7 +244,7 @@ void main() {
     await tester.tap(find.widgetWithText(KubusButton, 'Message'));
     await tester.pump();
     await tester.tap(find.byKey(const Key('open_other_page')));
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
 
     chat.response.complete(
       ConversationCreateOutcome(
@@ -252,7 +255,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
 
     expect(find.text('Other page'), findsOneWidget);
     expect(find.byType(ConversationScreen), findsNothing);
@@ -294,7 +297,7 @@ void main() {
     chat.response.complete(
       const ConversationCreateOutcome(recipientUnavailable: false),
     );
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
 
     expect(returned, isNotNull,
         reason: 'same-account wallet binding changes keep a real outcome');
@@ -344,7 +347,7 @@ void main() {
     );
 
     await tester.tap(find.widgetWithText(KubusButton, 'Message'));
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
     expect(find.byType(ConversationScreen), findsOneWidget);
 
     chat.resetSessionForTesting('walletChanged');
@@ -357,7 +360,8 @@ void main() {
       of: screen,
       matching: find.byTooltip(backTooltip),
     ));
-    await tester.pumpAndSettle();
+    // The page leaves in a 300 ms transition and one frame after it.
+    await pumpProfileFrames(tester, count: 8);
 
     final outcome = await openRequest;
     expect(outcome?.conversation?.id, 'conv-generation-after-open');
@@ -420,11 +424,12 @@ void main() {
       of: screen,
       matching: find.byTooltip(backTooltip),
     ));
-    await tester.pumpAndSettle();
+    // The page leaves in a 300 ms transition and one frame after it.
+    await pumpProfileFrames(tester, count: 8);
 
     messages.complete(const <ChatMessage>[]);
     await tester.pump();
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
     expect(find.byType(ConversationScreen), findsNothing);
     expect(chat.openConversationCalls, 0,
         reason: 'a delayed load must not reopen a route that already left');
@@ -474,7 +479,7 @@ void main() {
     await tester.tap(find.widgetWithText(KubusButton, 'Message'));
     await tester.pump();
     await tester.tap(find.byKey(const Key('replace_profile_page')));
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
 
     chat.response.complete(
       ConversationCreateOutcome(
@@ -485,7 +490,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
 
     expect(find.text('Replacement page'), findsOneWidget);
     expect(find.byType(ConversationScreen), findsNothing);
@@ -571,7 +576,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
     expect(chat.openOnCreateValues, <bool>[false, false]);
     expect(find.byType(ConversationScreen), findsOneWidget,
         reason: 'the current profile target can still open its conversation');
@@ -681,7 +686,7 @@ void main() {
   testWidgets('stacks vertically on very narrow widths without overflow',
       (tester) async {
     await tester.pumpWidget(_harness(_actions(), width: 200));
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
 
     // Both still present and tappable, stacked (Message below Follow).
     final followCenter =

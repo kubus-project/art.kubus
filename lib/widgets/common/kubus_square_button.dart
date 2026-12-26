@@ -15,6 +15,7 @@ class KubusSquareButton extends StatelessWidget {
     this.outlined = false,
     this.isLoading = false,
     this.icon,
+    this.minHeight = 48,
   });
 
   final String label;
@@ -26,6 +27,9 @@ class KubusSquareButton extends StatelessWidget {
 
   /// A small mark before the label.
   final KubusGlyph? icon;
+
+  /// The minimum visible face height. Family actions default to 48.
+  final double minHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +50,7 @@ class KubusSquareButton extends StatelessWidget {
             : colors.ground;
     final style = ButtonStyle(
       shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
-      minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+      minimumSize: WidgetStatePropertyAll(Size(48, minHeight)),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       padding: const WidgetStatePropertyAll(
         EdgeInsets.symmetric(horizontal: 13, vertical: 8),

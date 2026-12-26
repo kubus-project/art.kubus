@@ -26,6 +26,8 @@ class InstitutionFollowButton extends StatelessWidget {
     final account = profile.currentUser?.accountId?.trim() ?? '';
     if (!profile.isSignedIn) {
       return KubusSquareButton(
+        // Beside the ink action of the opening this one stands in outline.
+        outlined: true,
         icon: KubusGlyph.institution,
         label: l10n.institutionFollowVenue,
         onPressed: () async {
@@ -63,7 +65,7 @@ class InstitutionFollowButton extends StatelessWidget {
     final following = state == VenueFollowState.followed;
     final busy = state == null || state == VenueFollowState.loading;
     return KubusSquareButton(
-      outlined: following,
+      outlined: true,
       onPressed: busy
           ? null
           : () => provider.refreshVenueFollow(account, institutionId,

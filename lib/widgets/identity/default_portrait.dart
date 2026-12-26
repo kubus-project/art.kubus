@@ -14,11 +14,16 @@ class DefaultPortrait extends StatefulWidget {
     required this.subjectId,
     required this.isInstitution,
     required this.size,
+    this.margin,
   });
 
   final String subjectId;
   final bool isInstitution;
   final double size;
+
+  /// Desired clear edge around the drawing, in its 44 by 44 source units.
+  /// Null keeps the original un-cropped drawing used by existing portraits.
+  final double? margin;
 
   @override
   State<DefaultPortrait> createState() => _DefaultPortraitState();
@@ -39,11 +44,31 @@ class _DefaultPortraitState extends State<DefaultPortrait> {
           isInstitution: widget.isInstitution, brightness: mode);
       _last = key;
     }
-    return SvgPicture.string(
+    final picture = SvgPicture.string(
       _svg,
       width: widget.size,
       height: widget.size,
       excludeFromSemantics: true,
+    );
+    final margin = widget.margin;
+    if (margin == null) return picture;
+
+    // The person's squares and place's cubes span source units 7 through 40.
+    // Move and scale that 33-unit area into the requested 44-unit window.
+    final scale = (44 - 2 * margin) / 33;
+    final offset = (margin - 7 * scale) * widget.size / 44;
+    return ClipRect(
+      child: SizedBox.square(
+        dimension: widget.size,
+        child: Transform.translate(
+          offset: Offset(offset, offset),
+          child: Transform.scale(
+            scale: scale,
+            alignment: Alignment.topLeft,
+            child: picture,
+          ),
+        ),
+      ),
     );
   }
 }

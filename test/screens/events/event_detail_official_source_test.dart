@@ -16,7 +16,6 @@ import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/utils/programme_schedule.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
-import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/collaboration_panel.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
@@ -298,7 +297,7 @@ void main() {
         failEventPoap: failPoap,
         failLinkedExhibitions: failRelations,
       );
-      await _mountProgrammeOnPhone(tester);
+      await _mountProgrammeOnPhone(tester, size: const Size(390, 1900));
       await _openProgrammeDetail(tester);
       final l10n = AppLocalizations.of(tester.element(_detail))!;
       // Programme ruling 14: the failed part names itself; a visitor hears
@@ -342,7 +341,8 @@ void main() {
       createdAt: DateTime.utc(2026),
       updatedAt: DateTime.utc(2026),
     );
-    await _mountProgrammeOnPhone(tester, signedInProfile: owner);
+    await _mountProgrammeOnPhone(tester,
+        signedInProfile: owner, size: const Size(390, 1900));
     await _openProgrammeDetail(tester);
 
     final l10n = AppLocalizations.of(tester.element(_detail))!;
@@ -412,7 +412,8 @@ void main() {
       createdAt: DateTime.utc(2026),
       updatedAt: DateTime.utc(2026),
     );
-    await _mountProgrammeOnPhone(tester, signedInProfile: owner);
+    await _mountProgrammeOnPhone(tester,
+        signedInProfile: owner, size: const Size(390, 1900));
     await _openProgrammeDetail(tester);
 
     final l10n = AppLocalizations.of(tester.element(_detail))!;
@@ -641,10 +642,12 @@ void main() {
     try {
       errors = await pumpProductSurface(
         tester,
+        // Tall enough for the sources under the opening (R77).
+        size: const Size(390, 2400),
         locale: const Locale('sl'),
         child: const MediaQuery(
           data: MediaQueryData(
-            size: Size(390, 844),
+            size: Size(390, 2400),
             disableAnimations: true,
           ),
           child: Scaffold(
@@ -701,8 +704,15 @@ void main() {
     }, 'The independent event sections did not settle');
     expect(find.text(l10n.eventDetailLinkedExhibitionsTitle), findsNothing);
     expect(find.text(l10n.eventDetailLinkedExhibitionsEmpty), findsNothing);
-    expect(find.byTooltip(l10n.commonShare), findsOneWidget);
-    expect(find.byTooltip(l10n.commonSave), findsOneWidget);
+    // R77: on the phone Share is the first entry of More.
+    expect(find.byTooltip(l10n.commonShare), findsNothing);
+    await tester.tap(find.byTooltip(l10n.commonMore));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.commonShare), findsOneWidget);
+    Navigator.of(tester.element(find.text(l10n.commonShare))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('event-save-action')),
+        findsOneWidget);
     expect(
         find.byKey(const ValueKey<String>('event-open-map')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('public-event-title')),
@@ -717,7 +727,13 @@ void main() {
         findsOneWidget);
     expect(find.byKey(const ValueKey<String>('public-event-time-range')),
         findsOneWidget);
-    expect(find.byType(ProgrammeCoverFallback), findsOneWidget);
+    // R77: without a photograph the date takes the large place, 348 at 390.
+    expect(find.byKey(const ValueKey<String>('record-opening-picture')),
+        findsNothing);
+    expect(
+        tester.getSize(
+            find.byKey(const ValueKey<String>('record-opening-square'))),
+        const Size.square(348));
     final slovenianDay = DateFormat.d('sl').format(DateTime(2099, 12, 18));
     expect(
       tester
@@ -725,7 +741,7 @@ void main() {
             find.byKey(const ValueKey<String>('public-event-weekday')),
           )
           .data,
-      DateFormat.E('sl').format(DateTime(2099, 12, 18)),
+      DateFormat.EEEE('sl').format(DateTime(2099, 12, 18)),
     );
     expect(
       tester
@@ -865,6 +881,10 @@ void main() {
     // The page opens on the drawing until the photograph has arrived, so the
     // photograph has to arrive here.
     final pictures = ProfileImageHttpFixture();
+    final previousImageClient = debugNetworkImageHttpClientProvider;
+    addTearDown(() {
+      debugNetworkImageHttpClientProvider = previousImageClient;
+    });
     await tester.runAsync(() async {
       final bytes = await pictures.imageBytes(width: 960, height: 540);
       pictures.registerImage('event-cover.jpg', bytes);
@@ -913,20 +933,20 @@ void main() {
         find.byKey(const ValueKey<String>('event-open-map')), findsOneWidget);
     expect(find.byTooltip(AppLocalizations.of(detailContext)!.commonShare),
         findsOneWidget);
-    expect(find.byTooltip(AppLocalizations.of(detailContext)!.commonSave),
+    expect(find.byKey(const ValueKey<String>('event-save-action')),
         findsOneWidget);
     for (var frame = 0; frame < 8; frame++) {
       await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 30)));
       await tester.pump(const Duration(milliseconds: 500));
     }
-    debugNetworkImageHttpClientProvider = null;
-    final cover = find.byKey(const ValueKey<String>('public-event-cover'));
+    final cover = find.byKey(const ValueKey<String>('record-opening-picture'));
     expect(cover, findsOneWidget);
     final cachedImage = tester.widget<KubusCachedImage>(
       find.descendant(of: cover, matching: find.byType(KubusCachedImage)),
     );
-    expect(cachedImage.fit, BoxFit.contain);
+    expect(cachedImage.fit, BoxFit.cover);
+    expect(cachedImage.alignment, const Alignment(0, -.3));
     expect(cachedImage.placeholderBuilder, isNotNull);
     expect(cachedImage.errorBuilder, isNotNull);
     expect(tester.getSize(cover).width, greaterThan(0));
@@ -940,6 +960,8 @@ void main() {
     await tester.pump();
     expect(MediaQuery.disableAnimationsOf(tester.element(_detail)),
         originalReducedMotion);
+    // Painting variables are checked before tear-downs run.
+    debugNetworkImageHttpClientProvider = previousImageClient;
   });
 
   testWidgets(
@@ -1048,7 +1070,8 @@ void main() {
         if (!hasTime) 'scheduleStatus': null,
         if (!hasTime) 'sourceAttribution': {'label': 'Museum archive'},
       });
-      await _mountProgrammeOnPhone(tester, locale: Locale(language));
+      await _mountProgrammeOnPhone(tester,
+          locale: Locale(language), size: const Size(390, 1900));
       await _openProgrammeDetail(tester);
 
       final l10n = AppLocalizations.of(tester.element(_detail))!;
@@ -1323,8 +1346,9 @@ void main() {
     }
 
     for (final (name, width, crossYear, showYear) in [
-      ('phone cross-year', 390.0, true, true),
-      ('wide cross-year', 1440.0, true, true),
+      // R77: the square writes no year for this year or the next.
+      ('phone cross-year', 390.0, true, false),
+      ('wide cross-year', 1440.0, true, false),
       ('phone non-current', 390.0, false, true),
       ('wide non-current', 1440.0, false, true),
       ('phone current-year', 390.0, false, false),
@@ -1364,11 +1388,10 @@ void main() {
         // names the day it ends.
         if (end != null) {
           final l10n = AppLocalizations.of(tester.element(_detail))!;
+          // R77: under the hours beside the square, not inside it.
           expect(
-              find.descendant(
-                  of: schedule,
-                  matching: find.text(l10n.programmeEndsDay(
-                      DateFormat.yMMMd(locale.languageCode).format(end)))),
+              find.text(l10n.programmeEndsDay(
+                  DateFormat.yMMMd(locale.languageCode).format(end))),
               findsOneWidget);
         }
       });
@@ -1513,7 +1536,8 @@ void main() {
     try {
       errors = await pumpProductSurface(
         tester,
-        size: Size(width, 900),
+        // Tall enough for the sections under the opening (R77).
+        size: Size(width, 2400),
         locale: Locale(width == 320 ? 'sl' : 'en'),
         child: Builder(
             builder: (context) => MediaQuery(
@@ -1659,8 +1683,8 @@ void main() {
     expect(
         find.descendant(
             of: schedule,
-            matching:
-                find.text(DateFormat.E('en').format(DateTime(2099, 12, 18)))),
+            matching: find
+                .text(DateFormat.EEEE('en').format(DateTime(2099, 12, 18)))),
         findsOneWidget);
     expect(
         find.descendant(
@@ -1673,8 +1697,11 @@ void main() {
             of: schedule,
             matching: find.byKey(const ValueKey<String>('public-event-month'))),
         findsOneWidget);
-    expect(find.descendant(of: schedule, matching: find.text(time)),
-        findsOneWidget);
+    // R77: the hours stand beside the square, on the phone to its right.
+    expect(
+        find.descendant(of: schedule, matching: find.text(time)), findsNothing);
+    expect(tester.getTopLeft(find.text(time)).dx,
+        greaterThan(tester.getTopRight(schedule).dx));
     expect(find.text('Official source · museum.example'), findsOneWidget);
     expect(find.text('Verified venue · Test Museum'), findsOneWidget);
     expect(find.text(_credit), findsOneWidget);
@@ -1682,7 +1709,9 @@ void main() {
     // Store builds still expose no paid checkout.
     expect(find.byTooltip(l10n.eventDetailPromoteTooltip),
         AppConfig.web3Enabled ? findsOneWidget : findsNothing);
-    expect(find.byTooltip(l10n.eventDetailInvitesTooltip), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('event-invite-action')),
+        findsOneWidget);
+    expect(find.text(l10n.recordOpeningInvite), findsOneWidget);
     // The action is written out beside the place, so it needs no tooltip.
     expect(
         find.descendant(
@@ -1720,7 +1749,12 @@ void main() {
       FlutterError.onError = priorErrorHandler;
       expect(errors, isEmpty);
       expect(find.text('Riverside steps'), findsOneWidget);
-      expect(find.byTooltip('Share'), findsOneWidget);
+      // R77: on the phone Share is in More.
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Share'), findsOneWidget);
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
       expect(find.textContaining('Official source'), findsNothing);
       expect(find.textContaining('Schedule time zone'), findsNothing);
       expect(find.textContaining('Verified venue'), findsNothing);

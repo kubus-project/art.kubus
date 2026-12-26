@@ -18,6 +18,7 @@ typedef WorkCategory = ({String? label, bool verifiedImport, String? medium});
 String mapCategoryLabel(AppLocalizations l10n, String raw) {
   final label = raw.trim();
   return switch (label.toLowerCase().replaceAll('_', ' ')) {
+    'artwork' => l10n.commonArtwork,
     'public art' => l10n.gallerySectionPublicArt,
     'street art' || 'streetart' || 'street-art' => l10n.mapMarkerTypeStreetArt,
     'sculpture' => l10n.eventCreatorCategorySculpture,

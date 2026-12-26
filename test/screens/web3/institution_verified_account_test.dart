@@ -12,6 +12,7 @@ import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/public_action_outbox_service.dart';
 import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:art_kubus/widgets/institution/venue_opening.dart';
+import 'package:art_kubus/widgets/detail/record_opening.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -35,7 +36,7 @@ const _profileId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const _userId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const _followPath = '/api/community/follow/account/$_userId';
 const _statusPath = '/api/community/follow/account/$_userId/status';
-const _accountButtonKey = ValueKey('institution-linked-account-profile');
+const _accountButtonKey = ValueKey('institution-verified-handle');
 const _longName = 'Moderna galerija in Muzej sodobne umetnosti Metelkova';
 const _longHandle = 'moderna-galerija-muzej-sodobne-umetnosti-metelkova';
 
@@ -173,7 +174,8 @@ class _AccountBackend {
 Future<List<String>> _pump(
   WidgetTester tester, {
   required _AccountBackend backend,
-  Size size = const Size(390, 844),
+  // Tall: what follows the record opening on a phone (R77) starts under the fold.
+  Size size = const Size(390, 2400),
   Brightness brightness = Brightness.light,
   UserProfile? signedInProfile,
   PendingActionProvider? pendingActions,
@@ -230,12 +232,11 @@ void main() {
       isEmpty,
       reason: 'an unlinked venue never asks about a follow relation',
     );
-    expect(find.byType(VenueCover), findsOneWidget);
+    expect(find.byType(RecordOpening), findsOneWidget);
     expect(find.byType(VenueAccountBand), findsNothing);
   });
 
-  testWidgets(
-      'a verified account shows its @handle in the account band with Follow',
+  testWidgets('a verified account shows its @handle under the name with Follow',
       (tester) async {
     final backend = _AccountBackend(
       institution: _institution(verifiedAccountProfile: _verifiedAccount()),
@@ -248,12 +249,13 @@ void main() {
     expect(find.text('Message'), findsNothing);
     expect(find.byKey(_accountButtonKey), findsOneWidget);
     final band = tester.widget<VenueAccountBand>(find.byType(VenueAccountBand));
-    expect(band.handle, '@citymuseum');
+    expect(band.handle, isNull,
+        reason: 'the handle is part of the opening identity line');
+    expect(find.text('@citymuseum'), findsOneWidget);
     expect(band.onFollow, isNotNull);
     // Packet 3.1: the venue keeps its own opening; the account is a band in it.
-    expect(
-        find.byWidgetPredicate((w) =>
-            w.key.toString().contains('assets/profile_covers/institution-')),
+    // R77: the venue's square is its picture or its stacked cubes.
+    expect(find.byKey(const ValueKey<String>('venue-cover-drawing')),
         findsOneWidget);
     expect(
       backend.requests,
@@ -643,8 +645,9 @@ void main() {
     await settleVenuePhoto(tester);
     expect(errors, isEmpty);
 
-    final cover =
-        tester.getRect(find.byKey(const ValueKey('venue-cover-photo')));
+    final cover = tester.getRect(
+      find.byKey(const ValueKey<String>('record-opening-picture')),
+    );
     expect(find.byKey(const ValueKey('institution-cover-credit-button')),
         findsNothing);
     final credit =
@@ -665,7 +668,10 @@ void main() {
           reason: 'username=$username');
       expect(find.text('City Museum'), findsWidgets,
           reason: 'the display name is not promoted to a handle');
-      expect(find.byKey(_accountButtonKey), findsOneWidget,
+      // Without a handle the account keeps its link in the band.
+      expect(find.byKey(_accountButtonKey), findsNothing);
+      expect(find.byKey(const ValueKey('institution-linked-account-profile')),
+          findsOneWidget,
           reason: 'username=$username');
       await tester.pumpWidget(const SizedBox.shrink());
     }
@@ -717,9 +723,10 @@ void main() {
       };
     final backend = _AccountBackend(institution: payload);
     for (final size in const [
-      Size(390, 844),
-      Size(820, 1180),
-      Size(1440, 900),
+      // Tall on the phone: the account stands under the opening (R77).
+      Size(390, 2400),
+      Size(820, 1800),
+      Size(1440, 1400),
     ]) {
       await serveVenuePhoto(tester);
       final errors = await _pump(tester, backend: backend, size: size);
@@ -768,7 +775,7 @@ void main() {
       final errors = await _pump(
         tester,
         backend: backend,
-        size: const Size(320, 640),
+        size: const Size(320, 2400),
         brightness: brightness,
       );
       expect(errors, isEmpty);
@@ -833,6 +840,7 @@ void main() {
     final prior = FlutterError.onError;
     await pumpProductSurface(
       tester,
+      size: const Size(390, 2400),
       signedInProfile: viewer,
       child: const InstitutionDetailScreen(institutionId: venueId),
     );

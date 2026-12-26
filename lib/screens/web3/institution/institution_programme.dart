@@ -17,6 +17,8 @@ import '../../../utils/kubus_entity_semantics.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/programme_clock.dart';
 import '../../../utils/programme_schedule.dart';
+import '../../../widgets/common/kubus_square_title.dart';
+import '../../../widgets/detail/record_columns.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/common/programme_cover_fallback.dart';
 import '../../../widgets/common/programme_load_failure.dart';
@@ -171,10 +173,14 @@ class _VenueProgrammeState extends State<VenueProgramme> {
       return const SizedBox.shrink();
     }
 
+    final record = RecordColumns.isRecordPage(context);
+    // Beside the rows the word says what is coming; with something on now the
+    // two headings stay with their rows.
+    final soon = record && current.isEmpty && coming.isNotEmpty;
     final groups = <Widget>[
       if (current.isNotEmpty) _group(context, l10n.homeBoardNow, current),
       if (coming.isNotEmpty)
-        _group(context, l10n.desktopCommunityComingUp, coming),
+        _group(context, soon ? null : l10n.desktopCommunityComingUp, coming),
     ];
 
     void retry() {
@@ -188,64 +194,81 @@ class _VenueProgrammeState extends State<VenueProgramme> {
     return Padding(
       key: const ValueKey<String>('venue-programme'),
       padding: const EdgeInsets.only(top: KubusSpace.s55),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (groups.isNotEmpty)
-            LayoutBuilder(builder: (context, constraints) {
-              final scale = MediaQuery.textScalerOf(context).scale(1);
-              final beside =
-                  groups.length == 2 && constraints.maxWidth >= 720 * scale;
-              if (!beside) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < groups.length; i++) ...[
-                      if (i > 0) const SizedBox(height: KubusSpace.s34),
-                      groups[i],
+      child: RecordChapter(
+          head: soon
+              ? KubusSquareTitle(
+                  title: l10n.recordSoonTitle,
+                  headingLevel: 2,
+                  slant: KubusSlant.falling,
+                )
+              : const SizedBox.shrink(),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (groups.isNotEmpty)
+                LayoutBuilder(builder: (context, constraints) {
+                  final scale = MediaQuery.textScalerOf(context).scale(1);
+                  final beside =
+                      groups.length == 2 && constraints.maxWidth >= 720 * scale;
+                  if (!beside) {
+                    final rows = Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < groups.length; i++) ...[
+                          if (i > 0) const SizedBox(height: KubusSpace.s34),
+                          groups[i],
+                        ],
+                      ],
+                    );
+                    // Rows of words keep a comfortable measure.
+                    if (!record) return rows;
+                    return ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      child: rows,
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: groups[0]),
+                      const SizedBox(width: KubusSpace.s21),
+                      Expanded(child: groups[1]),
                     ],
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: groups[0]),
-                  const SizedBox(width: KubusSpace.s21),
-                  Expanded(child: groups[1]),
-                ],
-              );
-            }),
-          if (loading) ...[
-            const SizedBox(height: KubusSpace.s13),
-            const InlineLoading(expand: false),
-          ],
-          if (failed)
-            Semantics(
-              liveRegion: true,
-              child: ProgrammeLoadFailure(
-                message: l10n.stateReadFailedTitle,
-                onRetry: retry,
-              ),
-            ),
-        ],
-      ),
+                  );
+                }),
+              if (loading) ...[
+                const SizedBox(height: KubusSpace.s13),
+                const InlineLoading(expand: false),
+              ],
+              if (failed)
+                Semantics(
+                  liveRegion: true,
+                  child: ProgrammeLoadFailure(
+                    message: l10n.stateReadFailedTitle,
+                    onRetry: retry,
+                  ),
+                ),
+            ],
+          )),
     );
   }
 
-  Widget _group(BuildContext context, String title, List<Widget> rows) {
+  Widget _group(BuildContext context, String? title, List<Widget> rows) {
     final type = KubusFamilyType.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          header: true,
-          headingLevel: 2,
-          child: Text(title, style: type.subheading),
-        ),
-        for (final row in rows) ...[
+        if (title != null) ...[
+          Semantics(
+            header: true,
+            headingLevel: 2,
+            child: Text(title, style: type.subheading),
+          ),
           const SizedBox(height: KubusSpace.s21),
-          row,
+        ],
+        for (var index = 0; index < rows.length; index++) ...[
+          if (index > 0) const SizedBox(height: KubusSpace.s21),
+          rows[index],
         ],
       ],
     );

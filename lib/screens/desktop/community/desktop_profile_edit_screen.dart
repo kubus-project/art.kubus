@@ -29,6 +29,7 @@ import 'package:art_kubus/widgets/profile/profile_edit_form_body.dart';
 import 'package:art_kubus/widgets/profile/profile_edit_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/profile/profile_edit_avatar_preview.dart';
+import 'package:art_kubus/screens/community/profile_cover_placement_screen.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
 
 /// Desktop profile edit screen - form layout with card sections
@@ -289,8 +290,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   Future<void> debugUploadCoverBytesForTesting({
     required Uint8List bytes,
     required String fileName,
-  }) {
-    return _uploadCoverBytes(bytes: bytes, fileName: fileName);
+  }) async {
+    await _uploadCoverBytes(bytes: bytes, fileName: fileName);
   }
 
   @visibleForTesting
@@ -698,17 +699,42 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     try {
       final XFile? image = await _picker.pickImage(
         source: ImageSource.gallery,
-        maxWidth: 1920,
-        maxHeight: 1080,
-        imageQuality: 90,
       );
 
       if (image != null) {
         final bytes = await image.readAsBytes();
-        if (!mounted) return;
+        if (!mounted || !_account.isCurrent) return;
         final fileName =
             (image.name.isNotEmpty) ? image.name : path.basename(image.path);
-        await _uploadCoverBytes(bytes: bytes, fileName: fileName);
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (context) => ProfileCoverPlacementScreen(
+              bytes: bytes,
+              fileName: fileName,
+              portraitBuilder: (size) => ProfileEditAvatarPreview(
+                profile: _profileProvider?.currentUser,
+                isArtist: _isArtist,
+                isInstitution: _isInstitution,
+                diameter: size,
+                url: _avatarUrl,
+                localBytes: _localAvatarBytes,
+                margin: 2,
+              ),
+              portraitHasPhoto: (_localAvatarBytes?.isNotEmpty ?? false) ||
+                  (_avatarUrl?.trim().isNotEmpty ?? false),
+              onUseCover: (croppedBytes, croppedName, routeIsCurrent) async {
+                if (!mounted || !_account.isCurrent || !routeIsCurrent()) {
+                  return false;
+                }
+                return _uploadCoverBytes(
+                  bytes: croppedBytes,
+                  fileName: croppedName,
+                  routeIsCurrent: routeIsCurrent,
+                );
+              },
+            ),
+          ),
+        );
       }
     } catch (e) {
       if (!mounted) return;
@@ -721,10 +747,15 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     }
   }
 
-  Future<void> _uploadCoverBytes({
+  Future<bool> _uploadCoverBytes({
     required Uint8List bytes,
     required String fileName,
+    bool Function()? routeIsCurrent,
   }) async {
+    bool mayContinue() =>
+        mounted && _account.isCurrent && (routeIsCurrent?.call() ?? true);
+
+    if (!mayContinue()) return false;
     final l10n = AppLocalizations.of(context)!;
     final profileProvider = Provider.of<ProfileProvider>(
       context,
@@ -746,16 +777,18 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       final wallet = profileProvider.currentUser?.walletAddress.trim() ?? '';
 
       if (profileProvider.currentUser == null) {
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(l10n.profileEditNoWalletUploadCoverToast),
-            backgroundColor: colorScheme.error,
-          ),
-        );
-        return;
+        if (routeIsCurrent == null && mayContinue()) {
+          messenger.showKubusSnackBar(
+            SnackBar(
+              content: Text(l10n.profileEditNoWalletUploadCoverToast),
+              backgroundColor: colorScheme.error,
+            ),
+          );
+        }
+        return false;
       }
 
-      if (!_account.isCurrent) return;
+      if (!mayContinue()) return false;
 
       final result = await profileProvider.uploadProfileCoverBytes(
         fileBytes: bytes,
@@ -779,7 +812,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         throw Exception('Failed to normalize uploaded cover ref');
       }
 
-      if (!_account.isCurrent) return;
+      if (!mayContinue()) return false;
       _coverChanged = true;
 
       final saved = await profileProvider.saveProfile(
@@ -791,7 +824,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         throw Exception(profileProvider.error ?? 'Cover save failed');
       }
 
-      if (!mounted) return;
+      if (!mayContinue()) return false;
       succeeded = true;
       setState(() {
         _coverImageUrl = persistableCover;
@@ -811,32 +844,39 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           duration: const Duration(seconds: 2),
         ),
       );
+      return true;
     } on TimeoutException catch (e, stackTrace) {
       if (kDebugMode) {
         debugPrint('DesktopProfileEditScreen: cover upload timed out: $e');
         debugPrint('$stackTrace');
       }
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.profileEditCoverUploadTimeoutToast),
-          backgroundColor: colorScheme.error,
-        ),
-      );
+      if (!mayContinue()) return false;
+      if (routeIsCurrent == null) {
+        messenger.showKubusSnackBar(
+          SnackBar(
+            content: Text(l10n.profileEditCoverUploadTimeoutToast),
+            backgroundColor: colorScheme.error,
+          ),
+        );
+      }
+      return false;
     } catch (e, stackTrace) {
       if (kDebugMode) {
         debugPrint('DesktopProfileEditScreen: cover upload failed: $e');
         debugPrint('$stackTrace');
       }
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.profileEditCoverUploadFailedToast),
-          backgroundColor: colorScheme.error,
-        ),
-      );
+      if (!mayContinue()) return false;
+      if (routeIsCurrent == null) {
+        messenger.showKubusSnackBar(
+          SnackBar(
+            content: Text(l10n.profileEditCoverUploadFailedToast),
+            backgroundColor: colorScheme.error,
+          ),
+        );
+      }
+      return false;
     } finally {
-      if (mounted) {
+      if (mounted && _account.isCurrent) {
         setState(() {
           _isUploadingCover = false;
           if (!succeeded) {

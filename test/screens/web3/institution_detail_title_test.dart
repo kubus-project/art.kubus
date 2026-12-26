@@ -106,7 +106,7 @@ void main() {
       (tester) async {
     final renderErrors = await _pump(
       tester,
-      size: const Size(390, 844),
+      size: const Size(390, 2400),
       child: const InstitutionDetailScreen(institutionId: 'inst-1'),
     );
     await tester.pumpAndSettle();
@@ -147,6 +147,10 @@ void main() {
       return _json({'success': true, 'data': <String, Object?>{}});
     }));
     final pictures = ProfileImageHttpFixture();
+    final previousImageClient = debugNetworkImageHttpClientProvider;
+    addTearDown(() {
+      debugNetworkImageHttpClientProvider = previousImageClient;
+    });
     await tester.runAsync(() async {
       final bytes = await pictures.imageBytes(width: 960, height: 720);
       pictures.registerImage('cover.jpg', bytes);
@@ -156,7 +160,7 @@ void main() {
     debugNetworkImageHttpClientProvider = () => pictures.createHttpClient(null);
     await _pump(
       tester,
-      size: const Size(390, 844),
+      size: const Size(390, 2400),
       child: const InstitutionDetailScreen(institutionId: 'inst-1'),
     );
     for (var i = 0; i < 8; i++) {
@@ -164,9 +168,8 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 30)));
       await tester.pump(const Duration(milliseconds: 500));
     }
-    debugNetworkImageHttpClientProvider = null;
     final cover = tester.widget<KubusCachedImage>(find.descendant(
-      of: find.byKey(const ValueKey('venue-cover-photo')),
+      of: find.byKey(const ValueKey<String>('record-opening-picture')),
       matching: find.byType(KubusCachedImage),
     ));
     // A credited logo lives outside the profile picture.
@@ -175,10 +178,16 @@ void main() {
       matching: find.byType(KubusCachedImage),
     ));
     expect(profile.fit, BoxFit.contain);
+    expect(cover.fit, BoxFit.cover);
+    expect(cover.alignment, const Alignment(0, -.3));
     expect(cover.imageUrl, 'https://example.com/cover.jpg');
     expect(profile.imageUrl, 'https://example.com/logo.jpg');
-    expect(find.text('example.com'), findsOneWidget);
+    // R77: the site is the second action of the opening, named Website.
+    final website = find.byKey(const ValueKey('institution-website-action'));
+    expect(find.descendant(of: website, matching: find.text('Website')),
+        findsOneWidget);
     expect(find.text('Painting'), findsOneWidget);
+    debugNetworkImageHttpClientProvider = previousImageClient;
   });
 
   testWidgets(
@@ -205,7 +214,7 @@ void main() {
       return _json({'success': true, 'data': <String, Object?>{}});
     }));
     await _pump(tester,
-        size: const Size(390, 844),
+        size: const Size(390, 2400),
         child: const InstitutionDetailScreen(institutionId: 'inst-1'));
     await tester.pump();
     // The opening is the drawing, never the logo file.
@@ -251,9 +260,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester
-        .ensureVisible(find.byKey(const ValueKey('institution-open-on-map')));
-    await tester.tap(find.byKey(const ValueKey('institution-open-on-map')));
+    // R77: on the desktop "Get directions" is the way to the map.
+    final directions =
+        find.byKey(const ValueKey('institution-directions-action'));
+    await tester.ensureVisible(directions);
+    await tester.tap(directions);
     expect(route, '/explore');
     expect(destination, isNull);
     final target = requests.takeShellRequest()!.target;
@@ -281,7 +292,7 @@ void main() {
       });
     }));
     await _pump(tester,
-        size: const Size(390, 844),
+        size: const Size(390, 2400),
         child: const InstitutionDetailScreen(institutionId: 'inst-1'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('institution-open-on-map')), findsNothing);

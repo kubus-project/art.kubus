@@ -3,6 +3,7 @@ import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../widgets/navigation/kubus_place.dart';
 import 'package:flutter/services.dart';
 import '../../../core/public_entry_navigation.dart';
 import '../../../widgets/navigation/kubus_family_header.dart';
@@ -46,6 +47,7 @@ import '../../../screens/community/profile_screen_methods.dart';
 import '../../../widgets/profile/profile_gone_body.dart';
 import '../../../widgets/profile/profile_page_body.dart';
 import '../../../widgets/profile/profile_facts.dart';
+import '../../../widgets/profile/profile_opening.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/home/home_parts.dart';
 import '../../../utils/user_profile_navigation.dart';
@@ -63,13 +65,17 @@ import '../../../widgets/public_entity_takeover_ready.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../../widgets/community/community_post_media_carousel.dart';
 import '../../../utils/creator_shell_navigation.dart';
-import '../../../utils/kubus_date_format.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
 import '../../../widgets/common/kubus_sheet.dart';
 
 /// Desktop user profile screen - viewing another user's profile
 /// Clean card-based layout with follow/message actions
-class UserProfileScreen extends StatefulWidget {
+class UserProfileScreen extends StatefulWidget
+    with
+        DesktopPageHead
+    // The cover runs under the menu to the window's edge.
+    implements
+        KubusIslandAware {
   final String userId;
   final String? username;
   final String? heroTag;
@@ -79,6 +85,15 @@ class UserProfileScreen extends StatefulWidget {
   final Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>?
       initialCriticalPackageFuture;
   final Future<ProfileExtendedPackage?>? initialExtendedPackageFuture;
+  final bool publicPreview;
+
+  /// Another person belongs to Community; one's own preview to Profile.
+  @override
+  KubusPlace? get desktopPlace => publicPreview ? null : KubusPlace.community;
+
+  @override
+  DesktopHeadOwner desktopHeadOwner(double availableWidth) =>
+      DesktopHeadOwner.shell;
 
   const UserProfileScreen({
     super.key,
@@ -90,6 +105,7 @@ class UserProfileScreen extends StatefulWidget {
     this.initialCriticalPackage,
     this.initialCriticalPackageFuture,
     this.initialExtendedPackageFuture,
+    this.publicPreview = false,
   });
 
   @override
@@ -159,33 +175,39 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       initialExtendedPackageFuture: widget.initialExtendedPackageFuture,
       initialPackage: widget.initialPackage,
       initialPackageFuture: widget.initialPackageFuture,
+      resolveFollowState: !widget.publicPreview,
     );
     _profileController.addListener(_syncProfileControllerState);
     _syncProfileControllerState();
-    unawaited(_profileController.load());
+    unawaited(_profileController.load(forceRefresh: widget.publicPreview));
 
     // The try/catch must live *inside* the async closure: wrapping the
     // invocation instead only guards the synchronous act of starting the
     // Future, so a connect() failure would escape as an uncaught zone error.
-    (() async {
-      try {
-        await SocketService().connect();
-        if (!mounted) return;
-        SocketService().addPostListener(_handleIncomingPost);
-      } catch (_) {}
-    })();
+    if (!widget.publicPreview) {
+      (() async {
+        try {
+          await SocketService().connect();
+          if (!mounted) return;
+          SocketService().addPostListener(_handleIncomingPost);
+        } catch (_) {}
+      })();
+    }
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      try {
-        final wp = Provider.of<WalletProvider>(context, listen: false);
-        wp.addListener(_onWalletChanged);
-      } catch (_) {}
-    });
+    if (!widget.publicPreview) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        try {
+          final wp = Provider.of<WalletProvider>(context, listen: false);
+          wp.addListener(_onWalletChanged);
+        } catch (_) {}
+      });
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (widget.publicPreview) return;
     PendingActionProvider? pending;
     try {
       pending = context.read<PendingActionProvider>();
@@ -199,6 +221,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   void _onPendingActionsChanged() {
+    if (widget.publicPreview) return;
     final pending = _pendingActions;
     if (pending == null ||
         pending.settledRevision <= _lastHandledPendingRevision) {
@@ -228,6 +251,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Future<void> _refreshSettledFollow() async {
+    if (widget.publicPreview) return;
     final scope = AccountCacheScope.capture();
     final statsProvider = context.read<StatsProvider>();
     await _profileController.refreshFollowStateFromServer();
@@ -265,7 +289,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   /// the web host shows its failed state (provider no-ops otherwise); the
   /// screen's own retry stays available in every case.
   void _signalPublicTakeoverFailed() {
-    if (!mounted) return;
+    if (!mounted || widget.publicPreview) return;
     try {
       unawaited(
         context.read<PublicEntityTakeoverProvider>().markEntityFailed(
@@ -280,7 +304,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   /// frame, so a pending public takeover can hand the page over to the app. It
   /// is an answer, not a failure: no Refresh, and the entity URL stays.
   void _signalPublicTakeoverResolved() {
-    if (!mounted) return;
+    if (!mounted || widget.publicPreview) return;
     try {
       unawaited(
         context.read<PublicEntityTakeoverProvider>().markEntityResolvedNotFound(
@@ -336,6 +360,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   void _handleIncomingPost(Map<String, dynamic> data) async {
+    if (widget.publicPreview) return;
     await _profileController.handleIncomingPostData(data);
   }
 
@@ -344,7 +369,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       final interactionsProvider =
           context.read<CommunityInteractionsProvider>();
       final savedItemsProvider = context.read<SavedItemsProvider>();
-      await _profileController.refreshFollowStateFromServer();
+      if (!widget.publicPreview) {
+        await _profileController.refreshFollowStateFromServer();
+      }
       await _profileController.refreshPostInteractions(
         interactionsProvider: interactionsProvider,
         savedItemsProvider: savedItemsProvider,
@@ -356,14 +383,24 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    _syncPageAddress();
+    if (!widget.publicPreview) _syncPageAddress();
     return GalleryHostScope(
       type: GalleryHostType.profile,
       hostId: user?.profileId,
       builder: (context) => Focus(
         focusNode: _pageFocus,
+        autofocus: widget.publicPreview,
         skipTraversal: true,
         includeSemantics: false,
+        onKeyEvent: (node, event) {
+          if (widget.publicPreview &&
+              event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.escape) {
+            _handleBack();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
         child: _buildProfileWithGallery(context),
       ),
     );
@@ -409,13 +446,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           tooltip: l10n.userProfileShareTooltip,
           onPressed: _handleShare,
         ),
-      if (_analyticsAvailable)
+      if (!widget.publicPreview && _analyticsAvailable)
         ProfileHeadAction(
           glyph: KubusGlyph.chart,
           tooltip: l10n.navigationScreenAnalytics,
           onPressed: _handleAnalytics,
         ),
-      if (!_viewerIsSubject)
+      if (!_viewerIsSubject && !widget.publicPreview)
         ProfileHeadAction(
           glyph: KubusGlyph.more,
           tooltip: l10n.userProfileMoreTooltip,
@@ -427,35 +464,60 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           ? KubusColorRoles.of(context).surface
           : Colors.transparent,
       body: CommunityMediaViewport(
-        child: ProfilePageBody(
-          facts: facts,
-          sectionOrder: gallerySectionOrder(context, publicProfileSections)
-              .toList(growable: false),
-          sectionWidgets: sections,
-          scrollController: _scrollController,
-          onRefresh: _handleRefresh,
-          refreshColor: KubusColorRoles.of(context).active,
-          desktopSurface: true,
-          railOwnsBack: KubusIslandScope.railHasBackOf(context),
-          viewerIsSubject: _viewerIsSubject,
-          isFollowing: user!.isFollowing,
-          isFollowLoading: _isFollowMutationInFlight,
-          isFollowPending: _profileController.isFollowPending,
-          showFollow: user!.followTargetId != null,
-          showMessage: user!.supportsMessaging,
-          onFollow: () => unawaited(_toggleFollow()),
-          onMessage: () => unawaited(_openConversation()),
-          toolbarActions: toolbarActions,
-          onBack: _handleBack,
-          heroTag: widget.heroTag,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ProfilePageBody(
+                facts: facts,
+                sectionOrder:
+                    gallerySectionOrder(context, publicProfileSections)
+                        .toList(growable: false),
+                sectionWidgets: sections,
+                scrollController: _scrollController,
+                onRefresh: _handleRefresh,
+                refreshColor: KubusColorRoles.of(context).active,
+                desktopSurface: true,
+                railOwnsBack: KubusIslandScope.railHasBackOf(context),
+                viewerIsSubject: _viewerIsSubject,
+                isFollowing: user!.isFollowing,
+                isFollowLoading: _isFollowMutationInFlight,
+                isFollowPending: _profileController.isFollowPending,
+                showFollow:
+                    widget.publicPreview || user!.followTargetId != null,
+                showMessage: widget.publicPreview || user!.supportsMessaging,
+                onFollow: () => unawaited(_toggleFollow()),
+                onMessage: () => unawaited(_openConversation()),
+                toolbarActions: toolbarActions,
+                onBack: _handleBack,
+                heroTag: widget.heroTag,
+                publicPreview: widget.publicPreview,
+              ),
+            ),
+            if (widget.publicPreview)
+              Positioned(
+                right: 40,
+                bottom: KubusSpace.s34,
+                child: ProfilePreviewBar(onExit: _handleBack),
+              ),
+          ],
         ),
       ),
     );
+    if (widget.publicPreview) return content;
     return PublicEntityTakeoverReady(
       type: ShareEntityType.profile,
       entityId: widget.userId,
       child: content,
     );
+  }
+
+  String? get _documentedArtworksProfileKey {
+    final profile = user;
+    if (profile == null) return null;
+    final wallet = profile.walletAddress?.trim() ?? '';
+    if (wallet.isNotEmpty) return wallet;
+    final profileId = profile.profileId?.trim() ?? '';
+    return profileId.isNotEmpty ? profileId : profile.id;
   }
 
   ProfileFacts _buildProfileFacts(bool isPublicEntityView) {
@@ -557,6 +619,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       case ProfileSection.publicArt:
         final sections = <Widget>[];
         final publicArtCount = _publicStreetArtAddedCount;
+        final documentedProfileKey = _documentedArtworksProfileKey;
         if (loading ||
             _profileController.publicArtLoadFailed ||
             _documentedArtworks.isNotEmpty ||
@@ -564,14 +627,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           sections.add(
             ProfileArtworkWallSection(
               title: l10n.profilePublicArtAddedTitle,
-              subtitle: l10n.profilePublicArtAddedSubtitle,
               items: _documentedArtworks,
+              totalCount: _profileController.documentedArtworksTotal,
               countLabel:
                   publicArtCount == null ? null : _formatCount(publicArtCount),
               slantedTitle: false,
               isLoading: loading,
               loadFailed: _profileController.publicArtLoadFailed,
               onRetry: _retryExtendedLoad,
+              onViewAll: documentedProfileKey == null
+                  ? null
+                  : () => ProfileScreenMethods.showDocumentedArtworks(
+                        context,
+                        profileKey: documentedProfileKey,
+                        knownTotal: _profileController.documentedArtworksTotal,
+                      ),
               onOpen: (id) => openArtwork(
                 context,
                 id,
@@ -648,6 +718,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
     return GalleryPanel(
       worksWall: true,
+      titleSquare: 8,
       hideWhenEmpty: true,
       topGap: 0,
       worksCount: countLabel == null
@@ -665,13 +736,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         data,
         fallbackTitle: l10n.userProfileCollectionFallbackTitle,
       );
-      final countLabel = collection.artworkCount == null
-          ? null
-          : l10n.userProfileArtworksCountLabel(collection.artworkCount!);
       rows.add(
         ProfileCollectionRelationRow(
           title: collection.title,
-          countLabel: countLabel,
+          count: collection.artworkCount,
+          recordId: collection.coverRecordId,
           imageUrl: collection.imageUrl,
           onOpen: collection.id == null || collection.id!.isEmpty
               ? null
@@ -705,7 +774,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           title: event.title,
           dateLabel: event.startWall == null
               ? null
-              : _formatDateLabel(l10n, event.startWall),
+              : profileEventDayLabel(
+                  event.startWall!,
+                  Localizations.localeOf(context).toLanguageTag(),
+                ),
           location: location == null || location.isEmpty ? null : location,
           recordId: event.id,
           imageUrl: event.imageUrl,
@@ -728,12 +800,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
-  Widget _holdProfileUrl(Widget child) => PublicEntityTakeoverReady(
-        type: ShareEntityType.profile,
-        entityId: widget.userId,
-        signalReady: false,
-        child: child,
-      );
+  Widget _holdProfileUrl(Widget child) {
+    if (widget.publicPreview) return child;
+    return PublicEntityTakeoverReady(
+      type: ShareEntityType.profile,
+      entityId: widget.userId,
+      signalReady: false,
+      child: child,
+    );
+  }
 
   void _handleBack() {
     // When this screen is shown inside DesktopShellScope (in-shell stack),
@@ -871,15 +946,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       UserProfileNavigation.isCurrentUser(context, widget.userId) ||
       UserProfileNavigation.isCurrentUser(context, user?.id);
 
-  String _formatDateLabel(AppLocalizations l10n, DateTime? date) {
-    if (date == null) return l10n.commonTba;
-    return KubusDateFormat.range(
-      date,
-      date,
-      locale: Localizations.localeOf(context).toLanguageTag(),
-    )!;
-  }
-
   Widget _unreadyPage(Widget body) {
     final pushed = !KubusIslandScope.railHasBackOf(context) &&
         ((DesktopShellScope.of(context)?.canPop ?? false) ||
@@ -906,7 +972,23 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 ),
               ),
             ),
-          Expanded(child: body),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: KubusIslandScope.maybeOf(context)?.uprightInset ?? 0,
+              ),
+              child: body,
+            ),
+          ),
+          // Public view keeps its way out while the page is read, or failed.
+          if (widget.publicPreview)
+            Padding(
+              padding: const EdgeInsets.only(right: 40, bottom: KubusSpace.s34),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: ProfilePreviewBar(onExit: _handleBack),
+              ),
+            ),
         ],
       ),
     ));
@@ -1054,6 +1136,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           userId: widget.userId,
           username: user?.username,
           displayName: user?.name,
+          publicOnly: true,
           embedded: shellScope != null,
         );
         _openDesktopShellAwareScreen(
@@ -1095,6 +1178,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Future<void> _toggleFollow() async {
+    if (widget.publicPreview) return;
     final profile = user;
     if (profile == null ||
         _isFollowMutationInFlight ||

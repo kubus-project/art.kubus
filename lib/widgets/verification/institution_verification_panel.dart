@@ -14,6 +14,7 @@ import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/keyboard_inset_padding.dart';
+import '../common/kubus_icon.dart';
 import '../common/kubus_screen_header.dart';
 import '../dashboard/kubus_dashboard_chrome.dart';
 import '../inline_loading.dart';
@@ -319,13 +320,8 @@ String roleLabel(AppLocalizations l10n, String role) {
   }
 }
 
-BoxDecoration _sheetDecoration(ColorScheme scheme) => BoxDecoration(
-      color: scheme.surface,
-      borderRadius: const BorderRadius.only(
-        topLeft: Radius.circular(KubusRadius.xl),
-        topRight: Radius.circular(KubusRadius.xl),
-      ),
-    );
+BoxDecoration _sheetDecoration(BuildContext context) =>
+    BoxDecoration(color: KubusFamilyColors.of(context).ground);
 
 // --------------------------------------------------------------------------
 // Find an existing listing and claim it
@@ -433,7 +429,7 @@ class _InstitutionDirectorySheetState
     final scheme = Theme.of(context).colorScheme;
     return KeyboardInsetPadding(
       child: Container(
-        decoration: _sheetDecoration(scheme),
+        decoration: _sheetDecoration(context),
         child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(KubusSpacing.lg),
@@ -446,7 +442,19 @@ class _InstitutionDirectorySheetState
                   KubusSheetHeader(
                     title: l10n.verificationInstitutionClaimTitle,
                     subtitle: l10n.verificationInstitutionClaimBody,
-                    showHandle: false,
+                    titleStyle: KubusFamilyType.of(context).subheading.copyWith(
+                          fontSize: KubusSpace.s21,
+                          height: 25 / KubusSpace.s21,
+                        ),
+                    subtitleStyle: KubusFamilyType.of(context).small,
+                    padding: EdgeInsets.zero,
+                    trailing: IconButton(
+                      tooltip:
+                          MaterialLocalizations.of(context).closeButtonTooltip,
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: KubusIcon(KubusGlyph.close,
+                          color: KubusFamilyColors.of(context).ink),
+                    ),
                   ),
                   const SizedBox(height: KubusSpacing.sm),
                   TextField(
@@ -765,7 +773,7 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
     final scheme = Theme.of(context).colorScheme;
     return KeyboardInsetPadding(
       child: Container(
-        decoration: _sheetDecoration(scheme),
+        decoration: _sheetDecoration(context),
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(KubusSpacing.lg),
@@ -780,7 +788,20 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
                     KubusSheetHeader(
                       title: l10n.verificationInstitutionRequestTitle,
                       subtitle: l10n.verificationInstitutionRequestBody,
-                      showHandle: false,
+                      titleStyle:
+                          KubusFamilyType.of(context).subheading.copyWith(
+                                fontSize: KubusSpace.s21,
+                                height: 25 / KubusSpace.s21,
+                              ),
+                      subtitleStyle: KubusFamilyType.of(context).small,
+                      padding: EdgeInsets.zero,
+                      trailing: IconButton(
+                        tooltip: MaterialLocalizations.of(context)
+                            .closeButtonTooltip,
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: KubusIcon(KubusGlyph.close,
+                            color: KubusFamilyColors.of(context).ink),
+                      ),
                     ),
                     const SizedBox(height: KubusSpacing.sm),
                     TextFormField(

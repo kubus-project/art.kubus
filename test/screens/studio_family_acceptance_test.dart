@@ -610,6 +610,10 @@ void main() {
     );
     expect(firstWork.top - secondWork.top, closeTo(KubusSpace.s34, 0.1));
     expect(ArtworkWall.offsetFor(0, columns: 2), ArtworkWall.phoneStep);
+    // Under a falling word the right column is the lower one.
+    expect(ArtworkWall.offsetFor(0, columns: 2, phoneFalls: true), 0);
+    expect(ArtworkWall.offsetFor(1, columns: 2, phoneFalls: true),
+        ArtworkWall.phoneStep);
     debugNetworkImageHttpClientProvider = null;
     expect(tester.takeException(), isNull);
   });

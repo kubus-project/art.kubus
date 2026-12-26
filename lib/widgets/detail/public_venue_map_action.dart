@@ -5,7 +5,6 @@ import '../../models/public_venue_projection.dart';
 import '../../utils/map_coordinate_rules.dart';
 import '../../utils/map_navigation.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../common/kubus_icon.dart';
 
 /// Shows a map action only after the anonymous projection proves that this
 /// exact public record is on this institution's canonical venue marker.
@@ -45,7 +44,7 @@ class PublicVenueMapAction extends StatelessWidget {
               ? venue.itemForTarget(itemId, itemType)
               : null;
           if (item == null) return none;
-          return TextButton.icon(
+          return TextButton(
             key: ValueKey<String>('public-venue-map-$itemType'),
             onPressed: () => MapNavigation.open(
               context,
@@ -57,8 +56,6 @@ class PublicVenueMapAction extends StatelessWidget {
               initialSubjectType: item.type,
               initialTargetLabel: item.title,
             ),
-            icon: const KubusIcon(KubusGlyph.map, size: 20),
-            label: Text(label),
             style: TextButton.styleFrom(
               padding: EdgeInsets.zero,
               alignment: AlignmentDirectional.topStart,
@@ -67,9 +64,11 @@ class PublicVenueMapAction extends StatelessWidget {
                     fontSize: 15,
                     height: 21 / 15,
                     letterSpacing: 0,
+                    decoration: TextDecoration.underline,
                   ),
               foregroundColor: KubusFamilyColors.of(context).active,
             ),
+            child: Text(label),
           );
         },
       );

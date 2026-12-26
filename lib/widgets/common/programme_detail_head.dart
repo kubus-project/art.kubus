@@ -12,10 +12,15 @@ class ProgrammeRecordName extends StatelessWidget {
     required this.desktop,
     this.textKey,
     this.semanticsKey,
+    this.size,
     super.key,
   });
 
   final String title;
+
+  /// A record page names itself at its own size (R77.4: 44 beside the picture,
+  /// 34 on the phone), one step smaller when it takes more than two lines.
+  final double? size;
   final bool desktop;
   final Key? textKey;
   final Key? semanticsKey;
@@ -23,7 +28,11 @@ class ProgrammeRecordName extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
-          final base = KubusFamilyType.of(context).objectTitle;
+          var base = KubusFamilyType.of(context).objectTitle;
+          if (size case final double own) {
+            base = base.copyWith(
+                fontSize: own, height: desktop ? 48 / 44 : 38 / 34);
+          }
           final measure = TextPainter(
             text: TextSpan(text: title, style: base),
             textDirection: Directionality.of(context),
@@ -32,8 +41,11 @@ class ProgrammeRecordName extends StatelessWidget {
           )..layout(maxWidth: constraints.maxWidth);
           var selected = measure.didExceedMaxLines
               ? base.copyWith(
-                  fontSize: desktop ? 44 : 34,
-                  height: desktop ? 48 / 44 : 38 / 34,
+                  fontSize:
+                      size == null ? (desktop ? 44 : 34) : (desktop ? 34 : 29),
+                  height: size == null
+                      ? (desktop ? 48 / 44 : 38 / 34)
+                      : (desktop ? 38 / 34 : 1.14),
                   letterSpacing: desktop ? base.letterSpacing : 0,
                 )
               : base;

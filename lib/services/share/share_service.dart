@@ -11,11 +11,12 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../widgets/share/share_message_sheet.dart';
+import '../../widgets/common/kubus_sheet.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/share/share_sheet.dart';
 import 'share_link_builder.dart';
 import 'share_types.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import '../../widgets/common/kubus_account_watch.dart';
 
 typedef ShareMessageSheetFactory = Widget Function(
   ShareTarget target,
@@ -112,10 +113,9 @@ class ShareService {
       ),
     );
 
-    await showAccountModalBottomSheet<void>(
+    await showKubusSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
+      title: AppLocalizations.of(context)!.commonShare,
       builder: (sheetContext) {
         onRouteOpened?.call(ModalRoute.of(sheetContext));
         void rejectContinuation(NavigatorState navigator) {
@@ -202,10 +202,9 @@ class ShareService {
                 final outerMessenger = messenger;
                 final outerNavigator = Navigator.of(context);
                 final outerL10n = l10n;
-                await showAccountModalBottomSheet<void>(
+                await showKubusSheet<void>(
                   context: context,
-                  backgroundColor: Colors.transparent,
-                  isScrollControlled: true,
+                  title: outerL10n.shareMessageTitle,
                   builder: (messageContext) {
                     onRouteOpened?.call(ModalRoute.of(messageContext));
                     final messageNavigator = Navigator.of(messageContext);

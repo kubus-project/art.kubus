@@ -290,6 +290,9 @@ void main() {
       find.text(l10n.eventDetailRegisterOpens('registration.example')),
       findsOneWidget,
     );
+    // R77: registration follows the opening, below the first view.
+    await tester.ensureVisible(find.text(l10n.eventDetailRegister));
+    await tester.pump();
     await tester.tap(find.text(l10n.eventDetailRegister));
     await tester.pump();
     expect(
@@ -312,6 +315,9 @@ void main() {
     final l10n = AppLocalizations.of(
       tester.element(find.byType(EventDetailScreen)),
     )!;
+    // R77: registration follows the opening, below the first view.
+    await tester.ensureVisible(find.text(l10n.eventDetailRegister));
+    await tester.pump();
     await tester.tap(find.text(l10n.eventDetailRegister));
     await tester.pump();
     expect(find.text(l10n.commonActionFailedToast), findsOneWidget);

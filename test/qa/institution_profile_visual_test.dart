@@ -7,7 +7,7 @@ import 'dart:ui' as ui;
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
-import 'package:art_kubus/widgets/institution/venue_opening.dart';
+import 'package:art_kubus/widgets/detail/record_opening.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -394,7 +394,7 @@ Map<String, Object?> _syntheticPayload() => {
       'createdAt': '2026-07-01T10:00:00.000Z',
     };
 
-const _accountButtonKey = ValueKey('institution-linked-account-profile');
+const _accountButtonKey = ValueKey('institution-verified-handle');
 const _qaProfileId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const _qaUserId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const _longVenueName = 'Moderna galerija in Muzej sodobne umetnosti Metelkova';
@@ -462,13 +462,18 @@ Future<void> _renderLinkScenes(
             reason: label);
         if (handle != null) {
           expect(find.text('@$handle'), findsOneWidget, reason: label);
-          expect(find.text('Follow account'), findsOneWidget, reason: label);
-          expect(find.text('Message'), message ? findsOneWidget : findsNothing,
+          // R77: the account stands under the opening, below a phone's fold.
+          expect(
+              find.text('Follow account', skipOffstage: false), findsOneWidget,
+              reason: label);
+          expect(find.text('Message', skipOffstage: false),
+              message ? findsOneWidget : findsNothing,
               reason: label);
           expect(find.byKey(_accountButtonKey), findsOneWidget, reason: label);
         } else {
           expect(find.textContaining('@'), findsNothing, reason: label);
-          expect(find.text('Follow account'), findsNothing, reason: label);
+          expect(find.text('Follow account', skipOffstage: false), findsNothing,
+              reason: label);
           expect(find.byKey(_accountButtonKey), findsNothing, reason: label);
         }
         if (captureDir != null) {
@@ -698,14 +703,16 @@ void _installFrame(
 /// capture folder each is written as `<width>-<state>.png`.
 void _venueFrames(String? captureDir) {
   installEmptySecureStorage();
+  var imageClientBeforeTest = debugNetworkImageHttpClientProvider;
   setUpAll(QaFontLoader.ensureLoaded);
   setUp(() {
+    imageClientBeforeTest = debugNetworkImageHttpClientProvider;
     BackendApiService().setAuthTokenForTesting(null);
     if (captureDir != null) {
       Directory(captureDir).createSync(recursive: true);
     }
   });
-  tearDown(() => debugNetworkImageHttpClientProvider = null);
+  tearDown(() => debugNetworkImageHttpClientProvider = imageClientBeforeTest);
 
   var next = 0;
   void frame(String name, Size size,
@@ -768,10 +775,10 @@ void _venueFrames(String? captureDir) {
       if (captureDir != null) {
         await _capture(tester, '$captureDir/$name.png');
       }
-      debugNetworkImageHttpClientProvider = null;
       hold.complete();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));
+      debugNetworkImageHttpClientProvider = imageClientBeforeTest;
       expect(errors, isEmpty);
     });
   }
@@ -840,7 +847,7 @@ void main() {
     expect(find.text('Synthetic Museum of Cultural Heritage'), findsOneWidget);
     // Packet 3.1: no generated portrait; the page opens on its drawing.
     expect(find.byKey(_avatarKey), findsNothing);
-    expect(find.byType(VenueCover), findsOneWidget);
+    expect(find.byType(RecordOpening), findsOneWidget);
     expect(find.byKey(const ValueKey('venue-cover-drawing')), findsOneWidget);
     expect(
         find.byKey(const ValueKey('institution-image-credits')), findsNothing);
@@ -866,7 +873,8 @@ void main() {
       expect(find.text('Cover photo: Synthetic cover photographer'),
           findsOneWidget);
       expect(find.text('CC BY-SA 4.0'), findsOneWidget);
-      expect(find.text('CC BY 2.0'), findsOneWidget);
+      // The logo's credit is in the footer, under the fold (R77).
+      expect(find.text('CC BY 2.0', skipOffstage: false), findsOneWidget);
       // Packet 3.1: without a manager picture the logo is the portrait.
       expect(
           find.byKey(const ValueKey('institution-logo-mark')), findsOneWidget);
@@ -898,9 +906,10 @@ void main() {
     debugNetworkImageHttpClientProvider = () => fixture.createHttpClient(null);
     const button = ValueKey('institution-cover-credit-button');
     const credits = ValueKey('institution-image-credits');
-    final picture = find.byWidgetPredicate((w) =>
-        w.key == const ValueKey<String>('venue-cover-photo') ||
-        w.key == const ValueKey<String>('venue-cover-drawing'));
+    // R77: the square may hold the logo beside the photograph; the credit
+    // belongs under the photograph.
+    final picture =
+        find.byKey(const ValueKey<String>('record-opening-picture'));
     try {
       _serveInstitution(_syntheticPayload());
       expect(
@@ -980,7 +989,33 @@ void main() {
           expect(find.byKey(const ValueKey('institution-logo-mark')),
               findsOneWidget,
               reason: label);
-          expect(find.byKey(_mapKey), findsOneWidget, reason: label);
+          if (scene.size.width < 760) {
+            expect(find.byKey(_mapKey), findsOneWidget, reason: label);
+          } else {
+            expect(
+              find.byKey(
+                  const ValueKey<String>('institution-directions-action')),
+              findsOneWidget,
+              reason: label,
+            );
+          }
+          if (scene.size.width == 1440) {
+            expect(
+              tester
+                  .getRect(find.byKey(const ValueKey<String>('venue-name')))
+                  .right,
+              lessThanOrEqualTo(1400),
+              reason: label,
+            );
+            expect(
+              tester
+                  .getRect(
+                      find.byKey(const ValueKey<String>('institution-more')))
+                  .right,
+              lessThanOrEqualTo(1400),
+              reason: label,
+            );
+          }
           expect(find.byIcon(Icons.image_outlined), findsNothing,
               reason: label);
 

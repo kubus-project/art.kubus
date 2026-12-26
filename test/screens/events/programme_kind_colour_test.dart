@@ -69,9 +69,9 @@ Future<(Color, Color)> _readKindSquareColor(
   final label = event ? l10n.mapMarkerSubjectTypeEvent : l10n.commonExhibition;
   final labelText =
       find.descendant(of: screen, matching: find.text(label)).first;
-  final header = event
-      ? find.ancestor(of: labelText, matching: find.byType(Wrap)).first
-      : find.ancestor(of: labelText, matching: find.byType(Row)).first;
+  // R77: both records name their kind on the same wrapping line.
+  final header =
+      find.ancestor(of: labelText, matching: find.byType(Wrap)).first;
   final square = find.descendant(
     of: header,
     matching: find.byWidgetPredicate(

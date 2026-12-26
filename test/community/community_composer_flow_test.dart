@@ -1048,6 +1048,45 @@ void main() {
           skip: _skipUnlessMulti || surface != 'mobile',
           timeout: const Timeout(Duration(seconds: 120)));
 
+      testWidgets('words cannot be added to a post that is being sent',
+          (tester) async {
+        api.holdCreate = Completer<void>();
+        await openComposer(tester, 0);
+        final field = find.byKey(const ValueKey('community_composer_body'));
+        final words = find.descendant(
+          of: field.evaluate().isEmpty
+              ? find.byType(CommunityComposerTextField)
+              : field,
+          matching: find.byType(EditableText),
+        );
+        await tester.enterText(words, 'The first words');
+        await _settle(tester, 5);
+        await _press(tester, postButton());
+        await _settle(tester, 30);
+        expect(api.creates, hasLength(1), reason: 'create is pending');
+
+        // The page closes when the answer comes, so what was typed after
+        // sending would be lost without a word.
+        expect(
+          tester.state<EditableTextState>(words).widget.focusNode.hasFocus,
+          isFalse,
+        );
+        await tester.tap(words, warnIfMissed: false);
+        await tester.pump();
+        expect(
+          tester.state<EditableTextState>(words).widget.focusNode.hasFocus,
+          isFalse,
+        );
+
+        api.holdCreate!.complete();
+        await _settle(tester, 60);
+        expect(api.creates.single['content'], 'The first words');
+        expect(_postPageTitle(), findsNothing);
+        await flush(tester);
+      },
+          skip: surface != 'mobile',
+          timeout: const Timeout(Duration(seconds: 120)));
+
       testWidgets('R74 repost sends once and holds Back while publishing',
           (tester) async {
         api.holdRepost = Completer<void>();

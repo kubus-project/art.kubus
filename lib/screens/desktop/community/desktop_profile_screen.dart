@@ -1,20 +1,17 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
-import '../../../widgets/common/artwork_wall.dart';
 import 'package:flutter/material.dart';
-import '../../../widgets/profile/profile_section_heading.dart';
-import '../../../widgets/profile/profile_identity_hero.dart';
+import '../../../widgets/profile/profile_cover_field.dart';
 import '../../../widgets/profile/profile_owner_roles.dart';
 import '../../../widgets/profile/profile_owner_identity.dart';
 import '../../../widgets/home/home_parts.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../utils/profile_data_key.dart';
-import '../../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
 import '../../../l10n/app_localizations.dart';
-import '../../../utils/kubus_date_format.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../providers/themeprovider.dart';
 import '../../../providers/web3provider.dart';
@@ -42,23 +39,23 @@ import '../desktop_settings_screen.dart';
 import '../../activity/saved_items_screen.dart';
 import '../../community/post_detail_screen.dart';
 import '../../community/profile_posts_screen.dart';
-import '../../../models/artwork.dart';
 import 'desktop_profile_edit_screen.dart';
 import '../../../widgets/avatar_widget.dart';
 import '../../../widgets/user_activity_status_line.dart';
 import '../../../utils/restoring_scroll_controller.dart';
 import '../../community/profile_screen_methods.dart';
-import '../../community/profile_section_order.dart';
 import '../../../widgets/email_verification_status_badge.dart';
-import '../../../widgets/profile/profile_account_health_section.dart';
+import '../../../widgets/profile/profile_account_rows.dart';
+import '../../../widgets/common/kubus_sheet.dart';
 import '../../../widgets/profile/profile_achievements_preview_section.dart';
 import '../../../widgets/profile/profile_badges_verification_section.dart';
 import '../../../widgets/profile/profile_page_body.dart';
+import '../../../widgets/profile/profile_opening.dart';
+import '../../../widgets/profile/profile_desktop_board.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/profile/family_page_measure.dart';
 import '../../../widgets/states/kubus_product_states.dart';
-import '../../../widgets/common/kubus_square_title.dart';
 import '../components/desktop_widgets.dart';
 import '../desktop_shell.dart';
 import '../../art/collection_detail_screen.dart';
@@ -68,14 +65,22 @@ import '../../support_center_screen.dart';
 import '../../../config/config.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../activity/advanced_analytics_screen.dart';
-import '../../../widgets/community/community_post_card.dart';
+import '../../../widgets/profile/profile_posts_preview_section.dart';
 import '../../../widgets/community/community_post_media_carousel.dart';
 import '../../../widgets/glass_components.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../widgets/kubus_snackbar.dart';
+import '../../../widgets/common/kubus_offset_block.dart';
+import '../../../widgets/navigation/kubus_island.dart';
+import 'desktop_user_profile_screen.dart' as desktop_public;
 
 /// The owner's desktop profile on the shared family page grid.
-class ProfileScreen extends StatefulWidget with DesktopPageHead {
+class ProfileScreen extends StatefulWidget
+    with
+        DesktopPageHead
+    // The cover runs under the menu to the window's edge.
+    implements
+        KubusIslandAware {
   const ProfileScreen({super.key});
 
   @override
@@ -91,6 +96,7 @@ class _ProfileBody extends StatelessWidget with DesktopPageHead {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  final GlobalKey _figuresKey = GlobalKey(debugLabel: 'desktop owner figures');
   final _scrollController = RestoringScrollController();
   Future<List<CommunityPost>>? _postsFuture;
   String _postsScope = '';
@@ -101,6 +107,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   List<Map<String, dynamic>> _artistArtworks = [];
   int? _artistAuthoredTotal;
   List<Map<String, dynamic>> _artistDocumentedArtworks = [];
+  int? _artistDocumentedTotal;
   List<Map<String, dynamic>> _artistCollections = [];
   List<Map<String, dynamic>> _artistEvents = [];
   bool _artistAuthorshipUnavailable = false;
@@ -205,6 +212,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _artistArtworks = [];
       _artistAuthoredTotal = null;
       _artistDocumentedArtworks = [];
+      _artistDocumentedTotal = null;
       _artistCollections = [];
       _artistEvents = [];
       _artistAuthorshipUnavailable = false;
@@ -231,15 +239,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
         provider.error != null;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: failed
-          ? KubusStateView.reading(
-              kind: KubusFailureKind.unknown,
-              title: l10n.stateReadFailedTitle,
-              onRetry: () => unawaited(
-                provider.loadAuthenticatedProfile().catchError((Object _) {}),
-              ),
-            )
-          : KubusPageLoading(label: l10n.commonLoading),
+      body: Padding(
+        padding: EdgeInsets.only(
+          left: KubusIslandScope.maybeOf(context)?.uprightInset ?? 0,
+        ),
+        child: failed
+            ? KubusStateView.reading(
+                kind: KubusFailureKind.unknown,
+                title: l10n.stateReadFailedTitle,
+                onRetry: () => unawaited(
+                  provider.loadAuthenticatedProfile().catchError((Object _) {}),
+                ),
+              )
+            : KubusPageLoading(label: l10n.commonLoading),
+      ),
     );
   }
 
@@ -274,111 +287,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 controller: _scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
                 child: LayoutBuilder(builder: (context, constraints) {
-                  final grid = KubusGrid.forWidth(constraints.maxWidth);
-                  final useDesktopBoard = constraints.maxWidth >= 1200;
-                  return Padding(
-                    // The board places its own columns; the single column
-                    // keeps the gutter here, once.
-                    padding: useDesktopBoard
-                        ? EdgeInsets.zero
-                        : EdgeInsets.only(
-                            left:
-                                grid.gutter - CommunityPostCard.flatActionReach,
-                            right: grid.gutter,
-                          ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          height:
-                              useDesktopBoard ? KubusSpace.s34 : KubusSpace.s55,
-                        ),
-                        if (!useDesktopBoard) ...[
-                          _onColumn(_buildHeader()),
-                          const SizedBox(height: KubusSpace.s34),
-                        ],
-                        Padding(
-                          padding: EdgeInsets.only(
-                            left: useDesktopBoard
-                                ? 0
-                                : CommunityPostCard.flatActionReach,
-                          ),
-                          child: _buildOwnerHead(
+                  final useDesktopBoard = constraints.maxWidth >= 1024;
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: useDesktopBoard ? double.infinity : 534,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildOwnerHead(
                             themeProvider,
                             profileProvider,
                             isArtist,
                             isInstitution,
                             useDesktopBoard: useDesktopBoard,
-                            grid: grid,
                           ),
-                        ),
-                        if (useDesktopBoard)
-                          Padding(
-                            padding: EdgeInsets.only(
-                              left: grid.readingX,
-                              right: grid.gutter,
+                          if (!useDesktopBoard)
+                            _buildOwnerPhoneSections(
+                              themeProvider: themeProvider,
+                              isArtist: isArtist,
+                              isInstitution: isInstitution,
                             ),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 669),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: _ownerTools(
-                                  isArtist: isArtist,
-                                  isInstitution: isInstitution,
-                                ),
-                              ),
-                            ),
-                          )
-                        else if (GalleryHostScope.maybeOf(context)
-                                ?.published
-                                ?.automatic ==
-                            false) ...[
-                          ...composeProfileSections<Widget>(
-                            order: gallerySectionOrder(
-                                    context, ownerProfileSections)
-                                .where(
-                              (section) =>
-                                  section != ProfileSection.identity &&
-                                  section != ProfileSection.ownerTools,
-                            ),
-                            gap: (_, __) =>
-                                const SizedBox(height: KubusSpace.s34),
-                            build: (section) => _sectionOnColumn(
-                              section,
-                              section == ProfileSection.stats
-                                  ? [
-                                      _buildOwnerStatistics(
-                                        profileProvider,
-                                        includeWorks:
-                                            isArtist || !isInstitution,
-                                      ),
-                                      _buildOwnerCover(
-                                        isArtist: isArtist,
-                                        isInstitution: isInstitution,
-                                      ),
-                                    ]
-                                  : _contentSectionWidgets(
-                                      section,
-                                      themeProvider,
-                                      isArtist: isArtist,
-                                      isInstitution: isInstitution,
-                                    ),
-                            ),
-                          ),
-                          for (final tool in _ownerTools(
-                            isArtist: isArtist,
-                            isInstitution: isInstitution,
-                          ))
-                            _onColumn(tool),
-                        ] else
-                          _buildSingleColumnContent(
-                            themeProvider: themeProvider,
-                            profileProvider: profileProvider,
-                            isArtist: isArtist,
-                            isInstitution: isInstitution,
-                          ),
-                        const SizedBox(height: KubusSpace.s55),
-                      ],
+                          const SizedBox(height: KubusSpace.s55),
+                        ],
+                      ),
                     ),
                   );
                 }),
@@ -399,277 +332,130 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return page;
   }
 
-  /// What one [ProfileSection] contributes to the content column(s) of "My
-  /// profile"; empty when the section does not apply to this profile. Identity
-  /// (the card above), the statistics after practice and the owner's tools are laid out
-  /// full width by the callers, not here.
-  List<Widget> _contentSectionWidgets(
-    ProfileSection section,
-    ThemeProvider themeProvider, {
-    required bool isArtist,
-    required bool isInstitution,
-  }) {
-    const gap = SizedBox(height: KubusSpace.s21);
-    switch (section) {
-      case ProfileSection.work:
-        // Events remain role-gated. Authored works and public collections are
-        // profile content, so show their bands to any owner when populated.
-        return [
-          if (isArtist) ...[
-            GalleryPanel(
-              fallback: _buildArtistPortfolioSection(),
-            ),
-            if (_artistDocumentedArtworks.isNotEmpty) ...[
-              gap,
-              _buildArtistDocumentedSection(),
-            ],
-            gap,
-            _buildArtistCollectionsSection(),
-            gap,
-            _buildArtistEventsSection(),
-          ] else if (isInstitution) ...[
-            _buildInstitutionEventsSection(),
-            gap,
-            _buildInstitutionCollectionsSection(),
-          ] else if (_hasPublicWork) ...[
-            if (_artistArtworks.isNotEmpty || _artistAuthorshipUnavailable)
-              GalleryPanel(
-                fallback: _buildArtistPortfolioSection(),
-              ),
-            if (_artistDocumentedArtworks.isNotEmpty) ...[
-              if (_artistArtworks.isNotEmpty) gap,
-              _buildArtistDocumentedSection(),
-            ],
-            if (_artistCollections.isNotEmpty) ...[
-              if (_artistArtworks.isNotEmpty ||
-                  _artistDocumentedArtworks.isNotEmpty)
-                gap,
-              _buildArtistCollectionsSection(),
-            ],
-          ],
-        ];
-      case ProfileSection.activity:
-        return [_buildPostsSection(themeProvider)];
-      case ProfileSection.recognition:
-        final showAchievements =
-            context.watch<ProfileProvider>().preferences.showAchievements;
-        final showAttestations = ProfileBadgesVerificationSection.isVisible(
-          context.watch<AttestationProvider>(),
-        );
-        return [
-          if (showAchievements) _buildAchievementsSection(),
-          if (showAttestations) ...[
-            if (showAchievements) gap,
-            _buildBadgesVerificationSection(),
-          ],
-        ];
-      case ProfileSection.publicArt:
-      // Reached through the Artworks statistic below.
-      case ProfileSection.identity:
-      case ProfileSection.stats:
-      case ProfileSection.ownerTools:
-        return const <Widget>[];
+  /// [ProfileSection.ownerTools]: the account part, after the public-facing
+  /// sections, as one clearly separate block.
+  List<Widget> _ownerTools({bool includeTopSpacing = true}) {
+    return [
+      if (includeTopSpacing) const SizedBox(height: KubusSpace.s89),
+      ProfileAccountPart(
+        onSaved: () => _navigateToSavedItems(
+          showClearAll: context.read<SavedItemsProvider>().totalSavedCount > 0,
+        ),
+        onHistory: () =>
+            _openDesktopShellAwareScreen(const ViewHistoryScreen()),
+        onFigures: _openFiguresList,
+        onHelp: () => _openDesktopShellAwareScreen(const SupportCenterScreen()),
+      ),
+    ];
+  }
+
+  void _openFigures() {
+    final wallet =
+        (context.read<ProfileProvider>().currentUser?.walletAddress ?? '')
+            .trim();
+    if (AppConfig.isFeatureEnabled('analytics') && wallet.isNotEmpty) {
+      _openAnalyticsDialog(wallet);
+    } else {
+      _showFigures();
     }
   }
 
-  /// A column of the shared hierarchy: [sections] in canonical order, with the
-  /// ones that do not apply left out.
-  Widget _contentColumn(
-    Iterable<ProfileSection> sections,
-    ThemeProvider themeProvider, {
-    required bool isArtist,
-    required bool isInstitution,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: composeProfileSections<Widget>(
-        order: sections,
-        gap: (previous, next) => const SizedBox(height: KubusSpace.s21),
-        build: (section) => _sectionOnColumn(
-          section,
-          _contentSectionWidgets(
-            section,
-            themeProvider,
-            isArtist: isArtist,
-            isInstitution: isInstitution,
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// The narrative between the identity and the statistics after practice, in
-  /// canonical order.
-  static final List<ProfileSection> _narrativeSections = publicProfileSections
-      .where((section) =>
-          section != ProfileSection.identity && section != ProfileSection.stats)
-      .toList(growable: false);
-
-  /// Single column when the owner board does not fit, in canonical order.
-  Widget _buildSingleColumnContent({
-    required ThemeProvider themeProvider,
-    required ProfileProvider profileProvider,
-    required bool isArtist,
-    required bool isInstitution,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _onColumn(
-          _buildOwnerStatistics(
-            profileProvider,
-            includeWorks: isArtist || !isInstitution,
-          ),
-        ),
-        _onColumn(
-          _buildOwnerCover(
-            isArtist: isArtist,
-            isInstitution: isInstitution,
-          ),
-        ),
-        const SizedBox(height: KubusSpace.s34),
-        _contentColumn(
-          _narrativeSections,
-          themeProvider,
-          isArtist: isArtist,
-          isInstitution: isInstitution,
-        ),
-        for (final tool in _ownerTools(
-          isArtist: isArtist,
-          isInstitution: isInstitution,
-        ))
-          _onColumn(tool),
-      ],
-    );
-  }
-
-  /// [ProfileSection.ownerTools]: account health, saved items, what the owner
-  /// has viewed and performance. After the public-facing sections, as one
-  /// clearly separate block, never inside the profile narrative.
-  List<Widget> _ownerTools({
-    required bool isArtist,
-    required bool isInstitution,
-  }) {
+  /// The account's own numbers, with the way to the full figures.
+  void _openFiguresList() {
+    if (!context.read<StatsProvider>().analyticsEnabled) {
+      _openFigures();
+      return;
+    }
     final l10n = AppLocalizations.of(context)!;
-    const gap = SizedBox(height: KubusSpace.s21);
-    return [
-      const SizedBox(height: KubusSpace.s89),
-      Divider(
-        height: KubusSizes.hairline,
-        thickness: KubusSizes.hairline,
-      ),
-      gap,
-      Semantics(
-        header: true,
-        child: Text(
-          l10n.settingsGroupAccount,
-          style: KubusFamilyType.of(context).subheading,
+    unawaited(
+      showKubusSheet<void>(
+        context: context,
+        title: ProfileOpeningText.figures(context),
+        builder: (sheetContext) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildPerformanceStatsSection(),
+            if (AppConfig.isFeatureEnabled('analytics') &&
+                (context.read<ProfileProvider>().currentUser?.walletAddress ??
+                        '')
+                    .trim()
+                    .isNotEmpty)
+              HomeLink(
+                l10n.navigationScreenAnalytics,
+                () {
+                  Navigator.of(sheetContext).pop();
+                  _openFigures();
+                },
+                start: true,
+              ),
+          ],
         ),
       ),
-      const SizedBox(height: KubusSpace.s13),
-      const ProfileAccountHealthSection(bottomSpacing: KubusSpace.s21),
-      _buildSavedItemsSection(),
-      if (!isArtist && !isInstitution) ...[
-        gap,
-        _buildViewedArtworksSection(),
-      ],
-      gap,
-      _buildPerformanceStatsSection(),
-      const SizedBox(height: KubusSpace.s13),
-      Wrap(
-        spacing: KubusSpace.s21,
-        runSpacing: KubusSpace.s8,
-        children: [
-          HomeLink(
-            l10n.profileMenuViewHistoryTitle,
-            () => _openDesktopShellAwareScreen(const ViewHistoryScreen()),
-            start: true,
-          ),
-          HomeLink(
-            l10n.profileMenuHelpSupportTitle,
-            () => _openDesktopShellAwareScreen(const SupportCenterScreen()),
-            start: true,
-          ),
-        ],
-      ),
-    ];
+    );
   }
 
   /// Owner utility actions use the same canonical square controls as the
   /// public profile and the community overlay, so all five profile surfaces
   /// share one action vocabulary, hit area and focus treatment.
-  Widget _buildUtilityActions() {
+  Widget _buildUtilityActions({required bool onCover}) {
     final l10n = AppLocalizations.of(context)!;
-    final wallet =
-        (context.read<ProfileProvider>().currentUser?.walletAddress ?? '')
-            .trim();
+    final squares = <Widget>[
+      HomeSquare(KubusGlyph.share, l10n.commonShare, _shareProfile),
+      HomeSquare(
+        KubusGlyph.invite,
+        l10n.profileInvitesTooltip,
+        () {
+          final shellScope = DesktopShellScope.of(context);
+          if (shellScope != null) {
+            shellScope.pushSubScreen(
+              title: l10n.profileInvitesTooltip,
+              child: const InvitesInboxScreen(embedded: true),
+            );
+            return;
+          }
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const InvitesInboxScreen()),
+          );
+        },
+      ),
+      HomeSquare(
+        KubusGlyph.chart,
+        ProfileOpeningText.figures(context),
+        _openFigures,
+      ),
+      HomeSquare(
+        KubusGlyph.settings,
+        l10n.navigationScreenSettings,
+        () {
+          final shellScope = DesktopShellScope.of(context);
+          if (shellScope != null) {
+            shellScope.pushScreen(
+              const DesktopSettingsScreen(embeddedInShell: true),
+            );
+            return;
+          }
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const DesktopSettingsScreen(),
+            ),
+          );
+        },
+      ),
+    ];
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        HomeSquare(KubusGlyph.share, l10n.commonShare, _shareProfile),
-        HomeSquare(
-          KubusGlyph.invite,
-          l10n.profileInvitesTooltip,
-          () {
-            final shellScope = DesktopShellScope.of(context);
-            if (shellScope != null) {
-              shellScope.pushSubScreen(
-                title: l10n.profileInvitesTooltip,
-                child: const InvitesInboxScreen(embedded: true),
-              );
-              return;
-            }
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const InvitesInboxScreen()),
-            );
-          },
-        ),
-        if (AppConfig.isFeatureEnabled('analytics') && wallet.isNotEmpty)
-          HomeSquare(
-            KubusGlyph.chart,
-            l10n.navigationScreenAnalytics,
-            () => _openAnalyticsDialog(wallet),
-          ),
-        HomeSquare(
-          KubusGlyph.settings,
-          l10n.navigationScreenSettings,
-          () {
-            final shellScope = DesktopShellScope.of(context);
-            if (shellScope != null) {
-              shellScope.pushScreen(
-                const DesktopSettingsScreen(embeddedInShell: true),
-              );
-              return;
-            }
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const DesktopSettingsScreen(),
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-
-  /// Standalone (not pushed in the shell): the page title leads its own
-  /// header row with the same utilities.
-  Widget _buildHeader() {
-    final l10n = AppLocalizations.of(context)!;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: KubusSquareTitle(
-            title: l10n.commonYou,
-            slant: KubusSlant.falling,
-            headingLevel: 1,
-          ),
-        ),
-        _buildUtilityActions(),
+        for (var index = 0; index < squares.length; index++) ...[
+          if (index > 0)
+            SizedBox(width: onCover ? KubusSpace.s21 : KubusSpace.s8),
+          if (onCover)
+            KubusOffsetBlock(child: squares[index])
+          else
+            squares[index],
+        ],
       ],
     );
   }
@@ -703,71 +489,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       MaterialPageRoute(
         builder: (_) => const SavedItemsScreen(),
       ),
-    );
-  }
-
-  Widget _buildSavedItemsSection() {
-    return Consumer2<SavedItemsProvider, ArtworkProvider>(
-      builder: (context, savedProvider, artworkProvider, _) {
-        final l10n = AppLocalizations.of(context)!;
-        final savedIds = savedProvider.getSortedSavedIds(type: 'artwork');
-        final savedArtworks = savedIds
-            .map(artworkProvider.getArtworkById)
-            .whereType<Artwork>()
-            .take(6)
-            .toList(growable: false);
-
-        final wallItems = savedArtworks
-            .map(
-              (artwork) => ArtworkWallItem(
-                id: artwork.id,
-                title: artwork.title,
-                credit: artwork.artist,
-                imageUrl: artwork.imageUrl,
-                onOpen: () => openArtwork(
-                  context,
-                  artwork.id,
-                  source: 'desktop_profile_saved_items',
-                ),
-              ),
-            )
-            .toList(growable: false);
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ProfileSectionHeading(
-              l10n.profileMenuSavedItemsTitle,
-              subtitle: savedIds.isEmpty
-                  ? null
-                  : l10n.savedItemsSummaryCount(savedIds.length),
-              action: l10n.commonViewAll,
-              onAction: () => _navigateToSavedItems(
-                showClearAll: savedProvider.totalSavedCount > 0,
-              ),
-            ),
-            const SizedBox(height: KubusSpace.s13),
-            if (savedIds.isEmpty)
-              Text(
-                l10n.savedItemsEmptySectionDescription(
-                  l10n.savedItemsArtworkLabel,
-                ),
-                style: KubusFamilyType.of(context).small,
-              )
-            else if (wallItems.isEmpty)
-              Text(
-                l10n.savedItemsSummaryCount(savedIds.length),
-                style: KubusFamilyType.of(context).small,
-              )
-            else
-              ArtworkWall(
-                items: wallItems,
-                pageSize: 6,
-                riseToRight: true,
-              ),
-          ],
-        );
-      },
     );
   }
 
@@ -861,346 +582,311 @@ class _ProfileScreenState extends State<ProfileScreen> {
     bool isArtist,
     bool isInstitution, {
     required bool useDesktopBoard,
-    required KubusGrid grid,
   }) {
     final user = profileProvider.currentUser;
     final web3Provider = Provider.of<Web3Provider?>(context);
     final l10n = AppLocalizations.of(context)!;
-    final ownerSmall = KubusFamilyType.of(context).small;
     final media = ProfileCover.owner(
       user,
       isArtist: isArtist,
       isInstitution: isInstitution,
     );
     final wallet = user?.walletAddress ?? '';
-    final authorKey = ArtworkAuthorKey.resolve(
-      walletAddress: wallet,
-      accountId: user?.accountId,
-      profileId: user?.id,
-    );
     final displayName = user?.displayName ?? user?.username ?? 'Art Enthusiast';
-    final avatarRadius = useDesktopBoard ? 104.5 : 67.0;
-    final portrait = ProfileOwnerPortrait(
-      label: l10n.profileChangePictureLabel,
-      onPressed: _editProfile,
-      avatar: AvatarWidget(
+    return ProfileOpening(
+      portraitIsDrawing: user?.avatar.trim().isNotEmpty != true,
+      desktop: useDesktopBoard,
+      coverImageUrl: media.imageUrl,
+      figuresKey: _figuresKey,
+      portraitBuilder: (side, {required onCover}) => AvatarWidget(
         subjectId: media.subjectId,
         isInstitution: isInstitution,
         wallet: wallet,
         displayName: user?.displayName,
         avatarUrl: user?.avatar,
-        radius: avatarRadius,
+        radius: side / 2,
+        margin: onCover ? 2 : 0,
         borderWidth: 0,
         borderColor: Colors.transparent,
         enableProfileNavigation: false,
         showStatusIndicator: _showActivityStatus,
       ),
-    );
-    final identity = ProfileOwnerIdentityText(
-      displayName: displayName,
-      handle: user?.username,
-      roleLabel: isInstitution
-          ? l10n.settingsRoleInstitutionTitle
-          : isArtist
-              ? l10n.settingsRoleArtistTitle
-              : null,
-      desktop: true,
-    );
-    final utilityRow = _buildUtilityActions();
-    final actions = useDesktopBoard
-        ? SizedBox(
-            width: 208,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                ProfileOwnerActions(
-                  editLabel: l10n.settingsEditProfileTileTitle,
-                  onEdit: _editProfile,
-                  width: 208,
-                ),
-                const SizedBox(height: KubusSpace.s8),
-                utilityRow,
-              ],
-            ),
-          )
-        : ProfileOwnerActions(
-            editLabel: l10n.settingsEditProfileTileTitle,
-            onEdit: _editProfile,
-          );
-    final practice = ProfileOwnerPracticeBlock(
-      bio: user?.bio ?? '',
-      fieldOfWork: user?.artistInfo?.specialty ?? const <String>[],
-      yearsActive: user?.artistInfo?.yearsActive ?? 0,
-      emptyBioTitle: l10n.profileNoBioYetTitle,
-      socialLinks: user?.social.isNotEmpty == true
-          ? _buildSocialLinks(user!.social)
-          : null,
-      status: [
-        const EmailVerificationStatusBadge(),
-        UserActivityStatusLine(
-          walletAddress: wallet,
-          textAlign: TextAlign.start,
-          textStyle: ownerSmall,
-        ),
-        if (AppConfig.enableWeb3 && (web3Provider?.hasWalletIdentity ?? false))
-          Text(
-            web3Provider!.formatAddress(web3Provider.walletAddress),
-            style: ownerSmall,
-          ),
-      ],
-    );
-    final statistics = ProfileOwnerStatistics(
-      includeWorks: isArtist || !isInstitution,
-      postsCount: profileProvider.knownPostsCount,
-      followersCount: profileProvider.knownFollowersCount,
-      followingCount: profileProvider.knownFollowingCount,
-      worksCount: _knownOwnerArtworkCount(profileProvider, wallet),
-      collectionsCount: profileProvider.knownCollectionsCount,
-      onFollowers: wallet.trim().isEmpty
-          ? null
-          : () => ProfileScreenMethods.showFollowers(
-                context,
-                walletAddress: wallet,
-              ),
-      onFollowing: wallet.trim().isEmpty
-          ? null
-          : () => ProfileScreenMethods.showFollowing(
-                context,
-                walletAddress: wallet,
-              ),
-      onWorks: authorKey == null
-          ? null
-          : () => ProfileScreenMethods.showArtworks(
-                context,
-                authorKey: authorKey,
-              ),
-      onCollections: () => ProfileScreenMethods.showCollections(context),
-    );
-    final publicIdentity = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        practice,
-        if (useDesktopBoard) ...[
-          const SizedBox(height: KubusSpace.s21),
-          statistics,
+      identity: ProfileOpeningIdentity(
+        name: displayName,
+        handle: user?.username,
+        roles: <String>[
+          if (isInstitution) l10n.peopleRoleInstitution,
+          if (isArtist) l10n.peopleRoleArtist,
         ],
-      ],
-    );
-    final cover = media.hasImage
-        ? SizedBox(
-            width: 324,
-            child: ProfileCoverMedia(
-              cover: media,
-              semanticLabel: displayName,
-              unobstructed: true,
+        joinedDate: user?.createdAt.toIso8601String(),
+        verified: user?.artistInfo?.verified ?? false,
+      ),
+      word: ProfileOpeningText.you(context),
+      actions: ProfileOwnerPrimaryActions(
+        editLabel: l10n.settingsEditProfileTileTitle,
+        publicViewLabel: ProfileOpeningText.publicView(context),
+        onEdit: _editProfile,
+        onPublicView: _openPublicPreview,
+      ),
+      tools: ({required onCover}) => _buildUtilityActions(onCover: onCover),
+      addCover: HomeLink(
+        ProfileOpeningText.addCover(context),
+        _editProfile,
+        start: true,
+      ),
+      bio: ProfileOwnerPracticeBlock(
+        bio: user?.bio ?? '',
+        fieldOfWork: user?.artistInfo?.specialty ?? const <String>[],
+        yearsActive: user?.artistInfo?.yearsActive ?? 0,
+        emptyBioTitle: l10n.profileNoBioYetTitle,
+        socialLinks: user?.social.isNotEmpty == true
+            ? _buildSocialLinks(user!.social)
+            : null,
+        status: [
+          const EmailVerificationStatusBadge(),
+          UserActivityStatusLine(
+            walletAddress: wallet,
+            textAlign: TextAlign.start,
+            textStyle: KubusFamilyType.of(context).small,
+          ),
+          if (AppConfig.enableWeb3 &&
+              (web3Provider?.hasWalletIdentity ?? false))
+            Text(
+              web3Provider!.formatAddress(web3Provider.walletAddress),
+              style: KubusFamilyType.of(context).small,
             ),
-          )
-        : null;
-
-    if (useDesktopBoard) {
-      return Padding(
-        padding: EdgeInsets.only(left: grid.titleX, right: grid.gutter),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: grid.titleWidth - grid.gap,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  KubusSquareTitle(
-                    title: l10n.commonYou,
-                    slant: KubusSlant.falling,
-                    headingLevel: 1,
-                  ),
-                  const SizedBox(height: KubusSpace.s21),
-                  portrait,
-                ],
-              ),
-            ),
-            SizedBox(width: grid.gap - CommunityPostCard.flatActionReach),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _onColumn(Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: identity),
-                      const SizedBox(width: KubusSpace.s21),
-                      actions,
-                    ],
-                  )),
-                  const SizedBox(height: KubusSpace.s21),
-                  _onColumn(Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 669),
-                          child: publicIdentity,
-                        ),
-                      ),
-                      if (cover != null) ...[
-                        const SizedBox(width: KubusSpace.s55),
-                        cover,
-                      ],
-                    ],
-                  )),
-                  const SizedBox(height: KubusSpace.s55),
-                  _buildBoardSections(
-                    themeProvider: themeProvider,
-                    isArtist: isArtist,
-                    isInstitution: isInstitution,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            portrait,
-            const SizedBox(width: KubusSpace.s21),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  identity,
-                  const SizedBox(height: KubusSpace.s21),
-                  actions,
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: KubusSpace.s21),
-        publicIdentity,
-      ],
+        ],
+      ),
+      figures: _buildOwnerStatistics(
+        profileProvider,
+        includeWorks: isArtist || !isInstitution,
+        desktop: useDesktopBoard,
+      ),
+      below: useDesktopBoard
+          ? (context, overhang) => _buildBoardSections(
+                themeProvider: themeProvider,
+                isArtist: isArtist,
+                isInstitution: isInstitution,
+                overhang: overhang,
+              )
+          : null,
     );
   }
 
-  Widget _buildOwnerCover({
-    required bool isArtist,
-    required bool isInstitution,
-  }) {
-    final user = context.read<ProfileProvider>().currentUser;
-    final cover = ProfileCover.owner(
-      user,
-      isArtist: isArtist,
-      isInstitution: isInstitution,
-    );
-    if (!cover.hasImage) return const SizedBox.shrink();
-    final displayName = user?.displayName ??
-        user?.username ??
-        AppLocalizations.of(context)!.profilePersonaArtEnthusiast;
-    return ProfileCoverMedia(
-      cover: cover,
-      semanticLabel: displayName,
-    );
-  }
-
-  /// Section order and columns follow the desktop profile board: Works, then
-  /// documented items beside Posts, then recognition.
+  /// Own desktop and visitor profiles use the same measured two-column board.
   Widget _buildBoardSections({
     required ThemeProvider themeProvider,
     required bool isArtist,
     required bool isInstitution,
+    required double overhang,
   }) {
+    final loadingRelations = _artistDataLoading && !_artistDataLoaded;
     final documentedIsVisible = _artistDocumentedArtworks.isNotEmpty ||
         _artistDocumentedUnavailable ||
-        (_artistDataLoading && !_artistDataLoaded);
+        loadingRelations;
     final authoredIsVisible = _artistArtworks.isNotEmpty ||
         _artistAuthorshipUnavailable ||
-        (_artistDataLoading && !_artistDataLoaded);
-    final collectionsAreVisible =
-        _artistCollections.isNotEmpty || _artistCollectionsUnavailable;
-    // With nothing to stand beside them, Posts take the first column and
-    // recognition the second: never a blank half next to a title.
+        loadingRelations;
+    final collectionsAreVisible = _artistCollections.isNotEmpty ||
+        _artistCollectionsUnavailable ||
+        loadingRelations;
     final eventsAreVisible = (isArtist || isInstitution) &&
-        (_artistEvents.isNotEmpty || _artistEventsUnavailable);
-    final relationsLoad =
-        (isArtist || isInstitution) && _artistDataLoading && !_artistDataLoaded;
-    final postsLead = !documentedIsVisible &&
-        !collectionsAreVisible &&
-        !eventsAreVisible &&
-        !relationsLoad;
+        (_artistEvents.isNotEmpty ||
+            _artistEventsUnavailable ||
+            loadingRelations);
+    final hasWorks = _artistArtworks.isNotEmpty ||
+        _artistAuthorshipUnavailable ||
+        ((isArtist || isInstitution) && loadingRelations);
     final showAchievements =
         context.watch<ProfileProvider>().preferences.showAchievements;
     final showAttestations = ProfileBadgesVerificationSection.isVisible(
       context.watch<AttestationProvider>(),
     );
     final showRecognition = showAchievements || showAttestations;
-    final posts = _buildPostsSection(themeProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (isArtist || authoredIsVisible)
-          _onColumn(_buildArtistPortfolioSection()),
-        const SizedBox(height: KubusSpace.s55),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final works = (isArtist || authoredIsVisible)
+        ? _buildArtistPortfolioSection(showHeading: false)
+        : null;
+    final listParts = _buildOwnerLists(
+      isArtist: isArtist,
+      isInstitution: isInstitution,
+      documentedIsVisible: documentedIsVisible,
+      collectionsAreVisible: collectionsAreVisible,
+      eventsAreVisible: eventsAreVisible,
+    );
+    final lists = listParts.isEmpty
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < listParts.length; index++) ...[
+                if (index > 0) const SizedBox(height: KubusSpace.s55),
+                listParts[index],
+              ],
+            ],
+          );
+    final badges = !showRecognition
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showAchievements) _buildAchievementsSection(),
+              if (showAchievements && showAttestations)
+                const SizedBox(height: KubusSpace.s13),
+              if (showAttestations) _buildBadgesVerificationSection(),
+            ],
+          );
+    return ProfileDesktopBoard(
+      overhang: overhang,
+      hasWorks: hasWorks,
+      works: works,
+      posts: _buildPostsSection(
+        themeProvider,
+        desktop: true,
+        sideBySideDesktop: !hasWorks,
+        showHeading: false,
+      ),
+      lists: lists,
+      badges: badges,
+      account: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: _ownerTools(includeTopSpacing: false),
+      ),
+    );
+  }
+
+  List<Widget> _buildOwnerLists({
+    required bool isArtist,
+    required bool isInstitution,
+    required bool documentedIsVisible,
+    required bool collectionsAreVisible,
+    required bool eventsAreVisible,
+  }) {
+    final parts = <Widget>[];
+    if (documentedIsVisible) parts.add(_buildArtistDocumentedSection());
+    if (collectionsAreVisible) {
+      if (isArtist) {
+        parts.add(_buildArtistCollectionsSection());
+      } else if (isInstitution) {
+        parts.add(_buildInstitutionCollectionsSection());
+      } else {
+        parts.add(
+          _buildOwnerCollectionsSection(
+            title: AppLocalizations.of(context)!.userProfileCollectionsTitle,
+            showViewAll: true,
+          ),
+        );
+      }
+    }
+    if (eventsAreVisible) {
+      parts.add(
+        isInstitution
+            ? _buildInstitutionEventsSection()
+            : _buildArtistEventsSection(),
+      );
+    }
+    return parts;
+  }
+
+  Widget _buildOwnerPhoneSections({
+    required ThemeProvider themeProvider,
+    required bool isArtist,
+    required bool isInstitution,
+  }) {
+    final loadingRelations = _artistDataLoading && !_artistDataLoaded;
+    final documentedIsVisible = _artistDocumentedArtworks.isNotEmpty ||
+        _artistDocumentedUnavailable ||
+        loadingRelations;
+    final authoredIsVisible = _artistArtworks.isNotEmpty ||
+        _artistAuthorshipUnavailable ||
+        ((isArtist || isInstitution) && loadingRelations);
+    final collectionsAreVisible = _artistCollections.isNotEmpty ||
+        _artistCollectionsUnavailable ||
+        loadingRelations;
+    final eventsAreVisible = (isArtist || isInstitution) &&
+        (_artistEvents.isNotEmpty ||
+            _artistEventsUnavailable ||
+            loadingRelations);
+    final showAchievements =
+        context.watch<ProfileProvider>().preferences.showAchievements;
+    final showAttestations = ProfileBadgesVerificationSection.isVisible(
+      context.watch<AttestationProvider>(),
+    );
+    final work =
+        (isArtist || authoredIsVisible) ? _buildArtistPortfolioSection() : null;
+    final listParts = _buildOwnerLists(
+      isArtist: isArtist,
+      isInstitution: isInstitution,
+      documentedIsVisible: documentedIsVisible,
+      collectionsAreVisible: collectionsAreVisible,
+      eventsAreVisible: eventsAreVisible,
+    );
+    final posts = _buildPostsSection(
+      themeProvider,
+      desktop: false,
+      sideBySideDesktop: false,
+      showHeading: true,
+    );
+    final badges = <Widget>[
+      if (showAchievements) _buildAchievementsSection(),
+      if (showAttestations) ...[
+        if (showAchievements) const SizedBox(height: KubusSpace.s13),
+        _buildBadgesVerificationSection(),
+      ],
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final contentWidth = math.max(0.0, constraints.maxWidth - 2 * 21);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (postsLead) posts,
-                  if (documentedIsVisible)
-                    _onColumn(_buildArtistDocumentedSection()),
-                  if (isInstitution) ...[
-                    _onColumn(_buildInstitutionEventsSection()),
-                    const SizedBox(height: KubusSpace.s34),
-                    _onColumn(_buildInstitutionCollectionsSection()),
-                  ] else if (isArtist) ...[
-                    const SizedBox(height: KubusSpace.s34),
-                    _onColumn(_buildArtistCollectionsSection()),
-                    const SizedBox(height: KubusSpace.s34),
-                    _onColumn(_buildArtistEventsSection()),
-                  ] else if (collectionsAreVisible)
-                    _onColumn(_buildOwnerCollectionsSection(
-                      title: AppLocalizations.of(context)!
-                          .userProfileCollectionsTitle,
-                      showViewAll: true,
-                    )),
-                ],
+            if (work != null) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 21),
+                child: work,
               ),
+              const SizedBox(height: KubusSpace.s55),
+            ],
+            for (var index = 0; index < listParts.length; index++) ...[
+              if (index > 0) const SizedBox(height: KubusSpace.s55),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 21),
+                child: listParts[index],
+              ),
+            ],
+            if (work != null || listParts.isNotEmpty)
+              const SizedBox(height: KubusSpace.s55),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 21),
+              child: ProfilePostsReach(width: contentWidth, child: posts),
             ),
-            const SizedBox(
-              width: KubusSpace.s55 - CommunityPostCard.flatActionReach,
-            ),
-            Expanded(
+            if (badges.isNotEmpty) ...[
+              const SizedBox(height: KubusSpace.s55),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 21),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: badges,
+                ),
+              ),
+            ],
+            const SizedBox(height: KubusSpace.s55),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 21),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (!postsLead) ...[
-                    posts,
-                    if (showRecognition) const SizedBox(height: KubusSpace.s55),
-                  ],
-                  if (showAchievements) _onColumn(_buildAchievementsSection()),
-                  if (showAchievements && showAttestations)
-                    const SizedBox(height: KubusSpace.s34),
-                  if (showAttestations)
-                    _onColumn(_buildBadgesVerificationSection()),
-                ],
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _ownerTools(includeTopSpacing: false),
               ),
             ),
           ],
-        ),
-      ],
+        );
+      },
     );
   }
 
   Widget _buildOwnerStatistics(
     ProfileProvider profileProvider, {
     required bool includeWorks,
+    required bool desktop,
   }) {
     final profile = profileProvider.currentUser;
     final wallet = profile?.walletAddress;
@@ -1210,6 +896,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       profileId: profile?.id,
     );
     return ProfileOwnerStatistics(
+      desktop: desktop,
       includeWorks: includeWorks,
       postsCount: profileProvider.knownPostsCount,
       followersCount: profileProvider.knownFollowersCount,
@@ -1238,7 +925,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildArtistPortfolioSection() {
+  Widget _buildArtistPortfolioSection({bool showHeading = true}) {
     final l10n = AppLocalizations.of(context)!;
     final isLoading = _artistDataLoading && !_artistDataLoaded;
     return Column(
@@ -1248,6 +935,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           title: l10n.exhibitionCreatorWorksStep,
           items: _artistArtworks,
           slantedTitle: true,
+          showHeading: showHeading,
           isLoading: isLoading,
           loadFailed: _artistAuthorshipUnavailable,
           onRetry: _artistDataLoading
@@ -1261,15 +949,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _buildArtistDocumentedSection() {
     final l10n = AppLocalizations.of(context)!;
+    final user = context.read<ProfileProvider>().currentUser;
+    final authorKey = ArtworkAuthorKey.resolve(
+      walletAddress: user?.walletAddress,
+      accountId: user?.accountId,
+      profileId: user?.id,
+    );
     return ProfileArtworkWallSection(
       title: l10n.profilePublicArtAddedTitle,
-      subtitle: l10n.profilePublicArtAddedSubtitle,
       items: _artistDocumentedArtworks,
+      totalCount: _artistDocumentedTotal,
       slantedTitle: false,
       isLoading: _artistDataLoading && !_artistDataLoaded,
       loadFailed: _artistDocumentedUnavailable,
       onRetry:
           _artistDataLoading ? null : () => _maybeLoadArtistData(force: true),
+      onViewAll: authorKey == null
+          ? null
+          : () => ProfileScreenMethods.showDocumentedArtworks(
+                context,
+                profileKey: authorKey.wallet ??
+                    authorKey.profileId ??
+                    authorKey.accountId!,
+                knownTotal: _artistDocumentedTotal,
+              ),
       onOpen: (id) => openArtwork(context, id, source: 'desktop_profile'),
     );
   }
@@ -1285,13 +988,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         data,
         fallbackTitle: l10n.userProfileCollectionFallbackTitle,
       );
-      final countLabel = collection.artworkCount == null
-          ? null
-          : l10n.userProfileArtworksCountLabel(collection.artworkCount!);
       rows.add(
         ProfileCollectionRelationRow(
           title: collection.title,
-          countLabel: countLabel,
+          count: collection.artworkCount,
+          recordId: collection.coverRecordId,
           imageUrl: collection.imageUrl,
           onOpen: collection.id == null || collection.id!.isEmpty
               ? null
@@ -1331,7 +1032,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           title: event.title,
           dateLabel: event.startWall == null
               ? null
-              : _formatEventDate(event.startWall),
+              : profileEventDayLabel(
+                  event.startWall!,
+                  Localizations.localeOf(context).toLanguageTag(),
+                ),
           location: location == null || location.isEmpty ? null : location,
           recordId: id,
           imageUrl: event.imageUrl,
@@ -1374,72 +1078,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             .desktopProfilePermanentCollectionTitle,
         showViewAll: true,
       );
-
-  Widget _buildViewedArtworksSection() {
-    return Consumer<ArtworkProvider>(
-      builder: (context, artworkProvider, _) {
-        final l10n = AppLocalizations.of(context)!;
-        final entries = artworkProvider.viewHistoryEntries.take(6);
-        final wallItems = <ArtworkWallItem>[];
-        for (final entry in entries) {
-          final artwork = artworkProvider.getArtworkById(entry.artworkId);
-          if (artwork == null) continue;
-          wallItems.add(
-            ArtworkWallItem(
-              id: artwork.id,
-              title: artwork.title,
-              credit: artwork.artist,
-              imageUrl: artwork.imageUrl,
-              onOpen: () => openArtwork(
-                context,
-                artwork.id,
-                source: 'desktop_profile_viewed_items',
-              ),
-            ),
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ProfileSectionHeading(
-              l10n.desktopProfileRecentlyViewedTitle,
-            ),
-            const SizedBox(height: KubusSpace.s21),
-            if (artworkProvider.historyUnreadable)
-              // A failed read must not spin for ever.
-              Wrap(
-                spacing: KubusSpace.s13,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    l10n.stateReadFailedTitle,
-                    style: KubusFamilyType.of(context).small,
-                  ),
-                  HomeLink(
-                    l10n.commonRetry,
-                    () => unawaited(artworkProvider.ensureHistoryLoaded()),
-                    start: true,
-                  ),
-                ],
-              )
-            else if (!artworkProvider.historyLoaded)
-              const InlineLoading(width: 40, height: 40)
-            else if (wallItems.isEmpty)
-              Text(
-                l10n.desktopProfileNoViewedArtworksDescription,
-                style: KubusFamilyType.of(context).small,
-              )
-            else
-              ArtworkWall(
-                items: wallItems,
-                pageSize: 6,
-                riseToRight: true,
-              ),
-          ],
-        );
-      },
-    );
-  }
 
   Widget _buildPerformanceStatsSection() {
     return Consumer3<ProfileProvider, ArtworkProvider, StatsProvider>(
@@ -1586,7 +1224,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildPostsSection(ThemeProvider themeProvider) {
+  Widget _buildPostsSection(
+    ThemeProvider themeProvider, {
+    bool desktop = true,
+    bool sideBySideDesktop = false,
+    bool showHeading = true,
+  }) {
     final l10n = AppLocalizations.of(context)!;
     final profile = context.read<ProfileProvider>();
     return FutureBuilder<List<CommunityPost>>(
@@ -1594,7 +1237,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (context, snapshot) {
         final posts = snapshot.data ?? const <CommunityPost>[];
         return ProfilePostsPreviewBlock(
-          desktop: true,
+          desktop: desktop,
+          sideBySideDesktop: sideBySideDesktop,
+          showHeading: showHeading,
           posts: posts,
           isLoading: snapshot.connectionState == ConnectionState.waiting,
           error: snapshot.hasError ? l10n.commonDidNotLoad : null,
@@ -1626,21 +1271,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       },
     );
   }
-
-  /// A post's action row reaches past the column's edge, so its icons stand on
-  /// it; every other part is set back by the same distance.
-  static Widget _onColumn(Widget child) => Padding(
-        padding: const EdgeInsets.only(left: CommunityPostCard.flatActionReach),
-        child: child,
-      );
-
-  static List<Widget> _sectionOnColumn(
-    ProfileSection section,
-    List<Widget> widgets,
-  ) =>
-      section == ProfileSection.activity
-          ? widgets
-          : [for (final widget in widgets) _onColumn(widget)];
 
   // Helper methods
   Future<void> _handleRefresh() async {
@@ -1799,14 +1429,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  bool get _hasPublicWork =>
-      _artistArtworks.isNotEmpty ||
-      _artistDocumentedArtworks.isNotEmpty ||
-      _artistCollections.isNotEmpty ||
-      _artistAuthorshipUnavailable ||
-      _artistDocumentedUnavailable ||
-      _artistCollectionsUnavailable;
-
   Future<void> _loadArtistData(String walletAddress,
       {required String eventsKey,
       String legacyWallet = '',
@@ -1842,6 +1464,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           }
           if (!sections.documentedUnavailable) {
             _artistDocumentedArtworks = sections.documented;
+            _artistDocumentedTotal = sections.documentedTotal;
           }
         }
         _artistDataLoaded = true;
@@ -1978,6 +1601,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  void _showFigures() {
+    final target = _figuresKey.currentContext;
+    if (target == null) return;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    unawaited(
+      Scrollable.ensureVisible(
+        target,
+        alignment: 0.5,
+        duration:
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+      ),
+    );
+  }
+
+  void _openPublicPreview() {
+    final profile = context.read<ProfileProvider>().currentUser;
+    if (profile == null) return;
+    final wallet = profile.walletAddress.trim();
+    final targetId =
+        wallet.isNotEmpty ? wallet : profile.accountId ?? profile.id;
+    final preview = desktop_public.UserProfileScreen(
+      userId: targetId,
+      username: profile.username,
+      publicPreview: true,
+    );
+    final shellScope = DesktopShellScope.of(context);
+    if (shellScope != null) {
+      shellScope.pushScreen(preview);
+      return;
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => preview),
+    );
+  }
+
   void _handleProfilePreferencesChanged() {
     if (!mounted) return;
     _reloadPostsIfIdentityChanged();
@@ -2036,17 +1694,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context,
       MaterialPageRoute(builder: (_) => screen),
     );
-  }
-
-  String _formatEventDate(DateTime? date) {
-    final l10n = AppLocalizations.of(context)!;
-    if (date == null) return l10n.commonTba;
-    return KubusDateFormat.range(
-          date,
-          date,
-          locale: Localizations.localeOf(context).toLanguageTag(),
-        ) ??
-        l10n.commonTba;
   }
 
   Widget _buildSocialLinks(Map<String, String> social) {

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -103,7 +103,24 @@ class ArtworkWall extends StatefulWidget {
     this.pageSize = 12,
     this.onShowMore,
     this.riseToRight = false,
+    this.maxColumns,
+    this.tileRatio,
+    this.step = columnStep,
+    this.phoneFalls = false,
+    this.profileLayout = false,
   }) : assert(pageSize > 0);
+
+  /// Fewer columns than the width would hold.
+  final int? maxColumns;
+
+  /// One width over height for every picture, filled and uncapped.
+  final double? tileRatio;
+
+  /// How much lower each column starts than the one before it.
+  final double step;
+
+  /// On a phone the right column stands lower, under a word that falls to it.
+  final bool phoneFalls;
 
   final List<ArtworkWallItem> items;
 
@@ -114,6 +131,9 @@ class ArtworkWall extends StatefulWidget {
   /// Starts the left column lowest and raises each next column by 34 px.
   /// Other walls keep the shared R42 falling-word geometry by default.
   final bool riseToRight;
+
+  /// Uses the profile drawing's centered rows and measured row-to-row steps.
+  final bool profileLayout;
 
   /// Told how many works are shown after "Show more", so a caller that resolves
   /// works one by one can ask for only those.
@@ -132,10 +152,15 @@ class ArtworkWall extends StatefulWidget {
   }
 
   /// How far under the wall's top column [column] starts.
-  static double offsetFor(int column, {required int columns}) {
+  static double offsetFor(
+    int column, {
+    required int columns,
+    double step = columnStep,
+    bool phoneFalls = false,
+  }) {
     if (columns < 2) return 0;
-    if (columns == 2) return column == 0 ? phoneStep : 0;
-    return column * columnStep;
+    if (columns == 2) return (column == 0) == phoneFalls ? 0 : phoneStep;
+    return column * step;
   }
 
   @override
@@ -156,12 +181,16 @@ class _ArtworkWallState extends State<ArtworkWall>
   Widget build(BuildContext context) {
     super.build(context);
     if (widget.items.isEmpty) return const SizedBox.shrink();
-    final shown = math.min(_limit, widget.items.length);
+    final shown = math.min(_limit, widget.items.length).toInt();
     return LayoutBuilder(builder: (context, constraints) {
-      final columns = ArtworkWall.columnsFor(
+      if (widget.profileLayout) {
+        return _profileLayout(context, constraints, shown);
+      }
+      final fitting = ArtworkWall.columnsFor(
         constraints.maxWidth,
         textScale: MediaQuery.textScalerOf(context).scale(1),
       );
+      final columns = math.min(fitting, widget.maxColumns ?? fitting);
       final gap = columns > 2 ? KubusSpace.s21 : KubusSpace.s13;
       final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
       // A single work stands at the top, with no step for a missing neighbour.
@@ -180,7 +209,12 @@ class _ArtworkWallState extends State<ArtworkWall>
                   top: widget.riseToRight
                       ? math.max(0, risingColumns - column - 1).toDouble() *
                           KubusSpace.s34
-                      : ArtworkWall.offsetFor(column, columns: stepped),
+                      : ArtworkWall.offsetFor(
+                          column,
+                          columns: stepped,
+                          step: widget.step,
+                          phoneFalls: widget.phoneFalls,
+                        ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -205,6 +239,7 @@ class _ArtworkWallState extends State<ArtworkWall>
                               child: _WallTile(
                                 item: widget.items[i],
                                 width: width,
+                                ratio: widget.tileRatio,
                                 selected: widget.selected
                                     ?.contains(widget.items[i].id),
                               ),
@@ -241,6 +276,239 @@ class _ArtworkWallState extends State<ArtworkWall>
       );
     });
   }
+
+  Widget _profileLayout(
+    BuildContext context,
+    BoxConstraints constraints,
+    int shown,
+  ) {
+    // The profile wall receives only its content column. Wide R76 boards give
+    // this column at least 700 px; below the page breakpoint it is capped at
+    // 492 px inside the 534 px reading measure.
+    final desktop = constraints.maxWidth >= 600;
+    final columns = MediaQuery.textScalerOf(context).scale(1) >= 1.5
+        ? 1
+        : profileColumnsFor(shown, desktop: desktop);
+    final l10n = AppLocalizations.of(context)!;
+    final availableWidth = constraints.maxWidth.isFinite
+        ? constraints.maxWidth
+        : MediaQuery.sizeOf(context).width;
+    final tileWidth = (availableWidth -
+            (desktop ? KubusSpace.s21 : KubusSpace.s13) * (columns - 1)) /
+        columns;
+    final items = <Widget>[
+      for (var index = 0; index < shown; index++)
+        KeyedSubtree(
+          key: ValueKey<String>('wall:${widget.items[index].id}'),
+          child: FocusTraversalOrder(
+            order: NumericFocusOrder(index.toDouble()),
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              sortKey: OrdinalSortKey(index.toDouble()),
+              child: _Arrive(
+                order: index < columns * 2 ? index : null,
+                id: widget.items[index].id,
+                arrived: _arrived,
+                child: _WallTile(
+                  item: widget.items[index],
+                  width: tileWidth,
+                  selected: widget.selected?.contains(widget.items[index].id),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(),
+          child: _ProfileArtworkLayout(
+            desktop: desktop,
+            columns: columns,
+            children: items,
+          ),
+        ),
+        if (widget.items.length > shown) ...[
+          const SizedBox(height: KubusSpace.s21),
+          _WallLink(
+            label: l10n.galleryMore,
+            onPressed: () {
+              setState(() => _limit += widget.pageSize);
+              widget.onShowMore?.call(math.min(_limit, widget.items.length));
+            },
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+int profileColumnsFor(int count, {required bool desktop}) {
+  if (!desktop) return 2;
+  if (count <= 4) return count < 2 ? 2 : count;
+  if (count == 7) return 4;
+  return 3;
+}
+
+class _ProfileArtworkLayout extends MultiChildRenderObjectWidget {
+  const _ProfileArtworkLayout({
+    required this.desktop,
+    required this.columns,
+    required super.children,
+  });
+
+  final bool desktop;
+  final int columns;
+
+  @override
+  _RenderProfileArtworkLayout createRenderObject(BuildContext context) =>
+      _RenderProfileArtworkLayout(desktop: desktop, columns: columns);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderProfileArtworkLayout renderObject,
+  ) {
+    renderObject
+      ..desktop = desktop
+      ..columns = columns;
+  }
+}
+
+class _ProfileArtworkParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderProfileArtworkLayout extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _ProfileArtworkParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _ProfileArtworkParentData> {
+  _RenderProfileArtworkLayout({required bool desktop, required int columns})
+      : _desktop = desktop,
+        _columns = columns;
+
+  bool _desktop;
+  int _columns;
+
+  bool get desktop => _desktop;
+  set desktop(bool value) {
+    if (_desktop == value) return;
+    _desktop = value;
+    markNeedsLayout();
+  }
+
+  int get columns => _columns;
+  set columns(int value) {
+    if (_columns == value) return;
+    _columns = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _ProfileArtworkParentData) {
+      child.parentData = _ProfileArtworkParentData();
+    }
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final width = constraints.maxWidth;
+    if (!width.isFinite) return constraints.constrain(Size.zero);
+    final gap = _desktop ? KubusSpace.s21 : KubusSpace.s13;
+    final tileWidth = (width - gap * (_columns - 1)) / _columns;
+    final heights = <double>[];
+    RenderBox? child = firstChild;
+    while (child != null) {
+      heights.add(
+        child.getDryLayout(BoxConstraints.tightFor(width: tileWidth)).height,
+      );
+      child = childAfter(child);
+    }
+    return constraints.constrain(
+      Size(width, _profileLayoutHeight(heights, _desktop, _columns)),
+    );
+  }
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    if (!width.isFinite) {
+      size = constraints.constrain(Size.zero);
+      return;
+    }
+    final gap = _desktop ? KubusSpace.s21 : KubusSpace.s13;
+    final tileWidth = (width - gap * (_columns - 1)) / _columns;
+    final heights = <double>[];
+    RenderBox? child = firstChild;
+    while (child != null) {
+      child.layout(BoxConstraints.tightFor(width: tileWidth),
+          parentUsesSize: true);
+      heights.add(child.size.height);
+      child = childAfter(child);
+    }
+    child = firstChild;
+    var rowStart = 0;
+    var end = 0.0;
+    var previous = <double>[];
+    while (child != null) {
+      final rowCount = math.min(_columns, heights.length - rowStart).toInt();
+      final shift = (_columns - rowCount) / 2;
+      final rowBottoms = <double>[];
+      for (var column = 0; column < rowCount; column++) {
+        final k = column + shift;
+        final top = (rowStart == 0
+                ? (_desktop ? 34.0 : 55.0) * k
+                : math.max(previous[k.floor()], previous[k.ceil()]) +
+                    (_desktop ? 34 : 21))
+            .toDouble();
+        final tile = child!;
+        final data = tile.parentData! as _ProfileArtworkParentData;
+        data.offset = Offset(k * (tileWidth + gap), top);
+        final bottom = top + tile.size.height;
+        rowBottoms.add(bottom);
+        end = math.max(end, bottom).toDouble();
+        child = childAfter(tile);
+      }
+      rowStart += _columns;
+      previous = rowBottoms;
+    }
+    size = constraints.constrain(Size(width, end));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+}
+
+double _profileLayoutHeight(List<double> heights, bool desktop, int columns) {
+  var rowStart = 0;
+  var end = 0.0;
+  var previous = <double>[];
+  while (rowStart < heights.length) {
+    final rowCount = math.min(columns, heights.length - rowStart).toInt();
+    final shift = (columns - rowCount) / 2;
+    final rowBottoms = <double>[];
+    for (var column = 0; column < rowCount; column++) {
+      final k = column + shift;
+      final top = (rowStart == 0
+              ? (desktop ? 34.0 : 55.0) * k
+              : math.max(previous[k.floor()], previous[k.ceil()]) +
+                  (desktop ? 34 : 21))
+          .toDouble();
+      final bottom = top + heights[rowStart + column];
+      rowBottoms.add(bottom);
+      end = math.max(end, bottom).toDouble();
+    }
+    rowStart += columns;
+    previous = rowBottoms;
+  }
+  return end;
 }
 
 /// An 8 px rise in 180 ms, once per work, each 40 ms after the one before.
@@ -288,8 +556,12 @@ class _ArriveState extends State<_Arrive> {
 
 class _WallTile extends StatefulWidget {
   const _WallTile(
-      {required this.item, required this.width, required this.selected});
+      {required this.item,
+      required this.width,
+      required this.selected,
+      this.ratio});
 
+  final double? ratio;
   final ArtworkWallItem item;
   final double width;
   final bool? selected;
@@ -311,6 +583,8 @@ class _WallTileState extends State<_WallTile> {
   }
 
   double get _height {
+    final fixed = widget.ratio;
+    if (fixed != null) return widget.width / fixed;
     final ratio = widget.item.aspectRatio;
     return math.min(
       _maxHeight,
@@ -335,7 +609,7 @@ class _WallTileState extends State<_WallTile> {
       imageUrl: url,
       width: widget.width,
       height: _height,
-      fit: BoxFit.contain,
+      fit: widget.ratio == null ? BoxFit.contain : BoxFit.cover,
       // A narrower picture keeps the column's edge and stands on its caption.
       alignment: Alignment.bottomLeft,
       decodeToDisplaySize: true,

@@ -10,9 +10,14 @@ import '../../utils/user_profile_navigation.dart';
 /// "Hosted by {name}" on the event and exhibition pages. The name is a link
 /// when there is a profile to open, otherwise plain text.
 class ProgrammeHostLine extends StatelessWidget {
-  const ProgrammeHostLine({super.key, required this.host});
+  const ProgrammeHostLine({
+    super.key,
+    required this.host,
+    this.includeLabel = true,
+  });
 
   final UserSummaryDto host;
+  final bool includeLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +39,7 @@ class ProgrammeHostLine extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 4,
         children: [
-          if (around.first.trim().isNotEmpty)
+          if (includeLabel && around.first.trim().isNotEmpty)
             Text(around.first.trim(), style: style),
           if (userId.isEmpty)
             nameText
@@ -54,7 +59,7 @@ class ProgrammeHostLine extends StatelessWidget {
               )),
               child: nameText,
             ),
-          if (around.last.trim().isNotEmpty)
+          if (includeLabel && around.last.trim().isNotEmpty)
             Text(around.last.trim(), style: style),
         ],
       ),

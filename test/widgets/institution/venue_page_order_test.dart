@@ -190,11 +190,11 @@ void main() {
     BackendApiService().setHttpClient(createPlatformHttpClient());
   });
 
-  testWidgets('visit, then the programme, then the works wall', (tester) async {
+  testWidgets('works, then the programme, then visit links', (tester) async {
     _install(venue: _venue());
     expect(await _pump(tester), isEmpty);
-    expect(_top(tester, _visit), lessThan(_top(tester, _programme)));
-    expect(_top(tester, _programme), lessThan(_top(tester, _works)));
+    expect(_top(tester, _works), lessThan(_top(tester, _programme)));
+    expect(_top(tester, _programme), lessThan(_top(tester, _visit)));
     expect(_word('Visit'), findsOneWidget);
     expect(_word('Works'), findsOneWidget);
     expect(find.byType(ArtworkWall), findsOneWidget);
@@ -230,8 +230,8 @@ void main() {
     expect(await _pump(tester), isEmpty);
     expect(_word('Visit'), findsNothing);
     expect(find.byKey(_address), findsOneWidget);
-    expect(
-        find.byKey(const ValueKey('institution-website-link')), findsOneWidget);
+    expect(find.byKey(const ValueKey('institution-website-action')),
+        findsOneWidget);
   });
 
   testWidgets('no mono caption anywhere on the page', (tester) async {

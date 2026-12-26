@@ -65,6 +65,7 @@ class CommunityPostCard extends StatelessWidget {
     this.homePanel = false,
     this.flatFeed = false,
     this.desktopFeed = false,
+    this.profileRow = false,
     this.desktopPostDetail = false,
     this.flatPostDetail = false,
     this.leadingAuthorAction,
@@ -147,6 +148,12 @@ class CommunityPostCard extends StatelessWidget {
   /// How far the flat post's action row starts left of its column: each icon
   /// stands this far into its 48 px target. The caller gives the flat post this
   /// much more room on the left, so the column itself stays on the gutter.
+  /// A post in the list on its author's own page: a thin line above, the name
+  /// and the time on one line, no portrait, the counts in a line of their own
+  /// and the five actions spread over the column. A quoted post keeps its
+  /// author's portrait.
+  final bool profileRow;
+
   static const double flatActionReach = 20;
 
   /// The same reach on the post's own page, where no count target takes part
@@ -169,7 +176,7 @@ class CommunityPostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (flatFeed || desktopFeed || desktopPostDetail) {
+    if (flatFeed || desktopFeed || desktopPostDetail || profileRow) {
       return _FlatPostCard(card: this);
     }
     final l10n = AppLocalizations.of(context);

@@ -44,6 +44,7 @@ class ProgrammeScheduleEndpoint {
     required this.numericDayLabel,
     required this.monthLabel,
     required this.yearShown,
+    this.yearFar = false,
     required this.dateLabel,
     required this.spokenDateLabel,
     required this.timeLabel,
@@ -57,6 +58,10 @@ class ProgrammeScheduleEndpoint {
   final String numericDayLabel;
   final String monthLabel;
   final bool yearShown;
+
+  /// Neither this year nor the next: the only case in which a record's date
+  /// square writes the year (R77).
+  final bool yearFar;
   final String dateLabel;
   final String spokenDateLabel;
   final String? timeLabel;
@@ -385,6 +390,8 @@ class ProgrammeScheduleProjection {
       numericDayLabel: numericDayLabel,
       monthLabel: DateFormat.MMMM(locale).format(displayValue),
       yearShown: yearShown,
+      yearFar: displayValue.year != yearInZone &&
+          displayValue.year != yearInZone + 1,
       dateLabel: dateLabel,
       spokenDateLabel: KubusDateFormat.range(
         displayValue,

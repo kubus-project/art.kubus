@@ -16,7 +16,6 @@ import '../../widgets/community/community_post_token_chip.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../utils/wallet_utils.dart';
 import '../../utils/community_search_results.dart';
-import '../../utils/search_suggestions.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/home/home_following_section.dart';
@@ -127,6 +126,7 @@ import '../../widgets/common/kubus_title_ramp.dart' show KubusSlant;
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
+import '../../widgets/common/kubus_sheet.dart';
 
 part 'community_screen_parts/community_screen_p1.dart';
 part 'community_screen_parts/community_screen_p2.dart';
