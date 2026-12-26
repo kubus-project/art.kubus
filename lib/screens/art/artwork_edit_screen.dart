@@ -861,6 +861,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
             if (_currentStep > 0)
               CreatorLink(
                 label: l10n.commonBack,
+                isInkAction: true,
                 onPressed:
                     _isSaving ? null : () => setState(() => _currentStep--),
               ),

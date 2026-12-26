@@ -3034,7 +3034,7 @@ void main() {
       ),
     );
     await _pumpOnboardingReady(tester);
-    expect(find.text('I verified / Continue'), findsWidgets);
+    expect(find.text('I opened the link'), findsWidgets);
 
     final prefs = await SharedPreferences.getInstance();
     final guestEmailKey = AccountIdentity.scopedKey(
@@ -3056,9 +3056,9 @@ void main() {
       ),
     );
     await _pumpOnboardingReady(tester);
-    expect(find.text('I verified / Continue'), findsWidgets);
+    expect(find.text('I opened the link'), findsWidgets);
 
-    await tester.tap(find.text('I verified / Continue').last);
+    await tester.tap(find.text('I opened the link').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 240));
 
@@ -3216,9 +3216,9 @@ void main() {
       ),
     );
     await _pumpOnboardingReady(tester);
-    await _pumpUntilFound(tester, find.text('I verified / Continue'));
+    await _pumpUntilFound(tester, find.text('I opened the link'));
 
-    await tester.tap(find.text('I verified / Continue').last);
+    await tester.tap(find.text('I opened the link').last);
     await _pumpUntilFound(
         tester, findIntroductionTitle(_flowL10n(tester).introYouTitle));
     expect(statusChecks, greaterThanOrEqualTo(1));
@@ -3307,9 +3307,9 @@ void main() {
       ),
     );
     await _pumpOnboardingReady(tester);
-    await _pumpUntilFound(tester, find.text('I verified / Continue'));
+    await _pumpUntilFound(tester, find.text('I opened the link'));
 
-    await tester.tap(find.text('I verified / Continue').last);
+    await tester.tap(find.text('I opened the link').last);
     await _pumpUntilFound(
         tester, findIntroductionTitle(_flowL10n(tester).introYouTitle));
     expect(statusChecks, greaterThanOrEqualTo(1));
@@ -3604,7 +3604,7 @@ void main() {
       ),
     );
     await _pumpOnboardingReady(tester);
-    await _pumpUntilFound(tester, find.text('I verified / Continue'));
+    await _pumpUntilFound(tester, find.text('I opened the link'));
 
     final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
     final action = state.debugTriggerPrimaryAction() as Future<void>;
@@ -3684,7 +3684,7 @@ void main() {
       ),
     );
     await _pumpOnboardingReady(tester);
-    expect(find.text('I verified / Continue'), findsWidgets);
+    expect(find.text('I opened the link'), findsWidgets);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await _pumpUntilFound(tester, find.text('Sign in to finish'));

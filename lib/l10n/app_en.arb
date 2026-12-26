@@ -1152,7 +1152,7 @@
   "pendingActionSupportContactFailed": "We couldn't send your support message. Try again.",
   "pendingActionSupportBugFailed": "We couldn't send the report. Try again.",
   "pendingActionSupportReplyFailed": "We couldn't send your reply. Try again.",
-  "onboardingFlowVerifyContinue": "I verified / Continue",
+  "onboardingFlowVerifyContinue": "I opened the link",
   "onboardingFlowVerifySignInPrompt": "Verified - please enter password to finish signing in",
   "onboardingFlowVerifySigningIn": "Verified - signing you in...",
   "onboardingFlowVerifySignedInSuccess": "Verified account signed in successfully.",
@@ -1898,7 +1898,7 @@
   "mapFailedToLaunchAr": "Failed to launch AR.",
   "mapMarkerCreatedToast": "Marker created successfully!",
   "mapMarkerCreateFailedToast": "Failed to create marker. Please try again.",
-  "mapLocationUnavailableToast": "Unable to determine your location.",
+  "mapLocationUnavailableToast": "Unable to determine your location. Turn on location or search for a place.",
   "mapTargetMarkerUnavailableToast": "No map marker is available for this item. Showing its saved location instead.",
   "mapTargetNotFoundToast": "This item is not available on the map.",
   "mapMarkerCreateWalletRequired": "To add a place, set up your wallet first.",
@@ -4588,7 +4588,7 @@
   "communityOpenGroupFeedButton": "Open group feed",
   "communityLocationEnableServicesToast": "Enable location services to attach your location.",
   "communityLocationPermissionRequiredToast": "Location permission is required.",
-  "communityLocationUnableToDetermineToast": "Unable to determine your location.",
+  "communityLocationUnableToDetermineToast": "Unable to determine your location. Turn on location and try again.",
   "communityLocationUnableToAccessToast": "Unable to access your location.",
   "communityArtFeedLocationPermissionRequiredError": "Location permission is required for the art feed.",
   "communityArtFeedLoadFailedError": "Unable to load the art feed.",
@@ -5843,12 +5843,13 @@
   "manageMarkersRequiresProximityTitle": "Requires proximity",
   "manageMarkersRequiresProximitySubtitle": "Require users to be near the marker to activate AR",
   "manageMarkersSearchNoResults": "No results",
-  "manageMarkersPickSubjectTitle": "Pick {subjectType}",
-  "@manageMarkersPickSubjectTitle": {
-    "placeholders": {
-      "subjectType": {}
-    }
-  },
+  "manageMarkersPickArtworkSentence": "Choose an artwork.",
+  "manageMarkersPickStreetArtSentence": "Choose a street artwork.",
+  "manageMarkersPickExhibitionSentence": "Choose an exhibition.",
+  "manageMarkersPickInstitutionSentence": "Choose an institution.",
+  "manageMarkersPickEventSentence": "Choose an event.",
+  "manageMarkersPickGroupSentence": "Choose a group.",
+  "manageMarkersPickMiscSentence": "Choose another place.",
   "manageMarkersSearchSubjectsHint": "Search subjects",
   "manageMarkersPickArAssetTitle": "Pick AR asset",
   "manageMarkersSearchArAssetsHint": "Search AR assets",
@@ -5858,6 +5859,7 @@
   "artworkCommentAddHint": "Share your thoughts about this artwork...",
   "artworkCommentPostButton": "Post Comment",
   "artworkCommentAddedToast": "Comment added successfully!",
+  "profilePostsEmptySentence": "No posts yet.",
   "profileFieldOfWorkLabel": "Field of work",
   "profileYearsActiveLabel": "Years active",
   "profileYearsActiveValue": "{count, plural, one {{count} year} other {{count} years}}",
@@ -6246,7 +6248,7 @@
     }
   },
   "desktopCommunityGroupJoinedLabel": "Joined",
-  "desktopCommunityGroupsSearchHint": "Search groups...",
+  "desktopCommunityGroupsSearchHint": "Search community groups",
   "desktopCommunityGroupMembersLabel": "{count, plural, =1{1 member} other{{count} members}}",
   "@desktopCommunityGroupMembersLabel": {
     "placeholders": {

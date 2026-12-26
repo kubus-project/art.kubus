@@ -477,9 +477,8 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.commonCancel),
           ),
-          KubusButton(
-            form: true,
-            label: l10n.commonContinue,
+          TextButton(
+            child: Text(l10n.commonContinue),
             onPressed: () => Navigator.of(dialogContext).pop(true),
           ),
         ],

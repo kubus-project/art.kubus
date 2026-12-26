@@ -758,6 +758,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
                 runSpacing: KubusSpace.s8,
                 children: [
                   CreatorLink(
+                    isInkAction: true,
                     label: bytes == null
                         ? l10n.introProfileAddPhoto
                         : l10n.artworkCreatorChangeCover,
@@ -767,6 +768,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
                     onPressed: pick,
                   ),
                   CreatorLink(
+                    isInkAction: true,
                     label: l10n.artworkCreatorMorePhotos,
                     icon: KubusGlyph.add,
                     onPressed:
@@ -774,6 +776,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
                   ),
                   if (bytes != null)
                     CreatorLink(
+                      isInkAction: true,
                       label: l10n.commonRemove,
                       icon: KubusGlyph.trash,
                       onPressed:
@@ -1511,6 +1514,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
             spacing: KubusSpace.s21,
             children: [
               CreatorLink(
+                isInkAction: true,
                 label: l10n.commonUpload,
                 icon: KubusGlyph.upload,
                 onPressed:
@@ -1518,6 +1522,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
               ),
               if (draft.poapImageBytes != null)
                 CreatorLink(
+                  isInkAction: true,
                   label: l10n.artworkCreatorAttendanceUseCoverInstead,
                   onPressed:
                       busy ? null : () => drafts.clearPoapImage(widget.draftId),
@@ -1761,6 +1766,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
 
     final Widget? secondary = step > 0
         ? CreatorLink(
+            isInkAction: true,
             label: l10n.commonBack,
             onPressed:
                 draft.isSubmitting ? null : () => _goTo(drafts, step - 1),

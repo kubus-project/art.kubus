@@ -4434,7 +4434,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingFlowVerifyContinue.
   ///
   /// In en, this message translates to:
-  /// **'I verified / Continue'**
+  /// **'I opened the link'**
   String get onboardingFlowVerifyContinue;
 
   /// No description provided for @onboardingFlowVerifySignInPrompt.
@@ -8119,7 +8119,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapLocationUnavailableToast.
   ///
   /// In en, this message translates to:
-  /// **'Unable to determine your location.'**
+  /// **'Unable to determine your location. Turn on location or search for a place.'**
   String get mapLocationUnavailableToast;
 
   /// No description provided for @mapTargetMarkerUnavailableToast.
@@ -18630,7 +18630,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityLocationUnableToDetermineToast.
   ///
   /// In en, this message translates to:
-  /// **'Unable to determine your location.'**
+  /// **'Unable to determine your location. Turn on location and try again.'**
   String get communityLocationUnableToDetermineToast;
 
   /// No description provided for @communityLocationUnableToAccessToast.
@@ -23213,11 +23213,47 @@ abstract class AppLocalizations {
   /// **'No results'**
   String get manageMarkersSearchNoResults;
 
-  /// No description provided for @manageMarkersPickSubjectTitle.
+  /// No description provided for @manageMarkersPickArtworkSentence.
   ///
   /// In en, this message translates to:
-  /// **'Pick {subjectType}'**
-  String manageMarkersPickSubjectTitle(Object subjectType);
+  /// **'Choose an artwork.'**
+  String get manageMarkersPickArtworkSentence;
+
+  /// No description provided for @manageMarkersPickStreetArtSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a street artwork.'**
+  String get manageMarkersPickStreetArtSentence;
+
+  /// No description provided for @manageMarkersPickExhibitionSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an exhibition.'**
+  String get manageMarkersPickExhibitionSentence;
+
+  /// No description provided for @manageMarkersPickInstitutionSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an institution.'**
+  String get manageMarkersPickInstitutionSentence;
+
+  /// No description provided for @manageMarkersPickEventSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an event.'**
+  String get manageMarkersPickEventSentence;
+
+  /// No description provided for @manageMarkersPickGroupSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a group.'**
+  String get manageMarkersPickGroupSentence;
+
+  /// No description provided for @manageMarkersPickMiscSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another place.'**
+  String get manageMarkersPickMiscSentence;
 
   /// No description provided for @manageMarkersSearchSubjectsHint.
   ///
@@ -23272,6 +23308,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Comment added successfully!'**
   String get artworkCommentAddedToast;
+
+  /// No description provided for @profilePostsEmptySentence.
+  ///
+  /// In en, this message translates to:
+  /// **'No posts yet.'**
+  String get profilePostsEmptySentence;
 
   /// No description provided for @profileFieldOfWorkLabel.
   ///
@@ -25178,7 +25220,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopCommunityGroupsSearchHint.
   ///
   /// In en, this message translates to:
-  /// **'Search groups...'**
+  /// **'Search community groups'**
   String get desktopCommunityGroupsSearchHint;
 
   /// No description provided for @desktopCommunityGroupMembersLabel.

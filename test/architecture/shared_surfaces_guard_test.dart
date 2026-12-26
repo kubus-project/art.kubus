@@ -102,10 +102,6 @@ void main() {
         1,
         'text or mark of a failed or invalid state'
       ),
-      'lib/screens/onboarding/onboarding_flow_screen.dart': (
-        1,
-        'text or mark of a failed or invalid state'
-      ),
       'lib/screens/settings/availability_node_operator_screen.dart': (
         1,
         'state of a node that does not answer'
@@ -187,10 +183,6 @@ void main() {
       'lib/widgets/community/community_composer_media_tray.dart': (
         1,
         'text or mark of a failed or invalid state'
-      ),
-      'lib/widgets/detail/artwork_engagement_sections.dart': (
-        1,
-        'accent of a pressed like, not a destructive act'
       ),
       'lib/widgets/detail/detail_shell_header.dart': (
         1,

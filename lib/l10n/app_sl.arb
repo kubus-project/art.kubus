@@ -1038,7 +1038,7 @@
   "pendingActionSupportContactFailed": "Sporočila podpori ni bilo mogoče poslati. Poskusi znova.",
   "pendingActionSupportBugFailed": "Prijave ni bilo mogoče poslati. Poskusi znova.",
   "pendingActionSupportReplyFailed": "Odgovora ni bilo mogoče poslati. Poskusi znova.",
-  "onboardingFlowVerifyContinue": "Potrjeno / Nadaljuj",
+  "onboardingFlowVerifyContinue": "Preveri potrditev",
   "onboardingFlowVerifySignInPrompt": "Potrjeno – za dokončanje prijave vnesi geslo",
   "onboardingFlowVerifySigningIn": "Potrjeno – prijavljamo te ...",
   "onboardingFlowVerifySignedInSuccess": "Potrjen račun je uspešno prijavljen.",
@@ -1749,7 +1749,7 @@
   "mapFailedToLaunchAr": "AR ni bilo mogoče zagnati.",
   "mapMarkerCreatedToast": "Označevalec je ustvarjen.",
   "mapMarkerCreateFailedToast": "Označevalca ni bilo mogoče ustvariti. Poskusi znova.",
-  "mapLocationUnavailableToast": "Tvoje lokacije ne moremo določiti.",
+  "mapLocationUnavailableToast": "Lokacije ni mogoče določiti. Vklopi lokacijo ali poišči kraj.",
   "mapTargetMarkerUnavailableToast": "Za ta predmet ni označevalca na zemljevidu. Prikazana je njegova shranjena lokacija.",
   "mapTargetNotFoundToast": "Ta predmet ni na voljo na zemljevidu.",
   "mapMarkerCreateWalletRequired": "Za dodajanje kraja si najprej uredi denarnico.",
@@ -4115,7 +4115,7 @@
   "communityOpenGroupFeedButton": "Odpri vir skupine",
   "communityLocationEnableServicesToast": "Vključi lokacijske storitve, da lahko priložiš lokacijo.",
   "communityLocationPermissionRequiredToast": "Za to dejanje je potrebno dovoljenje za lokacijo.",
-  "communityLocationUnableToDetermineToast": "Lokacije ni mogoče določiti.",
+  "communityLocationUnableToDetermineToast": "Lokacije ni mogoče določiti. Vklopi lokacijo in poskusi znova.",
   "communityLocationUnableToAccessToast": "Do lokacije ni mogoče dostopati.",
   "communityArtFeedLocationPermissionRequiredError": "Za umetniški vir je potrebno dovoljenje za lokacijo.",
   "communityArtFeedLoadFailedError": "Umetniškega vira ni mogoče naložiti.",
@@ -5323,12 +5323,13 @@
   "manageMarkersRequiresProximityTitle": "Zahteva bližino",
   "manageMarkersRequiresProximitySubtitle": "Uporabnik mora biti blizu označevalca za aktivacijo AR",
   "manageMarkersSearchNoResults": "Ni rezultatov",
-  "manageMarkersPickSubjectTitle": "Izberi {subjectType}",
-  "@manageMarkersPickSubjectTitle": {
-    "placeholders": {
-      "subjectType": {}
-    }
-  },
+  "manageMarkersPickArtworkSentence": "Izberi umetnino.",
+  "manageMarkersPickStreetArtSentence": "Izberi ulično umetnino.",
+  "manageMarkersPickExhibitionSentence": "Izberi razstavo.",
+  "manageMarkersPickInstitutionSentence": "Izberi institucijo.",
+  "manageMarkersPickEventSentence": "Izberi dogodek.",
+  "manageMarkersPickGroupSentence": "Izberi skupino.",
+  "manageMarkersPickMiscSentence": "Izberi drugo lokacijo.",
   "manageMarkersSearchSubjectsHint": "Išči subjekte",
   "manageMarkersPickArAssetTitle": "Izberi AR sredstvo",
   "manageMarkersSearchArAssetsHint": "Išči AR sredstva",
@@ -5344,6 +5345,7 @@
   "artworkCommentAddHint": "Deli svoje misli o tej umetnini...",
   "artworkCommentPostButton": "Objavi komentar",
   "artworkCommentAddedToast": "Komentar je dodan!",
+  "profilePostsEmptySentence": "Objav še ni.",
   "profileFieldOfWorkLabel": "Področje dela",
   "profileYearsActiveLabel": "Leta delovanja",
   "profileYearsActiveValue": "{count, plural, one {{count} leto} two {{count} leti} few {{count} leta} other {{count} let}}",
@@ -5733,7 +5735,7 @@
       "count": {}
     }
   },
-  "desktopCommunityGroupsSearchHint": "Išči skupine...",
+  "desktopCommunityGroupsSearchHint": "Išči skupine",
   "desktopCommunitySearchMessagesHint": "Išči sporočila...",
   "desktopCommunitySelectCommunityDialogTitle": "Izberi skupnost",
   "desktopCommunityLocationSearchHint": "npr. Ljubljana, Slovenija",
