@@ -67,6 +67,8 @@ class CommunityPostCard extends StatelessWidget {
     this.desktopFeed = false,
     this.profileRow = false,
     this.desktopPostDetail = false,
+    this.externalPostRail = false,
+    this.desktopPostOpening = false,
     this.flatPostDetail = false,
     this.leadingAuthorAction,
     this.inlineComments,
@@ -139,6 +141,8 @@ class CommunityPostCard extends StatelessWidget {
   /// Desktop post detail places the title in a left rail beside the
   /// reading column. Feed cards keep their ordinary single-column layout.
   final bool desktopPostDetail;
+  final bool externalPostRail;
+  final bool desktopPostOpening;
   final bool flatPostDetail;
 
   /// Optional control at the author row's leading edge, used by phone detail
@@ -176,7 +180,11 @@ class CommunityPostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (flatFeed || desktopFeed || desktopPostDetail || profileRow) {
+    if (flatFeed ||
+        desktopFeed ||
+        desktopPostDetail ||
+        desktopPostOpening ||
+        profileRow) {
       return _FlatPostCard(card: this);
     }
     final l10n = AppLocalizations.of(context);
