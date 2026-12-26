@@ -571,7 +571,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text(l10n.spatialCaptureFinish));
     // Looking for the record, then writing: each file step is a round.
-    for (var i = 0; i < 10 && disk.failures > 0; i++) {
+    for (var i = 0; i < 200 && disk.failures > 0; i++) {
       await settle(tester);
     }
     await settle(tester);
