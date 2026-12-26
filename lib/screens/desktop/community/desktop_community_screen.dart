@@ -46,7 +46,6 @@ import '../../../services/pending_action_executor.dart';
 import '../../../widgets/community/community_post_card.dart';
 import '../../../widgets/community/community_post_options_sheet.dart';
 import '../../../widgets/community/community_subject_picker.dart';
-import '../../../utils/app_animations.dart';
 import '../../../utils/artwork_navigation.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/community_screen_utils.dart';
@@ -71,7 +70,9 @@ import '../../../providers/community_session.dart';
 import '../../../community/community_composer_media.dart';
 import '../../../community/community_post_text_limits.dart';
 import '../../../community/community_upload_feedback.dart';
+import '../../../config/config.dart';
 import '../../../widgets/community/community_composer_layout.dart';
+import '../../../widgets/community/community_composer_character_counter.dart';
 import '../../../widgets/search/kubus_general_search.dart' as kubus_search;
 import '../../../widgets/search/kubus_search_config.dart';
 import '../../../widgets/search/kubus_search_controller.dart';
@@ -108,6 +109,10 @@ import 'package:art_kubus/community/art_discovery.dart';
 import 'package:art_kubus/community/art_discovery_sources.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
+import '../../../widgets/common/kubus_send_hold.dart';
+import '../../../widgets/creator/flat/creator_fields.dart';
+import '../../../widgets/common/kubus_family_brand.dart';
 
 part 'desktop_community_screen_parts/desktop_feed.dart';
 part 'desktop_community_screen_parts/desktop_community_screen_p1.dart';
@@ -171,6 +176,22 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   bool _arInfoOpen = false;
   bool _isComposerExpanded = false;
   bool _isPosting = false;
+  Timer? _backHoldTimer;
+  bool _backHoldExpired = false;
+
+  /// Back waits for a post on its way, but not for ever.
+  bool get _holdsBack => _isPosting && !_backHoldExpired;
+
+  void _startBackHold() {
+    _backHoldTimer?.cancel();
+    _backHoldExpired = false;
+    _backHoldTimer = Timer(kubusSendHoldLimit, () {
+      if (mounted) _applyState(() => _backHoldExpired = true);
+    });
+  }
+
+  void _endBackHold() => _backHoldTimer?.cancel();
+  String? _composerFailureMessage;
   bool _postingBackMessageShown = false;
   int _lastHandledComposerOpenNonce = 0;
   final TextEditingController _composeController = TextEditingController();
@@ -243,7 +264,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   // The one step back, for the rail and the system alike: it closes what shows.
   // The composer lies over everything.
   void _stepBack() {
-    if (_isPosting) {
+    if (_holdsBack) {
       _showCreatorStillSaving();
     } else if (_showComposeDialog) {
       unawaited(_closeComposer());
@@ -350,6 +371,8 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       _groupSearchController.clear();
       _composeController.clear();
       _isPosting = false;
+      _endBackHold();
+      _composerFailureMessage = null;
       _composerSubmitInFlight = false;
       _tagController.clear();
       _mentionController.clear();
@@ -423,6 +446,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       WidgetsBinding.instance
           .addPostFrameCallback((_) => report?.call(this, null));
     }
+    _backHoldTimer?.cancel();
     _composerFocus.dispose();
     _sidebarStartup?.cancel();
     _likeSettlements.detach();
@@ -465,7 +489,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       // Under a pushed page Back belongs to that page, not to what is open
       // here.
       canPop: (DesktopShellScope.of(context)?.isCovered ?? false) ||
-          (!_isPosting &&
+          (!_holdsBack &&
               _paneStack.isEmpty &&
               !_showComposeDialog &&
               !(_composerMedia.isNotEmpty &&

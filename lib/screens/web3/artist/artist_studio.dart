@@ -30,6 +30,7 @@ import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/wallet_utils.dart';
 import '../../../widgets/avatar_widget.dart';
 import '../../../widgets/common/kubus_cube.dart';
+import '../../../widgets/common/kubus_family_brand.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/home/home_parts.dart';
 import '../../../widgets/inline_loading.dart';
@@ -346,7 +347,7 @@ class _ArtistStudioState extends State<ArtistStudio> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(artist.displayName, style: type.rowTitle),
+                KubusFamilyBrandText(artist.displayName, style: type.rowTitle),
                 if (isVerifiedArtist)
                   Text(
                     count == null

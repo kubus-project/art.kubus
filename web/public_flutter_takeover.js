@@ -8,9 +8,10 @@
   }
 
   const root = document.documentElement;
-  // Set by web/takeover_capability.js before first paint: the section is already painted, so the
-  // reveal below must not blank the message first (an empty message collapses a line = layout shift).
+  // Set by web/takeover_capability.js before first paint. Only an app session that already ran, or
+  // an installed app, gets an automatic loading band; an ordinary search visit stays on its page.
   const capable = root.classList.contains("kubus-takeover-capable");
+  const autoStart = root.classList.contains("kubus-takeover-auto-start");
   // A backend that predates the loading-section design renders the host without data-locale.
   // The canonical path carries the same fact, by the same rule the app uses to send `locale`
   // (/sl/... is Slovenian, /en/... English), so the exact-entity check still works and the copy is localized.
@@ -50,6 +51,7 @@
   const entityAppHref = /^\/(?:en|sl)\//.test(expected.path) ? "/app" + expected.path.replace(/\/+$/, "") : fallbackAppHref;
   // Ruling 54: a second plain click inside this window does nothing; after it the click follows the link.
   const WISH_WINDOW_MS = 8000;
+  const ENGINE_READY_CEILING_MS = 150000;
 
   let transitionCleanup = null;
   let slowTimer = null;
@@ -64,6 +66,10 @@
   let wishTimer = null;
   let startNow = null;
   let startNowOwed = false;
+  let startRequested = autoStart;
+  let startRequestedAt = null;
+  let startupUnavailable = false;
+  let openingPanelShown = false;
 
   const mark = (name) => {
     if (globalThis.performance && typeof globalThis.performance.mark === "function") {
@@ -200,20 +206,27 @@
       insertStatus(el);
     }
     completeStatusParts(el);
+    statusEl = el;
     return el;
   };
 
-  // The status element is removed once the exact entity is handed over, so this reference becomes null then.
-  let statusEl = ensureStatus();
-  const loadingText = statusEl.dataset.loadingText || copy.pending;
-  const failureText = statusEl.dataset.failureText || copy.failure;
+  // A new server page may omit the section. Keep old server markup untouched until there is something to say.
+  let statusEl = document.querySelector("[data-kubus-takeover-status]");
+  const statusValue = (name, fallback) => statusEl?.dataset[name] || fallback;
+  const loadingText = statusValue("loadingText", copy.pending);
+  const failureText = statusValue("failureText", copy.failure);
   // Markup from before 0.8.8.2 has no opening text: the built-in copy of the document language is used (ruling 60).
-  const openingText = statusEl.dataset.openingText || copy.opening;
-  const retryButton = statusEl.querySelector("[data-kubus-takeover-refresh]");
-  // The message while a wish is recorded: the same opening text, so a slow state does not put the loading text back.
-  const pendingText = () => (wish !== null ? openingText : loadingText);
+  const openingText = statusEl?.dataset.openingText || copy.opening;
+  let boundRetryButton = null;
 
   const part = (selector) => (statusEl ? statusEl.querySelector(selector) : null);
+
+  const bindRetry = () => {
+    const button = part("[data-kubus-takeover-refresh]");
+    if (!button || button === boundRetryButton) return;
+    boundRetryButton = button;
+    button.addEventListener("click", onRetry);
+  };
 
   // Retry and the app link appear only in the failed state: the pending panel carries no link (contract 7.2).
   const setActionsShown = (shown) => {
@@ -224,19 +237,41 @@
   // Ruling 59: the wordmark "kubus" (or the Slovene "kubusu" form) is bold italic wherever it is visible text, as the
   // script's fallback copy does. The label and the message are built from text and element nodes, never from markup.
   const appendWordmarkText = (parent, text) => {
+    const nodes = [];
     const match = /kubusu?/.exec(text);
     if (match === null) {
-      parent.appendChild(document.createTextNode(text));
+      nodes.push(document.createTextNode(text));
+      parent.replaceChildren(...nodes);
       return;
     }
-    if (match.index > 0) parent.appendChild(document.createTextNode(text.slice(0, match.index)));
+    if (match.index > 0) nodes.push(document.createTextNode(text.slice(0, match.index)));
     const strong = document.createElement("strong");
     const em = document.createElement("em");
     em.textContent = match[0];
     strong.appendChild(em);
-    parent.appendChild(strong);
+    nodes.push(strong);
     const rest = match.index + match[0].length;
-    if (rest < text.length) parent.appendChild(document.createTextNode(text.slice(rest)));
+    if (rest < text.length) nodes.push(document.createTextNode(text.slice(rest)));
+    parent.replaceChildren(...nodes);
+  };
+  const linkContainsOnlyText = (link) => {
+    const graphicTags = new Set(["img", "svg", "canvas", "video", "audio", "picture", "iframe", "object", "embed", "map"]);
+    const isTextNode = (node) => {
+      if (node.nodeType === 3 || node.localName === "#text") return true;
+      const name = node.localName || "";
+      const className = node.getAttribute?.("class") || "";
+      if (
+        graphicTags.has(name) ||
+        node.getAttribute?.("role") === "img" ||
+        node.getAttribute?.("aria-hidden") === "true" ||
+        /(?:^|[-_ ])(?:icon|map|marker|pin)(?:$|[-_ ])/i.test(className)
+      ) return false;
+      const children = [...(node.childNodes || [])];
+      if (children.length === 0) return String(node.textContent || "").trim().length > 0;
+      return children.every(isTextNode);
+    };
+    const children = [...(link.childNodes || [])];
+    return children.length > 0 && children.every(isTextNode);
   };
   const setPlainText = (node, value) => {
     while (node.firstChild) node.removeChild(node.firstChild);
@@ -245,12 +280,11 @@
   // The text the live message shows. It is written only when it changes, so a screen reader announces each sentence once:
   // the slow state at 8 s does not repeat the opening text a wish already put there. The opening text of a recorded wish
   // carries the wordmark in bold italic, as the label does.
-  let messageText = null;
+  let messageText = part("[data-kubus-takeover-message]")?.textContent || null;
   const writeMessage = (text, message) => {
     if (messageText === message) return;
     messageText = message;
     if (wish !== null && message === openingText) {
-      setPlainText(text, "");
       appendWordmarkText(text, message);
     } else {
       setPlainText(text, message);
@@ -261,23 +295,16 @@
   // is written in the next task. Assistive technology announces a live region reliably that way, not from the
   // hidden-to-shown switch. A capable page already painted the section, so its text is written at once.
   const setStatus = (state, message, visible) => {
+    if (!visible) return;
+    ensureStatus();
     if (!statusEl) return;
-    const revealing = visible && statusEl.hidden && !capable;
     statusEl.dataset.state = state;
-    statusEl.hidden = !visible;
+    statusEl.hidden = false;
+    statusEl.style.display = "";
     setActionsShown(state === "failed");
     const text = part("[data-kubus-takeover-message]");
-    if (!text) return;
-    if (revealing) {
-      setPlainText(text, "");
-      messageText = "";
-      globalThis.setTimeout(() => {
-        // A wish recorded before this timer keeps its opening message (ruling 54): the loading text never replaces it.
-        if (statusEl && statusEl.dataset.state === state) writeMessage(text, wish !== null ? openingText : message);
-      }, 0);
-    } else {
-      writeMessage(text, message);
-    }
+    if (text) writeMessage(text, message);
+    bindRetry();
   };
 
   // On handoff the section keeps its box, text included, and only loses visibility, so the content does not shift
@@ -311,6 +338,17 @@
       globalThis.clearTimeout(slowTimer);
       slowTimer = null;
     }
+  };
+
+  const armSlowTimer = () => {
+    clearTimers();
+    if (!openingPanelShown) return;
+    slowTimer = globalThis.setTimeout(() => {
+      slowTimer = null;
+      if (!failureShown && !entityIsReady && startRequested) {
+        setStatus("slow", wish !== null ? openingText : loadingText, true);
+      }
+    }, 8000);
   };
 
   const bootstrapPath = (url) => {
@@ -353,19 +391,27 @@
     endWish();
     if (current === null) return;
     current.control.removeAttribute("data-state");
-    while (current.control.firstChild) current.control.removeChild(current.control.firstChild);
-    current.savedNodes.forEach((node) => current.control.appendChild(node));
+    current.control.removeAttribute("aria-busy");
+    if (current.textOnly) {
+      while (current.control.firstChild) current.control.removeChild(current.control.firstChild);
+      current.savedNodes.forEach((node) => current.control.appendChild(node));
+    }
   };
 
   const failTakeover = () => {
     if (failureShown || entityIsReady) return;
-    failureShown = true;
     clearTimers();
     releaseBootstrapListeners();
     if (transitionCleanup !== null) {
       globalThis.clearTimeout(transitionCleanup);
       transitionCleanup = null;
     }
+    if (!startRequested && !autoStart) {
+      startupUnavailable = true;
+      mark("flutter_takeover_failed");
+      return;
+    }
+    failureShown = true;
     dropWish();
     setInactive();
     setStatus("failed", failureText, true);
@@ -509,14 +555,14 @@
   };
 
   globalThis.addEventListener("kubus:public-entity-ready", (event) => {
-    if (!failureShown && !entityIsReady && isExpectedEntity(event.detail)) {
+    if (startRequested && !failureShown && !entityIsReady && isExpectedEntity(event.detail)) {
       settleTakeover("ready", "public_entity_ready");
     }
   });
   // The entity does not exist (API 404). The app shows its own not-found screen at
   // this URL, so the overlay goes away without the failed state or a Retry.
   globalThis.addEventListener("kubus:public-entity-resolved", (event) => {
-    if (!failureShown && !entityIsReady && isExpectedEntity(event.detail)) {
+    if (startRequested && !failureShown && !entityIsReady && isExpectedEntity(event.detail)) {
       settleTakeover("resolved", "public_entity_resolved");
     }
   });
@@ -524,12 +570,12 @@
     // Flutter's browser URL update and the sign-in screen's first frame may
     // arrive in either order. The event is emitted only by the active sign-in route.
     const path = globalThis.location.pathname;
-    if (!entityIsReady && (path === expected.path || path === "/sign-in")) {
+    if (startRequested && !entityIsReady && (path === expected.path || path === "/sign-in")) {
       settleTakeover("sign-in", "public_sign_in_ready");
     }
   });
   globalThis.addEventListener("kubus:public-entity-route-parsed", (event) => {
-    if (isExpectedEntity(event.detail)) {
+    if (startRequested && isExpectedEntity(event.detail)) {
       mark("public_entity_route_parsed");
     }
   });
@@ -537,7 +583,7 @@
   // outage). It is the same failure as a bootstrap error: failTakeover is idempotent,
   // and does nothing once the exact entity is ready.
   globalThis.addEventListener("kubus:public-entity-failed", (event) => {
-    if (isExpectedEntity(event.detail)) {
+    if (startRequested && isExpectedEntity(event.detail)) {
       failTakeover();
     }
   });
@@ -550,19 +596,20 @@
       globalThis.clearTimeout(retryTimer);
       retryTimer = null;
     }
-    if (retryButton) retryButton.disabled = false;
+    const button = part("[data-kubus-takeover-refresh]");
+    if (button) button.disabled = false;
   };
   // One reload per activation: the button disables itself until the reset or a pageshow.
   const onRetry = () => {
-    if (!retryButton || retryButton.disabled) return;
-    retryButton.disabled = true;
+    const button = part("[data-kubus-takeover-refresh]");
+    if (!button || button.disabled) return;
+    button.disabled = true;
     retryTimer = globalThis.setTimeout(() => {
       retryTimer = null;
       enableRetry();
     }, RETRY_RESET_MS);
     globalThis.location.reload();
   };
-  retryButton?.addEventListener("click", onRetry);
   globalThis.addEventListener("pageshow", enableRetry);
 
   // Ruling 60: the engine start registers here. A wish calls it once; a wish that comes first is owed to the hook
@@ -581,13 +628,22 @@
   };
 
   const recordWish = (control) => {
-    const savedNodes = [...control.childNodes];
-    while (control.firstChild) control.removeChild(control.firstChild);
-    appendWordmarkText(control, openingText);
-    wish = { control, savedNodes };
+    const textOnly = linkContainsOnlyText(control);
+    const savedNodes = textOnly ? [...control.childNodes] : [];
+    if (textOnly) {
+      appendWordmarkText(control, openingText);
+    }
+    wish = { control, savedNodes, textOnly };
     control.setAttribute("data-state", "opening");
+    if (!textOnly) control.setAttribute("aria-busy", "true");
+    startRequested = true;
+    startRequestedAt = globalThis.performance?.now?.() ?? Date.now();
+    openingPanelShown = capable;
     const message = part("[data-kubus-takeover-message]");
-    if (message) writeMessage(message, openingText);
+    if (message && capable) writeMessage(message, openingText);
+    setInactive();
+    setStatus("opening", openingText, openingPanelShown);
+    armSlowTimer();
     wishWindowOpen = true;
     wishTimer = globalThis.setTimeout(() => {
       wishTimer = null;
@@ -603,7 +659,12 @@
     const link = target && typeof target.closest === "function" ? target.closest("a") : null;
     if (!link) return null;
     if (link.hasAttribute("data-kubus-takeover-app") || link.hasAttribute("data-kubus-open")) return link;
-    if (statusEl && link.classList.contains("kubus-open")) return link;
+    if (link.classList.contains("kubus-open")) return link;
+    if (
+      link.hasAttribute("data-kubus-app-link") &&
+      String(link.dataset.kubusKind || "").toLowerCase() === String(expected.type).toLowerCase() &&
+      link.dataset.kubusId === expected.id
+    ) return link;
     return null;
   };
 
@@ -618,7 +679,7 @@
       if (control === null) return;
       const targetName = control.getAttribute("target");
       if (targetName !== null && targetName !== "" && targetName !== "_self") return;
-      if (failureShown) return;
+      if (failureShown || startupUnavailable) return;
       if (entityIsReady) {
         // The hand-over is running: a click during its fade is swallowed. Once the document is complete the page is hidden.
         if (root.classList.contains("kubus-takeover-active") && !root.classList.contains("kubus-takeover-complete")) {
@@ -639,16 +700,15 @@
   };
   document.addEventListener("click", onDocumentClick);
 
-  // The section is visible at once in the loading state, with no delay and no dependency on bootstrap.
-  setInactive();
-  setStatus("loading", loadingText, true);
-  mark("public_ssr_visible");
-  slowTimer = globalThis.setTimeout(() => {
-    slowTimer = null;
-    if (!failureShown && !entityIsReady) {
-      setStatus("slow", pendingText(), true);
-    }
-  }, 8000);
+  // Only an already-running app session gets the old automatic loading panel. Fresh public visitors see
+  // the server page until their click records the one existing wish.
+  if (autoStart) {
+    openingPanelShown = true;
+    setInactive();
+    setStatus("loading", loadingText, true);
+    mark("public_ssr_visible");
+    armSlowTimer();
+  }
   globalThis.addEventListener("error", onBootstrapResourceError, true);
   bootstrapElement = document.querySelector('script[src*="flutter_bootstrap.js"]');
   bootstrapElement?.addEventListener("error", onBootstrapResourceError);
@@ -661,11 +721,15 @@
 
   globalThis.kubusPublicTakeover = Object.freeze({
     hostElement: () => host,
+    shouldAutoStart: autoStart,
     bootstrapStarted: () => {
       mark("flutter_bootstrap_started");
     },
     engineReady: () => mark("flutter_engine_ready"),
     fail: failTakeover,
+    engineStartRemainingMs: () => startRequestedAt === null
+      ? ENGINE_READY_CEILING_MS
+      : Math.max(0, ENGINE_READY_CEILING_MS - ((globalThis.performance?.now?.() ?? Date.now()) - startRequestedAt)),
     registerStartNow,
   });
 })();

@@ -53,6 +53,20 @@ class ProfileEditFormUtils {
     return int.tryParse(trimmed);
   }
 
+  static List<String> fieldOfWorkForSave(String text) => text
+      .split(',')
+      .map((value) => value.trim())
+      .where((value) => value.isNotEmpty)
+      .toList(growable: false);
+
+  static bool sameFieldOfWork(List<String> first, List<String> second) {
+    if (first.length != second.length) return false;
+    for (var index = 0; index < first.length; index += 1) {
+      if (first[index] != second[index]) return false;
+    }
+    return true;
+  }
+
   static String normalizeWebsiteForSave(String rawValue) {
     final normalized = normalizeWebsite(rawValue);
     return normalized ?? rawValue.trim();

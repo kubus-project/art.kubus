@@ -8,6 +8,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/account_wallet_link_service.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/wallet_session_sync_dependencies.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
@@ -306,8 +307,12 @@ class _OnboardingWalletConnectStepState
     }
   }
 
-  String _messageForError(Object _) =>
-      AppLocalizations.of(context)!.walletSetupGenericLinkError;
+  String _messageForError(Object error) {
+    final l10n = AppLocalizations.of(context)!;
+    return error is WalletReloadRequired
+        ? l10n.walletReloadRequired
+        : l10n.walletSetupGenericLinkError;
+  }
 
   Future<void> _createWallet() {
     return _runWalletAction(

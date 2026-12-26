@@ -52,10 +52,16 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   late TextEditingController _twitterController;
   late TextEditingController _instagramController;
   late TextEditingController _websiteController;
+  late final String _initialUsername;
+  late final String _initialDisplayName;
+  late final String _initialBio;
+  late final Map<String, String> _initialSocial;
 
   // Artist-specific fields
   late TextEditingController _specialtyController;
   late TextEditingController _yearsActiveController;
+  late final List<String> _initialFieldOfWork;
+  late final int? _initialYearsActive;
 
   String? _avatarUrl;
   String? _coverImageUrl;
@@ -136,6 +142,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           RegExp(r'^@+'),
           '',
         );
+    _initialUsername = initialUsername.trim();
+    _initialDisplayName = (profile?.displayName ?? '').trim();
+    _initialBio = (profile?.bio ?? '').trim();
     _usernameController = TextEditingController(text: initialUsername);
     _displayNameController = TextEditingController(
       text: profile?.displayName ?? '',
@@ -148,11 +157,18 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       text: social['instagram'] ?? '',
     );
     _websiteController = TextEditingController(text: social['website'] ?? '');
+    _initialSocial = Map<String, String>.unmodifiable(social);
     _avatarUrl = _editableAvatarRef(profile?.avatar);
     _coverImageUrl = MediaUrlResolver.resolve(profile?.coverImage);
 
     // Artist-specific fields
     final artistInfo = profile?.artistInfo;
+    _initialFieldOfWork = (artistInfo?.specialty ?? const <String>[])
+        .map((value) => value.trim())
+        .where((value) => value.isNotEmpty)
+        .toList(growable: false);
+    _initialYearsActive =
+        (artistInfo?.yearsActive ?? 0) > 0 ? artistInfo!.yearsActive : null;
     _specialtyController = TextEditingController(
       text: artistInfo?.specialty.join(', ') ?? '',
     );
@@ -767,30 +783,53 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       if (!mounted) return;
       if (!_account.isCurrent) return _closeUnsaved();
 
+      final nextUsername = _usernameController.text.trim();
+      final nextDisplayName = _displayNameController.text.trim();
+      final nextBio = _bioController.text.trim();
+      final nextSocial = <String, String>{};
+      final twitter = _twitterController.text.trim();
+      final instagram = _instagramController.text.trim();
+      final website = ProfileEditFormUtils.normalizeWebsiteForSave(
+        _websiteController.text,
+      );
+      if (twitter != (_initialSocial['twitter'] ?? '').trim()) {
+        nextSocial['twitter'] = twitter;
+      }
+      if (instagram != (_initialSocial['instagram'] ?? '').trim()) {
+        nextSocial['instagram'] = instagram;
+      }
+      if (website !=
+          ProfileEditFormUtils.normalizeWebsiteForSave(
+            _initialSocial['website'] ?? '',
+          )) {
+        nextSocial['website'] = website;
+      }
+      final nextFieldOfWork = ProfileEditFormUtils.fieldOfWorkForSave(
+        _specialtyController.text,
+      );
+      final nextYearsActive = ProfileEditFormUtils.yearsActiveForSave(
+        _yearsActiveController.text,
+        _initialYearsActive,
+      );
+
       final success = await profileProvider.saveProfile(
         walletAddress: wallet,
-        username: _usernameController.text.trim(),
-        displayName: _displayNameController.text.trim(),
-        bio: _bioController.text.trim(),
+        username: nextUsername == _initialUsername ? null : nextUsername,
+        displayName:
+            nextDisplayName == _initialDisplayName ? null : nextDisplayName,
+        bio: nextBio == _initialBio ? null : nextBio,
         avatar: _avatarChanged ? _toPersistableAvatarRef(_avatarUrl) : null,
         coverImage:
             _coverChanged ? _toPersistableCoverRef(_coverImageUrl) : null,
-        social: {
-          'twitter': _twitterController.text.trim(),
-          'instagram': _instagramController.text.trim(),
-          'website': ProfileEditFormUtils.normalizeWebsiteForSave(
-            _websiteController.text,
-          ),
-        },
-        fieldOfWork: _specialtyController.text
-            .split(',')
-            .map((s) => s.trim())
-            .where((s) => s.isNotEmpty)
-            .toList(growable: false),
-        yearsActive: ProfileEditFormUtils.yearsActiveForSave(
-          _yearsActiveController.text,
-          profileProvider.currentUser?.artistInfo?.yearsActive,
-        ),
+        social: nextSocial.isEmpty ? null : nextSocial,
+        fieldOfWork: ProfileEditFormUtils.sameFieldOfWork(
+          nextFieldOfWork,
+          _initialFieldOfWork,
+        )
+            ? null
+            : nextFieldOfWork,
+        yearsActive:
+            nextYearsActive == _initialYearsActive ? null : nextYearsActive,
       );
 
       if (!mounted) return;

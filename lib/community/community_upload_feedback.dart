@@ -51,7 +51,7 @@ String communityComposerFailureMessage(
   if (rejection != null) {
     return l10n.communityComposerValidationRejected;
   }
-  return fallback ?? l10n.communityComposerCreatePostFailedToast;
+  return fallback ?? l10n.communityComposerSendFailedInline;
 }
 
 /// Feedback for a picker result that did not fully fit, or null when every

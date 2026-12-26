@@ -7242,6 +7242,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Čakam na potrditev v zunanji denarnici…';
 
   @override
+  String get walletReloadRequired =>
+      'Na voljo je novejša različica. Za nadaljevanje osveži stran.';
+
+  @override
   String get connectWalletWalletConnectFailedToast =>
       'Povezava z zunanjo denarnico ni uspela';
 
@@ -11173,6 +11177,16 @@ class AppLocalizationsSl extends AppLocalizations {
   String get communityComposerTitle => 'Sestavi';
 
   @override
+  String get communityComposerTextLabel => 'Tvoja objava';
+
+  @override
+  String get communityComposerPageTitle => 'Objava';
+
+  @override
+  String get communityComposerSendFailedInline =>
+      'Objave ni mogoče poslati. Osnutek je še tu.';
+
+  @override
   String get communityComposerTextHint =>
       'Deli, kaj ustvarjaš, odkrivaš ali na čem delaš…';
 
@@ -11202,7 +11216,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get communityComposerCurrentLocationLabel => 'Trenutna lokacija';
 
   @override
-  String get communityComposerTargetGroupLabel => 'Ciljna skupina';
+  String get communityComposerTargetGroupLabel => 'Objavi v skupini';
 
   @override
   String get communityComposerGroupOptionalHelper =>
@@ -11287,6 +11301,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get communityComposerCategoryQuestionLabel => 'Vprašanje';
+
+  @override
+  String get communityComposerKindLabel => 'Vrsta';
 
   @override
   String get communityComposerCategoryQuestionDescription => 'Vprašaj skupnost';
@@ -11412,10 +11429,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Trenutno je preveč nalaganj. Počakaj trenutek in poskusi znova.';
 
   @override
-  String get communityComposerMediaAddPhotos => 'Dodaj fotografije';
+  String get communityComposerMediaAddPhotos => 'Fotografije';
 
   @override
-  String get communityComposerMediaAddVideo => 'Dodaj video';
+  String get communityComposerMediaAddVideo => 'Video';
 
   @override
   String communityComposerMediaLimitReached(int max) {
@@ -12824,6 +12841,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ni šifriranih obnovitvenih podatkov';
 
   @override
+  String get securityHubWalletRecoveryPasskeyUnfinished =>
+      'Ta ključ ni bil dokončan in ne more odpreti varnostne kopije.';
+
+  @override
   String get securityHubSignInRecoverySeparate =>
       'Prijava in obnova denarnice se upravljata ločeno';
 
@@ -13452,7 +13473,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get communitySubjectSelectTitle => 'Poveži predmet';
 
   @override
-  String get communitySubjectSelectPrompt => 'Izberi, na kaj se objava nanaša';
+  String get communitySubjectSelectPrompt => 'Poveži vsebino';
 
   @override
   String get communitySubjectRemoveTooltip => 'Odstrani predmet';
@@ -24004,4 +24025,34 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get introActionBeforeMethod =>
       'Tvoje dejanje te počaka. Nadaljuje se, ko imaš račun.';
+
+  @override
+  String get gangTipBillyClosedMonday => '';
+
+  @override
+  String get gangTipBillyHasLift => '';
+
+  @override
+  String get gangTipBillyOpen => '';
+
+  @override
+  String get gangTipBillyNoHours => '';
+
+  @override
+  String get gangTipRolliOpenMonday => '';
+
+  @override
+  String get gangTipRolliClosed => '';
+
+  @override
+  String get gangTipRolliFreeEntry => '';
+
+  @override
+  String get gangTipRolliNoHours => '';
+
+  @override
+  String get gangTipBothLastEntrySoon => '';
+
+  @override
+  String get gangTipBothJustOpened => '';
 }

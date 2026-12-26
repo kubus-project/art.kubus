@@ -117,6 +117,7 @@ import '../../features/map/shared/map_spatial_framing.dart';
 import '../../features/map/filters/map_filter_state.dart';
 import '../../models/map_marker_overview.dart';
 import '../../features/map/shared/map_marker_overlay_actions.dart';
+import '../../features/map/shared/gang_venue.dart';
 import '../../features/map/shared/map_marker_overlay_presentation.dart';
 import '../../features/map/shared/map_marker_selection_resolver.dart';
 import '../../features/map/shared/map_marker_overlay_viewport_planner.dart';
@@ -125,6 +126,7 @@ import '../../widgets/map/map_result_rows.dart';
 import '../../features/map/map_layers_manager.dart';
 import '../../features/map/map_overlay_stack.dart';
 import '../../widgets/map/marker_selection_detail.dart';
+import '../../widgets/map/gang_tip_overlay.dart';
 import '../../features/map/controller/kubus_map_controller.dart';
 import '../../features/map/controller/kubus_map_marker_creation_coordinator.dart';
 import '../../features/map/controller/map_marker_linked_subject_coordinator.dart';
@@ -133,6 +135,7 @@ import '../../features/map/engine/kubus_map_marker_sync_engine.dart';
 import '../../features/map/session/kubus_map_session_memory.dart';
 import '../../features/map/shared/map_marker_lod.dart';
 import '../../features/map/shared/map_marker_regroup_gate.dart';
+import '../../features/map/shared/marker_overlay_card_metrics.dart';
 import '../../features/map/tutorial/map_tutorial_coordinator.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/creator_shell_navigation.dart';
@@ -326,6 +329,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   ml.MapLibreMapController? _deactivateDetachedMapController;
 
   MapLayersManager? _layersManager;
+  final ValueNotifier<GangTipOverlayCardLayout?> _gangTipCardLayout =
+      ValueNotifier<GangTipOverlayCardLayout?>(null);
   late AnimationController _animationController;
   late AnimationController _panelController;
   final MapMarkerService _mapMarkerService = MapMarkerService();
@@ -645,6 +650,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   // --- KubusMapMarkerSyncHost ---------------------------------------------
   @override
   ml.MapLibreMapController? get mapController => _mapController;
+  @override
+  MapLayersManager? get layersManager => _layersManager;
   @override
   bool get styleInitialized => _styleInitialized;
   @override
@@ -3396,6 +3403,35 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       return;
     }
     _mapTargetCoordinator.acknowledgeOverlay(marker.id);
+    final cardRect = Rect.fromLTWH(
+      resolvedLayout.cardLeft,
+      resolvedLayout.cardTop,
+      resolvedLayout.layout.cardWidth,
+      resolvedLayout.layout.cardHeight,
+    );
+    if (cardRect.left.isFinite &&
+        cardRect.top.isFinite &&
+        cardRect.right.isFinite &&
+        cardRect.bottom.isFinite &&
+        cardRect.width > 0 &&
+        cardRect.height > 0) {
+      _gangTipCardLayout.value = GangTipOverlayCardLayout(
+        selectionToken: selection.selectionToken,
+        // The card's lifted cover is part of the card.
+        rect: resolvedLayout.anchorPreference ==
+                MapMarkerOverlayAnchorPreference.above
+            ? cardRect
+            : Rect.fromLTRB(
+                cardRect.left,
+                cardRect.top - MarkerOverlayCardMetrics.coverLift,
+                cardRect.right,
+                cardRect.bottom,
+              ),
+        blockedRects: <Rect>[
+          Rect.fromLTWH(0, 0, resolvedLayout.mediaQuery.size.width, 88),
+        ],
+      );
+    }
     if (_lastMarkerOverlayNudgeSelectionToken == selection.selectionToken) {
       return;
     }
@@ -3547,6 +3583,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       _walkingNavigationProvider?.stopOwned(_walkingNavigationLease);
     }
     _markerSyncEngine.dispose();
+    _gangTipCardLayout.dispose();
     _mapSearchFocusNode.dispose();
     MapAttributionHelper.setDesktopMapEnabled(false);
     _unsubscribeRouteObserver(source: 'dispose');
@@ -6610,6 +6647,34 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     setState(() {});
   }
 
+  final MapVenueFacts _venueFacts = MapVenueFacts();
+
+  void _onVenueLoaded() {
+    if (mounted) setState(() {});
+  }
+
+  String? _venueFactTextForMarker(ArtMarker marker) =>
+      _venueFacts.factText(context, marker, onLoaded: _onVenueLoaded);
+
+  Widget _buildSelectedGangTip(ArtMarker marker, int selectionToken) =>
+      _venueFacts.tip(
+        presence: _markerSyncEngine.gangPresence,
+        marker: marker,
+        selectionToken: selectionToken,
+        onLoaded: _onVenueLoaded,
+        buildingHeight: () => MapMarkerStyleConfig.symbolSquareWidthPx(
+          _cameraZoom,
+          institution: true,
+          pitched: _renderCoordinator.cubeLayerVisible,
+        ),
+        anchor: _selectedMarkerAnchorNotifier,
+        cardLayout: _gangTipCardLayout,
+        topClearance: KubusMapMetrics.desktopContextPanelTopInset + 16,
+        bottomClearance: 112,
+        leftClearance: _isLeftPanelVisible || _isNearbyPanelOpen ? 340 : 96,
+        rightClearance: _isRightSidebarOpen ? 380 : 112,
+      );
+
   Widget _buildMarkerOverlayCard(
     ArtMarker marker,
     Artwork? artwork,
@@ -6688,6 +6753,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         baseColor: baseColor,
         canPresentExhibition: canPresentExhibition,
         distanceText: distanceText,
+        venueFactText: _venueFactTextForMarker(marker),
         onClose: _kubusMapController.dismissSelection,
         onOpenDetails: openDetails,
         onNearby: () {
@@ -6748,17 +6814,22 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         child: KubusMapMarkerOverlayShell.build(
           isVisible: isVisible && marker != null,
           anchorListenable: _selectedMarkerAnchorNotifier,
-          underlay: isVisible &&
-                  marker != null &&
-                  mapMotion.markerSelect.allowsSpatialTransform
-              ? MarkerSelectionDetail(
-                  marker: _markerSyncEngine.modelRecord(marker),
-                  pitched: () => _renderCoordinator.cubeLayerVisible,
-                  anchor: _selectedMarkerAnchorNotifier,
-                  color: _resolveArtMarkerColor(marker, themeProvider),
-                  zoom: () => _cameraZoom,
-                )
-              : null,
+          underlay: !isVisible || marker == null
+              ? null
+              : Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (mapMotion.markerSelect.allowsSpatialTransform)
+                      MarkerSelectionDetail(
+                        marker: _markerSyncEngine.modelRecord(marker),
+                        pitched: () => _renderCoordinator.cubeLayerVisible,
+                        anchor: _selectedMarkerAnchorNotifier,
+                        color: _resolveArtMarkerColor(marker, themeProvider),
+                        zoom: () => _cameraZoom,
+                      ),
+                    _buildSelectedGangTip(marker, selection.selectionToken),
+                  ],
+                ),
           contentKey: animationKey,
           onDismiss: _kubusMapController.dismissSelection,
           cursor: SystemMouseCursors.basic,
@@ -6840,6 +6911,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                 marker: selectedMarker,
                 distance: _distance,
               ),
+              venueFactText: _venueFactTextForMarker(selectedMarker),
               canPresentExhibition: canPresentExhibition,
               hasSecondaryActions: markerOverlayHasSecondaryActions(
                 marker: selectedMarker,

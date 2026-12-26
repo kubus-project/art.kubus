@@ -7,6 +7,7 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_glyph.dart';
+import '../common/kubus_family_brand.dart';
 import '../common/kubus_pressable.dart';
 import '../home/home_parts.dart' show HomeLink, HomePhoto;
 import '../inline_loading.dart';
@@ -77,7 +78,7 @@ class CommunityGroupCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                KubusFamilyBrandText(
                   groupName,
                   style: KubusTextStyles.flatListHead.copyWith(
                     color: roles.foreground,
@@ -94,7 +95,7 @@ class CommunityGroupCard extends StatelessWidget {
                 ),
                 if (about != null) ...[
                   const SizedBox(height: KubusSpace.s8),
-                  Text(
+                  KubusFamilyBrandText(
                     about,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

@@ -91,13 +91,14 @@ class UpdateList extends StatelessWidget {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                  Text(item.title,
+                                  KubusFamilyBrandText(item.title,
                                       style: item.read
                                           ? t.body.copyWith(height: 21 / 17)
                                           : t.rowTitle),
                                   if (item.description.isNotEmpty &&
                                       item.description != item.title)
-                                    Text(item.description, style: t.body),
+                                    KubusFamilyBrandText(item.description,
+                                        style: t.body),
                                   Text(time(item.when), style: t.small),
                                 ])),
                             const SizedBox(width: KubusSpace.s13),

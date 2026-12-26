@@ -34,6 +34,7 @@ class CreatorTextBox extends StatelessWidget {
     this.helper,
     this.validator,
     this.onChanged,
+    this.onSubmitted,
     this.maxLines = 1,
     this.maxLength,
     this.readOnly = false,
@@ -42,6 +43,7 @@ class CreatorTextBox extends StatelessWidget {
     this.textCapitalization = TextCapitalization.none,
     this.textInputAction,
     this.suffix,
+    this.labelTrailing,
     this.inputFormatters,
     this.fieldHeight,
   }) : assert(suffix == null || (helper == null && validator == null),
@@ -50,6 +52,9 @@ class CreatorTextBox extends StatelessWidget {
   /// A control at the end of the box, such as "clear". It is spoken and
   /// focused on its own.
   final Widget? suffix;
+
+  /// A control on the far end of the label line, such as a field search.
+  final Widget? labelTrailing;
   final List<TextInputFormatter>? inputFormatters;
 
   final String label;
@@ -58,6 +63,7 @@ class CreatorTextBox extends StatelessWidget {
   final String? helper;
   final String? Function(String?)? validator;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
   final int maxLines;
   final int? maxLength;
   final bool readOnly;
@@ -98,6 +104,7 @@ class CreatorTextBox extends StatelessWidget {
             controller: controller,
             validator: validator,
             onChanged: onChanged,
+            onFieldSubmitted: onSubmitted,
             minLines: maxLines > 1 ? maxLines : null,
             maxLines: maxLines,
             maxLength: maxLength,
@@ -149,8 +156,20 @@ class CreatorTextBox extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // The box carries the label for a screen reader.
-        ExcludeSemantics(child: CreatorLabel(label)),
+        // The box carries one label for a screen reader. A label-line action
+        // remains a separate control beside the visible words.
+        if (labelTrailing == null)
+          ExcludeSemantics(child: CreatorLabel(label))
+        else
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: KubusSpace.s13,
+            children: [
+              ExcludeSemantics(child: CreatorLabel(label)),
+              labelTrailing!,
+            ],
+          ),
         const SizedBox(height: KubusSpace.s8),
         Stack(
           children: [
@@ -174,10 +193,12 @@ class CreatorTextBox extends StatelessWidget {
   }
 }
 
-/// One choice of several: the chosen one is an ink tile, the others are words
-/// without a frame. A radio group, moved through with the arrow keys. [visible]
+enum CreatorChoiceStyle { standard, markerLayer }
+
+/// One radio choice row, moved through with the arrow keys. [visible] options
 /// stand open; the rest wait under [moreLabel] until asked for, or until one of
-/// them is the choice.
+/// them is the choice. [CreatorChoiceStyle.markerLayer] keeps the map editor's
+/// Layer drawing.
 class CreatorChoice<T> extends StatefulWidget {
   const CreatorChoice({
     super.key,
@@ -189,6 +210,9 @@ class CreatorChoice<T> extends StatefulWidget {
     this.visible,
     this.moreLabel,
     this.help,
+    this.style = CreatorChoiceStyle.standard,
+    this.wide = false,
+    this.trailing,
   });
 
   final String label;
@@ -204,6 +228,9 @@ class CreatorChoice<T> extends StatefulWidget {
 
   /// A sentence about the chosen one, under the row.
   final String? help;
+  final CreatorChoiceStyle style;
+  final bool wide;
+  final Widget? trailing;
 
   @override
   State<CreatorChoice<T>> createState() => _CreatorChoiceState<T>();
@@ -246,8 +273,11 @@ class _CreatorChoiceState<T> extends State<CreatorChoice<T>> {
                     label: shown[i].$2,
                     enabled: widget.onSelected != null,
                     again: widget.onSelectedAgain != null,
+                    style: widget.style,
+                    wide: widget.wide,
                     group: RadioGroup.maybeOf<T>(context)!,
                   ),
+                if (widget.trailing != null) widget.trailing!,
                 if (!all && widget.moreLabel != null)
                   InkWell(
                     onTap: () => setState(() => _open = true),
@@ -276,6 +306,8 @@ class _Tile<T> extends StatefulWidget {
     required this.label,
     required this.enabled,
     required this.again,
+    required this.style,
+    required this.wide,
     required this.group,
   });
 
@@ -283,6 +315,8 @@ class _Tile<T> extends StatefulWidget {
   final String label;
   final bool enabled;
   final bool again;
+  final CreatorChoiceStyle style;
+  final bool wide;
   final RadioGroupRegistry<T> group;
 
   @override
@@ -336,6 +370,9 @@ class _TileState<T> extends State<_Tile<T>> {
             final chosen = state.value == true;
             return _Word(
               label: widget.label,
+              selected: chosen,
+              style: widget.style,
+              wide: widget.wide,
               fill: !chosen
                   ? null
                   : widget.enabled
@@ -360,42 +397,78 @@ class _Word extends StatelessWidget {
   const _Word({
     required this.label,
     required this.color,
+    this.selected = false,
+    this.style = CreatorChoiceStyle.standard,
+    this.wide = false,
     this.fill,
     this.focused = false,
   });
 
   final String label;
   final Color color;
+  final bool selected;
+  final CreatorChoiceStyle style;
+  final bool wide;
   final Color? fill;
   final bool focused;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final family = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    if (style == CreatorChoiceStyle.markerLayer) {
+      final selectedColor = !wide && selected;
+      return Container(
         constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-        padding: const EdgeInsets.symmetric(
-          horizontal: KubusSpace.s13,
-          vertical: KubusSpace.s8,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
         decoration: BoxDecoration(
-          color: fill,
-          border: Border.all(
-            color: focused
-                ? KubusFamilyColors.of(context).active
-                : Colors.transparent,
-            width: 2,
-          ),
+          color: selectedColor ? family.ink : family.ground,
+          // The keyboard ring stands on either width.
+          border: focused
+              ? Border.all(color: family.active, width: 2)
+              : wide
+                  ? Border.all(
+                      color: selected ? family.ink : family.offset,
+                      width: 2,
+                    )
+                  : null,
         ),
-        // Keeps the box as narrow as its word.
-        child: Center(
-          widthFactor: 1,
-          heightFactor: 1,
-          child: KubusFamilyBrandText(
-            label,
-            style:
-                KubusFamilyType.of(context).smallStrong.copyWith(color: color),
+        child: Text(
+          label,
+          style: (selected || wide ? type.control : type.body).copyWith(
+            color: selectedColor
+                ? family.ground
+                : selected || wide
+                    ? family.ink
+                    : family.secondary,
           ),
         ),
       );
+    }
+
+    return Container(
+      constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+      padding: const EdgeInsets.symmetric(
+        horizontal: KubusSpace.s13,
+        vertical: KubusSpace.s8,
+      ),
+      decoration: BoxDecoration(
+        color: fill,
+        border: Border.all(
+          color: focused ? family.active : Colors.transparent,
+          width: 2,
+        ),
+      ),
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: KubusFamilyBrandText(
+          label,
+          style: type.smallStrong.copyWith(color: color),
+        ),
+      ),
+    );
+  }
 }
 
 /// The square action of a creator: ink filled, or a 2 px ink outline.

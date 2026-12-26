@@ -1371,27 +1371,15 @@ class ProfileProvider extends foundation.ChangeNotifier {
         await UserService.initialize();
       } catch (_) {}
       if (!isCurrentRequest()) return false;
-      // If caller omitted profile fields, prefer existing in-memory values
-      final rawUsername = username ?? _currentUser?.username;
       // Normalize username: strip any leading '@' characters so stored usernames
       // never contain the '@' prefix. UI can add '@' for display when needed.
-      final effectiveUsername = rawUsername?.replaceFirst(RegExp(r'^@+'), '');
-      final effectiveDisplayName = displayName ?? _currentUser?.displayName;
-      final effectiveBio = bio ?? _currentUser?.bio;
+      final effectiveUsername = username?.replaceFirst(RegExp(r'^@+'), '');
       final effectiveAvatar = ProfileMediaRefUtils.toPersistableAvatarRef(
         avatar,
       );
       final effectiveCover = ProfileMediaRefUtils.toPersistableCoverRef(
         coverImage,
       );
-      final effectiveSocial = social ?? _currentUser?.social;
-      final effectiveFieldOfWork =
-          fieldOfWork ?? _currentUser?.artistInfo?.specialty;
-      final effectiveYearsActive =
-          yearsActive ?? _currentUser?.artistInfo?.yearsActive;
-      final effectiveIsArtist = isArtist ?? _currentUser?.isArtist;
-      final effectiveIsInstitution =
-          isInstitution ?? _currentUser?.isInstitution;
       final effectivePreferences = preferences;
       final fallbackIdSuffix = walletAddress.length > 8
           ? walletAddress.substring(0, 8)
@@ -1402,19 +1390,17 @@ class ProfileProvider extends foundation.ChangeNotifier {
         // the owner from the token instead of receiving an empty identifier.
         if (walletAddress.isNotEmpty) 'walletAddress': walletAddress,
         if (effectiveUsername != null) 'username': effectiveUsername,
-        if (effectiveDisplayName != null) 'displayName': effectiveDisplayName,
-        if (effectiveBio != null) 'bio': effectiveBio,
+        if (displayName != null) 'displayName': displayName,
+        if (bio != null) 'bio': bio,
         if (effectiveAvatar != null) 'avatar': effectiveAvatar,
         if (effectiveCover != null) 'coverImage': effectiveCover,
-        if (effectiveSocial != null) 'social': effectiveSocial,
-        if (effectiveIsArtist != null) 'isArtist': effectiveIsArtist,
-        if (effectiveIsInstitution != null)
-          'isInstitution': effectiveIsInstitution,
-        if (effectiveFieldOfWork != null || effectiveYearsActive != null)
+        if (social != null) 'social': social,
+        if (isArtist != null) 'isArtist': isArtist,
+        if (isInstitution != null) 'isInstitution': isInstitution,
+        if (fieldOfWork != null || yearsActive != null)
           'artistInfo': {
-            if (effectiveFieldOfWork != null) 'specialty': effectiveFieldOfWork,
-            if (effectiveYearsActive != null)
-              'yearsActive': effectiveYearsActive,
+            if (fieldOfWork != null) 'specialty': fieldOfWork,
+            if (yearsActive != null) 'yearsActive': yearsActive,
           },
         if (effectivePreferences != null)
           'preferences': effectivePreferences.toJson(),
@@ -1477,6 +1463,10 @@ class ProfileProvider extends foundation.ChangeNotifier {
           'isInstitution': profileData['isInstitution'] ??
               _currentUser?.isInstitution ??
               false,
+          if (profileData['artistInfo'] is Map)
+            'artistInfo': Map<String, dynamic>.from(
+              profileData['artistInfo'] as Map,
+            ),
           if (profileData['preferences'] != null)
             'preferences': profileData['preferences'],
           'createdAt': fallbackCreatedAt.toIso8601String(),
@@ -1484,10 +1474,41 @@ class ProfileProvider extends foundation.ChangeNotifier {
         };
       }
 
+      // The request is sparse, while the returned profile still needs to be a
+      // complete client model. Prefer the server's fresh fields, then the
+      // submitted changes, and use the held profile only for omitted response
+      // fields. Merge nested social and artist data so a partial response does
+      // not erase fields the caller did not send.
+      final held = _currentUser;
+      final submittedSocial = profileData['social'];
+      final responseSocial = profileJson['social'];
+      final mergedSocial = <String, dynamic>{
+        if (held != null) ...held.social,
+        if (submittedSocial is Map)
+          ...Map<String, dynamic>.from(submittedSocial),
+        if (responseSocial is Map) ...Map<String, dynamic>.from(responseSocial),
+      };
+      final submittedArtistInfo = profileData['artistInfo'];
+      final responseArtistInfo =
+          profileJson['artistInfo'] ?? profileJson['artist_info'];
+      final mergedArtistInfo = <String, dynamic>{
+        if (held?.artistInfo != null) ...held!.artistInfo!.toJson(),
+        if (submittedArtistInfo is Map)
+          ...Map<String, dynamic>.from(submittedArtistInfo),
+        if (responseArtistInfo is Map)
+          ...Map<String, dynamic>.from(responseArtistInfo),
+      };
+      profileJson = <String, dynamic>{
+        if (held != null) ...held.toJson(),
+        ...profileData,
+        ...profileJson,
+        'social': mergedSocial,
+        if (mergedArtistInfo.isNotEmpty) 'artistInfo': mergedArtistInfo,
+      };
+
       // Saving does not change whose profile this is: a response that carries no
       // account id keeps the one already held, so the saved profile is still
       // the signed-in account's.
-      final held = _currentUser;
       if (held != null) {
         if ((profileJson['id'] ?? '').toString().trim().isEmpty) {
           profileJson['id'] = held.id;

@@ -1,7 +1,36 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../../utils/app_animations.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../glass_components.dart';
+import '../kubus_button.dart';
+
+/// Uses the post composer's existing question when text would be discarded.
+Future<bool> confirmCommunityComposerLeave(BuildContext context) async {
+  final l10n = AppLocalizations.of(context)!;
+  final discard = await showKubusDialog<bool>(
+    context: context,
+    builder: (context) => KubusAlertDialog(
+      size: KubusDialogSize.compact,
+      title: Text(l10n.communityComposerDiscardDraft),
+      actions: [
+        KubusButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          label: l10n.commonCancel,
+          variant: KubusButtonVariant.quiet,
+        ),
+        const SizedBox(width: KubusSpacing.sm),
+        KubusButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          label: l10n.commonContinue,
+        ),
+      ],
+    ),
+  );
+  return discard == true;
+}
 
 class CommunityComposerHandle extends StatelessWidget {
   const CommunityComposerHandle({super.key});
@@ -52,22 +81,32 @@ class CommunityComposerHeaderBar extends StatelessWidget {
                 bottom: BorderSide(color: dividerColor),
               ),
             ),
-      child: Row(
-        children: [
-          if (leading != null) leading!,
-          if (leading != null) const SizedBox(width: 8),
-          DefaultTextStyle(
-            style: titleStyle ??
-                TextStyle(
-                  color: scheme.onSurface,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
+      // A long title or large text puts the action on its own line.
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (leading != null) leading!,
+                if (leading != null) const SizedBox(width: 8),
+                Flexible(
+                  child: DefaultTextStyle(
+                    // The family's letters; a bare TextStyle would fall
+                    // back to the platform's.
+                    style: titleStyle ?? KubusFamilyType.of(context).heading,
+                    child: title,
+                  ),
                 ),
-            child: title,
-          ),
-          const Spacer(),
-          if (trailing != null) trailing!,
-        ],
+              ],
+            ),
+            if (trailing != null) trailing!,
+          ],
+        ),
       ),
     );
   }
@@ -151,111 +190,6 @@ class CommunityComposerSurface extends StatelessWidget {
   }
 }
 
-class CommunityComposerActionRow extends StatelessWidget {
-  const CommunityComposerActionRow({
-    super.key,
-    required this.actions,
-    this.trailing,
-    this.padding = const EdgeInsets.all(KubusSpacing.md),
-    this.backgroundColor,
-    this.border,
-    this.borderRadius = KubusRadius.md,
-  });
-
-  final List<Widget> actions;
-  final Widget? trailing;
-  final EdgeInsetsGeometry padding;
-  final Color? backgroundColor;
-  final BoxBorder? border;
-  final double borderRadius;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: border,
-      ),
-      child: Row(
-        children: [
-          ...actions,
-          if (trailing != null) ...[
-            const Spacer(),
-            trailing!,
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class CommunityComposerMediaSection extends StatelessWidget {
-  const CommunityComposerMediaSection({
-    super.key,
-    required this.showPreview,
-    required this.preview,
-    required this.actions,
-    required this.sectionKey,
-    this.spacing = KubusSpacing.md,
-    this.animationDuration,
-  });
-
-  final bool showPreview;
-  final Widget preview;
-  final Widget actions;
-  final String sectionKey;
-  final double spacing;
-  final Duration? animationDuration;
-
-  @override
-  Widget build(BuildContext context) {
-    final animationTheme = context.animationTheme;
-    final effectiveDuration = animationDuration ?? animationTheme.medium;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        AnimatedSwitcher(
-          duration: effectiveDuration,
-          reverseDuration: animationTheme.short,
-          switchInCurve: animationTheme.defaultCurve,
-          switchOutCurve: animationTheme.fadeCurve,
-          child: showPreview
-              ? KeyedSubtree(
-                  key: ValueKey(sectionKey),
-                  child: preview,
-                )
-              : const SizedBox.shrink(),
-          transitionBuilder: (child, animation) {
-            final slideTween = Tween<Offset>(
-              begin: const Offset(0, 0.04),
-              end: Offset.zero,
-            );
-            return FadeTransition(
-              opacity: CurvedAnimation(
-                parent: animation,
-                curve: animationTheme.fadeCurve,
-              ),
-              child: SlideTransition(
-                position: animation.drive(
-                  slideTween.chain(
-                    CurveTween(curve: animationTheme.defaultCurve),
-                  ),
-                ),
-                child: child,
-              ),
-            );
-          },
-        ),
-        SizedBox(height: spacing),
-        actions,
-      ],
-    );
-  }
-}
-
 class CommunityComposerLocationSection extends StatelessWidget {
   const CommunityComposerLocationSection({
     super.key,
@@ -305,6 +239,70 @@ class CommunityComposerLocationSection extends StatelessWidget {
         key: ValueKey(sectionKey),
         child: isAttached ? attachedChild : emptyChild,
       ),
+    );
+  }
+}
+
+/// The ordered form body used wherever a post can be written. Hosts provide
+/// their supported controls, while field order, spacing, failure and submit
+/// placement stay the same.
+class CommunityComposerFormBody extends StatelessWidget {
+  const CommunityComposerFormBody({
+    super.key,
+    required this.textField,
+    required this.action,
+    this.category,
+    this.target,
+    this.metadata,
+    this.attachments,
+    this.media,
+    this.afterText,
+    this.failure,
+    this.sectionSpacing = KubusSpace.s21,
+  });
+
+  final Widget textField;
+  final Widget action;
+  final Widget? category;
+  final Widget? target;
+  final Widget? metadata;
+  final Widget? attachments;
+  final Widget? media;
+  final Widget? afterText;
+  final Widget? failure;
+  final double sectionSpacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final sections = <Widget>[];
+    void add(Widget? section) {
+      if (section != null) sections.add(section);
+    }
+
+    add(target);
+    add(textField);
+    // The tray brings its own gap, so an empty one leaves none behind.
+    final media = this.media;
+    add(media == null
+        ? attachments
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [if (attachments != null) attachments!, media],
+          ));
+    add(afterText);
+    add(category);
+    add(metadata);
+    add(failure);
+    add(action);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var index = 0; index < sections.length; index++) ...[
+          if (index > 0) SizedBox(height: sectionSpacing),
+          sections[index],
+        ],
+      ],
     );
   }
 }

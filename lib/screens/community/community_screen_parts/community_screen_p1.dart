@@ -87,15 +87,17 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     ));
   }
 
-  Future<loc.LocationData?> _obtainCurrentLocation() async {
+  Future<loc.LocationData?> _obtainCurrentLocation(
+    BuildContext pageContext,
+  ) async {
     final fence = CommunitySessionFence(
-      context.read<CommunityHubProvider>(),
+      pageContext.read<CommunityHubProvider>(),
     );
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = AppLocalizations.of(pageContext)!;
     final result = await GeolocatorWalkingLocationService.shared.acquireLiveFix(
       requestPermission: true,
     );
-    if (!mounted || !fence.isCurrent) return null;
+    if (!pageContext.mounted || !fence.isCurrent) return null;
     final fix = result.fix;
     if (result.isAvailable && fix != null) {
       return loc.LocationData.fromMap(<String, dynamic>{
@@ -104,15 +106,17 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
         'accuracy': fix.accuracyMeters,
       });
     }
-    _showSnack(switch (result.status) {
-      WalkingLocationAccessStatus.serviceDisabled =>
-        l10n.communityLocationEnableServicesToast,
-      WalkingLocationAccessStatus.permissionDenied ||
-      WalkingLocationAccessStatus.permissionDeniedPermanently ||
-      WalkingLocationAccessStatus.permissionNotRequested =>
-        l10n.communityLocationPermissionRequiredToast,
-      _ => l10n.communityLocationUnableToDetermineToast,
-    });
+    ScaffoldMessenger.of(pageContext).showKubusSnackBar(SnackBar(
+      content: Text(switch (result.status) {
+        WalkingLocationAccessStatus.serviceDisabled =>
+          l10n.communityLocationEnableServicesToast,
+        WalkingLocationAccessStatus.permissionDenied ||
+        WalkingLocationAccessStatus.permissionDeniedPermanently ||
+        WalkingLocationAccessStatus.permissionNotRequested =>
+          l10n.communityLocationPermissionRequiredToast,
+        _ => l10n.communityLocationUnableToDetermineToast,
+      }),
+    ));
     return null;
   }
 

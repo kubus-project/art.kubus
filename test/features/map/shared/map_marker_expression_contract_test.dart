@@ -70,6 +70,15 @@ class _CapturedLayersController extends Fake implements MapLayersController {
   }
 
   @override
+  Future<void> addDecorativeSymbolLayer(
+    String sourceId,
+    String layerId,
+    ml.SymbolLayerProperties properties,
+  ) async {
+    symbolLayers[layerId] = properties.toJson();
+  }
+
+  @override
   Future<void> addCircleLayer(
     String sourceId,
     String layerId,
@@ -146,6 +155,15 @@ Future<_CapturedLayersController> _captureLayers({
     ),
   );
   await manager.ensureInitialized(styleEpoch: 1);
+  await manager.syncGangPresence(
+    styleEpoch: 1,
+    featureCollection: <String, dynamic>{
+      'type': 'FeatureCollection',
+      'features': <Map<String, dynamic>>[],
+    },
+    images: const <String, Uint8List>{},
+    properties: MapLayersManager.gangSymbolProperties(),
+  );
   return controller;
 }
 
@@ -197,6 +215,8 @@ void main() {
           rejectHitboxSymbol: rejectHitboxSymbol,
         );
         expect(layers.symbolLayers, isNotEmpty);
+        expect(layers.symbolLayers.keys,
+            contains(MapLayersManager.gangPresenceLayerId));
         expect(layers.circleLayers, isNotEmpty);
         for (final entry in layers.symbolLayers.entries) {
           for (final property in entry.value.entries) {

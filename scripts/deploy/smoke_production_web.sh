@@ -33,7 +33,7 @@ smoke_bypass_args=()
 if [ -n "${SMOKE_BYPASS_TOKEN:-}" ]; then
   smoke_bypass_args=(--header "X-Deploy-Smoke: $SMOKE_BYPASS_TOKEN")
 fi
-smoke_curl() { curl "${smoke_proxy_args[@]}" "${smoke_bypass_args[@]}" "$@"; }
+smoke_curl() { curl --connect-timeout 10 --max-time 60 --retry-max-time 180 "${smoke_proxy_args[@]}" "${smoke_bypass_args[@]}" "$@"; }
 
 # The application now boots directly at the site root: there is no longer a 308
 # to /en, and /en and /sl are localized Flutter entries rather than generic
@@ -54,11 +54,9 @@ printf '%s' "$root_delay" | grep -Eq '^[0-9]+$' || root_delay=3
 root_status=''
 attempt=1
 while :; do
-  # A connection-level curl failure (e.g. the SSH egress tunnel not yet ready, or
-  # a dropped connection) must be retried like any other non-200, not abort the
-  # script under `set -e`; `|| true` keeps the poll in control of the outcome.
-  root_status="$(smoke_curl --silent --output "$work_dir/root.html" --write-out '%{http_code}' "$origin/" || true)"
-  if [ "$root_status" = 200 ] && grep -Eq 'flutter_bootstrap\.js|main\.dart\.js' "$work_dir/root.html"; then
+  # Curl can report 200 and then fail mid-body. Require both successes.
+  if root_status="$(smoke_curl --silent --output "$work_dir/root.html" --write-out '%{http_code}' "$origin/")" &&
+      [ "$root_status" = 200 ] && node "$(dirname "$0")/../qa/lib/flutter_shell.mjs" "$work_dir/root.html"; then
     break
   fi
   if [ "$attempt" -ge "$root_attempts" ]; then
@@ -71,30 +69,15 @@ while :; do
   sleep "$root_delay"
 done
 
-smoke_curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors \
-  --header 'Cache-Control: no-cache' --header 'Pragma: no-cache' \
-  "$origin/app" --output "$work_dir/app.html"
-grep -Eq 'flutter_bootstrap\.js|main\.dart\.js' "$work_dir/app.html" || die "/app compatibility entry does not serve Flutter"
-
-# These finite routes guard acquisition and the Support Center auth return.
-# CI exhaustively checks every manifest route under Apache;
-# production keeps this representative probe intentionally small.
-for route in onboarding register support; do
-  smoke_curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors \
-    --header 'Cache-Control: no-cache' "$origin/$route" \
-    --output "$work_dir/$route.html"
-  grep -Eq 'flutter_bootstrap\.js|main\.dart\.js' "$work_dir/$route.html" \
+# These finite routes guard acquisition, locale roots and Support Center auth.
+for route in app onboarding register support en sl; do
+  status="$(smoke_curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors \
+    --header 'Cache-Control: no-cache' --header 'Pragma: no-cache' "$origin/$route" \
+    --output "$work_dir/$route.html" --write-out '%{http_code}')"
+  [ "$status" = 200 ] || die "/$route returned $status"
+  node "$(dirname "$0")/../qa/lib/flutter_shell.mjs" "$work_dir/$route.html" \
     || die "/$route does not serve the Flutter application"
 done
-
-# /en and /sl are now localized Flutter entries. Flutter is REQUIRED here; its
-# presence is no longer a failure signal. Deep localized public-entity routes
-# keep their server-rendered semantic HTML and are asserted by
-# production_seo_contract.mjs (invoked below) and the public-takeover smoke.
-smoke_curl --fail --silent --show-error --retry 5 --retry-delay 3 "$origin/en" --output "$work_dir/en.html"
-grep -Eq 'flutter_bootstrap\.js|main\.dart\.js' "$work_dir/en.html" || die "/en does not boot the Flutter application"
-smoke_curl --fail --silent --show-error --retry 5 --retry-delay 3 "$origin/sl" --output "$work_dir/sl.html"
-grep -Eq 'flutter_bootstrap\.js|main\.dart\.js' "$work_dir/sl.html" || die "/sl does not boot the Flutter application"
 
 smoke_curl --fail --silent --show-error "$origin/robots.txt" --output "$work_dir/robots.txt"
 grep -q "Sitemap: $origin/sitemap.xml" "$work_dir/robots.txt" || die "production robots.txt lacks the production sitemap"
@@ -123,9 +106,8 @@ case "${EXPECT_PUBLIC_FLUTTER_TAKEOVER:-false}" in
   true|1|yes|on)
     [ -n "${PUBLIC_TAKEOVER_URL:-}" ] || die "PUBLIC_TAKEOVER_URL is required when takeover is expected"
     [ -n "${PUBLIC_TAKEOVER_MISSING_URL:-}" ] || die "PUBLIC_TAKEOVER_MISSING_URL is required when takeover is expected"
-    npm --prefix scripts/qa ci --no-audit --no-fund
-    (cd scripts/qa && npx playwright install --with-deps chromium firefox)
-    npm --prefix scripts/qa run qa:public-takeover
+    # 6×60s HTTP + 12×30s navigation + 12×30s headings + 4×30s failures + 4×180s rest-then-tap takeovers + 14m setup = 50m.
+    timeout --foreground -k 15s 50m npm --prefix scripts/qa run qa:public-takeover
     ;;
   false|0|no|off) ;;
   *) die "EXPECT_PUBLIC_FLUTTER_TAKEOVER must be a boolean" ;;
@@ -136,13 +118,7 @@ if [ -z "$contract_id" ] && [ -n "${PUBLIC_TAKEOVER_URL:-}" ]; then
   contract_id="$(printf '%s' "$PUBLIC_TAKEOVER_URL" | sed -E 's#.*/##')"
 fi
 [ -n "$contract_id" ] || die "PUBLIC_CONTRACT_ARTWORK_ID or PUBLIC_TAKEOVER_URL is required"
-# When routing through the SSH egress tunnel the SEO contract uses Playwright's
-# request API (SOCKS-capable), so it needs qa deps installed. The takeover branch
-# above already installs them in production; install here too if we are proxying
-# and that has not happened (no browser binaries are needed for the request API).
-if [ -n "${SMOKE_SOCKS_PROXY:-}" ] && [ ! -d scripts/qa/node_modules ]; then
-  npm --prefix scripts/qa ci --no-audit --no-fund
-fi
-KUBUS_ORIGIN="$origin" KUBUS_ARTWORK_ID="$contract_id" node scripts/qa/production_seo_contract.mjs
+# 24 sequential reads at 25 seconds each, plus transport setup and disposal.
+KUBUS_ORIGIN="$origin" KUBUS_ARTWORK_ID="$contract_id" timeout --foreground -k 15s 12m node scripts/qa/production_seo_contract.mjs
 
 echo "Production web smoke passed for revision $SOURCE_SHA."

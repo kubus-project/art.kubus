@@ -78,6 +78,16 @@ class _SecuritySetupWalletProvider extends WalletProvider {
   List<WalletBackupPasskeyDefinition> get encryptedWalletBackupPasskeys =>
       passkeys;
 
+  // The page reads the account's own list, unfinished ones included.
+  @override
+  List<WalletBackupPasskeyDefinition> get walletRecoveryPasskeys => passkeys;
+
+  @override
+  Future<List<WalletBackupPasskeyDefinition>> getWalletRecoveryPasskeys({
+    String? walletAddress,
+  }) async =>
+      passkeys;
+
   @override
   Future<bool> isMnemonicBackupRequired({String? walletAddress}) async {
     return mnemonicBackupRequiredValue;
@@ -123,9 +133,16 @@ class _SecuritySetupWalletProvider extends WalletProvider {
   }
 }
 
+/// Recovery passkeys belong to an account, so only a signed-in person has any.
+class _SignedInProfileProvider extends ProfileProvider {
+  @override
+  bool get isSignedIn => true;
+}
+
 Widget _buildSecurityApp({
   required Widget home,
   required _SecuritySetupWalletProvider walletProvider,
+  bool signedIn = false,
 }) {
   return MultiProvider(
     providers: [
@@ -135,7 +152,8 @@ Widget _buildSecurityApp({
       ),
       ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
       ChangeNotifierProvider<ProfileProvider>(
-        create: (_) => ProfileProvider(),
+        create: (_) =>
+            signedIn ? _SignedInProfileProvider() : ProfileProvider(),
       ),
       ChangeNotifierProvider<SecurityGateProvider>(
         create: (_) => SecurityGateProvider(),
@@ -228,6 +246,7 @@ void main() {
 
     await tester.pumpWidget(
       _buildSecurityApp(
+        signedIn: true,
         home: const WalletBackupProtectionScreen(),
         walletProvider: _SecuritySetupWalletProvider(
           hasPinValue: true,
@@ -289,6 +308,7 @@ void main() {
 
     await tester.pumpWidget(
       _buildSecurityApp(
+        signedIn: true,
         home: const WalletBackupProtectionScreen(),
         walletProvider: walletProvider,
       ),
@@ -348,6 +368,7 @@ void main() {
 
     await tester.pumpWidget(
       _buildSecurityApp(
+        signedIn: true,
         home: const WalletBackupProtectionScreen(),
         walletProvider: walletProvider,
       ),

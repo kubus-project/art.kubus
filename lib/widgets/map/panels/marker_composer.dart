@@ -225,23 +225,28 @@ class MarkerComposer extends StatelessWidget {
       }.where(layers.contains).take(3).toList();
       final right =
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _label(context, l.mapMarkerLayer),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final type in primary)
-            _choice(context, wide, _layerLabel(l, type), type == layer,
-                () => changeLayer(type)),
-          if (layers.length > primary.length)
-            PopupMenuButton<ArtMarkerType>(
-                tooltip: l.mapMarkerDialogMarkerLayerLabel,
-                icon: const KubusIcon(KubusGlyph.more),
-                onSelected: changeLayer,
-                itemBuilder: (_) => [
-                      for (final type in layers.difference(primary.toSet()))
-                        PopupMenuItem(
-                            value: type,
-                            child: Text(_layerLabel(l, type), style: t.body))
-                    ])
-        ]),
+        CreatorChoice<ArtMarkerType>(
+          label: l.mapMarkerLayer,
+          options: [for (final type in primary) (type, _layerLabel(l, type))],
+          selected: layer,
+          onSelected: changeLayer,
+          style: CreatorChoiceStyle.markerLayer,
+          wide: wide,
+          trailing: layers.length > primary.length
+              ? PopupMenuButton<ArtMarkerType>(
+                  tooltip: l.mapMarkerDialogMarkerLayerLabel,
+                  icon: const KubusIcon(KubusGlyph.more),
+                  onSelected: changeLayer,
+                  itemBuilder: (_) => [
+                    for (final type in layers.difference(primary.toSet()))
+                      PopupMenuItem(
+                        value: type,
+                        child: Text(_layerLabel(l, type), style: t.body),
+                      )
+                  ],
+                )
+              : null,
+        ),
         const SizedBox(height: 30),
         Text(l.mapMarkerPlace,
             style: t.heading.copyWith(fontSize: wide ? 23 : 21, height: 1.24)),

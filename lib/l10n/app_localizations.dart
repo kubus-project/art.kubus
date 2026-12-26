@@ -12358,6 +12358,12 @@ abstract class AppLocalizations {
   /// **'Waiting for external wallet approval…'**
   String get connectWalletWalletConnectWaitingApprovalToast;
 
+  /// No description provided for @walletReloadRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'A newer version is ready. Reload to continue.'**
+  String get walletReloadRequired;
+
   /// No description provided for @connectWalletWalletConnectFailedToast.
   ///
   /// In en, this message translates to:
@@ -19035,6 +19041,24 @@ abstract class AppLocalizations {
   /// **'Compose'**
   String get communityComposerTitle;
 
+  /// No description provided for @communityComposerTextLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Your post'**
+  String get communityComposerTextLabel;
+
+  /// No description provided for @communityComposerPageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Post'**
+  String get communityComposerPageTitle;
+
+  /// No description provided for @communityComposerSendFailedInline.
+  ///
+  /// In en, this message translates to:
+  /// **'Post could not be sent. Your draft is still here.'**
+  String get communityComposerSendFailedInline;
+
   /// No description provided for @communityComposerTextHint.
   ///
   /// In en, this message translates to:
@@ -19086,7 +19110,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityComposerTargetGroupLabel.
   ///
   /// In en, this message translates to:
-  /// **'Target group'**
+  /// **'Post in a group'**
   String get communityComposerTargetGroupLabel;
 
   /// No description provided for @communityComposerGroupOptionalHelper.
@@ -19232,6 +19256,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Question'**
   String get communityComposerCategoryQuestionLabel;
+
+  /// No description provided for @communityComposerKindLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Kind'**
+  String get communityComposerKindLabel;
 
   /// No description provided for @communityComposerCategoryQuestionDescription.
   ///
@@ -19428,13 +19458,13 @@ abstract class AppLocalizations {
   /// 0.8.2 community media
   ///
   /// In en, this message translates to:
-  /// **'Add photos'**
+  /// **'Photos'**
   String get communityComposerMediaAddPhotos;
 
   /// 0.8.2 community media
   ///
   /// In en, this message translates to:
-  /// **'Add video'**
+  /// **'Video'**
   String get communityComposerMediaAddVideo;
 
   /// No description provided for @communityComposerMediaLimitReached.
@@ -21849,6 +21879,12 @@ abstract class AppLocalizations {
   /// **'No encrypted recovery material'**
   String get securityHubNoEncryptedRecoveryMaterial;
 
+  /// No description provided for @securityHubWalletRecoveryPasskeyUnfinished.
+  ///
+  /// In en, this message translates to:
+  /// **'This passkey was not finished and cannot open the backup.'**
+  String get securityHubWalletRecoveryPasskeyUnfinished;
+
   /// No description provided for @securityHubSignInRecoverySeparate.
   ///
   /// In en, this message translates to:
@@ -22910,7 +22946,7 @@ abstract class AppLocalizations {
   /// No description provided for @communitySubjectSelectPrompt.
   ///
   /// In en, this message translates to:
-  /// **'Choose what this post references'**
+  /// **'Link a subject'**
   String get communitySubjectSelectPrompt;
 
   /// No description provided for @communitySubjectRemoveTooltip.
@@ -40310,6 +40346,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'What you started is kept. It goes on once you have an account.'**
   String get introActionBeforeMethod;
+
+  /// No description provided for @gangTipBillyClosedMonday.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed on Mondays. Finally, an institution with values.'**
+  String get gangTipBillyClosedMonday;
+
+  /// No description provided for @gangTipBillyHasLift.
+  ///
+  /// In en, this message translates to:
+  /// **'There\'s a lift. I have three legs. I notice these things.'**
+  String get gangTipBillyHasLift;
+
+  /// No description provided for @gangTipBillyOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s open. I\'ll be right here. I\'m always right here.'**
+  String get gangTipBillyOpen;
+
+  /// No description provided for @gangTipBillyNoHours.
+  ///
+  /// In en, this message translates to:
+  /// **'No opening hours yet. I\'m closed most days myself.'**
+  String get gangTipBillyNoHours;
+
+  /// No description provided for @gangTipRolliOpenMonday.
+  ///
+  /// In en, this message translates to:
+  /// **'Open on a Monday. Don\'t tell Billy.'**
+  String get gangTipRolliOpenMonday;
+
+  /// No description provided for @gangTipRolliClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed today. We\'ll wait. We\'re good at it.'**
+  String get gangTipRolliClosed;
+
+  /// No description provided for @gangTipRolliFreeEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Free entry. Even Billy can afford it.'**
+  String get gangTipRolliFreeEntry;
+
+  /// No description provided for @gangTipRolliNoHours.
+  ///
+  /// In en, this message translates to:
+  /// **'No opening hours yet. I\'d ask, but I\'ve just sat down.'**
+  String get gangTipRolliNoHours;
+
+  /// No description provided for @gangTipBothLastEntrySoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Last entry in twenty minutes. For Billy that\'s a sprint.'**
+  String get gangTipBothLastEntrySoon;
+
+  /// No description provided for @gangTipBothJustOpened.
+  ///
+  /// In en, this message translates to:
+  /// **'The door is open. Billy, act employed.'**
+  String get gangTipBothJustOpened;
 }
 
 class _AppLocalizationsDelegate

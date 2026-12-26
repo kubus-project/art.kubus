@@ -13,7 +13,8 @@ import '../../support/qa_font_loader.dart';
 
 /// Words of the approved boards: the square each is set in, and its width in
 /// columns of squares with the stop and the empty column after it. N, P and l
-/// were redrawn on 22 December 2026 (N is five wide, l one), which moved eight.
+/// were redrawn on 22 December 2026 (l is one wide); on 26 December the owner
+/// settled the whole alphabet (N is four wide, f two).
 const _phoneBoards = <(String, double, int)>[
   ('Group', 10, 22),
   ('Shows', 10, 24),
@@ -21,7 +22,7 @@ const _phoneBoards = <(String, double, int)>[
   ('Reach', 10, 22),
   ('Event', 10, 20),
   ('Wallet', 10, 23),
-  ('Node', 10, 20),
+  ('Node', 10, 19),
   ('Pair', 10, 15),
   ('Works', 10, 24),
   ('Visit', 10, 17),
@@ -39,12 +40,12 @@ const _phoneBoards = <(String, double, int)>[
 ];
 
 const _desktopBoards = <(String, double, int)>[
-  ('Near', 13, 19),
+  ('Near', 13, 18),
   ('Feed', 13, 18),
   ('You', 13, 13),
   ('Hub', 13, 14),
   ('Event', 13, 20),
-  ('Node', 13, 20),
+  ('Node', 13, 19),
   ('Reach', 13, 22),
   ('Visit', 13, 17),
   ('Events', 10, 24),

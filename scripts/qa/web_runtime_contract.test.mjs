@@ -293,8 +293,8 @@ test('SSR family assets are byte-pinned and served with usable MIME, CSP, and re
     'kubus-squares.js': '6880b2cdc1fd45b552920b579a7edd6158267074eb8df2a6d7a3b77a720be5de',
     'kubus-squares-seed.js': '4a85bdc7488b925a99b2d178a4a69bb7b6118f61edd5e62e8119f7599927474c',
     'kubus-squares-data.json': 'fbf07d40c61979d7fe21e70f9370d0dca4bd204f2dccb23de3b98cf80ecf96fb',
-    'kubus-squares.woff2': 'ae5045d8c954d2473cd57bec2562cbed23eb4f8b318a2011ddf12e2ce467ddaf',
-    'kubus-squares.otf': '6db3f8976c122c8a1909d2ea85d4676e0e3b99c8caa4f78ed0f83957fd6e3953',
+    'kubus-squares.woff2': '0ff17e07c7f3038b4e23ac6c3d65857a98034a805b5d87820dae1c3861a6146f',
+    'kubus-squares.otf': 'ac7456c7a12aa6934375297ded0a723aa977aa3645bac63b9688beb2e39425d8',
   };
   for (const [name, expected] of Object.entries(hashes)) {
     const bytes = readFileSync(resolve(repoRoot, 'web', 'family', name));
@@ -900,8 +900,8 @@ test('production smoke verifies direct app entry and unknown-route status', () =
 
   // Root, /en and /sl now boot the Flutter application directly; Flutter is
   // required at the locale entries rather than being a failure signal.
-  assert.match(smoke, /\/en does not boot the Flutter application/);
-  assert.match(smoke, /\/sl does not boot the Flutter application/);
+  assert.match(smoke, /for route in app onboarding register support en sl; do[\s\S]*?flutter_shell\.mjs" "\$work_dir\/\$route\.html"/);
+  assert.match(smoke, /if root_status=.*\)" &&[\s\S]*?flutter_shell\.mjs" "\$work_dir\/root\.html"/);
   assert.doesNotMatch(smoke, /public HTML unexpectedly loads the interactive app bundle/i);
   assert.match(smoke, /__deploy_unknown_\$SOURCE_SHA/);
   assert.match(smoke, /write-out '%\{http_code\}'.* = 404/);
@@ -1026,7 +1026,7 @@ test('production deployment enforces and can roll back the canonical takeover sm
   assert.match(release, /public_takeover_url: \$\{\{ vars\.PUBLIC_TAKEOVER_URL \}\}/);
   assert.match(release, /public_takeover_missing_url: \$\{\{ vars\.PUBLIC_TAKEOVER_MISSING_URL \}\}/);
 
-  assert.match(smoke, /npx playwright install --with-deps chromium firefox/);
+  assert.match(deploy, /npx --no-install playwright install --with-deps chromium firefox[\s\S]*id: promote/);
   assert.match(smoke, /npm --prefix scripts\/qa run qa:public-takeover/);
   assert.match(
     deploy,

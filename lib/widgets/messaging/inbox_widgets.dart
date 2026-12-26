@@ -6,6 +6,7 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../inline_loading.dart';
 
@@ -190,7 +191,7 @@ class InboxRow extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: Text(
+                        child: KubusFamilyBrandText(
                           preview,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

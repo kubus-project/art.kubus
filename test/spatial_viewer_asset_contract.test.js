@@ -212,7 +212,11 @@ test('the page asks for the bundle under its content version, so an old one is n
     .slice(0, 16);
   assert.ok(read('assets', 'spatial_viewer', 'index.html').includes(`<script src="viewer.bundle.js?v=${version}"></script>`));
   // The page itself is never served from a cache without asking.
-  assert.match(read('web', '.htaccess'), /\(\^index\\\.html\$\|/);
+  const rule = read('web', '.htaccess').match(
+    /<FilesMatch "([^"]+)">\s*Header set Cache-Control "no-cache, max-age=0, must-revalidate"/,
+  );
+  assert.ok(rule, 'the revalidating cache rule exists');
+  assert.match('index.html', new RegExp(rule[1]));
 });
 
 test('CI runs both walk test files', () => {

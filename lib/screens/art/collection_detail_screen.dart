@@ -36,6 +36,7 @@ import '../../widgets/public_entity_takeover_ready.dart';
 import '../../widgets/search/kubus_search_result_list.dart';
 import '../../config/config.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 
 /// The shape of the cover on a phone and across the desktop reading columns.
 const double _phoneCover = 348 / 196;
@@ -427,7 +428,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       if (description.isNotEmpty) ...[
         // 21 px under the icons' ink: their targets reach 12 px below it.
         const SizedBox(height: KubusSpace.s21 - 12),
-        HomeReading(Text(description, style: type.body)),
+        HomeReading(KubusFamilyBrandText(description, style: type.body)),
       ],
       if (AppConfig.isFeatureEnabled('collabInvites')) ...[
         const SizedBox(height: KubusSpace.s34),

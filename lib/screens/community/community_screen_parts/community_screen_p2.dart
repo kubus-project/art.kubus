@@ -268,7 +268,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
               padding: const EdgeInsets.only(top: KubusSpacing.md),
               child: Semantics(
                 container: true,
-                child: Text(
+                child: KubusFamilyBrandText(
                   post.content,
                   // 15 under media, 17 for a post of words, as the flat post.
                   style: KubusTypography.content(
@@ -567,7 +567,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
             // Its own node, so the words follow their author.
             Semantics(
               container: true,
-              child: Text(comment.content, style: lineStyle(roles.foreground)),
+              child: KubusFamilyBrandText(
+                comment.content,
+                style: lineStyle(roles.foreground),
+              ),
             ),
             Row(
               children: [

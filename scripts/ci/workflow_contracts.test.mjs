@@ -1,3 +1,4 @@
+import './web_start.test.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
@@ -101,7 +102,91 @@ test('successful web release retains its host-side rollback command outside http
   const action = deployAction();
   assert.match(action, /\$RELEASE_ROOT\/host-scripts\/\$SOURCE_SHA\.sh/);
   assert.match(action, /chmod 700 "\$RELEASE_ROOT\/host-scripts\/\$SOURCE_SHA\.sh"/);
+  assert.match(action, /cmp -s .*host-scripts[\s\S]*INCOMING_DIR\/verified[\s\S]*Warning: kept rollback helper[\s\S]*exit 1/);
+  const heartbeat = readFileSync(resolve(repositoryRoot, 'scripts/deploy/with_web_heartbeat.sh'), 'utf8');
+  assert.match(heartbeat, /incoming-\$SOURCE_SHA-\$DEPLOY_ATTEMPT\/atomic_web_release\.sh heartbeat/);
   assert.ok(action.indexOf('host-scripts/$SOURCE_SHA.sh') < action.lastIndexOf('rm -rf "$INCOMING_DIR"'));
+});
+
+test('pre-switch cleanup runs even after cancellation, from trusted code independent of upload', () => {
+  const action = deployAction();
+  const step = action.split('id: discard_upload')[1]?.split('    - name:')[0];
+  assert.ok(step);
+  assert.match(step, /always\(\).*steps\.incoming\.outcome/);
+  assert.match(step, /continue-on-error: true/);
+  assert.match(step, /script_path: scripts\/deploy\/atomic_web_release.sh/);
+  assert.match(step, /fingerprint: .*inputs.sftp_host_fingerprint/);
+  assert.ok(step.includes('CLEANUP_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}'));
+  assert.match(action, /steps.discard_upload.outcome == 'failure'.*\n.*\n.*::warning::/);
+  assert.equal(action.match(/atomic_web_release\.sh" prepare "\$\{\{ github.run_id/g)?.length, 2);
+});
+
+test('heartbeat SSH is proved before the last head check and closed even on cancellation', () => {
+  const action = deployAction();
+  const setup = action.indexOf('open_smoke_ssh_egress.sh --agent-only');
+  assert.ok(setup > 0 && setup < action.indexOf('id: switch_current'));
+  const agent = action.split('id: heartbeat_agent')[1].split('    - name:')[0];
+  assert.match(agent, /SMOKE_EGRESS_STATE_DIR: .*runner.temp.*\/web-heartbeat/);
+  assert.ok(agent.includes('SFTP_HOST_FINGERPRINT: ${{ inputs.sftp_host_fingerprint }}'));
+  const opener = readFileSync(resolve(repositoryRoot, 'scripts/deploy/open_smoke_ssh_egress.sh'), 'utf8');
+  const proof = opener.split('== --agent-only')[1].split('fi\n')[0];
+  assert.match(proof, /ssh -n[\s\S]*StrictHostKeyChecking=yes[\s\S]*UserKnownHostsFile=.*known_hosts[\s\S]* true/);
+  const runner = readFileSync(resolve(repositoryRoot, 'scripts/deploy/with_web_heartbeat.sh'), 'utf8');
+  assert.doesNotMatch(runner, /open_smoke_ssh_egress/);
+  assert.match(runner, /RUNNER_TEMP\/web-heartbeat/);
+  const cleanup = action.split('id: production_smoke')[1].split('    - name:').find(step => step.includes('/web-heartbeat'));
+  assert.match(cleanup, /always\(\)[\s\S]*close_smoke_ssh_egress\.sh/);
+});
+
+test('post-promotion egress cleans up failed attempts and fails closed after three tries', () => {
+  const step = deployAction().split('Open verified SSH smoke egress')[1].split('    - name:')[0];
+  const script = step.replaceAll('\r\n', '\n').split('run: |\n')[1];
+  assert.ok(script);
+  const stub = `
+    sleep() { :; }
+    bash() {
+      case "$1" in
+        */open_smoke_ssh_egress.sh) printf open; [[ $attempt == "$SUCCESS_ON" ]] ;;
+        */close_smoke_ssh_egress.sh) printf close ;;
+        *) exit 99 ;;
+      esac
+    }
+  `;
+  const bash = process.env.BASH_BIN || (process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash');
+  for (const [success, status, calls] of [[2, 0, 'opencloseopen'], [4, 1, 'opencloseopencloseopenclose']]) {
+    const result = spawnSync(bash, ['--noprofile', '--norc', '-e', '-c', stub + script], {
+      env: { ...process.env, SUCCESS_ON: String(success) }, encoding: 'utf8',
+    });
+    assert.equal(result.status, status, result.stderr);
+    assert.equal(result.stdout, calls);
+  }
+});
+
+test('the promoting job renews its own lease throughout smoke and live verification', () => {
+  const action = deployAction();
+  for (const [id, scripts] of [
+    ['development_smoke', 'smoke_development_web.sh'],
+    ['production_smoke', 'smoke_production_web.sh scripts/deploy/verify_live_web.sh'],
+  ]) {
+    const step = action.split('id: ' + id)[1].split('    - name:')[0];
+    assert.ok(step.includes('with_web_heartbeat.sh scripts/deploy/' + scripts));
+    assert.doesNotMatch(step, /SFTP_PRIVATE_KEY/);
+    assert.ok(step.includes('${{ github.run_id }}-${{ github.run_attempt }}'));
+  }
+});
+
+test('smoke limits shell, takeover and SEO reads including response bodies', () => {
+  const source = file => readFileSync(resolve(repositoryRoot, 'scripts', file), 'utf8');
+  for (const file of ['deploy/smoke_production_web.sh', 'deploy/smoke_development_web.sh']) {
+    const calls = source(file).split('\n').filter(line => /\bcurl /.test(line) && !line.trim().startsWith('#'));
+    assert.ok(calls.length > 0 && calls.every(line => /--max-time [1-9]/.test(line)), file);
+  }
+  assert.match(source('deploy/verify_live_web.sh'), /curl .*--max-time [1-9]/);
+  for (const file of ['qa/public_flutter_takeover_smoke.mjs', 'qa/production_seo_contract.mjs']) {
+    const client = source(file);
+    assert.ok(client.includes('AbortSignal.timeout('), file);
+    assert.ok(client.includes('timeout: TIMEOUT_MS'), file);
+  }
 });
 
 test('Netcup artifact serves raw WebAssembly without precompressed rewrite companions', () => {
@@ -1246,4 +1331,59 @@ test('a release tag must name the app version it builds', () => {
   };
   for (const tag of ['v0.8.10', 'v0.8.10.1', 'v0.8.10-rc.1', 'v0.8.10-alpha']) assert.ok(accepts(tag), tag);
   for (const tag of ['v0.8.1', 'v0.8.9', 'v0.8.100', 'v0.8.10rc', 'v0.8.10.', 'v0.8.10-']) assert.ok(!accepts(tag), tag);
+});
+
+test('production browsers verify the same sealed artifact in parallel before protected promotion', () => {
+  const artifact = workflow('web-artifact.yml');
+  const gate = jobBlock(artifact, 'browsers');
+  assert.match(gate, /needs: build/);
+  assert.match(gate, /inputs\.deployment_environment == 'production'.*chromium.*firefox.*webkit/);
+  assert.match(gate, /actions\/download-artifact@[\s\S]*needs\.build\.outputs\.artifact_name[\s\S]*sha256sum -c SHA256SUMS/);
+  assert.match(gate, /QA_BROWSERS:.*matrix\.browser/);
+  assert.match(gate, /actions\/cache@/);
+  assert.match(gate, /document_title_browser_qa\.mjs/);
+  assert.match(workflow('release-production.yml'), /needs: \[source, build\][\s\S]*name: production-web/);
+  assert.match(artifact, /browser_set:[\s\S]*?default: chromium/);
+  const title = readFileSync(resolve(repositoryRoot, 'scripts/qa/document_title_browser_qa.mjs'), 'utf8');
+  assert.match(title, /chromium, firefox, webkit/);
+  assert.doesNotMatch(title, /firefox : chromium/);
+  for (const file of ['web_runtime_smoke', 'document_title_browser_qa']) {
+    assert.match(readFileSync(resolve(repositoryRoot, 'scripts/qa/' + file + '.mjs'), 'utf8'), /await waitForUsableFrame\(page\)/);
+  }
+});
+
+test('both head checks reject superseded runs, interrupted promotions recover and success has live hashes', () => {
+  const action = deployAction();
+  assert.match(action, /source_current[\s\S]*check_web_head\.sh[\s\S]*prepare_production[\s\S]*check_web_head\.sh[\s\S]*id: promote/);
+  const check = readFileSync(resolve(repositoryRoot, 'scripts/deploy/check_web_head.sh'), 'utf8');
+  assert.match(check, /Superseded[\s\S]*GITHUB_STEP_SUMMARY[\s\S]*exit 1/);
+  assert.match(action, /finalize[\s\S]*failure\(\) \|\| cancelled\(\)[\s\S]*atomic_web_release\.sh" recover/);
+  assert.match(action, /verify_live_web\.sh[\s\S]*finalize[\s\S]*GITHUB_STEP_SUMMARY/);
+  assert.match(action, /EXPECT_PUBLIC_FLUTTER_TAKEOVER: ['"]true['"]/);
+});
+
+test('only finalized production checks public delivery and a mismatch cannot cause rollback', () => {
+  const action = deployAction();
+  assert.match(action, /verify_live_web\.sh[\s\S]*id: finalize[\s\S]*steps\.finalize\.outcome == 'success'[\s\S]*sudo sed .*kubus-origin.*\/etc\/hosts[\s\S]*verify_live_web\.sh public/);
+  assert.match(action.split('id: rollback')[1].split('uses:')[0], /steps\.finalize\.outcome != 'success'/);
+  assert.match(action, /always\(\).*production_smoke\.outcome[\s\S]*production-receipt\.md/);
+  assert.doesNotMatch(action, /^\s+cmp (?!-s)/m);
+});
+
+test('production installs and launches both takeover browsers before promotion only', () => {
+  const [before, after] = deployAction().split('id: promote');
+  const smoke = readFileSync(resolve(repositoryRoot, 'scripts/deploy/smoke_production_web.sh'), 'utf8');
+  assert.match(before, /npm ci[\s\S]*playwright install --with-deps chromium firefox[\s\S]*chromium, firefox[\s\S]*await .*\.launch\([\s\S]*await .*\.close\(/);
+  assert.doesNotMatch(after + smoke, /playwright install|npm .*?\bci\b/);
+  assert.match(smoke, /run qa:public-takeover/);
+});
+
+test('production allows the full sequential takeover, SEO and deployment budgets', () => {
+  const smoke = readFileSync(resolve(repositoryRoot, 'scripts/deploy/smoke_production_web.sh'), 'utf8');
+  const minutes = Number(smoke.match(/(\d+)m node scripts\/qa\/production_seo_contract/)[1]);
+  assert.ok(minutes * 60 > 24 * 25);
+  const job = Number(workflow('release-production.yml').split('\n  deploy:')[1].match(/timeout-minutes: (\d+)/)[1]);
+  const takeover = Number(smoke.match(/(\d+)m npm .*qa:public-takeover/)[1]);
+  assert.ok(takeover * 60 >= 6 * 60 + 12 * 30 + 12 * 30 + 4 * 30 + 4 * 90 + 2 * 180 + 120);
+  assert.ok(job >= 17 + 4 + 80 + 7 + 6 * 4 + 6 + takeover + minutes + 4 * 4 + 3 + 15);
 });

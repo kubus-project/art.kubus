@@ -1,6 +1,5 @@
 // NOTE: use_build_context_synchronously lint handled per-instance; avoid file-level ignore
 
-import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 // NOTE: use_build_context_synchronously lint handled per-instance; avoid file-level ignore
 import 'dart:async';
@@ -9,7 +8,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
-import 'package:art_kubus/utils/kubus_family_tokens.dart' show KubusSpace;
+import 'package:art_kubus/utils/kubus_family_tokens.dart'
+    show KubusFamilyColors, KubusFamilyType, KubusSpace;
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import '../../widgets/community/community_post_media_carousel.dart';
 import '../../widgets/community/community_post_token_chip.dart';
@@ -23,6 +23,7 @@ import '../../widgets/home/home_following_section.dart';
 import '../../widgets/home/home_parts.dart' show HomeMessage;
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/keyboard_inset_padding.dart';
 import '../../widgets/common/kubus_flat_link.dart';
 import '../../widgets/common/kubus_flat_tap.dart';
@@ -118,9 +119,14 @@ import '../../widgets/search/kubus_search_controller.dart';
 import '../../widgets/search/kubus_search_result.dart';
 import '../../widgets/search/kubus_general_search.dart' as kubus_search;
 import '../home_updates_screen.dart';
-import '../../widgets/common/kubus_focus_ring.dart';
 import '../../widgets/common/kubus_reading_order.dart';
 import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/common/kubus_problem_line.dart';
+import '../../widgets/common/kubus_send_hold.dart';
+import '../../widgets/common/kubus_title_ramp.dart' show KubusSlant;
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/creator/flat/creator_fields.dart';
 
 part 'community_screen_parts/community_screen_p1.dart';
 part 'community_screen_parts/community_screen_p2.dart';
@@ -129,6 +135,103 @@ part 'community_screen_parts/community_screen_p4.dart';
 part 'community_screen_parts/community_screen_p5.dart';
 
 enum CommunityFeedType { following, discover }
+
+typedef _CommunityPostComposerBuilder = Widget Function(
+  BuildContext context,
+  _CommunityPostComposerDraft draft,
+  StateSetter setPageState,
+);
+
+/// A page-owned snapshot and its editor resources live for the open composer
+/// route, independent of which shell frame presents that route.
+class _CommunityPostComposerDraft {
+  _CommunityPostComposerDraft({
+    required String initialBody,
+    required CommunityPostDraft initialDetails,
+  })  : details = initialDetails.copyWith(),
+        bodyController = TextEditingController(text: initialBody),
+        tagController = TextEditingController(),
+        mentionController = TextEditingController(),
+        media = CommunityComposerMediaController(
+          maxItems: communityComposerMaxMediaItems(),
+        );
+
+  CommunityPostDraft details;
+  final TextEditingController bodyController;
+  final TextEditingController tagController;
+  final TextEditingController mentionController;
+  final CommunityComposerMediaController media;
+  bool isPosting = false;
+  bool isSubmitting = false;
+  String? failureMessage;
+
+  /// Empties the page at once when its account's session ends. The page itself
+  /// closes when the next profile is known, which can take a while.
+  void clearForAccountChange() {
+    details = CommunityPostDraft();
+    bodyController.clear();
+    tagController.clear();
+    mentionController.clear();
+    media.clear(accountChanged: true);
+    isPosting = false;
+    isSubmitting = false;
+    failureMessage = null;
+  }
+
+  void dispose() {
+    bodyController.dispose();
+    tagController.dispose();
+    mentionController.dispose();
+    media.dispose();
+  }
+}
+
+class _CommunityPostComposerPage extends StatefulWidget {
+  const _CommunityPostComposerPage({
+    super.key,
+    required this.initialBody,
+    required this.initialDetails,
+    required this.builder,
+  });
+
+  final String initialBody;
+  final CommunityPostDraft initialDetails;
+  final _CommunityPostComposerBuilder builder;
+
+  @override
+  State<_CommunityPostComposerPage> createState() =>
+      _CommunityPostComposerPageState();
+}
+
+class _CommunityPostComposerPageState
+    extends State<_CommunityPostComposerPage> {
+  late final _CommunityPostComposerDraft _draft = _CommunityPostComposerDraft(
+    initialBody: widget.initialBody,
+    initialDetails: widget.initialDetails,
+  );
+  late final VoidCallback _stopAccountReset;
+
+  @override
+  void initState() {
+    super.initState();
+    _stopAccountReset =
+        context.read<CommunityHubProvider>().listenForAccountReset(() {
+      _draft.clearForAccountChange();
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _stopAccountReset();
+    _draft.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, _draft, setState);
+}
 
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
@@ -233,16 +336,6 @@ class _CommunityScreenState extends State<CommunityScreen>
   // Keep ids of posts we just created locally to suppress duplicate socket echoes
   final Set<String> _recentlyCreatedPostIds = <String>{};
 
-  // New post state
-  final TextEditingController _newPostController = TextEditingController();
-  TextEditingController? _composerTagController;
-  TextEditingController? _composerMentionController;
-  bool _isPostingNew = false;
-  bool _composerSubmitting = false;
-  final CommunityComposerMediaController _composerMedia =
-      CommunityComposerMediaController(
-    maxItems: communityComposerMaxMediaItems(),
-  );
   AppRefreshProvider? _appRefreshProvider;
   int _lastCommunityRefreshVersion = 0;
   int _lastGlobalRefreshVersion = 0;
@@ -277,12 +370,6 @@ class _CommunityScreenState extends State<CommunityScreen>
       _recentlyCreatedPostIds.clear();
       _groupSearchDebounce?.cancel();
       _groupSearchController.clear();
-      _newPostController.clear();
-      _isPostingNew = false;
-      _composerSubmitting = false;
-      _composerTagController?.clear();
-      _composerMentionController?.clear();
-      _composerMedia.clear(accountChanged: true);
       _groupActionsInFlight.clear();
       _deleteDialogOpenPostIds.clear();
       _deleteInFlightPostIds.clear();
@@ -474,7 +561,6 @@ class _CommunityScreenState extends State<CommunityScreen>
       // Provider may not be available during dispose
     }
 
-    _composerMedia.dispose();
     try {
       Provider.of<NotificationProvider>(
         context,
@@ -497,8 +583,6 @@ class _CommunityScreenState extends State<CommunityScreen>
     _communitySearchController
       ..removeListener(_handleCommunitySearchControllerChanged)
       ..dispose();
-    _composerTagController?.dispose();
-    _composerMentionController?.dispose();
     for (final controller in _inlineCommentControllers.values) {
       controller.dispose();
     }
@@ -618,6 +702,4 @@ class _CommunityScreenState extends State<CommunityScreen>
     final query = _communitySearchQuery.toLowerCase();
     return query.startsWith('#') ? query.substring(1) : query;
   }
-
-  bool get _hasSelectedMedia => _composerMedia.isNotEmpty;
 }

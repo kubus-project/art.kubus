@@ -16,6 +16,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../utils/share_deep_link_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../common/kubus_cube.dart';
+import '../common/kubus_family_brand.dart';
 import '../common/kubus_pressable.dart';
 import 'home_flow.dart';
 import 'home_following_section.dart';
@@ -863,8 +864,9 @@ class _HomeFeedState extends State<HomeFeed> {
                           aspectRatio: 1,
                           child: HomePhoto(post.imageUrl),
                         ),
-                      Text(post.authorName, style: type.rowTitle),
-                      Text(post.content, style: type.body),
+                      KubusFamilyBrandText(post.authorName,
+                          style: type.rowTitle),
+                      KubusFamilyBrandText(post.content, style: type.body),
                     ],
                   ),
                 ),

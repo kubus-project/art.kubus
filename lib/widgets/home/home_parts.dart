@@ -457,9 +457,10 @@ class HomeRow extends StatelessWidget {
             ),
           );
         }
-        final label =
-            Text(entry.title, style: type.body.copyWith(height: 21 / 17));
-        final note = Text(entry.detail ?? '', style: type.small);
+        final label = KubusFamilyBrandText(entry.title,
+            style: type.body.copyWith(height: 21 / 17));
+        final note =
+            KubusFamilyBrandText(entry.detail ?? '', style: type.small);
         final flush = !inset && entry.photo == null && entry.glyph == null;
         return KubusPressable(
             key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
@@ -604,9 +605,9 @@ class _HomeGalleryState extends State<HomeGallery> {
                                 )
                               : item.photo ?? const HomePhoto(null)),
                       const SizedBox(height: KubusSpace.s8),
-                      Text(item.title, style: type.smallStrong),
+                      KubusFamilyBrandText(item.title, style: type.smallStrong),
                       if (item.detail != null)
-                        Text(item.detail!, style: type.small)
+                        KubusFamilyBrandText(item.detail!, style: type.small)
                     ]))
         ]),
     ]);
@@ -859,17 +860,18 @@ class HomeNear extends StatelessWidget {
                   (item.photo is HomePhoto &&
                       (item.photo! as HomePhoto).isBlank))
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(item.title, style: type.rowTitle),
+                  KubusFamilyBrandText(item.title, style: type.rowTitle),
                   if (item.detail != null)
-                    Text(item.detail!, style: type.small),
+                    KubusFamilyBrandText(item.detail!, style: type.small),
                 ])
               else ...[
                 AspectRatio(
                     aspectRatio: 209 / 260,
                     child: item.photo ?? const HomePhoto(null)),
                 const SizedBox(height: KubusSpace.s8),
-                Text(item.title, style: type.rowTitle),
-                if (item.detail != null) Text(item.detail!, style: type.small)
+                KubusFamilyBrandText(item.title, style: type.rowTitle),
+                if (item.detail != null)
+                  KubusFamilyBrandText(item.detail!, style: type.small)
               ]
             ])));
 

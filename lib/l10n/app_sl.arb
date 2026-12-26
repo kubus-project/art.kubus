@@ -2908,6 +2908,7 @@
   },
   "connectWalletWalletConnectConnectionErrorToast": "Napaka pri povezavi. Poskusi znova.",
   "connectWalletWalletConnectWaitingApprovalToast": "Čakam na potrditev v zunanji denarnici…",
+  "walletReloadRequired": "Na voljo je novejša različica. Za nadaljevanje osveži stran.",
   "connectWalletWalletConnectFailedToast": "Povezava z zunanjo denarnico ni uspela",
   "walletHomeTitle": "Denarnica",
   "walletHomeLoadingLabel": "Nalaganje denarnice…",
@@ -4203,6 +4204,9 @@
   "communityPopularTagsTitle": "Priljubljene oznake",
   "communitySuggestionsTitle": "Predlogi",
   "communityComposerTitle": "Sestavi",
+  "communityComposerTextLabel": "Tvoja objava",
+  "communityComposerPageTitle": "Objava",
+  "communityComposerSendFailedInline": "Objave ni mogoče poslati. Osnutek je še tu.",
   "communityComposerTextHint": "Deli, kaj ustvarjaš, odkrivaš ali na čem delaš…",
   "communityComposerTagsLabel": "Oznake",
   "communityComposerTagsHint": "Dodaj temo (npr. kub8, prostorsko)",
@@ -4222,7 +4226,7 @@
     }
   },
   "communityComposerCurrentLocationLabel": "Trenutna lokacija",
-  "communityComposerTargetGroupLabel": "Ciljna skupina",
+  "communityComposerTargetGroupLabel": "Objavi v skupini",
   "communityComposerGroupOptionalHelper": "Neobvezno • Pridruži se skupini za dostop do kuratorskih klepetov.",
   "communityComposerPostingInGroupHelper": "Objavljaš v {groupName}. Tapni za spremembo ali odstranitev.",
   "@communityComposerPostingInGroupHelper": {
@@ -4257,6 +4261,7 @@
   "communityComposerCategoryEventLabel": "Dogodek",
   "communityComposerCategoryEventDescription": "Napovej dogodek ali srečanje",
   "communityComposerCategoryQuestionLabel": "Vprašanje",
+  "communityComposerKindLabel": "Vrsta",
   "communityComposerCategoryQuestionDescription": "Vprašaj skupnost",
   "communityGroupFeedEmptyTitle": "Še ni objav v tej skupini",
   "communityGroupFeedEmptyDescription": "Bodi prvi, ki začne pogovor.",
@@ -4333,11 +4338,11 @@
   "@communityUploadRateLimitedGeneric": {
     "description": "0.8.2 community media"
   },
-  "communityComposerMediaAddPhotos": "Dodaj fotografije",
+  "communityComposerMediaAddPhotos": "Fotografije",
   "@communityComposerMediaAddPhotos": {
     "description": "0.8.2 community media"
   },
-  "communityComposerMediaAddVideo": "Dodaj video",
+  "communityComposerMediaAddVideo": "Video",
   "@communityComposerMediaAddVideo": {
     "description": "0.8.2 community media"
   },
@@ -4963,6 +4968,7 @@
   "securityHubPrfNotSupported": "PRF ni podprt",
   "securityHubRecoveryMaterialEncrypted": "Obnovitveni podatki so šifrirani",
   "securityHubNoEncryptedRecoveryMaterial": "Ni šifriranih obnovitvenih podatkov",
+  "securityHubWalletRecoveryPasskeyUnfinished": "Ta ključ ni bil dokončan in ne more odpreti varnostne kopije.",
   "securityHubSignInRecoverySeparate": "Prijava in obnova denarnice se upravljata ločeno",
   "securityHubPrfUnsupportedBrowser": "Ta brskalnik ne podpira PRF za obnovo denarnice.",
   "securityHubThisDeviceCanSign": "Ta naprava lahko podpisuje dejanja z denarnico.",
@@ -5262,7 +5268,7 @@
     }
   },
   "communitySubjectSelectTitle": "Poveži predmet",
-  "communitySubjectSelectPrompt": "Izberi, na kaj se objava nanaša",
+  "communitySubjectSelectPrompt": "Poveži vsebino",
   "communitySubjectRemoveTooltip": "Odstrani predmet",
   "communitySubjectNoneLabel": "Brez predmeta",
   "communitySubjectPickerTitle": "Izberi predmet",
@@ -10125,5 +10131,25 @@
   },
   "accountTermsTerms": "Pogoje uporabe",
   "accountTermsPrivacy": "Politiko zasebnosti",
-  "introActionBeforeMethod": "Tvoje dejanje te počaka. Nadaljuje se, ko imaš račun."
+  "introActionBeforeMethod": "Tvoje dejanje te počaka. Nadaljuje se, ko imaš račun.",
+  "gangTipBillyClosedMonday": "",
+  "@gangTipBillyClosedMonday": {"description": "Intentionally unused until a native Slovene speaker approves the line; Slovene shows the recorded fact without a joke."},
+  "gangTipBillyHasLift": "",
+  "@gangTipBillyHasLift": {"description": "Intentionally unused until a native Slovene speaker approves the line; Slovene shows the recorded fact without a joke."},
+  "gangTipBillyOpen": "",
+  "@gangTipBillyOpen": {"description": "Intentionally unused until a native Slovene speaker approves the line; Slovene shows the recorded fact without a joke."},
+  "gangTipBillyNoHours": "",
+  "@gangTipBillyNoHours": {"description": "Intentionally unused until a native Slovene speaker approves the line; Slovene shows the recorded fact without a joke."},
+  "gangTipRolliOpenMonday": "",
+  "@gangTipRolliOpenMonday": {"description": "Intentionally unused until a native Slovene speaker approves the line; Slovene shows the recorded fact without a joke."},
+  "gangTipRolliClosed": "",
+  "@gangTipRolliClosed": {"description": "Intentionally unused until a native Slovene speaker approves the line; Slovene shows the recorded fact without a joke."},
+  "gangTipRolliFreeEntry": "",
+  "@gangTipRolliFreeEntry": {"description": "Intentionally unused until a native Slovene speaker approves the line; Slovene shows the recorded fact without a joke."},
+  "gangTipRolliNoHours": "",
+  "@gangTipRolliNoHours": {"description": "Intentionally unused until a native Slovene speaker approves the line; Slovene shows the recorded fact without a joke."},
+  "gangTipBothLastEntrySoon": "",
+  "@gangTipBothLastEntrySoon": {"description": "Intentionally unused until a native Slovene speaker approves the line; Slovene shows the recorded fact without a joke."},
+  "gangTipBothJustOpened": "",
+  "@gangTipBothJustOpened": {"description": "Intentionally unused until a native Slovene speaker approves the line; Slovene shows the recorded fact without a joke."}
 }

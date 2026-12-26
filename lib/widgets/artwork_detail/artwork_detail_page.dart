@@ -86,6 +86,7 @@ import '../spatial/prepared_scan_line.dart';
 import '../spatial/walk/walk_around_mount.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../creator/flat/creator_fields.dart';
+import '../common/kubus_family_brand.dart';
 
 part 'composition.dart';
 part 'conversation.dart';

@@ -6,7 +6,7 @@ const source = path.resolve(
   'G:/WorkingDATA/art.kubus/kubus_documents_and_content/03-social/2026-12-21-review/desk/production/cast/billy-20261223/cast.cjs',
 );
 // cast.cjs imports the read-only shared/kit.js, shared/pad.js and shared/nera.js.
-const { make } = require(source);
+const { make, C } = require(source);
 const output = path.resolve(__dirname, '..', 'assets', 'gang');
 
 const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
@@ -76,6 +76,25 @@ function png(sprite, scale) {
   ]);
 }
 
+// The approved study's half-closed eyes (delight-3 src/sprites.cjs): one heavy
+// upper lid across each eye of the sitting cats.
+function lid(sprite, eye) {
+  const ink = '#11181b';
+  const at = (x, y) => sprite.c[y * sprite.w + x];
+  const first = sprite.c.indexOf(eye);
+  if (first < 0) throw new Error(`No eye ${eye} in the drawing`);
+  const top = Math.floor(first / sprite.w);
+  const colors = sprite.c.slice();
+  for (let x = 0; x < sprite.w; x += 1) {
+    let hit = false;
+    for (let y = top; y < top + 3; y += 1) {
+      hit = hit || [x, x - 1, x + 1].some((column) => at(column, y) === eye);
+    }
+    if (hit) colors[top * sprite.w + x] = ink;
+  }
+  return { ...sprite, c: colors };
+}
+
 // The slow blink: the same sitting drawing, its eyes closed to one lid line.
 function blink(sprite) {
   const eye = '#c3d84a';
@@ -99,7 +118,14 @@ function blink(sprite) {
 }
 
 const sit = make.kiwi('sit', false);
-const poses = { 'kiwi-sit': sit, 'kiwi-blink': blink(sit) };
+const poses = {
+  // Billy misses the back left leg, Rolli the back right one. Never mirrored.
+  // Their feet cells (ax, ay) are in gang_presence.dart.
+  'billy-sit': lid(make.billy('sit'), C.billy.eye),
+  'rolli-sit': lid(make.rolli('sit'), C.rolli.eye),
+  'kiwi-sit': sit,
+  'kiwi-blink': blink(sit),
+};
 
 for (const [name, sprite] of Object.entries(poses)) {
   if (!Number.isInteger(sprite.w) || !Number.isInteger(sprite.h) ||

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import 'detail_shell_tokens.dart';
+import '../common/kubus_family_brand.dart';
 
 /// Editorial body text for detail screens that clamps long descriptions and
 /// lets the reader expand them in place.
@@ -54,7 +55,8 @@ class _ExpandableDetailTextState extends State<ExpandableDetailText> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final painter = TextPainter(
-          text: TextSpan(text: widget.text, style: style),
+          // The same letters as drawn below: bold italic ones are wider.
+          text: KubusFamilyBrandText.span(widget.text, style: style),
           textDirection: Directionality.of(context),
           textScaler: MediaQuery.textScalerOf(context),
           maxLines: widget.collapsedMaxLines,
@@ -63,10 +65,11 @@ class _ExpandableDetailTextState extends State<ExpandableDetailText> {
         painter.dispose();
 
         if (!overflows) {
-          return Text(widget.text, style: style, textAlign: widget.textAlign);
+          return KubusFamilyBrandText(widget.text,
+              style: style, textAlign: widget.textAlign);
         }
 
-        Widget body = Text(
+        Widget body = KubusFamilyBrandText(
           widget.text,
           style: style,
           textAlign: widget.textAlign,

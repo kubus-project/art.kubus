@@ -76,16 +76,14 @@ void main() {
         2,
         'toast tone: the notice maps this background to its error square'
       ),
-      'lib/screens/desktop/community/desktop_community_screen_parts/desktop_community_screen_p4.dart':
-          (1, 'character count over the limit'),
       'lib/screens/desktop/community/desktop_community_screen_parts/desktop_community_screen_p5.dart':
           (
-        4,
-        'toast tone: the notice maps this background to its error square; character count over the limit'
+        1,
+        'toast tone: the notice maps this background to its error square'
       ),
       'lib/screens/desktop/community/desktop_community_screen_parts/desktop_community_screen_p6.dart':
           (
-        3,
+        1,
         'toast tone: the notice maps this background to its error square'
       ),
       'lib/screens/events/exhibition_creator_screen.dart': (

@@ -8,6 +8,7 @@ import '../../models/user.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_count_format.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_family_brand.dart';
 import '../../utils/profile_handle.dart';
 import '../avatar_widget.dart';
 import '../common/kubus_icon.dart';
@@ -310,7 +311,7 @@ class ProfileFactsIdentity extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (hasWords) const SizedBox(height: KubusSpace.s21),
-        if (bio.isNotEmpty) Text(bio, style: type.lede),
+        if (bio.isNotEmpty) KubusFamilyBrandText(bio, style: type.lede),
         if (hasFields) ...[
           if (bio.isNotEmpty) const SizedBox(height: KubusSpace.s13),
           ProfilePracticeFacts(

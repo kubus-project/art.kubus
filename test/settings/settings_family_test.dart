@@ -23,9 +23,9 @@ void main() {
       final first = t.getRect(by('settings_row_profile'));
       final last = t.getRect(by('settings_row_exit'));
       expect(first.left, 21);
-      expect(first.top, closeTo(language == 'en' ? 284 : 313, .01));
+      expect(first.top, closeTo(language == 'en' ? 284 : 308, .01));
       expect(first.height, 48);
-      expect(last.bottom, closeTo(language == 'en' ? 702 : 731, .01));
+      expect(last.bottom, closeTo(language == 'en' ? 702 : 726, .01));
       expect(
           t.getTopLeft(by('settings_row_looks')).dy -
               t.getBottomLeft(by('settings_tile_account_management')).dy,

@@ -67,7 +67,7 @@ function headerControl(locale, mode) {
 }
 
 // The visible text of an element, including the wordmark element inside the app link.
-const labelText = (node) => [node.textContent, ...node.children.map(labelText)].join('');
+const labelText = (node) => node.nodeType === 3 ? node.textContent : node.children.map(labelText).join('');
 
 // A small DOM: tree, attributes, dataset, events, and the selector forms the takeover script uses
 // (an optional tag followed by [attr] / [attr="v"] / [attr*="v"] clauses). Anything else throws,
@@ -110,10 +110,11 @@ function detach(node) {
 class FakeElement {
   constructor(tagName) {
     this.localName = tagName.toLowerCase();
+    this.nodeType = this.localName === '#text' ? 3 : 1;
     this.attributes = new Map();
     this.children = [];
     this.parentNode = null;
-    this.textContent = '';
+    this._textContent = '';
     this.style = {};
     this.listeners = new Map();
     this.classes = new Set();
@@ -156,6 +157,18 @@ class FakeElement {
   set disabled(value) { if (value) this.attributes.set('disabled', ''); else this.attributes.delete('disabled'); }
   get src() { return this.getAttribute('src') || ''; }
   get firstChild() { return this.children[0] || null; }
+  get textContent() {
+    return this.nodeType === 3 ? this._textContent : this.children.map((child) => child.textContent).join('');
+  }
+  set textContent(value) {
+    const text = String(value ?? '');
+    if (this.nodeType === 3) {
+      this._textContent = text;
+      return;
+    }
+    while (this.children.length) this.removeChild(this.children[0]);
+    if (text) this.appendChild(new FakeElement('#text').withText(text));
+  }
   get nextSibling() {
     if (!this.parentNode) return null;
     const siblings = this.parentNode.children;
@@ -176,6 +189,11 @@ class FakeElement {
   }
 
   appendChild(node) { return this.insertBefore(node, null); }
+  replaceChildren(...nodes) {
+    while (this.children.length) this.removeChild(this.children[0]);
+    nodes.forEach((node) => this.appendChild(node));
+  }
+  withText(value) { this._textContent = String(value); return this; }
   remove() { detach(this); }
 
   querySelector(selector) {
@@ -376,8 +394,17 @@ function buildPage(locale = 'en', options = {}) {
   const header = options.header !== false ? element('header') : null;
   if (header) publicDocument.appendChild(header);
   // The header control of a takeover page (ruling 52): 'new' is the backend markup of ruling 60, 'old' the markup from before.
-  const control = options.control && header ? headerControl(locale, options.control) : null;
+  const controlMode = options.control === undefined ? 'new' : options.control;
+  const control = controlMode && header ? headerControl(locale, controlMode) : null;
   if (control) header.appendChild(control);
+  const recordLink = options.recordLink ? element('a', {
+    href: APP_ADDRESS[locale],
+    'data-kubus-app-link': '',
+    'data-kubus-kind': options.recordKind || 'Artwork',
+    'data-kubus-id': options.recordId || 'art-1',
+  }) : null;
+  if (recordLink) recordLink.appendChild(textNode('Open this record'));
+  if (recordLink) publicDocument.appendChild(recordLink);
   const statusMode = options.status || 'current';
   if (statusMode === 'current') publicDocument.appendChild(backendStatus(locale, { appHref: options.appHref }));
   if (statusMode === 'entity') {
@@ -390,11 +417,16 @@ function buildPage(locale = 'en', options = {}) {
   const textWrites = [];
   if (options.trackMessageWrites) {
     const message = publicDocument.querySelector('[data-kubus-takeover-message]');
-    let value = message.textContent;
+    const textContent = Object.getOwnPropertyDescriptor(FakeElement.prototype, 'textContent');
     Object.defineProperty(message, 'textContent', {
-      get: () => value,
-      set: (next) => { textWrites.push(next); value = next; },
+      get: () => textContent.get.call(message),
+      set: (next) => { textWrites.push(next); textContent.set.call(message, next); },
     });
+    const replaceChildren = message.replaceChildren.bind(message);
+    message.replaceChildren = (...nodes) => {
+      replaceChildren(...nodes);
+      textWrites.push(message.textContent);
+    };
   }
 
   const host = element('div', {
@@ -441,6 +473,7 @@ function buildPage(locale = 'en', options = {}) {
     },
     open: () => { navigations += 1; },
     performance: {
+      now: () => currentTime,
       mark: (name) => marks.push(name),
       getEntriesByType: (type) => (type === 'resource' ? resourceEntries : []),
     },
@@ -465,7 +498,8 @@ function buildPage(locale = 'en', options = {}) {
     URL,
   };
   global.globalThis = global;
-  if (options.capable) html.classes.add('kubus-takeover-capable');
+  if (options.capable !== false) html.classes.add('kubus-takeover-capable');
+  if (options.autoStart) html.classes.add('kubus-takeover-auto-start');
   vm.runInNewContext(fs.readFileSync(TAKEOVER_JS, 'utf8'), global, { filename: TAKEOVER_JS });
 
   const advance = (duration) => {
@@ -490,12 +524,15 @@ function buildPage(locale = 'en', options = {}) {
     publicDocument,
     bootstrapScript,
     control,
+    recordLink,
+    timers,
     marks,
     textWrites,
     classes: html.classes,
     advance,
     dispatchEntity: (detail) => global.dispatchEvent(new global.CustomEvent('kubus:public-entity-ready', { detail })),
     fireDocumentEvent: (name) => doc.fire(name),
+    tap: (target = control) => target.dispatch('click'),
     get reloadCount() { return reloadCount; },
     // Navigations the script itself asked for (location.assign); a browser navigation is an event that stays unprevented.
     get navigations() { return navigations; },
@@ -515,20 +552,104 @@ const bootstrapEntry = (responseStatus) => ({
   responseStatus,
 });
 
-test('the section is visible at once in the loading state, with no 500 ms wait', () => {
+test('a public entity page is silent at rest and leaves its document and app host untouched', () => {
   const page = buildPage('en');
-  assert.equal(page.status.hidden, false);
-  assert.equal(page.status.dataset.state, 'loading');
+  assert.equal(page.status.hidden, true);
+  assert.equal(page.status.dataset.state, 'pending');
   assert.equal(page.message.textContent, COPY.en.loading);
-  assert.equal(page.refreshButton.getAttribute('hidden'), null);
   page.advance(0);
-  assert.equal(page.status.dataset.state, 'loading');
+  page.advance(150000);
+  assert.equal(page.status.hidden, true, 'no timer later reveals a panel');
+  assert.equal(page.status.dataset.state, 'pending');
+  assert.equal(page.host.style.opacity, undefined, 'the app host is not changed before a tap');
+  assert.equal(page.host.inert, false, 'the app host is not disabled before a tap');
+  assert.equal(page.publicDocument.inert, false, 'the server page remains interactive');
+  assert.equal(page.publicDocument.getAttribute('aria-hidden'), null, 'the server page is not hidden');
+  assert.equal(page.timers.size, 0, 'there is no slow-state or engine timer at rest');
   assert.equal(page.classes.has('kubus-takeover-active'), false);
-  assert.equal(page.marks.includes('public_ssr_visible'), true);
+  assert.equal(page.marks.includes('public_ssr_visible'), false);
+});
+
+test('a tap starts the one wish, reveals the opening panel without shifting its reserved band, and starts the slow clock at the tap', () => {
+  const page = buildPage('en', { control: 'new', status: 'entity', trackMessageWrites: true });
+  page.advance(30000);
+  const starts = [];
+  page.global.kubusPublicTakeover.registerStartNow(() => starts.push('start'));
+  const event = page.tap();
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(labelText(page.control), OPENING.en);
+  assert.equal(page.control.getAttribute('data-state'), 'opening');
+  assert.equal(page.control.getAttribute('aria-busy'), null, 'a text-only control needs no busy marker');
+  assert.equal(page.status.hidden, false);
+  assert.equal(page.status.dataset.state, 'opening');
+  assert.equal(labelText(page.message), OPENING.en);
+  assert.deepEqual(page.textWrites, [OPENING.en], 'the live region announces the opening once');
+  assert.equal(starts.length, 1);
+  page.advance(7999);
+  assert.equal(page.status.dataset.state, 'opening');
+  page.advance(1);
+  assert.equal(page.status.dataset.state, 'slow');
+  assert.equal(labelText(page.message), OPENING.en, 'the slow state does not repeat the live announcement');
+});
+
+test('the 150-second engine budget is measured from the tap even while its start hook is still owed', () => {
+  const page = buildPage('en');
+  assert.equal(page.global.kubusPublicTakeover.engineStartRemainingMs(), 150000);
+  page.tap();
+  page.advance(30000);
+  assert.equal(page.global.kubusPublicTakeover.engineStartRemainingMs(), 120000);
+  const starts = [];
+  page.global.kubusPublicTakeover.registerStartNow(() => starts.push('start'));
+  assert.deepEqual(starts, ['start']);
+  assert.equal(page.global.kubusPublicTakeover.engineStartRemainingMs(), 120000);
+});
+
+test('an image or icon app link keeps its content and marks itself busy until failure', () => {
+  const page = buildPage('en', { control: false, status: 'entity' });
+  const graphic = element('a', { href: APP_ADDRESS.en, 'data-kubus-open': '' });
+  const image = element('img', { alt: 'Open this artwork' });
+  graphic.appendChild(image);
+  page.publicDocument.querySelector('header').appendChild(graphic);
+  page.global.kubusPublicTakeover.registerStartNow(() => {});
+  const original = [...graphic.childNodes];
+  assert.equal(page.tap(graphic).defaultPrevented, true);
+  assert.deepEqual(graphic.childNodes, original, 'the image remains in the link');
+  assert.equal(graphic.getAttribute('data-state'), 'opening');
+  assert.equal(graphic.getAttribute('aria-busy'), 'true');
+  page.global.kubusPublicTakeover.fail();
+  assert.deepEqual(graphic.childNodes, original, 'failure leaves the image content intact');
+  assert.equal(graphic.getAttribute('data-state'), null);
+  assert.equal(graphic.getAttribute('aria-busy'), null);
+});
+
+test('only an app link naming this page entity is intercepted, with kind compared case-insensitively', () => {
+  const own = buildPage('en', { control: false, status: 'entity', recordLink: true, recordKind: 'ARTWORK' });
+  own.global.kubusPublicTakeover.registerStartNow(() => {});
+  assert.equal(own.tap(own.recordLink).defaultPrevented, true);
+  assert.equal(own.recordLink.getAttribute('data-state'), 'opening');
+
+  for (const [kind, id] of [['person', 'art-1'], ['artwork', 'another']]) {
+    const other = buildPage('en', { control: false, status: 'entity', recordLink: true, recordKind: kind, recordId: id });
+    other.global.kubusPublicTakeover.registerStartNow(() => {});
+    assert.equal(other.tap(other.recordLink).defaultPrevented, false, `${kind}/${id} belongs to another page`);
+    assert.equal(other.recordLink.getAttribute('data-state'), null);
+  }
+});
+
+test('without the pre-paint capability the tap updates only its control until ready or failure', () => {
+  const page = buildPage('en', { control: 'new', status: 'entity', capable: false });
+  page.global.kubusPublicTakeover.registerStartNow(() => {});
+  assert.equal(page.tap().defaultPrevented, true);
+  assert.equal(labelText(page.control), OPENING.en);
+  assert.equal(page.status.hidden, true, 'there is no reserved band to show without the capability');
+  page.global.kubusPublicTakeover.fail();
+  assert.equal(page.status.hidden, false, 'a failure still has an actionable panel');
+  assert.equal(page.status.dataset.state, 'failed');
 });
 
 test('engine and route readiness alone never replace the semantic document', () => {
   const page = buildPage('en');
+  page.tap();
   page.global.kubusPublicTakeover.bootstrapStarted();
   page.global.kubusPublicTakeover.engineReady();
   page.global.dispatchEvent(new page.global.CustomEvent('kubus:public-entity-route-parsed', {
@@ -537,11 +658,12 @@ test('engine and route readiness alone never replace the semantic document', () 
   assert.equal(page.classes.has('kubus-takeover-active'), false);
   assert.equal(page.publicDocument.getAttribute('aria-hidden'), null);
   assert.equal(page.marks.includes('public_entity_route_parsed'), true);
-  assert.equal(page.status.dataset.state, 'loading');
+  assert.equal(page.status.dataset.state, 'opening');
 });
 
 test('only the exact entity, localized path, locale and current pathname can take over', () => {
   const page = buildPage('en');
+  page.tap();
   page.global.kubusPublicTakeover.bootstrapStarted();
   for (const detail of [
     { type: 'artwork', id: 'other', path: '/en/artworks/art-1', locale: 'en' },
@@ -549,7 +671,7 @@ test('only the exact entity, localized path, locale and current pathname can tak
     { type: 'artwork', id: 'art-1', path: '/en/artworks/art-1', locale: 'sl' },
   ]) page.dispatchEntity(detail);
   assert.equal(page.classes.has('kubus-takeover-active'), false);
-  assert.equal(page.status.dataset.state, 'loading', 'wrong id, path or locale never settles');
+  assert.equal(page.status.dataset.state, 'opening', 'wrong id, path or locale never settles');
   assert.equal(page.status.hidden, false);
 
   page.global.location.pathname = '/sl/umetnine/art-1';
@@ -566,6 +688,7 @@ test('only the exact entity, localized path, locale and current pathname can tak
 
 test('ready for the exact entity removes the status element from the document', () => {
   const page = buildPage('sl');
+  page.tap();
   page.global.kubusPublicTakeover.bootstrapStarted();
   const section = page.status;
   page.global.location.pathname = pathFor('sl');
@@ -583,12 +706,13 @@ test('ready for the exact entity removes the status element from the document', 
 
 test('the eight-second slow state shows the copy with Retry and the app link hidden, and never fails', () => {
   const page = buildPage('sl');
+  page.tap();
   page.global.kubusPublicTakeover.bootstrapStarted();
   page.advance(7999);
-  assert.equal(page.status.dataset.state, 'loading');
+  assert.equal(page.status.dataset.state, 'opening');
   page.advance(1);
   assert.equal(page.status.dataset.state, 'slow');
-  assert.equal(page.message.textContent, COPY.sl.loading);
+  assert.equal(labelText(page.message), OPENING.sl);
   assert.equal(page.status.hidden, false);
   assert.equal(page.actions.style.display, 'none', 'slow: the actions group with Retry and the app link is hidden');
   assert.equal(page.classes.has('kubus-takeover-active'), false);
@@ -597,6 +721,7 @@ test('the eight-second slow state shows the copy with Retry and the app link hid
 
 test('actual failure keeps the SSR page, its message, Retry and Open in art.kubus, and reloads once', () => {
   const page = buildPage('sl');
+  page.tap();
   page.global.kubusPublicTakeover.bootstrapStarted();
   page.advance(8000);
   page.global.kubusPublicTakeover.fail();
@@ -623,6 +748,7 @@ test('actual failure keeps the SSR page, its message, Retry and Open in art.kubu
 
 test('a resource error after engine readiness enters the failed state', () => {
   const page = buildPage('en');
+  page.tap();
   page.global.kubusPublicTakeover.bootstrapStarted();
   page.global.kubusPublicTakeover.engineReady();
   page.global.dispatchEvent({
@@ -635,6 +761,7 @@ test('a resource error after engine readiness enters the failed state', () => {
 
 test('a Flutter bootstrap script error enters failure before engine readiness', () => {
   const page = buildPage('en');
+  page.tap();
   page.global.kubusPublicTakeover.bootstrapStarted();
   page.global.dispatchEvent({
     type: 'error',
@@ -647,6 +774,7 @@ test('a Flutter bootstrap script error enters failure before engine readiness', 
 
 test('a bootstrap element error alone, with no window capture event, enters failure', () => {
   const page = buildPage('en', { bootstrapElement: true });
+  page.tap();
   page.global.kubusPublicTakeover.bootstrapStarted();
   page.bootstrapScript.fire('error', { type: 'error' });
   assert.equal(page.status.dataset.state, 'failed');
@@ -658,6 +786,7 @@ test('a bootstrap element error alone, with no window capture event, enters fail
 test('window capture and bootstrap element signals for one request make a single failure transition', () => {
   for (const order of [['window', 'element'], ['element', 'window']]) {
     const page = buildPage('en', { bootstrapElement: true });
+    page.tap();
     page.global.kubusPublicTakeover.bootstrapStarted();
     const fireWindow = () => page.global.dispatchEvent({
       type: 'error',
@@ -676,34 +805,37 @@ test('window capture and bootstrap element signals for one request make a single
 
 test('a bootstrap request that failed before the takeover script ran enters failure (Firefox deferred ordering)', () => {
   const page = buildPage('en', { bootstrapElement: true, resourceEntries: [bootstrapEntry(0)] });
-  assert.equal(page.status.dataset.state, 'failed');
-  assert.equal(page.status.hidden, false);
+  assert.equal(page.status.dataset.state, 'pending');
+  assert.equal(page.status.hidden, true);
   assert.equal(page.refreshButton.textContent, COPY.en.retry);
   assert.equal(page.classes.has('kubus-takeover-active'), false);
   assert.equal(page.reloadCount, 0);
+  assert.equal(page.tap().defaultPrevented, false, 'a failed start script leaves navigation to the link');
 });
 
 test('an HTTP error response for the bootstrap request enters failure with the Slovene labels', () => {
   const page = buildPage('sl', { bootstrapElement: true, resourceEntries: [bootstrapEntry(404)] });
-  assert.equal(page.status.dataset.state, 'failed');
+  assert.equal(page.status.dataset.state, 'pending');
+  assert.equal(page.status.hidden, true);
   assert.equal(page.refreshButton.textContent, COPY.sl.retry);
   assert.equal(page.appLink.textContent, COPY.sl.app);
 });
 
 test('a successful status-200 bootstrap entry never fails, before or after DOMContentLoaded', () => {
   const page = buildPage('en', { bootstrapElement: true, resourceEntries: [bootstrapEntry(200)], readyState: 'loading' });
-  assert.equal(page.status.dataset.state, 'loading');
+  assert.equal(page.status.dataset.state, 'pending');
   page.fireDocumentEvent('DOMContentLoaded');
-  assert.equal(page.status.dataset.state, 'loading');
+  assert.equal(page.status.dataset.state, 'pending');
   assert.equal(page.marks.includes('flutter_takeover_failed'), false);
   assert.equal(page.reloadCount, 0);
 });
 
 test('an undefined responseStatus (older browsers) never fails the takeover', () => {
   const page = buildPage('en', { bootstrapElement: true, resourceEntries: [bootstrapEntry(undefined)], readyState: 'loading' });
-  assert.equal(page.status.dataset.state, 'loading');
+  page.tap();
+  assert.equal(page.status.dataset.state, 'opening');
   page.fireDocumentEvent('DOMContentLoaded');
-  assert.equal(page.status.dataset.state, 'loading');
+  assert.equal(page.status.dataset.state, 'opening');
   page.global.kubusPublicTakeover.bootstrapStarted();
   page.advance(8000);
   assert.equal(page.status.dataset.state, 'slow');
@@ -714,36 +846,39 @@ test('an undefined responseStatus (older browsers) never fails the takeover', ()
 test('a pending bootstrap request with its script present never fails the takeover', () => {
   const page = buildPage('en', { bootstrapElement: true, resourceEntries: [], readyState: 'loading' });
   page.fireDocumentEvent('DOMContentLoaded');
-  assert.equal(page.status.dataset.state, 'loading');
+  assert.equal(page.status.dataset.state, 'pending');
+  assert.equal(page.status.hidden, true);
   assert.equal(page.marks.includes('flutter_takeover_failed'), false);
 });
 
 test('a request that fails after the takeover script ran is caught by the DOMContentLoaded recheck', () => {
   const entries = [];
   const page = buildPage('en', { bootstrapElement: true, resourceEntries: entries, readyState: 'loading' });
-  assert.equal(page.status.dataset.state, 'loading');
+  assert.equal(page.status.dataset.state, 'pending');
   entries.push(bootstrapEntry(0));
   page.fireDocumentEvent('DOMContentLoaded');
-  assert.equal(page.status.dataset.state, 'failed');
-  assert.equal(page.marks.filter((name) => name === 'flutter_takeover_failed').length, 1);
+  assert.equal(page.status.dataset.state, 'pending');
+  assert.equal(page.status.hidden, true);
+  assert.equal(page.marks.includes('flutter_takeover_failed'), true);
 });
 
 test('a missing bootstrap script at DOMContentLoaded enters failure, and the SSR page stays interactive', () => {
   const page = buildPage('en', { bootstrapElement: false, readyState: 'loading' });
-  assert.equal(page.status.dataset.state, 'loading', 'nothing fails before DOMContentLoaded');
+  assert.equal(page.status.dataset.state, 'pending', 'nothing is shown before DOMContentLoaded');
   page.fireDocumentEvent('DOMContentLoaded');
-  assert.equal(page.status.dataset.state, 'failed');
-  assert.equal(page.message.textContent, COPY.en.failure);
+  assert.equal(page.status.dataset.state, 'pending');
+  assert.equal(page.status.hidden, true);
   assert.equal(page.refreshButton.textContent, COPY.en.retry);
   assert.equal(page.publicDocument.inert, false, 'the SSR document is not made inert');
-  assert.equal(page.host.inert, true);
+  assert.equal(page.host.inert, false, 'the host is not disabled before a tap');
   assert.equal(page.reloadCount, 0);
+  assert.equal(page.tap().defaultPrevented, false);
 });
 
 test('a completed bootstrap request with no script element never fails at DOMContentLoaded', () => {
   const page = buildPage('en', { bootstrapElement: false, resourceEntries: [bootstrapEntry(200)], readyState: 'loading' });
   page.fireDocumentEvent('DOMContentLoaded');
-  assert.equal(page.status.dataset.state, 'loading');
+  assert.equal(page.status.dataset.state, 'pending');
   assert.equal(page.marks.includes('flutter_takeover_failed'), false);
 });
 
@@ -753,6 +888,7 @@ test('a Flutter failed-entity signal reuses the one idempotent failure transitio
   const signalFailed = (detail) => page.global.dispatchEvent(
     new page.global.CustomEvent('kubus:public-entity-failed', { detail }),
   );
+  page.tap();
   page.global.kubusPublicTakeover.bootstrapStarted();
   page.advance(8000);
   assert.equal(page.status.dataset.state, 'slow');
@@ -786,6 +922,7 @@ test('a Flutter failed-entity signal reuses the one idempotent failure transitio
 test('a failed-entity signal after the exact entity is ready changes nothing and throws nothing', () => {
   const page = buildPage('en');
   const exact = exactEntity('en');
+  page.tap();
   page.dispatchEntity(exact);
   assert.equal(page.classes.has('kubus-takeover-active'), true);
   page.advance(80);
@@ -806,6 +943,7 @@ test('a resolved not-found signal removes the overlay without the failed state o
   const signalResolved = (detail) => page.global.dispatchEvent(
     new page.global.CustomEvent('kubus:public-entity-resolved', { detail }),
   );
+  page.tap();
   page.global.kubusPublicTakeover.bootstrapStarted();
   page.advance(8000);
   assert.equal(page.status.dataset.state, 'slow');
@@ -835,6 +973,7 @@ test('a resolved not-found signal removes the overlay without the failed state o
 
 test('a resolved signal after the exact entity is ready changes nothing', () => {
   const page = buildPage('en');
+  page.tap();
   const exact = exactEntity('en');
   page.dispatchEntity(exact);
   page.global.dispatchEvent(new page.global.CustomEvent('kubus:public-entity-resolved', { detail: exact }));
@@ -845,6 +984,7 @@ test('a resolved signal after the exact entity is ready changes nothing', () => 
 test('a painted sign-in page takes over even when the entity never becomes ready', () => {
   for (const pathname of [pathFor('en'), '/sign-in']) {
     const page = buildPage('en', { reducedMotion: false });
+    page.tap();
     page.global.kubusPublicTakeover.engineReady();
     assert.equal(page.host.style.opacity, '0', 'the pending Flutter frame cannot show through SSR');
 
@@ -867,19 +1007,20 @@ test('a sign-in signal on an unrelated route leaves the SSR page in place', () =
   page.global.location.pathname = '/main';
   page.global.dispatchEvent(new page.global.CustomEvent('kubus:public-sign-in-ready'));
   assert.equal(page.classes.has('kubus-takeover-active'), false);
-  assert.equal(page.host.inert, true);
+  assert.equal(page.host.inert, false);
   assert.equal(page.publicDocument.inert, false);
 });
 
-test('pending: the SSR document is live, the app host is inert, and a link click is not intercepted', () => {
+test('at rest: the SSR document and app host stay untouched, and an ordinary link is not intercepted', () => {
   for (const locale of ['en', 'sl']) {
     const page = buildPage(locale, { bootstrapElement: true });
     const link = element('a', { href: `/${locale}/${locale === 'sl' ? 'umetnine' : 'artworks'}` }, 'Artworks');
     page.publicDocument.appendChild(link);
-    assert.equal(page.status.dataset.state, 'loading', 'the takeover is pending');
+    assert.equal(page.status.dataset.state, 'pending', 'the takeover is dormant');
+    assert.equal(page.status.hidden, true);
     assert.equal(page.publicDocument.inert, false, 'the SSR document is not inert while pending (contract 7.2)');
-    assert.equal(page.host.inert, true, 'the app host is inert while pending');
-    assert.deepEqual(page.publicDocument.listeners.get('click') || [], [], 'no click handler on the SSR document while pending');
+    assert.equal(page.host.inert, false, 'the app host is not disabled at rest');
+    assert.equal(page.doc.listeners.get('click')?.length, 1, 'one delegated listener handles app wishes');
     // A listener that cancels the click would call preventDefault on this event; none does while pending. dispatch bubbles
     // to the document, where the delegated click handler lives, so an ordinary link is seen by that handler.
     let prevented = false;
@@ -899,6 +1040,8 @@ test('ruling 55: the panel link is the entity address with rel="nofollow", on th
     assert.equal(labelText(backend.appLink), COPY[locale].app);
 
     const created = buildPage(locale, { status: 'none', bootstrapElement: true });
+    assert.equal(created.status, null, 'a page without server markup does not create an empty panel at rest');
+    created.tap();
     const address = `/app${pathFor(locale)}`;
     assert.equal(created.appLink.getAttribute('href'), address, 'a panel the script creates: the entity address too');
     assert.equal(created.appLink.getAttribute('rel'), 'nofollow', 'a panel the script creates: nofollow');
@@ -910,8 +1053,10 @@ test('ruling 55: the panel link is the entity address with rel="nofollow", on th
 test('the pending panel shows no actions and no link; the failed state shows them', () => {
   for (const locale of ['en', 'sl']) {
     const page = buildPage(locale, { status: 'none', bootstrapElement: true });
+    assert.equal(page.status, null, 'a new server page has no panel before there is something to say');
+    page.tap();
     assert.equal(page.actions.style.display, 'none', 'pending: the actions group is hidden');
-    assert.equal(page.message.textContent, COPY[locale].loading);
+    assert.equal(labelText(page.message), OPENING[locale]);
     page.global.kubusPublicTakeover.fail();
     assert.equal(page.status.dataset.state, 'failed');
     assert.equal(page.actions.style.display, '', 'failed: the actions group is shown');
@@ -919,17 +1064,16 @@ test('the pending panel shows no actions and no link; the failed state shows the
   }
 });
 
-// Ruling 54 and 59: a wish recorded in the gap before the reveal timer runs keeps its opening message. A section the script
-// creates is revealed on a 0 ms timer that writes the message; a click in that gap must not be overwritten by the loading text.
-test('a wish recorded before the reveal timer keeps the opening message, not the loading text', () => {
+// Ruling 54 and 59: the section is created only when the visitor asks to open the app, and its opening text is the first live message.
+test('a new server page creates its section at the tap with the opening message first', () => {
   for (const locale of ['en', 'sl']) {
     const page = buildPage(locale, { status: 'none', control: 'new', skipInitialTick: true });
-    assert.equal(page.message.textContent, '', 'the revealed section starts with an empty message');
+    assert.equal(page.status, null, 'no section exists at rest');
     page.control.dispatch('click');
     page.advance(0);
-    assert.equal(page.status.dataset.state, 'loading', 'the takeover is still pending');
+    assert.equal(page.status.dataset.state, 'opening', 'the tap is the first visible state');
     assert.equal(page.control.getAttribute('data-state'), 'opening', 'the wish is recorded');
-    assert.equal(labelText(page.message), OPENING[locale], 'the wish keeps its opening text when the reveal timer runs');
+    assert.equal(labelText(page.message), OPENING[locale], 'no loading message overwrites the opening announcement');
   }
 });
 
@@ -939,6 +1083,7 @@ test('a wish recorded before the reveal timer keeps the opening message, not the
 test('a panel the script creates lays out as the backend does: the message in the head, the trace, then the actions', () => {
   for (const locale of ['en', 'sl']) {
     const page = buildPage(locale, { status: 'none', bootstrapElement: true });
+    page.tap();
     const kids = page.status.children;
     assert.deepEqual(
       kids.map((child) => `${child.localName}.${child.getAttribute('class') || ''}`),
@@ -972,14 +1117,16 @@ test('the app link rejects protocol-relative, absolute, non-path and own-entity 
   ];
   for (const raw of unsafe) {
     const page = buildPage('en', { appHref: raw });
+    page.tap();
     assert.equal(page.appLink.getAttribute('href'), '/map?lang=en', `rejected ${JSON.stringify(raw)}`);
   }
 });
 
 test('an old-backend section (no actions group, Refresh label) gets the actions and still takes over', () => {
   const page = buildPage('en', { status: 'old', bootstrapElement: true });
+  page.tap();
   assert.equal(page.statusCount, 1, 'no duplicate section is created');
-  assert.equal(page.status.dataset.state, 'loading');
+  assert.equal(page.status.dataset.state, 'opening');
   assert.equal(page.status.hidden, false);
   assert.notEqual(page.actions, null, 'the actions group is added');
   assert.equal(page.refreshButton.parentNode, page.actions, 'Refresh moves into the actions group');
@@ -987,7 +1134,7 @@ test('an old-backend section (no actions group, Refresh label) gets the actions 
   assert.equal(page.refreshButton.textContent, 'Refresh', 'the old label is kept');
   assert.equal(page.refreshButton.getAttribute('hidden'), null);
   assert.equal(page.appLink.getAttribute('href'), '/map?lang=en');
-  assert.equal(page.message.textContent, COPY.en.loading, 'the loading state fills the message');
+  assert.equal(labelText(page.message), OPENING.en, 'the opening state fills the message');
 
   page.global.kubusPublicTakeover.bootstrapStarted();
   page.dispatchEntity(exactEntity('en'));
@@ -998,20 +1145,22 @@ test('an old-backend section (no actions group, Refresh label) gets the actions 
 
 test('the PHP gateway path (no section in the page) gets one section, placed after the header', () => {
   const page = buildPage('en', { status: 'none', bootstrapElement: true });
+  assert.equal(page.status, null, 'nothing is created at rest');
+  page.tap();
   assert.equal(page.statusCount, 1);
   const section = page.status;
   assert.equal(section.parentNode, page.publicDocument);
   const header = page.publicDocument.querySelector('header');
   assert.equal(section.parentNode.children[section.parentNode.children.indexOf(header) + 1], section);
   assert.equal(section.dataset.locale, 'en');
-  assert.equal(section.dataset.state, 'loading');
-  assert.equal(page.message.textContent, COPY.en.loading);
+  assert.equal(section.dataset.state, 'opening');
+  assert.equal(labelText(page.message), OPENING.en);
   assert.equal(page.refreshButton.textContent, COPY.en.retry);
   assert.equal(labelText(page.appLink), COPY.en.app);
 });
 
 test('the PHP gateway path with no header inserts the section as the first child of the public document', () => {
-  const page = buildPage('sl', { status: 'none', header: false });
+  const page = buildPage('sl', { status: 'none', header: false, autoStart: true });
   assert.equal(page.statusCount, 1);
   assert.equal(page.publicDocument.firstChild, page.status);
 });
@@ -1019,6 +1168,7 @@ test('the PHP gateway path with no header inserts the section as the first child
 test('an existing section is never duplicated, including on a repeated timer and a failure', () => {
   for (const status of ['current', 'old']) {
     const page = buildPage('en', { status, bootstrapElement: true });
+    page.tap();
     assert.equal(page.statusCount, 1);
     page.global.kubusPublicTakeover.bootstrapStarted();
     page.advance(8000);
@@ -1029,14 +1179,16 @@ test('an existing section is never duplicated, including on a repeated timer and
 
 test('EN and SL strings for the created section', () => {
   const sl = buildPage('sl', { status: 'none' });
-  assert.equal(sl.message.textContent, COPY.sl.loading);
+  sl.tap();
+  assert.equal(labelText(sl.message), OPENING.sl);
   assert.equal(sl.refreshButton.textContent, COPY.sl.retry);
   assert.equal(labelText(sl.appLink), COPY.sl.app);
   sl.global.kubusPublicTakeover.fail();
   assert.equal(sl.message.textContent, COPY.sl.failure);
 
   const en = buildPage('en', { status: 'none' });
-  assert.equal(en.message.textContent, COPY.en.loading);
+  en.tap();
+  assert.equal(labelText(en.message), OPENING.en);
   assert.equal(en.refreshButton.textContent, COPY.en.retry);
   assert.equal(labelText(en.appLink), COPY.en.app);
   en.global.kubusPublicTakeover.fail();
@@ -1134,6 +1286,14 @@ test('PHP gateway: the section is placed after the first header, else first in t
   assert.match(gateway, /\$insertAt = \$headerEnd \+ strlen\('<\/header>'\);/);
 });
 
+test('PHP gateway: public entity pages remove the eager main bundle preload', () => {
+  const gateway = fs.readFileSync(SEO_PROXY, 'utf8');
+  const inject = gateway.slice(gateway.indexOf('function injectTakeoverShell'), gateway.indexOf('/**\n * Deployment revision identity'));
+  assert.ok(inject.includes('main\\.dart\\.js'), 'the entity shell targets only the Flutter entrypoint');
+  assert.match(inject, /rel=.*preload/);
+  assert.match(inject, /preg_replace/);
+});
+
 test('PHP gateway: the section markup carries the backend contract attributes and the app route', () => {
   const gateway = fs.readFileSync(SEO_PROXY, 'utf8');
   const markup = /function takeoverStatusMarkup[\s\S]*?\r?\n}\r?\n/.exec(gateway);
@@ -1188,6 +1348,7 @@ test('a hidden tab pauses the section animations, and showing it again resumes t
 
 test('Retry is re-enabled after the reset timeout when no reload happened', () => {
   const page = buildPage('en');
+  page.tap();
   page.global.kubusPublicTakeover.fail();
   page.refreshButton.click();
   assert.equal(page.refreshButton.disabled, true);
@@ -1201,6 +1362,7 @@ test('Retry is re-enabled after the reset timeout when no reload happened', () =
 
 test('Retry is re-enabled by pageshow, for a cancelled reload or a back-forward cache restore', () => {
   const page = buildPage('en');
+  page.tap();
   page.global.kubusPublicTakeover.fail();
   page.refreshButton.click();
   assert.equal(page.refreshButton.disabled, true);
@@ -1212,6 +1374,7 @@ test('Retry is re-enabled by pageshow, for a cancelled reload or a back-forward 
 
 test('handoff keeps the section box (visibility only) during the fade, then removes it, one section throughout', () => {
   const page = buildPage('en', { reducedMotion: false, bootstrapElement: true });
+  page.tap();
   page.global.kubusPublicTakeover.bootstrapStarted();
   assert.equal(page.statusCount, 1);
   const section = page.status;
@@ -1221,7 +1384,7 @@ test('handoff keeps the section box (visibility only) during the fade, then remo
   assert.equal(page.status, section, 'the section stays in the document during the fade');
   assert.equal(section.style.visibility, 'hidden');
   assert.equal(section.hidden, false, 'no display change, so no layout shift');
-  assert.equal(page.message.textContent, COPY.en.loading, 'the text stays, so a wrapped message keeps its height during the fade');
+  assert.equal(labelText(page.message), OPENING.en, 'the text stays, so a wrapped message keeps its height during the fade');
   assert.equal(page.statusCount, 1);
   page.advance(259);
   assert.equal(page.status, section);
@@ -1236,23 +1399,26 @@ test('handoff keeps the section box (visibility only) during the fade, then remo
   assert.equal(page.statusCount, 0);
 });
 
-test('the live message is cleared on reveal and written in the next task, in one message span', () => {
+test('a panel created on tap has one live message and announces opening immediately', () => {
   const page = buildPage('en', { status: 'none', skipInitialTick: true });
-  assert.equal(page.message.textContent, '', 'the reveal starts with an empty message');
+  assert.equal(page.status, null, 'the fresh page has no panel at rest');
+  page.tap();
   assert.equal(page.statusCount, 1);
   assert.equal(countAll(page.status, '[data-kubus-takeover-message]'), 1);
   page.advance(0);
-  assert.equal(page.message.textContent, COPY.en.loading);
+  assert.equal(labelText(page.message), OPENING.en);
   assert.equal(countAll(page.status, '[data-kubus-takeover-message]'), 1);
 });
 
-test('a failure before the reveal text lands is not overwritten by the loading text', () => {
+test('a start failure before the visitor taps never reveals or writes the panel', () => {
   const page = buildPage('en', {
     skipInitialTick: true, bootstrapElement: true, resourceEntries: [bootstrapEntry(0)],
   });
   page.advance(0);
-  assert.equal(page.status.dataset.state, 'failed');
-  assert.equal(page.message.textContent, COPY.en.failure);
+  assert.equal(page.status.dataset.state, 'pending');
+  assert.equal(page.status.hidden, true);
+  assert.equal(page.message.textContent, COPY.en.loading, 'the authored server message is not changed');
+  assert.equal(page.tap().defaultPrevented, false, 'the address on the link is left to the browser');
 });
 
 test('PHP gateway: actions use the backend accent token names and a distinct disabled look', () => {
@@ -1274,7 +1440,7 @@ test('the takeover script re-enables Retry on pageshow and removes the section a
 });
 
 // The pre-paint capability handshake (web/takeover_capability.js), loaded from <head> before first paint.
-function runCapability({ locale = 'en', main = false, state = 'pending' } = {}) {
+function runCapability({ locale = 'en', main = false, state = 'pending', wasStarted = false, standalone = false } = {}) {
   const doc = new FakeDocument();
   const body = element('body');
   const publicDocument = element('div', { id: 'public-document' });
@@ -1283,7 +1449,8 @@ function runCapability({ locale = 'en', main = false, state = 'pending' } = {}) 
   status.setAttribute('data-state', state);
   publicDocument.appendChild(status);
   body.appendChild(publicDocument);
-  doc.documentElement.appendChild(body);
+  doc.head = element('head');
+  doc.documentElement.appendChild(doc.head);
 
   const timers = [];
   const clickHandlers = [];
@@ -1292,6 +1459,9 @@ function runCapability({ locale = 'en', main = false, state = 'pending' } = {}) 
   const pageshow = [];
   const global = {
     document: doc,
+    navigator: {},
+    sessionStorage: { getItem: () => wasStarted ? '1' : null },
+    matchMedia: () => ({ matches: standalone }),
     addEventListener: (name, callback) => { if (name === 'pageshow') pageshow.push(callback); },
     location: { reload: () => { reloads += 1; } },
     setTimeout: (callback, delay) => {
@@ -1300,12 +1470,16 @@ function runCapability({ locale = 'en', main = false, state = 'pending' } = {}) 
     },
     clearTimeout: () => {},
   };
+  global.window = global;
   if (main) global.kubusPublicTakeover = Object.freeze({});
   global.globalThis = global;
   vm.runInNewContext(fs.readFileSync(CAPABILITY_JS, 'utf8'), global, { filename: CAPABILITY_JS });
+  // The script stands in the head: the body, with the status line, is read after it has run.
+  doc.documentElement.appendChild(body);
 
   return {
     status,
+    restRule: doc.head.children.map((node) => node.textContent).join(''),
     timers,
     html: doc.documentElement,
     click: (target) => clickHandlers.forEach((handler) => handler({ target })),
@@ -1315,20 +1489,25 @@ function runCapability({ locale = 'en', main = false, state = 'pending' } = {}) 
   };
 }
 
-test('capability: the class is set before any takeover script, and the handshake only arms a 12 s safety', () => {
+test('capability: a fresh public visit hides the server panel before paint and arms no delayed UI timer', () => {
   const page = runCapability();
   assert.equal(page.html.classes.has('kubus-takeover-capable'), true);
-  assert.equal(page.timers.length, 1);
-  assert.equal(page.timers[0].delay, 12000);
-  assert.equal(page.status.hidden, true, 'the capability script never reveals the section by itself');
+  assert.equal(page.html.classes.has('kubus-takeover-auto-start'), false);
+  assert.equal(page.timers.length, 0, 'there is no timer that can later show a panel');
+  assert.equal(page.status.hidden, true);
+  assert.equal(page.restRule, '#flutter-takeover-status[hidden][data-state=pending]{display:none!important}',
+    'the server CSS cannot paint the pending line at rest');
   assert.equal(page.status.dataset.state, 'pending');
 });
 
 for (const locale of ['en', 'sl']) {
-  test(`capability: 12 s without the takeover script enters the failed state with the ${locale} failure text, Retry and Open in art.kubus`, () => {
-    const page = runCapability({ locale });
+  test(`capability: an already-running app session keeps its ${locale} loading panel and failure recovery`, () => {
+    const page = runCapability({ locale, wasStarted: true });
     const actions = page.status.querySelector('[data-kubus-takeover-actions]');
     assert.equal(actions.style.display, 'none', 'pending: Retry and the app link are hidden, so the pending panel has no link');
+    assert.equal(page.html.classes.has('kubus-takeover-auto-start'), true);
+    assert.equal(page.restRule, '', 'the installed or prior app session keeps the line the server style shows');
+    assert.equal(page.timers[0].delay, 12000);
     page.fireSafety();
     assert.equal(page.status.dataset.state, 'failed');
     assert.equal(page.status.hidden, false, 'the failed state is visible, not hidden by the pending-only rule');
@@ -1341,20 +1520,26 @@ for (const locale of ['en', 'sl']) {
   });
 }
 
-test('capability: a page whose takeover script ran, or whose section left pending, is not changed at 12 s', () => {
-  const ran = runCapability({ main: true });
-  ran.fireSafety();
-  assert.equal(ran.status.dataset.state, 'pending');
-  assert.equal(ran.status.hidden, true);
+test('standalone display mode also restores automatic app startup without a stored session marker', () => {
+  const page = runCapability({ standalone: true });
+  assert.equal(page.html.classes.has('kubus-takeover-auto-start'), true);
+  assert.equal(page.restRule, '');
+  assert.equal(page.timers.length, 1, 'only the active app start gets its safety timer');
+});
 
-  const loading = runCapability({ state: 'loading' });
+test('capability: a running takeover script or active panel is left alone at the automatic-session safety limit', () => {
+  const ran = runCapability({ main: true, wasStarted: true });
+  ran.fireSafety();
+  assert.equal(ran.status.dataset.state, 'pending', 'the running script owns the line');
+
+  const loading = runCapability({ state: 'loading', wasStarted: true });
   loading.fireSafety();
-  assert.equal(loading.status.dataset.state, 'loading');
-  assert.equal(loading.status.hidden, true, 'the capability script does not unhide a section it did not time out');
+  assert.equal(loading.status.dataset.state, 'failed');
+  assert.equal(loading.status.hidden, false, 'a missing takeover script fails visibly during an automatic app reload');
 });
 
 test('capability: Retry reloads once even when the takeover script never ran, and steps aside when it did', () => {
-  const page = runCapability();
+  const page = runCapability({ wasStarted: true });
   const retry = page.status.querySelector('[data-kubus-takeover-refresh]');
   page.click(retry);
   assert.equal(page.reloads(), 1);
@@ -1370,28 +1555,40 @@ test('capability: Retry reloads once even when the takeover script never ran, an
   assert.equal(page.timers.some((timer) => timer.delay === 4000), true);
   page.timers.filter((timer) => timer.delay === 4000).forEach((timer) => timer.callback());
   assert.equal(retry.disabled, false);
-  const owned = runCapability({ main: true });
+  const owned = runCapability({ main: true, wasStarted: true });
   owned.click(owned.status.querySelector('[data-kubus-takeover-refresh]'));
   assert.equal(owned.reloads(), 0, 'the takeover script owns the button once it exists');
-  const elsewhere = runCapability();
+  const elsewhere = runCapability({ wasStarted: true });
   elsewhere.click(elsewhere.status.querySelector('[data-kubus-takeover-message]'));
   assert.equal(elsewhere.reloads(), 0);
 });
 
-test('capable page: the section is shown at once with its loading text, and no empty message is ever written', () => {
-  const page = buildPage('en', { capable: true, trackMessageWrites: true, skipInitialTick: true });
+test('installed app mode starts with its loading panel and never writes an empty live message', () => {
+  const page = buildPage('en', { capable: true, autoStart: true, trackMessageWrites: true, skipInitialTick: true });
   assert.equal(page.classes.has('kubus-takeover-capable'), true);
+  assert.equal(page.classes.has('kubus-takeover-auto-start'), true);
   assert.equal(page.status.hidden, false);
   assert.equal(page.status.dataset.state, 'loading');
   assert.equal(page.message.textContent, COPY.en.loading);
   page.advance(0);
-  assert.deepEqual(page.textWrites, [COPY.en.loading]);
+  assert.deepEqual(page.textWrites, [], 'the pre-painted message is not rewritten or announced twice');
 });
 
-test('capable page: a bootstrap failure shows the failure text and both actions, with no empty step', () => {
+test('a bootstrap failure before a tap stays silent and lets the app link navigate', () => {
   const page = buildPage('sl', {
     capable: true, trackMessageWrites: true, bootstrapElement: true, resourceEntries: [bootstrapEntry(0)],
   });
+  assert.equal(page.status.dataset.state, 'pending');
+  assert.equal(page.status.hidden, true);
+  assert.equal(page.textWrites.length, 0, 'a pre-tap failure writes no live-region text');
+  assert.equal(page.tap().defaultPrevented, false, 'the app link owns navigation after a bootstrap failure');
+  assert.equal(page.status.hidden, true);
+});
+
+test('an active app failure shows Retry and Open in art.kubus, with no empty step', () => {
+  const page = buildPage('sl', { capable: true, trackMessageWrites: true, bootstrapElement: true });
+  page.tap();
+  page.global.kubusPublicTakeover.fail();
   assert.equal(page.status.dataset.state, 'failed');
   assert.equal(page.status.hidden, false);
   assert.equal(page.message.textContent, COPY.sl.failure);
@@ -1400,13 +1597,15 @@ test('capable page: a bootstrap failure shows the failure text and both actions,
   assert.equal(page.appLink.textContent, COPY.sl.app);
 });
 
-test('a page without the capability class keeps the reveal path: the message is blanked, then written in the next task', () => {
-  const page = buildPage('en', { status: 'current', trackMessageWrites: true, skipInitialTick: true });
+test('a page without pre-paint capability keeps the status hidden during opening and reveals failure in one update', () => {
+  const page = buildPage('en', { capable: false, status: 'current', trackMessageWrites: true, skipInitialTick: true });
   assert.equal(page.classes.has('kubus-takeover-capable'), false);
+  assert.equal(page.status.hidden, true);
+  page.tap();
+  assert.equal(page.status.hidden, true, 'opening does not move page content without reserved panel space');
+  page.global.kubusPublicTakeover.fail();
   assert.equal(page.status.hidden, false);
-  assert.equal(page.message.textContent, '');
-  page.advance(0);
-  assert.deepEqual(page.textWrites, ['', COPY.en.loading]);
+  assert.deepEqual(page.textWrites, [COPY.en.failure]);
 });
 
 test('PHP gateway: the capability script is emitted once in the head, and the pre-paint rule follows the hidden rule', () => {
@@ -1433,8 +1632,9 @@ test('PHP gateway: the capability script is added after the early return, so an 
 test('a host without data-locale (a backend older than the loading section) takes its locale from the canonical path', () => {
   for (const locale of ['en', 'sl']) {
     const page = buildPage(locale, { status: 'old', noHostLocale: true });
+    page.tap();
     page.global.kubusPublicTakeover.bootstrapStarted();
-    assert.equal(page.message.textContent, COPY[locale].loading, `${locale} copy is localized from the path`);
+    assert.equal(labelText(page.message), OPENING[locale], `${locale} copy is localized from the path`);
     page.dispatchEntity({ ...exactEntity(locale), locale: locale === 'sl' ? 'en' : 'sl' });
     assert.equal(page.classes.has('kubus-takeover-active'), false, 'a wrong locale never takes over');
     page.dispatchEntity(exactEntity(locale));
@@ -1529,7 +1729,7 @@ for (const locale of ['en', 'sl']) {
     assert.equal(labelText(page.message), OPENING[locale], 'the panel live message carries the same text');
     assert.equal(starts.length, 1, 'the start hook is called once for the wish');
     assert.equal(requested.length, 1, 'the wish is announced on the document');
-    assert.equal(page.status.dataset.state, 'loading', 'the takeover state itself does not change');
+    assert.equal(page.status.dataset.state, 'opening', 'the takeover state itself does not change');
   });
 
   test(`ruling 54, ${locale}: a second plain click is ignored for 8 seconds after the wish, then follows the link`, () => {
@@ -1657,6 +1857,7 @@ test('ruling 62: when the host does not take focus, focus stays where the hand-o
 
 test('ruling 54: a click during the fade after ready is swallowed, and the fade still completes', () => {
   const page = buildPage('en', { control: 'new', status: 'entity', bootstrapElement: true, reducedMotion: false });
+  page.tap();
   page.dispatchEntity(exactEntity('en'));
   assert.equal(page.classes.has('kubus-takeover-complete'), false, 'the fade is running');
   let prevented = 0;

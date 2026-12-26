@@ -26,6 +26,7 @@ import 'kubus_nearby_art_panel_items.dart';
 import '../../../features/map/shared/map_marker_read.dart';
 import 'kubus_nearby_art_panel_states.dart';
 import 'kubus_nearby_art_panel_types.dart';
+import '../../common/kubus_family_brand.dart';
 
 class KubusNearbyArtPanelBody extends StatelessWidget {
   const KubusNearbyArtPanelBody({
@@ -485,7 +486,8 @@ class _ProgrammeRow extends StatelessWidget {
               exhibition: item.type == 'exhibition',
               recordId: item.id),
         ),
-        title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        title: KubusFamilyBrandText(item.title,
+            maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,

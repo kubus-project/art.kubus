@@ -51,6 +51,7 @@ import '../../widgets/forms/kubus_form.dart' show KubusFlatFieldNode;
 import '../../widgets/community/community_comment_row.dart';
 import '../../widgets/community/community_composer_character_counter.dart';
 import '../../widgets/community/community_post_card.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/community/community_post_media_carousel.dart';
 import '../../widgets/community/community_post_options_sheet.dart';
 import '../../widgets/community/community_subject_picker.dart';
@@ -2056,7 +2057,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                               ),
                             ),
                             const SizedBox(height: 8),
-                            Text(
+                            KubusFamilyBrandText(
                               _post!.content,
                               style: KubusTypography.inter(fontSize: 14),
                               maxLines: 5,
@@ -2087,9 +2088,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                       width: double.infinity,
                                       color: scheme.surfaceContainerHighest,
                                       alignment: Alignment.center,
-                                      child: Icon(
-                                        Icons.image_not_supported_outlined,
+                                      child: KubusIcon(
+                                        KubusGlyph.nopicture,
                                         color: scheme.onSurfaceVariant,
+                                        size: 24,
                                       ),
                                     );
                                   },
@@ -2767,11 +2769,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                             ),
                                                             const SizedBox(
                                                                 height: 8),
-                                                            SelectableText(
+                                                            KubusFamilyBrandText(
                                                               c.content,
                                                               style:
                                                                   KubusTypography
                                                                       .inter(),
+                                                              selectable: true,
                                                             ),
                                                             const SizedBox(
                                                                 height: 16),
@@ -2787,12 +2790,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                             ),
                                                             const SizedBox(
                                                                 height: 8),
-                                                            SelectableText(
+                                                            KubusFamilyBrandText(
                                                               c.originalContent ??
                                                                   '',
                                                               style:
                                                                   KubusTypography
                                                                       .inter(),
+                                                              selectable: true,
                                                             ),
                                                           ],
                                                         ),

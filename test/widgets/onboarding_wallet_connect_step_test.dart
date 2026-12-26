@@ -9,6 +9,7 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/account_wallet_link_service.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/services/wallet_session_sync_dependencies.dart';
@@ -471,6 +472,21 @@ void main() {
     expect(find.text('Import wallet'), findsOneWidget);
     expect(find.text('Connect wallet'), findsNothing);
   });
+  testWidgets('onboarding preserves the deferred wallet reload instruction',
+      (tester) async {
+    final pendingWallet = Completer<String>();
+    final harness =
+        await _pumpStep(tester, linkService: _SupersededLinkService());
+    harness.walletProvider.deferredCreate = pendingWallet.future;
+    await tester.tap(find.text('Create wallet'));
+    await _settle(tester, 2);
+    pendingWallet.completeError(const WalletReloadRequired());
+    await _settle(tester);
+    expect(find.text('A newer version is ready. Reload to continue.'),
+        findsOneWidget);
+    expect(harness.linkedWallets, isEmpty);
+  });
+
   testWidgets('a wallet failure is shown without the Dart error prefix',
       (tester) async {
     final pendingWallet = Completer<String>();

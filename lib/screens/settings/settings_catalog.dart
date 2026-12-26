@@ -29,7 +29,7 @@ extension _SettingsCatalog on _SettingsScreenState {
                             _heading(l.settingsGroupAccount),
                             if (profile.currentUser?.displayName
                                 case final name?)
-                              Text(name, style: type.body),
+                              KubusFamilyBrandText(name, style: type.body),
                             if (_verified)
                               Padding(
                                   padding: const EdgeInsets.only(top: 8),
@@ -222,7 +222,7 @@ extension _SettingsCatalog on _SettingsScreenState {
       if ((user?.bio ?? '').trim().isNotEmpty)
         Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(user!.bio, style: type.body)),
+            child: KubusFamilyBrandText(user!.bio, style: type.body)),
       if (widget.desktop && values.isNotEmpty)
         Padding(
             padding: const EdgeInsets.symmetric(vertical: 34),

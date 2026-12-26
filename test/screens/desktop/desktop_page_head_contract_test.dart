@@ -1289,8 +1289,13 @@ void main() {
         // While it posts, Back does nothing.
         await open();
         _read = _Read.loading;
-        await tester.tap(find.descendant(
-            of: composer, matching: find.byType(ElevatedButton)));
+        final send = find.descendant(
+            of: composer,
+            matching: find
+                .byKey(const ValueKey<String>('community_composer_submit')));
+        await tester.ensureVisible(send);
+        await tester.pump();
+        await tester.tap(send);
         await tester.pump(const Duration(milliseconds: 300));
         await back();
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -1423,15 +1428,21 @@ void main() {
       await _settle(tester);
       final inline = find.byKey(const Key('desktop-inline-attachments'));
       expect(inline, findsOneWidget);
-      expect(find.descendant(of: inline, matching: find.text('River walkers')),
+      final body = find.byType(CommunityComposerFormBody);
+      expect(find.descendant(of: body, matching: find.text('River walkers')),
           findsOneWidget);
       expect(find.descendant(of: inline, matching: find.text('Old quay')),
           findsOneWidget);
       expect(
           find.descendant(
+              of: body, matching: find.byType(CommunityComposerGroupTarget)),
+          findsOneWidget);
+      expect(
+          find.descendant(
               of: inline,
-              matching: find.byType(CommunityComposerAttachmentCard)),
-          findsNWidgets(2));
+              matching: find.byType(CommunityComposerSubjectControl)),
+          findsOneWidget,
+          reason: 'the S5 subject row replaces the old framed attachment card');
     } finally {
       await _dispose(tester);
     }
@@ -1495,8 +1506,7 @@ void main() {
           tester,
           find.descendant(
               of: composer,
-              matching:
-                  find.byTooltip(l.desktopCommunityComposerAddImageTooltip)));
+              matching: find.byTooltip(l.communityComposerMediaAddPhotos)));
       final shell =
           tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
       // A page pushed from elsewhere, such as an opened link.
@@ -1553,14 +1563,13 @@ void main() {
     }
   });
 
-  // Review 5: one question for one departure.
+  // R74 uses one shared Photos link in both desktop composer surfaces.
   Future<void> addPicture(WidgetTester tester, AppLocalizations l) =>
       tapAndSettle(
           tester,
           find.descendant(
               of: composer,
-              matching:
-                  find.byTooltip(l.desktopCommunityComposerAddImageTooltip)));
+              matching: find.byTooltip(l.communityComposerMediaAddPhotos)));
 
   DesktopShellScope shellOf(WidgetTester tester) =>
       tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
@@ -1935,7 +1944,7 @@ void main() {
         final l = await openInline(tester);
         await tester.enterText(inlineWords(l), 'Keep after picture failure');
         await tapAndSettle(
-            tester, find.byTooltip(l.desktopCommunityComposerPhotoLabel).first);
+            tester, find.byTooltip(l.communityComposerMediaAddPhotos).first);
         _read = _Read.failed;
         await tapAndSettle(tester, sendButton(l));
         expect(hubOf(tester).draftBody, 'Keep after picture failure');
@@ -2068,7 +2077,7 @@ void main() {
       await withPhoto(tester, () async {
         final l = await openInline(tester);
         await tapAndSettle(
-            tester, find.byTooltip(l.desktopCommunityComposerPhotoLabel).first);
+            tester, find.byTooltip(l.communityComposerMediaAddPhotos).first);
         final community = find.byType(DesktopCommunityScreen);
         final tray = find.byType(CommunityComposerMediaTray);
         expect(tray, findsOneWidget);
@@ -2114,7 +2123,7 @@ void main() {
       hubOf(tester).requestComposerOpen();
       await _settle(tester);
       await tapAndSettle(
-          tester, find.byTooltip(l.desktopCommunityComposerPhotoLabel).first);
+          tester, find.byTooltip(l.communityComposerMediaAddPhotos).first);
       expect(find.byType(CommunityComposerMediaTray), findsOneWidget);
       final pane = find.byKey(const ValueKey('tag-pane-tram'));
       expect(pane, findsOneWidget);
@@ -2133,7 +2142,7 @@ void main() {
     try {
       final l = await openInline(tester);
       await tapAndSettle(tester,
-          find.byTooltip(l.desktopCommunityComposerLocationLabel).first);
+          find.byTooltip(l.desktopCommunityComposerAddLocationTooltip).first);
       await tester.enterText(find.byType(EditableText).last, 'River lane');
       await tapAndSettle(tester, find.text(l.commonSave));
       await tapAndSettle(tester, find.byTooltip('Back'));

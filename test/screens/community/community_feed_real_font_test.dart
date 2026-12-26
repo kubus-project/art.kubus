@@ -559,10 +559,8 @@ void main() {
                   body: Padding(
                       padding: const EdgeInsets.all(21),
                       child: CommunityComposerMediaTray(
-                          controller: controller,
-                          showAddActions: false,
-                          onAddPhotos: () {},
-                          onAddVideo: () {}))));
+                        controller: controller,
+                      ))));
           FlutterError.onError = prior;
           expect(
               find.textContaining(media

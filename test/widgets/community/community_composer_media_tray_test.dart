@@ -5,7 +5,9 @@ import 'dart:typed_data';
 import 'package:art_kubus/community/community_composer_media.dart';
 import 'package:art_kubus/community/community_post_text_limits.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/community/community_composer_character_counter.dart';
+import 'package:art_kubus/widgets/community/community_composer_controls.dart';
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,10 +56,25 @@ Widget _harness(CommunityComposerMediaController controller) {
         padding: const EdgeInsets.all(16),
         child: SizedBox(
           width: 420,
-          child: CommunityComposerMediaTray(
-            controller: controller,
-            onAddPhotos: () {},
-            onAddVideo: () {},
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CommunityComposerAddActions(children: [
+                CommunityComposerMediaAddAction(
+                  controller: controller,
+                  glyph: KubusGlyph.camera,
+                  label: _l10n.communityComposerMediaAddPhotos,
+                  onPressed: () {},
+                ),
+                CommunityComposerMediaAddAction(
+                  controller: controller,
+                  glyph: KubusGlyph.video,
+                  label: _l10n.communityComposerMediaAddVideo,
+                  onPressed: () {},
+                ),
+              ]),
+              CommunityComposerMediaTray(controller: controller),
+            ],
           ),
         ),
       ),
@@ -66,15 +83,88 @@ Widget _harness(CommunityComposerMediaController controller) {
 }
 
 void main() {
-  testWidgets('empty composer shows the zero count and both add actions',
+  testWidgets('R74 hides the empty count and the empty media controls',
       (tester) async {
     final controller = CommunityComposerMediaController();
     await tester.pumpWidget(_harness(controller));
 
-    expect(find.text('0 of 10 selected'), findsOneWidget);
-    expect(find.text(_l10n.communityComposerMediaAddPhotos), findsOneWidget);
-    expect(find.text(_l10n.communityComposerMediaAddVideo), findsOneWidget);
+    expect(find.text('0 of 10 selected'), findsNothing);
     expect(find.byTooltip(_l10n.commonRemove), findsNothing);
+    expect(
+        find.byTooltip(_l10n.communityComposerMediaMoveEarlier), findsNothing);
+    expect(find.byTooltip(_l10n.communityComposerMediaMoveLater), findsNothing);
+  });
+
+  testWidgets('R74 remove is on the image and arrows appear for two images',
+      (tester) async {
+    final controller = CommunityComposerMediaController()
+      ..add([_image('one.png')]);
+    await tester.pumpWidget(_harness(controller));
+
+    expect(find.byTooltip(_l10n.commonRemove), findsOneWidget);
+    expect(
+        find.byTooltip(_l10n.communityComposerMediaMoveEarlier), findsNothing);
+    expect(find.byTooltip(_l10n.communityComposerMediaMoveLater), findsNothing);
+    expect(tester.widget<Image>(find.byType(Image).first).fit, BoxFit.contain);
+
+    controller.add([_image('two.png')]);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip(_l10n.commonRemove), findsNWidgets(2));
+    expect(find.byTooltip(_l10n.communityComposerMediaMoveEarlier),
+        findsNWidgets(2));
+    expect(find.byTooltip(_l10n.communityComposerMediaMoveLater),
+        findsNWidgets(2));
+    expect(find.text('1'), findsNothing,
+        reason: 'R74 keeps positions out of the picture');
+    expect(find.text('2'), findsNothing,
+        reason: 'R74 keeps positions out of the picture');
+    for (final finder in [
+      find.byTooltip(_l10n.commonRemove).first,
+      find.byTooltip(_l10n.communityComposerMediaMoveEarlier).first,
+      find.byTooltip(_l10n.communityComposerMediaMoveLater).first,
+    ]) {
+      expect(tester.getSize(finder), const Size(44, 44));
+    }
+  });
+
+  testWidgets('shared attachment actions use the link and words row',
+      (tester) async {
+    var photos = 0;
+    var videos = 0;
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: const Locale('en'),
+      home: Scaffold(
+        body: CommunityComposerAddActions(children: [
+          CommunityComposerAddAction(
+            glyph: KubusGlyph.camera,
+            label: _l10n.communityComposerMediaAddPhotos,
+            onPressed: () => photos++,
+          ),
+          CommunityComposerAddAction(
+            glyph: KubusGlyph.video,
+            label: _l10n.communityComposerMediaAddVideo,
+            onPressed: () => videos++,
+          ),
+        ]),
+      ),
+    ));
+    await tester.tap(find.text(_l10n.communityComposerMediaAddPhotos));
+    await tester.tap(find.text(_l10n.communityComposerMediaAddVideo));
+    expect(photos, 1);
+    expect(videos, 1);
+  });
+
+  testWidgets('one tile has a remove target but no move targets',
+      (tester) async {
+    final controller = CommunityComposerMediaController()
+      ..add([_image('one.png')]);
+    await tester.pumpWidget(_harness(controller));
+    expect(find.byTooltip(_l10n.commonRemove), findsOneWidget);
+    expect(
+        find.byTooltip(_l10n.communityComposerMediaMoveEarlier), findsNothing);
+    expect(find.byTooltip(_l10n.communityComposerMediaMoveLater), findsNothing);
   });
 
   testWidgets('lists images and videos in order with a running count',
@@ -87,6 +177,14 @@ void main() {
     expect(find.text('3 of 10 selected'), findsOneWidget);
     expect(find.byTooltip(_l10n.commonRemove), findsNWidgets(3));
     expect(find.text('clip.mp4'), findsOneWidget);
+    final remove = find.byTooltip(_l10n.commonRemove).first;
+    final moveEarlier =
+        find.byTooltip(_l10n.communityComposerMediaMoveEarlier).first;
+    expect(tester.getSize(remove), const Size(44, 44));
+    expect(
+      tester.getSize(moveEarlier),
+      const Size(44, 44),
+    );
   });
 
   testWidgets('removing an item updates the composer', (tester) async {
@@ -123,8 +221,49 @@ void main() {
   testWidgets('a full composer shows the limit and disables adding',
       (tester) async {
     final controller = CommunityComposerMediaController()
-      ..add([for (var i = 0; i < 10; i++) _image('img$i.png')]);
-    await tester.pumpWidget(_harness(controller));
+      ..add([for (var i = 0; i < 9; i++) _image('img$i.png')]);
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: const Locale('en'),
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: Column(
+            children: [
+              CommunityComposerAddActions(children: [
+                CommunityComposerMediaAddAction(
+                  controller: controller,
+                  glyph: KubusGlyph.camera,
+                  label: _l10n.communityComposerMediaAddPhotos,
+                  onPressed: () {},
+                ),
+                CommunityComposerMediaAddAction(
+                  controller: controller,
+                  glyph: KubusGlyph.video,
+                  label: _l10n.communityComposerMediaAddVideo,
+                  onPressed: () {},
+                ),
+              ]),
+              CommunityComposerMediaTray(controller: controller),
+            ],
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    Iterable<VoidCallback?> add() => [
+          _l10n.communityComposerMediaAddPhotos,
+          _l10n.communityComposerMediaAddVideo,
+        ].map((label) => tester
+            .widget<TextButton>(find.ancestor(
+              of: find.text(label),
+              matching: find.bySubtype<TextButton>(),
+            ))
+            .onPressed);
+    expect(add(), everyElement(isNotNull));
+
+    controller.add([_image('img9.png')]);
     await tester.pumpAndSettle();
 
     expect(find.text('10 of 10 selected'), findsOneWidget);
@@ -132,42 +271,7 @@ void main() {
       find.text(_l10n.communityComposerMediaLimitReached(10)),
       findsOneWidget,
     );
-    final photosButton = tester.widget<TextButton>(
-      find.widgetWithText(TextButton, _l10n.communityComposerMediaAddPhotos),
-    );
-    final videoButton = tester.widget<TextButton>(
-      find.widgetWithText(TextButton, _l10n.communityComposerMediaAddVideo),
-    );
-    expect(photosButton.onPressed, isNull);
-    expect(videoButton.onPressed, isNull);
-  });
-
-  testWidgets('the add actions call back when the composer has room',
-      (tester) async {
-    var photos = 0;
-    var videos = 0;
-    final controller = CommunityComposerMediaController();
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('en'),
-        home: Scaffold(
-          body: CommunityComposerMediaTray(
-            controller: controller,
-            onAddPhotos: () => photos++,
-            onAddVideo: () => videos++,
-          ),
-        ),
-      ),
-    );
-
-    await tester.tap(find.text(_l10n.communityComposerMediaAddPhotos));
-    await tester.tap(find.text(_l10n.communityComposerMediaAddVideo));
-    await tester.pump();
-
-    expect(photos, 1);
-    expect(videos, 1);
+    expect(add(), everyElement(isNull));
   });
 
   testWidgets(
@@ -187,37 +291,28 @@ void main() {
     expect(controller.uploadedUrls, hasLength(2));
     expect(_tileButtons(tester).every((button) => button.onPressed == null),
         isTrue);
-    expect(
-      tester
-          .widget<TextButton>(_addButton(_l10n.communityComposerMediaAddPhotos))
-          .onPressed,
-      isNull,
-    );
-    expect(
-      tester
-          .widget<TextButton>(_addButton(_l10n.communityComposerMediaAddVideo))
-          .onPressed,
-      isNull,
-    );
+    final addButtons = [
+      _l10n.communityComposerMediaAddPhotos,
+      _l10n.communityComposerMediaAddVideo,
+    ].map((label) => tester
+        .widget<TextButton>(find.ancestor(
+          of: find.text(label),
+          matching: find.bySubtype<TextButton>(),
+        ))
+        .onPressed);
+    expect(addButtons.length, 2);
+    expect(addButtons, everyElement(isNull),
+        reason: 'the actual add actions are disabled while publishing');
 
     create.complete('post-1');
     await publishing;
     await tester.pump();
 
-    expect(find.text('0 of 10 selected'), findsOneWidget);
-    expect(
-      tester
-          .widget<TextButton>(_addButton(_l10n.communityComposerMediaAddPhotos))
-          .onPressed,
-      isNotNull,
-    );
+    expect(find.text('0 of 10 selected'), findsNothing);
   });
 
   counterTests();
 }
-
-Finder _addButton(String label) =>
-    find.ancestor(of: find.text(label), matching: find.byType(TextButton));
 
 Iterable<IconButton> _tileButtons(WidgetTester tester) =>
     tester.widgetList<IconButton>(find.byType(IconButton));

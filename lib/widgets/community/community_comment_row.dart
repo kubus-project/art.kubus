@@ -4,6 +4,7 @@ import '../../community/community_interactions.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_family_brand.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
 import '../profile_identity_summary.dart';
@@ -127,7 +128,7 @@ class CommunityCommentRow extends StatelessWidget {
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onShowHistory,
-                child: Text(
+                child: KubusFamilyBrandText(
                   comment.content,
                   style: KubusTypography.content(
                     fontSize: 15,
