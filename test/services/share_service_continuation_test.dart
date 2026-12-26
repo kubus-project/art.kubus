@@ -5,6 +5,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/share/share_service.dart';
 import 'package:art_kubus/services/share/share_types.dart';
+import 'package:art_kubus/widgets/share/share_message_sheet.dart';
 import 'package:art_kubus/widgets/share/share_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -177,6 +178,20 @@ void main() {
       requestPaths.where((path) => path == '/api/community/messages/share'),
       isEmpty,
     );
+  });
+
+  testWidgets('message sheet opens as a titled family sheet', (tester) async {
+    final canContinue = ValueNotifier(true);
+    final rejected = ValueNotifier(0);
+    await openShare(tester, canContinue: canContinue, rejected: rejected);
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(ShareSheet)))!;
+    await tester.tap(find.text(l10n.shareOptionSendMessage));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.shareMessageTitle), findsOneWidget);
+    expect(find.byKey(const ValueKey('kubus_sheet')), findsOneWidget);
+    expect(find.byType(ShareMessageSheet), findsOneWidget);
   });
 
   testWidgets('create post checks before starting the composer',

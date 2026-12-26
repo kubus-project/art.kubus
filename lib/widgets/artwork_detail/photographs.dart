@@ -66,6 +66,7 @@ class _Photos {
     BuildContext context,
     int index, {
     ValueChanged<Size>? onImageSize,
+    VoidCallback? onFailed,
   }) {
     final l = AppLocalizations.of(context)!;
     final label = artwork.title.trim().isEmpty
@@ -104,7 +105,8 @@ class _Photos {
         name: name,
         open: open,
         fit: index == 0 ? BoxFit.contain : BoxFit.cover,
-        onImageSize: onImageSize);
+        onImageSize: onImageSize,
+        onFailed: onFailed);
   }
 
   Map<String, dynamic>? _galleryMetaAt(int index) {
@@ -128,60 +130,36 @@ class _Photos {
     return occurrence < matches.length ? matches[occurrence] : null;
   }
 
-  Widget _credit(int index) => ArtworkProvenanceSection(
+  Widget _credit(int index, {bool runOn = false}) => ArtworkProvenanceSection(
       artwork: artwork,
       galleryIndex: sources[index].galleryIndex,
-      compact: true);
-  Widget cover(BuildContext context, KubusGrid grid) {
-    final empty = count == 0;
-    final variant = familyPictureVariant(artwork.id);
-    final theme = Theme.of(context).brightness.name;
-    final drawing = empty
-        ? KeyedSubtree(
-            key: const Key('work-picture'),
-            child: SvgPicture.asset(
-              'assets/programme_covers/artwork-$variant-gallery-$theme.svg',
-              excludeFromSemantics: true,
-            ),
-          )
-        : const SizedBox.expand();
-    return ProgrammeCoverOpening(
-      grid: grid,
-      // The picture can give way to a walk around the work's 3D scan.
-      pictureFrame: (picture,
-              {required words, required rail, required beside}) =>
-          WalkAroundHost(
-              artwork: artwork,
-              words: words,
-              rail: rail,
-              beside: beside,
-              child: ArrivalTarget(child: picture)),
-      // Only the artist sees this, and only while their answer is wanted.
-      note: PreparedScanLine(
-          artworkId: artwork.id,
-          ownerWallet: artwork.walletAddress,
-          viewerIsOwner: artwork.viewerIsOwner),
-      photographBuilder: empty
-          ? null
-          : (onImageSize) => KeyedSubtree(
-                key: const Key('work-picture'),
-                child: _photo(context, 0, onImageSize: onImageSize),
-              ),
-      photoIdentity: empty ? null : items.first,
-      drawing: drawing,
-      drawingAspectRatio: 4 / 5,
-      drawingCaption: empty
-          ? Text(
-              AppLocalizations.of(context)!.workNoPhoto,
-              key: const Key('work-missing'),
-              style: KubusFamilyType.of(context).small,
-            )
-          : null,
-      credit: !private && !empty
-          ? KeyedSubtree(key: const Key('work-credit'), child: _credit(0))
-          : null,
-      availableHeight: MediaQuery.sizeOf(context).height * .9,
-    );
+      compact: true,
+      runOn: runOn);
+
+  /// The photograph that opens the page. The opening says when it failed.
+  Widget openingPicture(BuildContext context, ValueChanged<Size> onImageSize,
+          VoidCallback onFailed) =>
+      KeyedSubtree(
+        key: const Key('work-picture'),
+        child: _photo(context, 0, onImageSize: onImageSize, onFailed: onFailed),
+      );
+
+  /// Who took that photograph and under which licence, when the record says.
+  Widget? openingCredit(AppLocalizations l10n) => private ||
+          count == 0 ||
+          !ArtworkProvenanceSection(artwork: artwork)
+                  .hasCompactCredit(sources.first.galleryIndex) &&
+              _captionAt(0) == null
+      ? null
+      : KeyedSubtree(
+          key: const Key('work-credit'), child: _credit(0, runOn: true));
+
+  String? _captionAt(int i) {
+    final index = sources[i].galleryIndex;
+    final caption = index == null ? null : _galleryMetaAt(index)?['caption'];
+    return caption is String && caption.trim().isNotEmpty
+        ? caption.trim()
+        : null;
   }
 
   Widget gallery(BuildContext context, bool desktop) {
@@ -228,14 +206,6 @@ class _Photos {
             coverIndex: sources.first.galleryIndex);
     final sharedRepeats =
         group && [for (var i = 1; i < count; i++) i].every(repeats);
-    String? captionAt(int i) {
-      final index = sources[i].galleryIndex;
-      final caption = index == null ? null : _galleryMetaAt(index)?['caption'];
-      return caption is String && caption.trim().isNotEmpty
-          ? caption.trim()
-          : null;
-    }
-
     final gap = desktop ? 21.0 : 13.0;
     return _stack([
       Row(
@@ -247,7 +217,7 @@ class _Photos {
                     headingLevel: 2,
                     child: Text(l.galleryTitle,
                         key: const Key('work-gallery-title'),
-                        style: type.subheading))),
+                        style: type.section))),
             const SizedBox(width: 8),
             Flexible(
                 child: Text(l.workPhotoCount(count - 1),
@@ -275,7 +245,7 @@ class _Photos {
                                 key: ValueKey('work-caption-$i'),
                                 style: type.small))
                       else if (repeats(i))
-                        if (captionAt(i) case final caption?)
+                        if (_captionAt(i) case final caption?)
                           Padding(
                               padding: const EdgeInsets.only(top: 8),
                               child: Text(caption, style: type.small))
@@ -303,11 +273,15 @@ class _PublicPhoto extends StatefulWidget {
       required this.open,
       required this.name,
       required this.fit,
-      this.onImageSize});
+      this.onImageSize,
+      this.onFailed});
   final String url, name;
   final VoidCallback open;
   final BoxFit fit;
   final ValueChanged<Size>? onImageSize;
+
+  /// Set where the page says the failure and offers Retry itself.
+  final VoidCallback? onFailed;
   @override
   State<_PublicPhoto> createState() => _PublicPhotoState();
 }
@@ -323,19 +297,12 @@ class _PublicPhotoState extends State<_PublicPhoto> {
           color: KubusFamilyColors.of(context).photo,
           child: Center(
               child: SingleChildScrollView(
-                  child: _stack([
-            Text(l.workPhotoFailed, style: KubusFamilyType.of(context).small),
-            _action(
-                context,
-                'retry-photo',
-                KubusGlyph.refresh,
-                l.commonRetry,
-                () => setState(() {
-                      _attempt++;
-                      _failed = false;
-                    }),
-                text: l.commonRetry)
-          ]))));
+                  child: ProgrammeLoadFailure(
+                      message: l.stateReadFailedTitle,
+                      onRetry: () => setState(() {
+                            _attempt++;
+                            _failed = false;
+                          })))));
     }
     return KubusPressable(
         label: widget.name,
@@ -346,6 +313,10 @@ class _PublicPhotoState extends State<_PublicPhoto> {
             fit: widget.fit,
             onImageDimensions: widget.onImageSize,
             errorBuilder: (_, __, ___) {
+              if (widget.onFailed case final failed?) {
+                failed();
+                return const SizedBox.expand();
+              }
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (mounted && !_failed) setState(() => _failed = true);
               });

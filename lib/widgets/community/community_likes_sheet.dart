@@ -1,223 +1,283 @@
 import 'package:flutter/material.dart';
 
 import '../../community/community_interactions.dart';
+import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/profile_identity_data.dart';
 import '../../providers/community_session.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../../utils/profile_handle.dart';
+import '../../utils/search_suggestions.dart';
+import '../../utils/wallet_utils.dart';
+import '../common/kubus_family_brand.dart';
+import '../common/kubus_sheet.dart';
+import '../common/programme_load_failure.dart';
 import '../identity/kubus_identity_avatar.dart';
-import '../common/kubus_glass_icon_button.dart';
-import '../common/kubus_screen_header.dart';
-import '../empty_state_card.dart';
-import '../glass_components.dart';
 import '../inline_loading.dart';
-import '../../widgets/common/kubus_account_watch.dart';
 
+/// Who liked a post or a comment.
 Future<void> showCommunityLikesSheet({
   required BuildContext context,
   required String title,
   required Future<List<CommunityLikeUser>> Function() loader,
   required String Function(DateTime likedAt) formatTimeAgo,
-  required String errorMessage,
   required String unnamedUserLabel,
-  bool showDetailedError = false,
-  bool isScrollControlled = false,
   ValueChanged<ProfileIdentityData>? onOpenProfileIdentity,
   bool allowFabricatedFallback = false,
 }) {
-  final theme = Theme.of(context);
   final l10n = AppLocalizations.of(context)!;
-  // Start only once the sheet can subscribe to an immediate failure.
-  late final future = loader();
-
-  return showAccountModalBottomSheet<void>(
+  return showKubusSheet<void>(
     context: context,
-    backgroundColor: Colors.transparent,
-    isScrollControlled: isScrollControlled,
-    builder: (sheetContext) {
-      final mediaQuery = MediaQuery.of(sheetContext);
-      final heightFactor = isScrollControlled ? 0.6 : 9.0 / 16.0;
-      final sheetHeight = mediaQuery.size.height * heightFactor;
-      final contentHeight = (sheetHeight - mediaQuery.padding.bottom)
-          .clamp(0.0, sheetHeight)
-          .toDouble();
-      return SizedBox(
-        height: sheetHeight,
-        child: BackdropGlassSheet(
-          showHandle: false,
-          showBorder: false,
-          padding: EdgeInsets.zero,
-          backgroundColor: theme.colorScheme.surface,
-          child: SizedBox(
-            height: contentHeight,
-            child: Column(
+    title: title,
+    builder: (_) => _CommunityPeopleSheetContent(
+      loader: () async => [
+        for (final user in await loader())
+          _CommunityPerson(
+            identity: user.profileIdentityData,
+            handle: _secondName(
+              user.profileIdentityData,
+              ProfileHandle.normalize(user.username),
+            ),
+            at: user.likedAt,
+          ),
+      ],
+      emptyTitle: l10n.postDetailNoLikesTitle,
+      emptyDescription: l10n.postDetailNoLikesDescription,
+      formatTimeAgo: formatTimeAgo,
+      unnamedUserLabel: unnamedUserLabel,
+      onOpenProfileIdentity: onOpenProfileIdentity,
+      allowFabricatedFallback: allowFabricatedFallback,
+    ),
+  );
+}
+
+/// Who reposted a post, with the words they added.
+Future<void> showCommunityRepostsSheet({
+  required BuildContext context,
+  required Future<List<Map<String, dynamic>>> Function() loader,
+  required String Function(DateTime repostedAt) formatTimeAgo,
+}) {
+  final l10n = AppLocalizations.of(context)!;
+  return showKubusSheet<void>(
+    context: context,
+    title: l10n.communityRepostedByTitle,
+    builder: (_) => _CommunityPeopleSheetContent(
+      loader: () async => [
+        for (final repost in await loader())
+          _CommunityPerson.fromRepost(repost, l10n.commonUnnamed),
+      ],
+      emptyTitle: l10n.communityNoRepostsTitle,
+      emptyDescription: l10n.communityNoRepostsDescription,
+      formatTimeAgo: formatTimeAgo,
+      unnamedUserLabel: l10n.commonUnnamed,
+      onOpenProfileIdentity: null,
+      allowFabricatedFallback: false,
+    ),
+  );
+}
+
+/// What tells two people of the same name apart: the handle, or the shortened
+/// wallet of someone without one, where the app shows wallets at all.
+String? _secondName(ProfileIdentityData identity, String? handle) {
+  if (handle != null) return handle;
+  if (!AppConfig.web3Enabled) return null;
+  final wallet = identity.walletSeed.trim();
+  return WalletUtils.looksLikeWallet(wallet) ? maskWallet(wallet) : null;
+}
+
+class _CommunityPerson {
+  const _CommunityPerson({
+    required this.identity,
+    required this.handle,
+    this.words,
+    this.at,
+  });
+
+  factory _CommunityPerson.fromRepost(
+    Map<String, dynamic> repost,
+    String unnamedUserLabel,
+  ) {
+    final user = repost['user'];
+    final identity = communityRepostIdentityDataFromPayload(
+      user is Map ? Map<String, dynamic>.from(user) : null,
+      fallbackLabel: unnamedUserLabel,
+    );
+    final words = repost['repostComment']?.toString().trim() ?? '';
+    return _CommunityPerson(
+      identity: identity,
+      handle: _secondName(identity, identity.handle),
+      words: words.isEmpty ? null : words,
+      at: DateTime.tryParse(repost['createdAt']?.toString() ?? ''),
+    );
+  }
+
+  final ProfileIdentityData identity;
+  final String? handle;
+  final String? words;
+  final DateTime? at;
+}
+
+class _CommunityPeopleSheetContent extends StatefulWidget {
+  const _CommunityPeopleSheetContent({
+    required this.loader,
+    required this.emptyTitle,
+    required this.emptyDescription,
+    required this.formatTimeAgo,
+    required this.unnamedUserLabel,
+    required this.onOpenProfileIdentity,
+    required this.allowFabricatedFallback,
+  });
+
+  final Future<List<_CommunityPerson>> Function() loader;
+  final String emptyTitle;
+  final String emptyDescription;
+  final String Function(DateTime at) formatTimeAgo;
+  final String unnamedUserLabel;
+  final ValueChanged<ProfileIdentityData>? onOpenProfileIdentity;
+  final bool allowFabricatedFallback;
+
+  @override
+  State<_CommunityPeopleSheetContent> createState() =>
+      _CommunityPeopleSheetContentState();
+}
+
+class _CommunityPeopleSheetContentState
+    extends State<_CommunityPeopleSheetContent> {
+  late Future<List<_CommunityPerson>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.loader();
+  }
+
+  void _retry() {
+    setState(() {
+      _future = widget.loader();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final media = MediaQuery.of(context);
+    final availableHeight = (media.size.height - media.viewInsets.bottom)
+        .clamp(0.0, media.size.height)
+        .toDouble();
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+
+    return SizedBox(
+      height: availableHeight * 0.6,
+      child: FutureBuilder<List<_CommunityPerson>>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(
+              child: InlineLoading(
+                width: KubusSpace.s34,
+                height: KubusSpace.s34,
+              ),
+            );
+          }
+
+          if (snapshot.hasError) {
+            if (snapshot.error is CommunitySessionChanged) {
+              return const CloseSheetOnSessionChange();
+            }
+            return Align(
+              alignment: Alignment.topLeft,
+              child: ProgrammeLoadFailure(
+                message: l10n.stateReadFailedTitle,
+                onRetry: _retry,
+              ),
+            );
+          }
+
+          final people = snapshot.data ?? const <_CommunityPerson>[];
+          if (people.isEmpty) {
+            return Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: KubusSpacing.sm),
-                ExcludeSemantics(
-                  child: Container(
-                    height: KubusSpacing.xs,
-                    width: KubusSpacing.xl,
-                    decoration: BoxDecoration(
-                      color:
-                          theme.colorScheme.onSurface.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(KubusRadius.xl),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.md),
-                KubusSheetHeader(
-                  title: title,
-                  trailing: KubusGlassIconButton(
-                    icon: Icons.close,
-                    tooltip:
-                        MaterialLocalizations.of(context).closeButtonTooltip,
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                  ),
-                ),
-                Expanded(
-                  child: FutureBuilder<List<CommunityLikeUser>>(
-                    future: future,
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState != ConnectionState.done) {
-                        return const Center(
-                          child: SizedBox(
-                            width: KubusSpacing.xl,
-                            height: KubusSpacing.xl,
-                            child: InlineLoading(
-                              expand: true,
-                              shape: BoxShape.circle,
-                              tileSize: 4.0,
-                            ),
-                          ),
-                        );
-                      }
-
-                      if (snapshot.hasError) {
-                        if (snapshot.error is CommunitySessionChanged) {
-                          return const CloseSheetOnSessionChange();
-                        }
-                        if (!showDetailedError) {
-                          return Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(KubusSpacing.lg),
-                              child: Text(
-                                errorMessage,
-                                style: KubusTypography.textTheme.bodyMedium
-                                    ?.copyWith(
-                                  color: theme.colorScheme.onSurface,
-                                ),
-                              ),
-                            ),
-                          );
-                        }
-
-                        return Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(KubusSpacing.lg),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.error_outline,
-                                  color: theme.colorScheme.error,
-                                  size: 36,
-                                ),
-                                const SizedBox(height: KubusSpacing.sm),
-                                Text(
-                                  errorMessage,
-                                  style: KubusTypography.textTheme.bodyMedium
-                                      ?.copyWith(
-                                    color: theme.colorScheme.onSurface,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }
-
-                      final likes = snapshot.data ?? <CommunityLikeUser>[];
-                      if (likes.isEmpty) {
-                        return Center(
-                          child: EmptyStateCard(
-                            icon: Icons.favorite_border,
-                            title: l10n.postDetailNoLikesTitle,
-                            description: l10n.postDetailNoLikesDescription,
-                          ),
-                        );
-                      }
-
-                      return ListView.separated(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: KubusSpacing.lg,
-                          vertical: KubusSpacing.sm,
-                        ),
-                        itemCount: likes.length,
-                        separatorBuilder: (_, __) => Divider(
-                          color:
-                              theme.colorScheme.outline.withValues(alpha: 0.3),
-                        ),
-                        itemBuilder: (context, index) {
-                          final user = likes[index];
-                          final identity = user.profileIdentityData;
-                          final subtitleParts = <String>[];
-                          final handle = ProfileHandle.normalize(user.username);
-                          if (handle != null) subtitleParts.add(handle);
-                          if (user.likedAt != null) {
-                            subtitleParts.add(formatTimeAgo(user.likedAt!));
-                          }
-                          return ListTile(
-                            onTap: () {
-                              if (onOpenProfileIdentity != null) {
-                                onOpenProfileIdentity(identity);
-                              } else {
-                                openProfileIdentity(context, identity);
-                              }
-                            },
-                            contentPadding: EdgeInsets.zero,
-                            leading: KubusIdentityAvatar(
-                              wallet: identity.walletSeed,
-                              avatarUrl: identity.avatarUrl,
-                              isArtist: identity.isArtist,
-                              isInstitution: identity.isInstitution,
-                              isVerified: identity.isVerified,
-                              radius: 20,
-                              enableProfileNavigation: false,
-                              fetchMissingAvatar: false,
-                              allowFabricatedFallback: allowFabricatedFallback,
-                            ),
-                            title: Text(
-                              identity.label.isNotEmpty
-                                  ? identity.label
-                                  : unnamedUserLabel,
-                              style: KubusTypography.textTheme.bodyMedium
-                                  ?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                            subtitle: subtitleParts.isNotEmpty
-                                ? Text(
-                                    subtitleParts.join(' • '),
-                                    style:
-                                        KubusTextStyles.navMetaLabel.copyWith(
-                                      color: theme.colorScheme.onSurface
-                                          .withValues(alpha: 0.6),
-                                    ),
-                                  )
-                                : null,
-                          );
-                        },
-                      );
-                    },
-                  ),
+                Text(widget.emptyTitle, style: type.rowTitle),
+                const SizedBox(height: KubusSpace.s8),
+                Text(
+                  widget.emptyDescription,
+                  style: type.body.copyWith(color: colors.secondary),
                 ),
               ],
-            ),
-          ),
-        ),
-      );
-    },
-  );
+            );
+          }
+
+          return ListView.separated(
+            padding: EdgeInsets.zero,
+            itemCount: people.length,
+            separatorBuilder: (_, __) => const SizedBox(height: KubusSpace.s8),
+            itemBuilder: (context, index) {
+              final person = people[index];
+              final identity = person.identity;
+              final handle = person.handle;
+              final words = person.words;
+              final at = person.at;
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                minTileHeight: KubusSpace.s55,
+                leading: KubusIdentityAvatar(
+                  wallet: identity.walletSeed,
+                  avatarUrl: identity.avatarUrl,
+                  isArtist: identity.isArtist,
+                  isInstitution: identity.isInstitution,
+                  isVerified: identity.isVerified,
+                  radius: 22,
+                  enableProfileNavigation: false,
+                  fetchMissingAvatar: false,
+                  allowFabricatedFallback: widget.allowFabricatedFallback,
+                ),
+                title: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    KubusFamilyBrandText(
+                      identity.label.isNotEmpty
+                          ? identity.label
+                          : widget.unnamedUserLabel,
+                      style: type.rowTitle.copyWith(color: colors.ink),
+                    ),
+                    if (handle != null)
+                      Text(
+                        handle,
+                        style: type.small.copyWith(color: colors.secondary),
+                      ),
+                    if (words != null)
+                      KubusFamilyBrandText(
+                        words,
+                        style: type.small.copyWith(color: colors.ink),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    if (at != null)
+                      Text(
+                        widget.formatTimeAgo(at),
+                        style: type.small.copyWith(color: colors.secondary),
+                      ),
+                  ],
+                ),
+                onTap: () {
+                  if (widget.onOpenProfileIdentity != null) {
+                    widget.onOpenProfileIdentity!(identity);
+                  } else {
+                    openProfileIdentity(context, identity);
+                  }
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
 }
 
 /// Closes the sheet it sits in when its load was cancelled by a sign-out or

@@ -18,6 +18,9 @@ class ArtworkCreatorByline extends StatefulWidget {
   final TextStyle? style;
   final int? maxLines;
   final bool detail;
+
+  /// Written after the last name, such as the year of the work.
+  final String suffix;
   final bool includeByPrefix;
   final bool showUsername;
   final bool linkToProfile;
@@ -29,6 +32,7 @@ class ArtworkCreatorByline extends StatefulWidget {
     this.maxLines = 1,
     this.includeByPrefix = true,
     this.detail = false,
+    this.suffix = '',
     this.showUsername = false,
     this.linkToProfile = true,
   });
@@ -145,7 +149,7 @@ class _ArtworkCreatorBylineState extends State<ArtworkCreatorByline> {
                   : l10n?.commonUnknownArtist) ??
               'Unknown artist');
       return Text(
-        safeArtist,
+        '$safeArtist${widget.suffix}',
         style: baseStyle,
         maxLines: widget.maxLines,
         overflow:
@@ -238,6 +242,9 @@ class _ArtworkCreatorBylineState extends State<ArtworkCreatorByline> {
 
     if (suffix.isNotEmpty) {
       spans.add(TextSpan(text: suffix, style: baseStyle));
+    }
+    if (widget.suffix.isNotEmpty) {
+      spans.add(TextSpan(text: widget.suffix, style: baseStyle));
     }
 
     return RichText(

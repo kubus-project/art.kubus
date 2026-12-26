@@ -695,7 +695,7 @@
   "shareOptionShareExternal": "Share outside app",
   "shareLinkCopiedToast": "Link copied to clipboard",
   "shareMessageTitle": "Send in message",
-  "shareMessageSearchHint": "Search profiles…",
+  "shareMessageSearchHint": "Search profiles",
   "shareMessageNoteHint": "Add a message (optional)",
   "shareDmDefaultMessage": "Check this out on art.kubus",
   "shareMessageSentToast": "Sent to {recipient}",
@@ -9930,6 +9930,23 @@
   "workAddComment": "Add comment",
   "@workAddComment": {
     "description": "Artwork detail. workAddComment"
+  },
+  "workWriteComment": "Write a comment",
+  "@workWriteComment": {
+    "description": "Artwork detail: opens the comment editor"
+  },
+  "workShowAllComments": "{count, plural, =1{Show 1 comment} other{Show all {count} comments}}",
+  "@workShowAllComments": {
+    "description": "Artwork detail: shows the older comments",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workCoordinates": "Coordinates",
+  "@workCoordinates": {
+    "description": "Artwork detail: fact label"
   },
   "workPostComment": "Post comment",
   "@workPostComment": {

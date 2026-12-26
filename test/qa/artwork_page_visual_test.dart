@@ -74,12 +74,9 @@ void main() {
             dark: variant == '-dark',
             chrome: true,
             images: images!);
-        final disclosure = find.byKey(const Key('work-disclosure'));
-        await tester.ensureVisible(disclosure);
-        await tester.pump();
-        await tester.tap(disclosure);
-        await tester.pump();
-        final position = Scrollable.of(tester.element(disclosure)).position;
+        final position = tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position;
         position.jumpTo(0);
         await tester.pump(const Duration(seconds: 3));
         final height = (position.maxScrollExtent + size.height).ceilToDouble();

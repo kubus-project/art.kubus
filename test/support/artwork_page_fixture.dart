@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/art_marker.dart';
+import 'package:art_kubus/widgets/artwork_detail/artwork_detail_page.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/artwork_comment.dart';
 import 'package:art_kubus/models/collab_member.dart';
@@ -185,14 +187,25 @@ class SampleProvider extends ArtworkProvider {
   @override
   Future<void> loadComments(String artworkId, {bool force = false}) async {
     calls.add(force ? 'refresh' : 'read');
+    if (droppedReads > 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+      droppedReads--;
+      notifyListeners();
+    }
     if (force && threadFailed) {
       threadFailed = false;
       notifyListeners();
     }
   }
 
+  /// Reads whose answer is thrown away, as after an account change.
+  int droppedReads = 0;
   @override
-  List<ArtworkComment> getComments(String artworkId) => discussion;
+  bool commentsKnown(String artworkId) =>
+      droppedReads == 0 && calls.any((c) => c == 'read' || c == 'refresh');
+  @override
+  List<ArtworkComment> getComments(String artworkId) =>
+      droppedReads > 0 ? const [] : discussion;
   @override
   Future<void> incrementViewCount(String artworkId) async {
     calls.add('view');
@@ -278,18 +291,33 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
     bool edited = false,
     String? recordedPlace,
     bool signerReady = false,
-    int spatialCaptureCount = 0}) async {
+    List<ArtMarker>? nearby,
+    bool noPosition = false,
+    bool noPhoto = false,
+    bool? viewerOwns,
+    int spatialCaptureCount = 0,
+    List<ArtworkComment>? thread,
+    String? category,
+    String? year}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
   SharedPreferences.setMockInitialValues({});
+  // "Close by" reads nothing unless a test gives it works.
+  ArtworkDetailPage.closeByReaderForTesting =
+      (center) async => nearby ?? const <ArtMarker>[];
+  ArtworkDetailPage.closeByBlockedForTesting = () async => <String>{};
+  addTearDown(() {
+    ArtworkDetailPage.closeByReaderForTesting = null;
+    ArtworkDetailPage.closeByBlockedForTesting = null;
+  });
   if (!sparse) {
     AccountSessionFixture.start(accountId: accountId);
     addTearDown(AccountSessionFixture.end);
   }
   final desktop = size.width >= 1024;
-  final profile = ArtworkPageViewer(!sparse);
+  final profile = ArtworkPageViewer(viewerOwns ?? !sparse);
   if (initialProfile != null) profile.setCurrentUser(initialProfile);
   final provider = sample ?? SampleProvider();
   provider.viewer = profile;
@@ -373,6 +401,7 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
           createdAt: DateTime.now().subtract(const Duration(days: 5)))
     ];
   }
+  if (thread != null) provider.discussion = thread;
   provider.seedArtworksForTesting([
     Artwork(
         id: artworkKey,
@@ -394,7 +423,7 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
                 : sl
                     ? 'Poglej, kam vodi pot. Na obeh straneh svetilke iz ometa raste gozd.'
                     : 'Look closely at the path. On either side of the lamp, a forest grows out of the plaster.'),
-        imageUrl: sparse ? null : photo(0),
+        imageUrl: sparse || noPhoto ? null : photo(0),
         galleryUrls: [
           if (!sparse)
             for (int i = 1; i <= extras; i++) photo(i)
@@ -416,17 +445,21 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
             : {
                 'imageAuthor': 'Mique Multipraktik',
                 'imageSourceUrl': 'StreetArtNews',
-                if (recordedPlace != null) 'locationName': recordedPlace
+                if (recordedPlace != null) 'locationName': recordedPlace,
+                if (year != null) 'year': year
               },
-        position: sparse ? const LatLng(0, 0) : const LatLng(46.051, 14.5088),
+        position: sparse || noPosition
+            ? const LatLng(0, 0)
+            : const LatLng(46.051, 14.5088),
         rewards: 0,
         createdAt: date,
         hasCreatedAt: !unknownFacts,
-        category: sparse
-            ? 'General'
-            : sl
-                ? 'Stenska poslikava · 2017 · SAMPLE'
-                : 'Mural · 2017 · SAMPLE',
+        category: category ??
+            (sparse
+                ? 'General'
+                : sl
+                    ? 'Stenska poslikava · 2017 · SAMPLE'
+                    : 'Mural · 2017 · SAMPLE'),
         viewsCount: unknownFacts
             ? null
             : sparse

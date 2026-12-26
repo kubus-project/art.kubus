@@ -17,6 +17,14 @@ import '../map/kubus_map_chrome.dart';
 import '../map/map_record_drawing.dart';
 import '../map/marker_model.dart';
 
+/// "Open on map" and the page's other written links: 15, bold, underlined, in
+/// the family action colour.
+TextStyle placeLinkStyle(BuildContext context) =>
+    KubusFamilyType.of(context).smallStrong.copyWith(
+          color: KubusFamilyColors.of(context).active,
+          decoration: TextDecoration.underline,
+        );
+
 typedef PlaceSquareMapBuilder = Widget Function(
   BuildContext context, {
   required VoidCallback onStyleLoaded,
@@ -33,6 +41,7 @@ class PlaceSquare extends StatefulWidget {
     required this.marker,
     required this.size,
     required this.onOpenMap,
+    this.showOpenLink = true,
     @visibleForTesting this.mapBuilder,
     @visibleForTesting this.forceStaticFallback = false,
   });
@@ -40,6 +49,9 @@ class PlaceSquare extends StatefulWidget {
   final ArtMarker marker;
   final double size;
   final VoidCallback onOpenMap;
+
+  /// Off where the page writes "Open on map" beside the square.
+  final bool showOpenLink;
 
   /// Injects a deterministic map surface for lifecycle tests.
   @visibleForTesting
@@ -254,7 +266,6 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     final mapMounted = _mayOwnMap && _PlaceSquareMapLease.owns(_leaseToken);
     final familyGround = KubusFamilyColors.of(context).ground;
 
@@ -329,17 +340,14 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
                 ],
               ),
             ),
-            const SizedBox(height: 8),
-            ExcludeSemantics(
-              child: Text(
-                l10n.commonOpenOnMap,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 15,
-                  color: theme.colorScheme.primary,
-                  decoration: TextDecoration.underline,
+            if (widget.showOpenLink) const SizedBox(height: 8),
+            if (widget.showOpenLink)
+              ExcludeSemantics(
+                child: Text(
+                  l10n.commonOpenOnMap,
+                  style: placeLinkStyle(context),
                 ),
               ),
-            ),
           ],
         ),
       ),

@@ -1348,7 +1348,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get shareMessageTitle => 'Pošlji v sporočilu';
 
   @override
-  String get shareMessageSearchHint => 'Išči profile…';
+  String get shareMessageSearchHint => 'Išči profile';
 
   @override
   String get shareMessageNoteHint => 'Dodaj sporočilo (neobvezno)';
@@ -22134,6 +22134,25 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get workAddComment => 'Dodaj komentar';
+
+  @override
+  String get workWriteComment => 'Napiši komentar';
+
+  @override
+  String workShowAllComments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Pokaži vseh $count komentarjev',
+      few: 'Pokaži vse $count komentarje',
+      two: 'Pokaži $count komentarja',
+      one: 'Pokaži vseh $count komentar',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get workCoordinates => 'Koordinate';
 
   @override
   String get workPostComment => 'Objavi komentar';

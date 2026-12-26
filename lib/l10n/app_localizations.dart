@@ -2274,7 +2274,7 @@ abstract class AppLocalizations {
   /// No description provided for @shareMessageSearchHint.
   ///
   /// In en, this message translates to:
-  /// **'Search profiles…'**
+  /// **'Search profiles'**
   String get shareMessageSearchHint;
 
   /// No description provided for @shareMessageNoteHint.
@@ -37448,6 +37448,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add comment'**
   String get workAddComment;
+
+  /// Artwork detail: opens the comment editor
+  ///
+  /// In en, this message translates to:
+  /// **'Write a comment'**
+  String get workWriteComment;
+
+  /// Artwork detail: shows the older comments
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Show 1 comment} other{Show all {count} comments}}'**
+  String workShowAllComments(int count);
+
+  /// Artwork detail: fact label
+  ///
+  /// In en, this message translates to:
+  /// **'Coordinates'**
+  String get workCoordinates;
 
   /// Artwork detail. workPostComment
   ///

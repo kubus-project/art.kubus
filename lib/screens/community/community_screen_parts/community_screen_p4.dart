@@ -990,10 +990,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       title: title,
       loader: loader,
       formatTimeAgo: _getTimeAgo,
-      errorMessage:
-          AppLocalizations.of(context)!.postDetailLoadLikesFailedMessage,
-      unnamedUserLabel: 'Unnamed User',
-      showDetailedError: true,
+      unnamedUserLabel: AppLocalizations.of(context)!.commonUnnamed,
       allowFabricatedFallback: true,
     );
   }

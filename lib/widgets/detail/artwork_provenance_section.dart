@@ -17,12 +17,24 @@ import '../kubus_snackbar.dart';
 class ArtworkProvenanceSection extends StatelessWidget {
   const ArtworkProvenanceSection(
       {this.compact = false,
+      this.runOn = false,
       required this.artwork,
       this.galleryUrl,
       this.galleryIndex,
       super.key});
 
   final bool compact;
+
+  /// Compact only: the fields follow each other in one paragraph, for a fact
+  /// that already says "Photo".
+  final bool runOn;
+
+  /// Whether the compact form has anything to say about this picture.
+  bool hasCompactCredit(int? index) =>
+      artwork.canUsePublicMedia &&
+      artwork.mediaPreview == null &&
+      (_identity(index) != (null, null, null, null) ||
+          _clean(artwork.metadata?['attributionNote']) != null);
   final Artwork artwork;
 
   /// Exact index in [Artwork.galleryUrls] when the picture came from its
@@ -138,14 +150,19 @@ class ArtworkProvenanceSection extends StatelessWidget {
       final fields = <(String, String)>[
         if (_clean(photo?['caption']) case final caption?) ('', caption),
         if (combined)
-          ('', l10n.workPhotoVia(creator, source))
+          (
+            '',
+            runOn
+                ? '$creator \u00b7 $source'
+                : l10n.workPhotoVia(creator, source)
+          )
         else ...[
           if (creator != null)
             (
               '',
               // A creator that is only a link stays a link, unless the credit
               // names the same one.
-              link(creator) && !sameCreditPerson
+              runOn || link(creator) && !sameCreditPerson
                   ? creator
                   : l10n.workPhotoBy(creator)
             ),
@@ -167,10 +184,10 @@ class ArtworkProvenanceSection extends StatelessWidget {
                     !cover && (creator != null || source != null)))
           ('', l10n.workPhotoScope)
       ];
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      final lines = <Widget>[
         for (final (label, value) in fields)
           Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: EdgeInsets.only(top: runOn ? 0 : 8),
               child: link(value)
                   ? InkWell(
                       onTap: () async {
@@ -200,7 +217,14 @@ class ArtworkProvenanceSection extends StatelessWidget {
                       ))
                   : Text([if (label.isNotEmpty) label, value].join(' '),
                       style: compactStyle))
-      ]);
+      ];
+      return runOn
+          ? Wrap(
+              spacing: 13,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: lines)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start, children: lines);
     }
     if (creator == null &&
         license == null &&

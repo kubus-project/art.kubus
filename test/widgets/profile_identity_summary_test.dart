@@ -542,7 +542,6 @@ void main() {
                       ),
                     ],
                     formatTimeAgo: (_) => 'now',
-                    errorMessage: 'Failed',
                     unnamedUserLabel: 'Unnamed',
                     onOpenProfileIdentity: tapped.add,
                   );

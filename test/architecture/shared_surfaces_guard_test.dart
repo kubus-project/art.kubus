@@ -53,7 +53,7 @@ void main() {
         'text or mark of a failed or invalid state'
       ),
       'lib/screens/community/group_feed_screen.dart': (
-        2,
+        1,
         'toast tone: the notice maps this background to its error square; text or mark of a failed or invalid state'
       ),
       'lib/screens/community/profile_edit_screen.dart': (
@@ -185,10 +185,6 @@ void main() {
         'character count over the limit'
       ),
       'lib/widgets/community/community_composer_media_tray.dart': (
-        1,
-        'text or mark of a failed or invalid state'
-      ),
-      'lib/widgets/community/community_likes_sheet.dart': (
         1,
         'text or mark of a failed or invalid state'
       ),

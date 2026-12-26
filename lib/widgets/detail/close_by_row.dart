@@ -16,7 +16,7 @@ import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/block_list_service.dart';
 import '../../utils/artwork_media_resolver.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_flat_tap.dart';
 import '../map/map_record_drawing.dart';
@@ -33,8 +33,8 @@ class CloseByRow extends StatefulWidget {
     required this.artworkId,
     required this.place,
     required this.onOpenWork,
-    @visibleForTesting this.readNearby,
-    @visibleForTesting this.readBlockedAuthors,
+    this.readNearby,
+    this.readBlockedAuthors,
   });
 
   static const double radiusKm = KubusMapFilterState.defaultNearMeRadiusKm;
@@ -54,7 +54,6 @@ class CloseByRow extends StatefulWidget {
   @visibleForTesting
   final CloseByBlockedReader? readBlockedAuthors;
 
-  @visibleForTesting
   static String formatDistance(double metres, String localeName) {
     if (!metres.isFinite || metres < 0) return '';
     if (metres < 1000) {
@@ -225,33 +224,29 @@ class _CloseByRowState extends State<CloseByRow> {
     }
     if (_works.isEmpty) return const SizedBox.shrink();
 
-    final headingStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
-          fontSize: 21,
-          height: 26 / 21,
-          fontWeight: FontWeight.w600,
-        );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
           header: true,
-          child: Text(l10n.artworkCloseByTitle, style: headingStyle),
+          child: Text(l10n.artworkCloseByTitle,
+              style: KubusFamilyType.of(context).section),
         ),
-        const SizedBox(height: KubusSpacing.lg),
+        const SizedBox(height: KubusSpace.s13),
         LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
             if (width >= 600) {
               final itemWidth = math.min(
                 313.0,
-                (width - 2 * KubusSpacing.lg) / 3,
+                (width - 2 * KubusSpace.s21) / 3,
               );
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   for (var index = 0; index < _works.length; index++) ...[
-                    if (index > 0) const SizedBox(width: KubusSpacing.lg),
+                    if (index > 0) const SizedBox(width: KubusSpace.s21),
                     SizedBox(
                       width: itemWidth,
                       child: _CloseByItemView(
@@ -270,7 +265,7 @@ class _CloseByRowState extends State<CloseByRow> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   for (var index = 0; index < _works.length; index++) ...[
-                    if (index > 0) const SizedBox(width: KubusSpacing.lg),
+                    if (index > 0) const SizedBox(width: KubusSpace.s21),
                     SizedBox(
                       width: itemWidth,
                       child: _CloseByItemView(
@@ -373,21 +368,10 @@ class _CloseByItemView extends StatelessWidget {
                     ),
                   ),
           ),
-          const SizedBox(height: KubusSpacing.sm),
-          Text(
-            title,
-            style:
-                Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: 16),
-          ),
-          if (summary.isNotEmpty) ...[
-            const SizedBox(height: KubusSpacing.sm),
-            Text(
-              summary,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontSize: 15,
-                  ),
-            ),
-          ],
+          const SizedBox(height: KubusSpace.s8),
+          Text(title, style: KubusFamilyType.of(context).rowTitle),
+          if (summary.isNotEmpty)
+            Text(summary, style: KubusFamilyType.of(context).small),
         ],
       ),
     );
