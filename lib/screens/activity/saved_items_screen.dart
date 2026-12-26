@@ -715,7 +715,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             if (savedProvider.hasMore(type)) ...[
               const SizedBox(height: KubusSpace.s21),
               _LoadMore(
-                label: '${l10n.savedItemsLoadMoreButton} ${_heading(l10n, type)}',
+                label:
+                    '${l10n.savedItemsLoadMoreButton} ${_heading(l10n, type)}',
                 onPressed: savedProvider.isRefreshInFlight
                     ? null
                     : () => _loadMore(
@@ -793,9 +794,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         if ((exhibition?.title ?? '').trim().isNotEmpty) {
           title = exhibition!.title.trim();
         }
-        imageUrl =
-            MediaUrlResolver.resolveDisplayUrl(exhibition?.coverUrl) ??
-                imageUrl;
+        imageUrl = MediaUrlResolver.resolveDisplayUrl(exhibition?.coverUrl) ??
+            imageUrl;
         programme = ProgrammeCoverKind.exhibition;
         if ((exhibition?.locationName ?? '').trim().isNotEmpty) {
           fact = exhibition!.locationName!.trim();
@@ -835,7 +835,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         recordId: record.id,
         glyph: _savedGlyph(record.type),
         onOpen: () => _openDesktopSavedRecord(record),
-        onRemove: () => _removeSavedItem(record),
+        onRemove: () => _removeSavedItem(record: record),
         removeLabel: l10n.commonRemove,
       ),
     );

@@ -90,6 +90,12 @@ class AppLocalizationsSl extends AppLocalizations {
   String get homeBoardWeek => 'Ta teden';
 
   @override
+  String get homeDesktopWeek => 'Teden';
+
+  @override
+  String get homeBoardTakeALook => 'Oglej si delo';
+
+  @override
   String get homeBoardToday => 'Danes';
 
   @override
@@ -5739,6 +5745,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get savedItemsInstitutionLabel => 'institucije';
 
   @override
+  String get savedItemsFilterPlaces => 'Kraji';
+
+  @override
   String get savedItemsGroupLabel => 'skupine';
 
   @override
@@ -7257,6 +7266,39 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletHomeTitle => 'Denarnica';
+
+  @override
+  String get walletHomeEditionsAction => 'Izdaje';
+
+  @override
+  String get walletHomeDigitalEditionsLabel => 'Digitalne izdaje';
+
+  @override
+  String get walletHomeSafetyHeading => 'Je varna?';
+
+  @override
+  String get walletHomeSafetySignLabel => 'Ta naprava lahko podpisuje';
+
+  @override
+  String get walletHomeSafetyBackupLabel => 'Varnostna kopija';
+
+  @override
+  String get walletHomeLatelyHeading => 'Nazadnje';
+
+  @override
+  String get walletHomeAllActivity => 'Vsa dejavnost';
+
+  @override
+  String get walletHomeTestNetworkLabel => 'Testno omrežje';
+
+  @override
+  String get walletHomeHideBalancesAction => 'Skrij stanja';
+
+  @override
+  String get walletHomeShowBalancesAction => 'Prikaži stanja';
+
+  @override
+  String get walletHomeConnectAnotherAction => 'Poveži drugo denarnico';
 
   @override
   String get walletHomeLoadingLabel => 'Nalaganje denarnice…';
@@ -14924,8 +14966,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get profileMenuSavedItemsTitle => 'Shranjene vsebine';
 
   @override
-  String get savedItemsSummarySubtitleEmpty =>
-      'Shrani umetnine, institucije in druge vsebine, da jih pozneje najdeš na enem mestu.';
+  String get savedItemsSummarySubtitleEmpty => 'Nič še ni shranjeno.';
 
   @override
   String get savedKiwiLine => '';
@@ -16930,6 +16971,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get analyticsBlockedOpenSettings => 'Odpri nastavitve';
 
   @override
+  String get analyticsProfileDisabledMessage =>
+      'Tvoje številke so izklopljene. Vklopi jih in poglej, kolikokrat so odprli tvoja dela.';
+
+  @override
   String get analyticsBlockedUnavailableTitle => 'Analitika ni na voljo';
 
   @override
@@ -18881,7 +18926,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'To povabilo ne kaže na vsebino, ki jo je mogoče odpreti tukaj.';
 
   @override
-  String get collabEmptyTitle => 'Trenutno ni povabil.';
+  String get collabEmptyTitle =>
+      'Trenutno ni povabil. Ko te kdo povabi k sodelovanju, bo tukaj.';
+
+  @override
+  String get collabEmptyAction => 'Povabi nekoga';
 
   @override
   String collabInviteSemantic(String entity, String role, String name) {
@@ -22168,6 +22217,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get viewHistoryHeading => 'Zgodovina';
+
+  @override
+  String get searchRecentHeading => 'Nazadnje ogledano';
 
   @override
   String get viewHistoryEmptyBody =>

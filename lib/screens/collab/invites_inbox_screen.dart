@@ -131,7 +131,6 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
       place: KubusPlace.invites,
       embedded: widget.embedded,
       onRefresh: _refresh,
-      children: children,
       desktopContent: invites.isEmpty && !provider.isLoading && !hasError
           ? KubusEmptyState(
               message: l10n.collabEmptyTitle,
@@ -142,6 +141,7 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: children,
             ),
+      children: children,
     );
   }
 

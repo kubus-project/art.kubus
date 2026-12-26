@@ -13,7 +13,8 @@ import '../../utils/kubus_color_roles.dart';
 import '../../community/community_interactions.dart';
 import '../../community/community_post_text_limits.dart';
 import '../../community/community_post_media.dart';
-import '../../widgets/home/home_parts.dart' show HomeLink, HomeMessage, HomeSquare;
+import '../../widgets/home/home_parts.dart'
+    show HomeLink, HomeMessage, HomeSquare;
 import '../../widgets/common/keyboard_inset_padding.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_pressable.dart';
@@ -1673,9 +1674,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final postMediaUrls = currentPost == null
         ? const <String>[]
         : communityPostMediaUrls(currentPost);
-    final desktopMedia = desktopGrid &&
-        currentPost != null &&
-        postMediaUrls.isNotEmpty;
+    final desktopMedia =
+        desktopGrid && currentPost != null && postMediaUrls.isNotEmpty;
     final desktopGeometry = !desktopGrid
         ? null
         : ProfileOpeningGeometry.desktop(width: availableWidth);
@@ -1728,839 +1728,668 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final replySection = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-                                        SizedBox(height: phoneLayout ? 12 : 24),
-                                        Padding(
-                                          padding: EdgeInsets.only(
-                                            left: 0,
+        SizedBox(height: phoneLayout ? 12 : 24),
+        Padding(
+          padding: EdgeInsets.only(
+            left: 0,
+          ),
+          child: Builder(
+            builder: (context) {
+              final title = KubusSquareTitle(
+                title: l10n.postDetailRepliesTitle,
+                headingLevel: 2,
+                slant: KubusSlant.falling,
+                square: phoneLayout ? 8 : 10,
+                contentGap: 0,
+              );
+              final countText = l10n.commonCommentsCount(
+                displayCommentCount,
+              );
+              final countLabel = Text(
+                countText,
+                style: KubusFamilyType.of(
+                  context,
+                ).small,
+              );
+              final sortControl = PopupMenuButton<bool>(
+                tooltip: l10n.artistGallerySortNewest,
+                onSelected: (newestFirst) => setState(
+                  () => _commentsNewestFirst = newestFirst,
+                ),
+                itemBuilder: (context) => [
+                  PopupMenuItem<bool>(
+                    value: true,
+                    child: Text(
+                      l10n.artistGallerySortNewest,
+                    ),
+                  ),
+                  PopupMenuItem<bool>(
+                    value: false,
+                    child: Text(
+                      l10n.artistGallerySortOldest,
+                    ),
+                  ),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KubusSpacing.sm,
+                    vertical: KubusSpacing.xs,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _commentsNewestFirst
+                            ? l10n.artistGallerySortNewest
+                            : l10n.artistGallerySortOldest,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.labelLarge,
+                      ),
+                      const SizedBox(
+                        width: KubusSpace.s8,
+                      ),
+                      KubusIcon(
+                        KubusGlyph.chevron,
+                        size: 16,
+                        color: KubusColorRoles.of(context).foreground,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (phoneLayout) ...[
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final scaler = MediaQuery.textScalerOf(
+                          context,
+                        );
+                        final ramp = KubusSquareTitle.rampOf(
+                          context,
+                          title.title,
+                          slant: KubusSlant.falling,
+                          room: constraints.maxWidth,
+                          square: 8,
+                        );
+                        final titlePainter = TextPainter(
+                          text: TextSpan(
+                            text: title.title,
+                            style: KubusFamilyType.of(
+                              context,
+                            ).heading,
+                          ),
+                          textDirection: Directionality.of(
+                            context,
+                          ),
+                          textScaler: scaler,
+                          maxLines: 1,
+                        )..layout();
+                        final titleWidth = ramp?.width ?? titlePainter.width;
+                        titlePainter.dispose();
+                        final countPainter = TextPainter(
+                          text: TextSpan(
+                            text: countText,
+                            style: KubusFamilyType.of(
+                              context,
+                            ).small,
+                          ),
+                          textDirection: Directionality.of(
+                            context,
+                          ),
+                          textScaler: scaler,
+                          maxLines: 1,
+                        )..layout();
+                        final fitsInline =
+                            titleWidth + KubusSpace.s8 + countPainter.width <=
+                                constraints.maxWidth;
+                        countPainter.dispose();
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (fitsInline)
+                              Row(
+                                children: [
+                                  Expanded(child: title),
+                                  countLabel,
+                                ],
+                              )
+                            else
+                              title,
+                            if (!fitsInline) countLabel,
+                          ],
+                        );
+                      },
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: sortControl,
+                    ),
+                  ] else ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: title),
+                        sortControl,
+                      ],
+                    ),
+                    countLabel,
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: EdgeInsets.only(
+            left: phoneLayout ? 0 : CommunityPostCard.detailContentStart,
+          ),
+          child: Consumer<CommunityCommentsProvider>(
+            builder: (context, commentsProvider, _) {
+              final post = _post;
+              if (post == null) {
+                return const SizedBox.shrink();
+              }
+
+              final scheme = Theme.of(
+                context,
+              ).colorScheme;
+              final loading = commentsProvider.isLoading(post.id);
+              final error = commentsProvider.errorForPost(post.id);
+              final comments = List<Comment>.from(
+                commentsProvider.visibleThread(
+                  post.id,
+                ),
+              )..sort(
+                  (a, b) => _commentsNewestFirst
+                      ? b.timestamp.compareTo(
+                          a.timestamp,
+                        )
+                      : a.timestamp.compareTo(
+                          b.timestamp,
+                        ),
+                );
+
+              final profile = Provider.of<ProfileProvider>(context);
+              bool canModify(Comment c) => profile.isCurrentAccountActor(
+                    accountId: c.authorUserId,
+                    wallet: c.authorWallet,
+                  );
+
+              Future<void> showHistory(
+                Comment c,
+              ) async {
+                if (!c.isEdited || c.originalContent == null) {
+                  return;
+                }
+                await showKubusDialog<void>(
+                  context: context,
+                  builder: (dialogContext) {
+                    return KubusAlertDialog(
+                      title: Text(
+                        l10n.commentHistoryTitle,
+                      ),
+                      content: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.commentHistoryCurrentLabel,
+                              style: KubusTypography.inter(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            KubusFamilyBrandText(
+                              c.content,
+                              style: KubusTypography.inter(),
+                              selectable: true,
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              l10n.commentHistoryOriginalLabel,
+                              style: KubusTypography.inter(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            KubusFamilyBrandText(
+                              c.originalContent ?? '',
+                              style: KubusTypography.inter(),
+                              selectable: true,
+                            ),
+                          ],
+                        ),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(
+                            dialogContext,
+                          ).pop(),
+                          child: Text(l10n.commonClose),
+                        ),
+                      ],
+                    );
+                  },
+                );
+              }
+
+              Future<void> promptEdit(Comment c) async {
+                final session = commentsProvider.session;
+                final messenger = ScaffoldMessenger.of(
+                  context,
+                );
+                var draft = c.content;
+                bool saving = false;
+                bool failed = false;
+                await showKubusDialog<void>(
+                  context: context,
+                  barrierDismissible: !saving,
+                  builder: (dialogContext) {
+                    _commentDialog = ModalRoute.of(
+                      dialogContext,
+                    );
+                    return StatefulBuilder(
+                      builder: (context, setDialogState) {
+                        return KubusAlertDialog(
+                          title: Text(
+                            l10n.commentEditTitle,
+                          ),
+                          content: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TextFormField(
+                                initialValue: c.content,
+                                onChanged: (value) => draft = value,
+                                maxLines: null,
+                                autofocus: true,
+                                decoration: InputDecoration(
+                                  hintText: l10n.postDetailWriteCommentHint,
+                                ),
+                              ),
+                              if (failed) ...[
+                                const SizedBox(
+                                  height: KubusSpace.s13,
+                                ),
+                                CreatorProblem(
+                                  l10n.commentEditFailedToast,
+                                ),
+                              ],
+                            ],
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: saving
+                                  ? null
+                                  : () => Navigator.of(
+                                        dialogContext,
+                                      ).pop(),
+                              child: Text(
+                                l10n.commonCancel,
+                              ),
+                            ),
+                            FilledButton(
+                              onPressed: saving
+                                  ? null
+                                  : () async {
+                                      final next = draft.trim();
+                                      if (next.isEmpty ||
+                                          commentsProvider.session != session) {
+                                        return;
+                                      }
+                                      setDialogState(
+                                        () {
+                                          saving = true;
+                                          failed = false;
+                                        },
+                                      );
+                                      try {
+                                        await commentsProvider.editComment(
+                                          postId: post.id,
+                                          commentId: c.id,
+                                          content: next,
+                                        );
+                                        if (!mounted ||
+                                            commentsProvider.session !=
+                                                session) {
+                                          return;
+                                        }
+                                        if (dialogContext.mounted) {
+                                          closeKubusRoute(
+                                            dialogContext,
+                                          );
+                                        }
+                                        messenger.showKubusSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              l10n.commentUpdatedToast,
+                                            ),
                                           ),
-                                          child: Builder(
-                                            builder: (context) {
-                                              final title = KubusSquareTitle(
-                                                title:
-                                                    l10n.postDetailRepliesTitle,
-                                                headingLevel: 2,
-                                                slant: KubusSlant.falling,
-                                                square: phoneLayout ? 8 : 10,
-                                                contentGap: 0,
-                                              );
-                                              final countText =
-                                                  l10n.commonCommentsCount(
-                                                displayCommentCount,
-                                              );
-                                              final countLabel = Text(
-                                                countText,
-                                                style: KubusFamilyType.of(
-                                                  context,
-                                                ).small,
-                                              );
-                                              final sortControl =
-                                                  PopupMenuButton<bool>(
-                                                tooltip: l10n
-                                                    .artistGallerySortNewest,
-                                                onSelected: (newestFirst) =>
-                                                    setState(
-                                                  () => _commentsNewestFirst =
-                                                      newestFirst,
-                                                ),
-                                                itemBuilder: (context) => [
-                                                  PopupMenuItem<bool>(
-                                                    value: true,
-                                                    child: Text(
-                                                      l10n.artistGallerySortNewest,
-                                                    ),
-                                                  ),
-                                                  PopupMenuItem<bool>(
-                                                    value: false,
-                                                    child: Text(
-                                                      l10n.artistGallerySortOldest,
-                                                    ),
-                                                  ),
-                                                ],
-                                                child: Padding(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                    horizontal: KubusSpacing.sm,
-                                                    vertical: KubusSpacing.xs,
-                                                  ),
-                                                  child: Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      Text(
-                                                        _commentsNewestFirst
-                                                            ? l10n
-                                                                .artistGallerySortNewest
-                                                            : l10n
-                                                                .artistGallerySortOldest,
-                                                        style: Theme.of(
-                                                          context,
-                                                        ).textTheme.labelLarge,
-                                                      ),
-                                                      const SizedBox(
-                                                        width: KubusSpace.s8,
-                                                      ),
-                                                      KubusIcon(
-                                                        KubusGlyph.chevron,
-                                                        size: 16,
-                                                        color:
-                                                            KubusColorRoles.of(
-                                                                    context)
-                                                                .foreground,
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              );
-                                              return Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.stretch,
-                                                children: [
-                                                  if (phoneLayout) ...[
-                                                    LayoutBuilder(
-                                                      builder: (context,
-                                                          constraints) {
-                                                        final scaler =
-                                                            MediaQuery
-                                                                .textScalerOf(
-                                                          context,
-                                                        );
-                                                        final ramp =
-                                                            KubusSquareTitle
-                                                                .rampOf(
-                                                          context,
-                                                          title.title,
-                                                          slant: KubusSlant
-                                                              .falling,
-                                                          room: constraints
-                                                              .maxWidth,
-                                                          square: 8,
-                                                        );
-                                                        final titlePainter =
-                                                            TextPainter(
-                                                          text: TextSpan(
-                                                            text: title.title,
-                                                            style:
-                                                                KubusFamilyType
-                                                                    .of(
-                                                              context,
-                                                            ).heading,
-                                                          ),
-                                                          textDirection:
-                                                              Directionality.of(
-                                                            context,
-                                                          ),
-                                                          textScaler: scaler,
-                                                          maxLines: 1,
-                                                        )..layout();
-                                                        final titleWidth = ramp
-                                                                ?.width ??
-                                                            titlePainter.width;
-                                                        titlePainter.dispose();
-                                                        final countPainter =
-                                                            TextPainter(
-                                                          text: TextSpan(
-                                                            text: countText,
-                                                            style:
-                                                                KubusFamilyType
-                                                                    .of(
-                                                              context,
-                                                            ).small,
-                                                          ),
-                                                          textDirection:
-                                                              Directionality.of(
-                                                            context,
-                                                          ),
-                                                          textScaler: scaler,
-                                                          maxLines: 1,
-                                                        )..layout();
-                                                        final fitsInline =
-                                                            titleWidth +
-                                                                    KubusSpace
-                                                                        .s8 +
-                                                                    countPainter
-                                                                        .width <=
-                                                                constraints
-                                                                    .maxWidth;
-                                                        countPainter.dispose();
-                                                        return Column(
-                                                          crossAxisAlignment:
-                                                              CrossAxisAlignment
-                                                                  .start,
-                                                          children: [
-                                                            if (fitsInline)
-                                                              Row(
-                                                                children: [
-                                                                  Expanded(
-                                                                      child:
-                                                                          title),
-                                                                  countLabel,
-                                                                ],
-                                                              )
-                                                            else
-                                                              title,
-                                                            if (!fitsInline)
-                                                              countLabel,
-                                                          ],
-                                                        );
-                                                      },
-                                                    ),
-                                                    Align(
-                                                      alignment:
-                                                          Alignment.centerLeft,
-                                                      child: sortControl,
-                                                    ),
-                                                  ] else ...[
-                                                    Row(
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .start,
-                                                      children: [
-                                                        Expanded(child: title),
-                                                        sortControl,
-                                                      ],
-                                                    ),
-                                                    countLabel,
-                                                  ],
-                                                ],
-                                              );
-                                            },
-                                          ),
-                                        ),
-                                        const SizedBox(height: 12),
-                                        Padding(
-                                          padding: EdgeInsets.only(
-                                            left: phoneLayout
-                                                ? 0
-                                                : CommunityPostCard
-                                                    .detailContentStart,
-                                          ),
-                                          child: Consumer<
-                                              CommunityCommentsProvider>(
-                                            builder:
-                                                (context, commentsProvider, _) {
-                                              final post = _post;
-                                              if (post == null) {
-                                                return const SizedBox.shrink();
-                                              }
+                                        );
+                                      } on CommentWriteCancelled {
+                                        return;
+                                      } catch (_) {
+                                        if (!mounted ||
+                                            commentsProvider.session !=
+                                                session) {
+                                          return;
+                                        }
+                                        if (dialogContext.mounted &&
+                                            kubusRouteIsOpen(
+                                              dialogContext,
+                                            )) {
+                                          setDialogState(
+                                            () => failed = true,
+                                          );
+                                        } else {
+                                          messenger.showKubusSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                l10n.commentEditFailedToast,
+                                              ),
+                                              backgroundColor:
+                                                  scheme.errorContainer,
+                                            ),
+                                          );
+                                        }
+                                      } finally {
+                                        if (commentsProvider.session ==
+                                                session &&
+                                            dialogContext.mounted) {
+                                          setDialogState(
+                                            () => saving = false,
+                                          );
+                                        }
+                                      }
+                                    },
+                              child: Text(
+                                l10n.commonSave,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    );
+                  },
+                );
+                _commentDialog = null;
+              }
 
-                                              final scheme = Theme.of(
-                                                context,
-                                              ).colorScheme;
-                                              final loading = commentsProvider
-                                                  .isLoading(post.id);
-                                              final error = commentsProvider
-                                                  .errorForPost(post.id);
-                                              final comments =
-                                                  List<Comment>.from(
-                                                commentsProvider.visibleThread(
-                                                  post.id,
-                                                ),
-                                              )..sort(
-                                                      (a, b) =>
-                                                          _commentsNewestFirst
-                                                              ? b.timestamp
-                                                                  .compareTo(
-                                                                  a.timestamp,
-                                                                )
-                                                              : a.timestamp
-                                                                  .compareTo(
-                                                                  b.timestamp,
-                                                                ),
-                                                    );
+              Future<void> promptDelete(
+                Comment c,
+              ) async {
+                if (_deleteDialogOpenCommentIds.contains(c.id) ||
+                    _deleteInFlightCommentIds.contains(
+                      c.id,
+                    )) {
+                  return;
+                }
 
-                                              final profile =
-                                                  Provider.of<ProfileProvider>(
-                                                      context);
-                                              bool canModify(Comment c) =>
-                                                  profile.isCurrentAccountActor(
-                                                    accountId: c.authorUserId,
-                                                    wallet: c.authorWallet,
-                                                  );
+                final messenger = ScaffoldMessenger.of(
+                  context,
+                );
+                _deleteDialogOpenCommentIds.add(c.id);
+                final session = commentsProvider.session;
+                final confirmed = await showKubusDialog<bool>(
+                  context: context,
+                  builder: (dialogContext) {
+                    _commentDialog = ModalRoute.of(
+                      dialogContext,
+                    );
+                    return KubusAlertDialog(
+                      size: KubusDialogSize.compact,
+                      title: Text(
+                        l10n.commentDeleteConfirmTitle,
+                      ),
+                      content: Text(
+                        l10n.commentDeleteConfirmMessage,
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(
+                            dialogContext,
+                          ).pop(false),
+                          child: Text(
+                            l10n.commonCancel,
+                          ),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.of(
+                            dialogContext,
+                          ).pop(true),
+                          style: kubusDestructiveStyle(dialogContext),
+                          child: Text(
+                            l10n.commonDelete,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ).whenComplete(() {
+                  _deleteDialogOpenCommentIds.remove(c.id);
+                });
+                _commentDialog = null;
+                if (confirmed != true ||
+                    !mounted ||
+                    commentsProvider.session != session) {
+                  return;
+                }
+                if (_deleteInFlightCommentIds.contains(
+                  c.id,
+                )) {
+                  return;
+                }
+                _deleteInFlightCommentIds.add(c.id);
+                try {
+                  await commentsProvider.deleteComment(
+                    postId: post.id,
+                    commentId: c.id,
+                  );
+                  if (!mounted || commentsProvider.session != session) {
+                    return;
+                  }
+                  ProfilePackageMutationTracker.postUpdated(
+                    post: post,
+                  );
+                  if (!mounted) return;
+                  messenger.showKubusSnackBar(
+                    SnackBar(
+                      content: Text(
+                        l10n.commentDeletedToast,
+                      ),
+                    ),
+                  );
+                } on CommentWriteCancelled {
+                  return;
+                } catch (_) {
+                  if (!mounted || commentsProvider.session != session) {
+                    return;
+                  }
+                  messenger.showKubusSnackBar(
+                    SnackBar(
+                      content: Text(
+                        l10n.commentDeleteFailedToast,
+                      ),
+                      backgroundColor: scheme.errorContainer,
+                    ),
+                  );
+                } finally {
+                  _deleteInFlightCommentIds.remove(
+                    c.id,
+                  );
+                }
+              }
 
-                                              Future<void> showHistory(
-                                                Comment c,
-                                              ) async {
-                                                if (!c.isEdited ||
-                                                    c.originalContent == null) {
-                                                  return;
-                                                }
-                                                await showKubusDialog<void>(
-                                                  context: context,
-                                                  builder: (dialogContext) {
-                                                    return KubusAlertDialog(
-                                                      title: Text(
-                                                        l10n.commentHistoryTitle,
-                                                      ),
-                                                      content:
-                                                          SingleChildScrollView(
-                                                        child: Column(
-                                                          crossAxisAlignment:
-                                                              CrossAxisAlignment
-                                                                  .start,
-                                                          children: [
-                                                            Text(
-                                                              l10n.commentHistoryCurrentLabel,
-                                                              style:
-                                                                  KubusTypography
-                                                                      .inter(
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w700,
-                                                              ),
-                                                            ),
-                                                            const SizedBox(
-                                                                height: 8),
-                                                            KubusFamilyBrandText(
-                                                              c.content,
-                                                              style:
-                                                                  KubusTypography
-                                                                      .inter(),
-                                                              selectable: true,
-                                                            ),
-                                                            const SizedBox(
-                                                                height: 16),
-                                                            Text(
-                                                              l10n.commentHistoryOriginalLabel,
-                                                              style:
-                                                                  KubusTypography
-                                                                      .inter(
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w700,
-                                                              ),
-                                                            ),
-                                                            const SizedBox(
-                                                                height: 8),
-                                                            KubusFamilyBrandText(
-                                                              c.originalContent ??
-                                                                  '',
-                                                              style:
-                                                                  KubusTypography
-                                                                      .inter(),
-                                                              selectable: true,
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                      actions: [
-                                                        TextButton(
-                                                          onPressed: () =>
-                                                              Navigator.of(
-                                                            dialogContext,
-                                                          ).pop(),
-                                                          child: Text(
-                                                              l10n.commonClose),
-                                                        ),
-                                                      ],
-                                                    );
-                                                  },
-                                                );
-                                              }
+              Widget buildComment(
+                Comment c, {
+                required int depth,
+              }) {
+                final canEditDelete = canModify(c);
+                return CommunityCommentRow(
+                  comment: c,
+                  isReply: depth > 0,
+                  familyGlyphs: true,
+                  timeLabel: _timeAgo(c.timestamp),
+                  onOpenAuthor: () => openProfileIdentity(
+                    context,
+                    c.authorIdentityData,
+                  ),
+                  onShowHistory: (c.isEdited && c.originalContent != null)
+                      ? () => showHistory(c)
+                      : null,
+                  onToggleLike: () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    try {
+                      await context
+                          .read<CommunityInteractionsProvider>()
+                          .toggleCommentLike(
+                            postId: post.id,
+                            comment: c,
+                          );
+                      if (mounted) {
+                        setState(() {});
+                      }
+                    } catch (e) {
+                      if (kDebugMode) {
+                        debugPrint(
+                          'PostDetailScreen: toggle comment like failed: $e',
+                        );
+                      }
+                      if (!mounted) return;
+                      messenger.showKubusSnackBar(
+                        SnackBar(
+                          content: Text(
+                            l10n.postDetailUpdateCommentLikeFailedToast,
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  onShowLikes: () => _showCommentLikes(c.id),
+                  onReply: () {
+                    setState(() {
+                      _replyToCommentId = c.id;
+                      _replyToAuthorName = c.authorName;
+                    });
+                    _commentController.text = '@${c.authorName} ';
+                    _commentController.selection = TextSelection.fromPosition(
+                      TextPosition(
+                        offset: _commentController.text.length,
+                      ),
+                    );
+                    FocusScope.of(
+                      context,
+                    ).requestFocus(_commentFocusNode);
+                  },
+                  onEdit: canEditDelete ? () => promptEdit(c) : null,
+                  onDelete: canEditDelete ? () => promptDelete(c) : null,
+                );
+              }
 
-                                              Future<void> promptEdit(
-                                                  Comment c) async {
-                                                final session =
-                                                    commentsProvider.session;
-                                                final messenger =
-                                                    ScaffoldMessenger.of(
-                                                  context,
-                                                );
-                                                var draft = c.content;
-                                                bool saving = false;
-                                                bool failed = false;
-                                                await showKubusDialog<void>(
-                                                  context: context,
-                                                  barrierDismissible: !saving,
-                                                  builder: (dialogContext) {
-                                                    _commentDialog =
-                                                        ModalRoute.of(
-                                                      dialogContext,
-                                                    );
-                                                    return StatefulBuilder(
-                                                      builder: (context,
-                                                          setDialogState) {
-                                                        return KubusAlertDialog(
-                                                          title: Text(
-                                                            l10n.commentEditTitle,
-                                                          ),
-                                                          content: Column(
-                                                            mainAxisSize:
-                                                                MainAxisSize
-                                                                    .min,
-                                                            children: [
-                                                              TextFormField(
-                                                                initialValue:
-                                                                    c.content,
-                                                                onChanged:
-                                                                    (value) =>
-                                                                        draft =
-                                                                            value,
-                                                                maxLines: null,
-                                                                autofocus: true,
-                                                                decoration:
-                                                                    InputDecoration(
-                                                                  hintText: l10n
-                                                                      .postDetailWriteCommentHint,
-                                                                ),
-                                                              ),
-                                                              if (failed) ...[
-                                                                const SizedBox(
-                                                                  height:
-                                                                      KubusSpace
-                                                                          .s13,
-                                                                ),
-                                                                CreatorProblem(
-                                                                  l10n.commentEditFailedToast,
-                                                                ),
-                                                              ],
-                                                            ],
-                                                          ),
-                                                          actions: [
-                                                            TextButton(
-                                                              onPressed: saving
-                                                                  ? null
-                                                                  : () =>
-                                                                      Navigator
-                                                                          .of(
-                                                                        dialogContext,
-                                                                      ).pop(),
-                                                              child: Text(
-                                                                l10n.commonCancel,
-                                                              ),
-                                                            ),
-                                                            FilledButton(
-                                                              onPressed: saving
-                                                                  ? null
-                                                                  : () async {
-                                                                      final next =
-                                                                          draft
-                                                                              .trim();
-                                                                      if (next.isEmpty ||
-                                                                          commentsProvider.session !=
-                                                                              session) {
-                                                                        return;
-                                                                      }
-                                                                      setDialogState(
-                                                                        () {
-                                                                          saving =
-                                                                              true;
-                                                                          failed =
-                                                                              false;
-                                                                        },
-                                                                      );
-                                                                      try {
-                                                                        await commentsProvider
-                                                                            .editComment(
-                                                                          postId:
-                                                                              post.id,
-                                                                          commentId:
-                                                                              c.id,
-                                                                          content:
-                                                                              next,
-                                                                        );
-                                                                        if (!mounted ||
-                                                                            commentsProvider.session !=
-                                                                                session) {
-                                                                          return;
-                                                                        }
-                                                                        if (dialogContext
-                                                                            .mounted) {
-                                                                          closeKubusRoute(
-                                                                            dialogContext,
-                                                                          );
-                                                                        }
-                                                                        messenger
-                                                                            .showKubusSnackBar(
-                                                                          SnackBar(
-                                                                            content:
-                                                                                Text(
-                                                                              l10n.commentUpdatedToast,
-                                                                            ),
-                                                                          ),
-                                                                        );
-                                                                      } on CommentWriteCancelled {
-                                                                        return;
-                                                                      } catch (_) {
-                                                                        if (!mounted ||
-                                                                            commentsProvider.session !=
-                                                                                session) {
-                                                                          return;
-                                                                        }
-                                                                        if (dialogContext.mounted &&
-                                                                            kubusRouteIsOpen(
-                                                                              dialogContext,
-                                                                            )) {
-                                                                          setDialogState(
-                                                                            () =>
-                                                                                failed = true,
-                                                                          );
-                                                                        } else {
-                                                                          messenger
-                                                                              .showKubusSnackBar(
-                                                                            SnackBar(
-                                                                              content: Text(
-                                                                                l10n.commentEditFailedToast,
-                                                                              ),
-                                                                              backgroundColor: scheme.errorContainer,
-                                                                            ),
-                                                                          );
-                                                                        }
-                                                                      } finally {
-                                                                        if (commentsProvider.session ==
-                                                                                session &&
-                                                                            dialogContext.mounted) {
-                                                                          setDialogState(
-                                                                            () =>
-                                                                                saving = false,
-                                                                          );
-                                                                        }
-                                                                      }
-                                                                    },
-                                                              child: Text(
-                                                                l10n.commonSave,
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        );
-                                                      },
-                                                    );
-                                                  },
-                                                );
-                                                _commentDialog = null;
-                                              }
+              List<Widget> buildCommentTree(
+                Comment c, {
+                required int depth,
+              }) {
+                final widgets = <Widget>[
+                  buildComment(c, depth: depth),
+                ];
+                for (final r in c.replies) {
+                  widgets.addAll(
+                    buildCommentTree(
+                      r,
+                      depth: depth + 1,
+                    ),
+                  );
+                }
+                return widgets;
+              }
 
-                                              Future<void> promptDelete(
-                                                Comment c,
-                                              ) async {
-                                                if (_deleteDialogOpenCommentIds
-                                                        .contains(c.id) ||
-                                                    _deleteInFlightCommentIds
-                                                        .contains(
-                                                      c.id,
-                                                    )) {
-                                                  return;
-                                                }
+              if (comments.isEmpty &&
+                  (loading ||
+                      (error == null &&
+                          !commentsProvider.hasLoadedComments(
+                            post.id,
+                          )))) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(
+                    vertical: 24,
+                  ),
+                  child: Center(
+                    child: InlineLoading(
+                      width: 40,
+                      height: 40,
+                    ),
+                  ),
+                );
+              }
 
-                                                final messenger =
-                                                    ScaffoldMessenger.of(
-                                                  context,
-                                                );
-                                                _deleteDialogOpenCommentIds
-                                                    .add(c.id);
-                                                final session =
-                                                    commentsProvider.session;
-                                                final confirmed =
-                                                    await showKubusDialog<bool>(
-                                                  context: context,
-                                                  builder: (dialogContext) {
-                                                    _commentDialog =
-                                                        ModalRoute.of(
-                                                      dialogContext,
-                                                    );
-                                                    return KubusAlertDialog(
-                                                      size: KubusDialogSize
-                                                          .compact,
-                                                      title: Text(
-                                                        l10n.commentDeleteConfirmTitle,
-                                                      ),
-                                                      content: Text(
-                                                        l10n.commentDeleteConfirmMessage,
-                                                      ),
-                                                      actions: [
-                                                        TextButton(
-                                                          onPressed: () =>
-                                                              Navigator.of(
-                                                            dialogContext,
-                                                          ).pop(false),
-                                                          child: Text(
-                                                            l10n.commonCancel,
-                                                          ),
-                                                        ),
-                                                        FilledButton(
-                                                          onPressed: () =>
-                                                              Navigator.of(
-                                                            dialogContext,
-                                                          ).pop(true),
-                                                          style:
-                                                              kubusDestructiveStyle(
-                                                                  dialogContext),
-                                                          child: Text(
-                                                            l10n.commonDelete,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    );
-                                                  },
-                                                ).whenComplete(() {
-                                                  _deleteDialogOpenCommentIds
-                                                      .remove(c.id);
-                                                });
-                                                _commentDialog = null;
-                                                if (confirmed != true ||
-                                                    !mounted ||
-                                                    commentsProvider.session !=
-                                                        session) {
-                                                  return;
-                                                }
-                                                if (_deleteInFlightCommentIds
-                                                    .contains(
-                                                  c.id,
-                                                )) {
-                                                  return;
-                                                }
-                                                _deleteInFlightCommentIds
-                                                    .add(c.id);
-                                                try {
-                                                  await commentsProvider
-                                                      .deleteComment(
-                                                    postId: post.id,
-                                                    commentId: c.id,
-                                                  );
-                                                  if (!mounted ||
-                                                      commentsProvider
-                                                              .session !=
-                                                          session) {
-                                                    return;
-                                                  }
-                                                  ProfilePackageMutationTracker
-                                                      .postUpdated(
-                                                    post: post,
-                                                  );
-                                                  if (!mounted) return;
-                                                  messenger.showKubusSnackBar(
-                                                    SnackBar(
-                                                      content: Text(
-                                                        l10n.commentDeletedToast,
-                                                      ),
-                                                    ),
-                                                  );
-                                                } on CommentWriteCancelled {
-                                                  return;
-                                                } catch (_) {
-                                                  if (!mounted ||
-                                                      commentsProvider
-                                                              .session !=
-                                                          session) {
-                                                    return;
-                                                  }
-                                                  messenger.showKubusSnackBar(
-                                                    SnackBar(
-                                                      content: Text(
-                                                        l10n.commentDeleteFailedToast,
-                                                      ),
-                                                      backgroundColor:
-                                                          scheme.errorContainer,
-                                                    ),
-                                                  );
-                                                } finally {
-                                                  _deleteInFlightCommentIds
-                                                      .remove(
-                                                    c.id,
-                                                  );
-                                                }
-                                              }
+              if (error != null && comments.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: KubusSpacing.sm,
+                  ),
+                  child: HomeMessage(
+                    l10n.commonDidNotLoad,
+                    action: HomeLink(
+                      l10n.commonRetry,
+                      () => unawaited(
+                        commentsProvider.loadComments(
+                          post.id,
+                          force: true,
+                        ),
+                      ),
+                      start: true,
+                    ),
+                  ),
+                );
+              }
 
-                                              Widget buildComment(
-                                                Comment c, {
-                                                required int depth,
-                                              }) {
-                                                final canEditDelete =
-                                                    canModify(c);
-                                                return CommunityCommentRow(
-                                                  comment: c,
-                                                  isReply: depth > 0,
-                                                  familyGlyphs: true,
-                                                  timeLabel:
-                                                      _timeAgo(c.timestamp),
-                                                  onOpenAuthor: () =>
-                                                      openProfileIdentity(
-                                                    context,
-                                                    c.authorIdentityData,
-                                                  ),
-                                                  onShowHistory: (c.isEdited &&
-                                                          c.originalContent !=
-                                                              null)
-                                                      ? () => showHistory(c)
-                                                      : null,
-                                                  onToggleLike: () async {
-                                                    final messenger =
-                                                        ScaffoldMessenger.of(
-                                                            context);
-                                                    try {
-                                                      await context
-                                                          .read<
-                                                              CommunityInteractionsProvider>()
-                                                          .toggleCommentLike(
-                                                            postId: post.id,
-                                                            comment: c,
-                                                          );
-                                                      if (mounted) {
-                                                        setState(() {});
-                                                      }
-                                                    } catch (e) {
-                                                      if (kDebugMode) {
-                                                        debugPrint(
-                                                          'PostDetailScreen: toggle comment like failed: $e',
-                                                        );
-                                                      }
-                                                      if (!mounted) return;
-                                                      messenger
-                                                          .showKubusSnackBar(
-                                                        SnackBar(
-                                                          content: Text(
-                                                            l10n.postDetailUpdateCommentLikeFailedToast,
-                                                          ),
-                                                        ),
-                                                      );
-                                                    }
-                                                  },
-                                                  onShowLikes: () =>
-                                                      _showCommentLikes(c.id),
-                                                  onReply: () {
-                                                    setState(() {
-                                                      _replyToCommentId = c.id;
-                                                      _replyToAuthorName =
-                                                          c.authorName;
-                                                    });
-                                                    _commentController.text =
-                                                        '@${c.authorName} ';
-                                                    _commentController
-                                                            .selection =
-                                                        TextSelection
-                                                            .fromPosition(
-                                                      TextPosition(
-                                                        offset:
-                                                            _commentController
-                                                                .text.length,
-                                                      ),
-                                                    );
-                                                    FocusScope.of(
-                                                      context,
-                                                    ).requestFocus(
-                                                        _commentFocusNode);
-                                                  },
-                                                  onEdit: canEditDelete
-                                                      ? () => promptEdit(c)
-                                                      : null,
-                                                  onDelete: canEditDelete
-                                                      ? () => promptDelete(c)
-                                                      : null,
-                                                );
-                                              }
+              if (comments.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 8.0,
+                  ),
+                  child: EmptyStateCard(
+                    icon: Icons.comment_bank_outlined,
+                    title: l10n.postDetailNoCommentsTitle,
+                    description: l10n.postDetailNoCommentsDescription,
+                  ),
+                );
+              }
 
-                                              List<Widget> buildCommentTree(
-                                                Comment c, {
-                                                required int depth,
-                                              }) {
-                                                final widgets = <Widget>[
-                                                  buildComment(c, depth: depth),
-                                                ];
-                                                for (final r in c.replies) {
-                                                  widgets.addAll(
-                                                    buildCommentTree(
-                                                      r,
-                                                      depth: depth + 1,
-                                                    ),
-                                                  );
-                                                }
-                                                return widgets;
-                                              }
-
-                                              if (comments.isEmpty &&
-                                                  (loading ||
-                                                      (error == null &&
-                                                          !commentsProvider
-                                                              .hasLoadedComments(
-                                                            post.id,
-                                                          )))) {
-                                                return const Padding(
-                                                  padding: EdgeInsets.symmetric(
-                                                    vertical: 24,
-                                                  ),
-                                                  child: Center(
-                                                    child: InlineLoading(
-                                                      width: 40,
-                                                      height: 40,
-                                                    ),
-                                                  ),
-                                                );
-                                              }
-
-                                              if (error != null &&
-                                                  comments.isEmpty) {
-                                                return Padding(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                    vertical: KubusSpacing.sm,
-                                                  ),
-                                                  child: HomeMessage(
-                                                    l10n.commonDidNotLoad,
-                                                    action: HomeLink(
-                                                      l10n.commonRetry,
-                                                      () => unawaited(
-                                                        commentsProvider
-                                                            .loadComments(
-                                                          post.id,
-                                                          force: true,
-                                                        ),
-                                                      ),
-                                                      start: true,
-                                                    ),
-                                                  ),
-                                                );
-                                              }
-
-                                              if (comments.isEmpty) {
-                                                return Padding(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                    vertical: 8.0,
-                                                  ),
-                                                  child: EmptyStateCard(
-                                                    icon: Icons
-                                                        .comment_bank_outlined,
-                                                    title: l10n
-                                                        .postDetailNoCommentsTitle,
-                                                    description: l10n
-                                                        .postDetailNoCommentsDescription,
-                                                  ),
-                                                );
-                                              }
-
-                                              return Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  if (error != null)
-                                                    Padding(
-                                                      padding:
-                                                          const EdgeInsets.only(
-                                                        bottom: KubusSpacing.sm,
-                                                      ),
-                                                      child: HomeMessage(
-                                                        l10n.commonDidNotLoad,
-                                                        action: HomeLink(
-                                                          l10n.commonRetry,
-                                                          () => unawaited(
-                                                            commentsProvider
-                                                                .loadComments(
-                                                              post.id,
-                                                              force: true,
-                                                            ),
-                                                          ),
-                                                          start: true,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  for (final c in comments) ...[
-                                                    ...buildCommentTree(c,
-                                                        depth: 0),
-                                                  ],
-                                                ],
-                                              );
-                                            },
-                                          ),
-                                        ),
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        bottom: KubusSpacing.sm,
+                      ),
+                      child: HomeMessage(
+                        l10n.commonDidNotLoad,
+                        action: HomeLink(
+                          l10n.commonRetry,
+                          () => unawaited(
+                            commentsProvider.loadComments(
+                              post.id,
+                              force: true,
+                            ),
+                          ),
+                          start: true,
+                        ),
+                      ),
+                    ),
+                  for (final c in comments) ...[
+                    ...buildCommentTree(c, depth: 0),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
       ],
     );
 
@@ -2592,41 +2421,41 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ? null
           : desktopMedia
               ? null
-          : phoneLayout
-              ? Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
-                  child: _buildCommentComposer(l10n),
-                )
-          : desktopGrid
-              ? Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1440),
-                    child: SizedBox(
-                      width: desktopGeometry!.pageWidth,
-                      child: Padding(
-                        padding: EdgeInsetsDirectional.only(
-                          start: desktopGeometry!.contentLeft,
-                        ),
-                        child: SizedBox(
-                          width: 600 * desktopGeometry!.scale,
-                          child: _buildCommentComposer(l10n),
-                        ),
-                      ),
-                    ),
-                  ),
-                )
-              : Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: KubusSpace.s21,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 600),
+              : phoneLayout
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: KubusSpace.s21),
                       child: _buildCommentComposer(l10n),
-                    ),
-                  ),
-                ),
+                    )
+                  : desktopGrid
+                      ? Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1440),
+                            child: SizedBox(
+                              width: desktopGeometry!.pageWidth,
+                              child: Padding(
+                                padding: EdgeInsetsDirectional.only(
+                                  start: desktopGeometry.contentLeft,
+                                ),
+                                child: SizedBox(
+                                  width: 600 * desktopGeometry.scale,
+                                  child: _buildCommentComposer(l10n),
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: KubusSpace.s21,
+                          ),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 600),
+                              child: _buildCommentComposer(l10n),
+                            ),
+                          ),
+                        ),
       body: SafeArea(
         bottom: false,
         child: _privateGroupClosed
@@ -2696,7 +2525,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                           ? double.infinity
                                           : desktopGrid
                                               ? 1440
-                                              : CommunityPostCard.detailMaxWidth,
+                                              : CommunityPostCard
+                                                  .detailMaxWidth,
                                     ),
                                     child: Column(
                                       crossAxisAlignment:
@@ -2706,7 +2536,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                           RecordColumns(
                                             child: RecordOpening(
                                               key: ValueKey<String>(
-                                                  'post-detail-opening-${currentPost!.id}'),
+                                                  'post-detail-opening-${currentPost.id}'),
                                               picture: RecordOpeningPicture(
                                                 url: postMediaUrls.first,
                                                 semanticLabel: l10n
@@ -2717,7 +2547,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                 builder: (context, _, __) =>
                                                     CommunityPostMediaCarousel(
                                                   key: ValueKey<String>(
-                                                      'media-${currentPost!.id}'),
+                                                      'media-${currentPost.id}'),
                                                   mediaUrls: postMediaUrls,
                                                   stageAspectRatio: 899 / 674,
                                                   squareCorners: true,
@@ -2725,7 +2555,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                   indicatorsOverStage: true,
                                                   failedPictureFallback:
                                                       ArtworkWallDrawing(
-                                                    recordId: currentPost!.id,
+                                                    recordId: currentPost.id,
                                                   ),
                                                   onOpenMedia: () {},
                                                 ),
@@ -2733,7 +2563,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                               initialAspectRatio: 899 / 674,
                                               pictureFallback:
                                                   ArtworkWallDrawing(
-                                                recordId: currentPost!.id,
+                                                recordId: currentPost.id,
                                               ),
                                               showBareSquare: false,
                                               square: null,
@@ -2755,8 +2585,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                               headTools: [
                                                 HomeSquare(
                                                   KubusGlyph.save,
-                                                  currentPost!.isBookmarked
-                                                      ? l10n.communityPostStateSaved
+                                                  currentPost.isBookmarked
+                                                      ? l10n
+                                                          .communityPostStateSaved
                                                       : l10n.commonSave,
                                                   () => unawaited(
                                                       _toggleBookmark()),
@@ -2785,7 +2616,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                     desktopGeometry!.plateLeft,
                                               ),
                                               SizedBox(
-                                                width: desktopGeometry!.plate,
+                                                width: desktopGeometry.plate,
                                                 child: KubusSquareTitle(
                                                   title: l10n.commonPost,
                                                   slant: KubusSlant.rising,
@@ -2794,17 +2625,21 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                 ),
                                               ),
                                               SizedBox(
-                                                width: desktopGeometry!.contentLeft -
-                                                    desktopGeometry!.plateLeft -
-                                                    desktopGeometry!.plate,
+                                                width: desktopGeometry
+                                                        .contentLeft -
+                                                    desktopGeometry.plateLeft -
+                                                    desktopGeometry.plate,
                                               ),
                                               SizedBox(
                                                 width:
-                                                    600 * desktopGeometry!.scale,
+                                                    600 * desktopGeometry.scale,
                                                 child: Column(
                                                   crossAxisAlignment:
                                                       CrossAxisAlignment.start,
-                                                  children: [postCard, replySection],
+                                                  children: [
+                                                    postCard,
+                                                    replySection
+                                                  ],
                                                 ),
                                               ),
                                             ],

@@ -311,22 +311,22 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
     );
     return HomeScreen(
       desktop: HomeDesktopActions(
-          panels: _panels,
-          onMetric: _handleHomeActivityCardTap,
-          onActivity: _openFullActivity,
-          onNotifications: () => openHomeUpdates(context),
-          onRefresh: () {
-            _refreshPlatformStats();
-            _refreshTrendingArtFeed();
-            _refreshTopCreators();
-          },
-          onRail: _openHomeRailItem,
-          onSearch: _onSearch,
-          leadCandidates: leadCandidates,
-          leadFailed: artworkProvider.artworksReadFailed ||
-              communityProvider.artFeedError != null,
-          onRetryLead: _refreshTrendingArtFeed,
-        ),
+        panels: _panels,
+        onMetric: _handleHomeActivityCardTap,
+        onActivity: _openFullActivity,
+        onNotifications: () => openHomeUpdates(context),
+        onRefresh: () {
+          _refreshPlatformStats();
+          _refreshTrendingArtFeed();
+          _refreshTopCreators();
+        },
+        onRail: _openHomeRailItem,
+        onSearch: _onSearch,
+        leadCandidates: leadCandidates,
+        leadFailed: artworkProvider.artworksReadFailed ||
+            communityProvider.artFeedError != null,
+        onRetryLead: _refreshTrendingArtFeed,
+      ),
     );
   }
 
@@ -374,6 +374,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
     }
     return null;
   }
+
   void _onSearch(KubusSearchResult result) {
     if (result.position != null) {
       final communityProvider = context.read<CommunityHubProvider>();

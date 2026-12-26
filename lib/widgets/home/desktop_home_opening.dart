@@ -49,7 +49,6 @@ class HomeDesktopLead {
 }
 
 /// Keeps the existing ranked order, while preferring its first usable photo.
-@visibleForTesting
 HomeDesktopLead? selectHomeDesktopLead(Iterable<HomeDesktopLead> candidates) {
   final rows = candidates.toList(growable: false);
   for (final row in rows) {
@@ -215,8 +214,8 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
     final fact = widget.unread > 0
         ? l.homeBoardUnread(widget.unread)
         : widget.role?.trim();
-    final label = [greeting, if (fact != null && fact.isNotEmpty) fact]
-        .join(', ');
+    final label =
+        [greeting, if (fact != null && fact.isNotEmpty) fact].join(', ');
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -358,10 +357,7 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
             overflow: TextOverflow.ellipsis,
           ),
         ],
-        if (wide)
-          const Spacer()
-        else
-          const SizedBox(height: KubusSpace.s34),
+        if (wide) const Spacer() else const SizedBox(height: KubusSpace.s34),
         SizedBox(
           key: const Key('desktop-home-take-a-look'),
           width: wide
@@ -396,61 +392,61 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-        SizedBox(
-          height: 604 * pageScale,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                left: 0,
-                top: 0,
-                child: _leadPicture(context, photoWidth, photoHeight),
-              ),
-              Positioned(
-                left: 40 * pageScale,
-                top: 40 * pageScale,
-                child: KubusFamilySquare(
-                  squareSize: Size.square(48 * pageScale),
-                ),
-              ),
-              Positioned(
-                left: rightLeft,
-                top: 34 * pageScale,
-                child: _search(context, rightWidth, scale: pageScale),
-              ),
-              Positioned(
-                left: rightLeft,
-                right: 48 * pageScale,
-                top: 144 * pageScale,
-                child: _greeting(context, scale: pageScale),
-              ),
-              if (widget.guest)
-                Positioned(
-                  left: rightLeft,
-                  top: 212 * pageScale,
-                  child: _actions(context, scale: pageScale),
-                )
-              else
-                for (final (index, action) in actions.indexed)
+            SizedBox(
+              height: 604 * pageScale,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
                   Positioned(
-                    left: rightLeft + (index == 0 ? 0 : 96 * pageScale),
-                    top: (index == 0 ? 212 : 267.4) * pageScale,
-                    child: KubusCube(
-                      item: action,
-                      width: 48 * pageScale,
-                      slant: KubusSlant.falling,
+                    left: 0,
+                    top: 0,
+                    child: _leadPicture(context, photoWidth, photoHeight),
+                  ),
+                  Positioned(
+                    left: 40 * pageScale,
+                    top: 40 * pageScale,
+                    child: KubusFamilySquare(
+                      squareSize: Size.square(48 * pageScale),
                     ),
                   ),
-              Positioned(
-                left: rightLeft,
-                right: 48 * pageScale,
-                top: 356 * pageScale,
-                bottom: 0,
-                child: _leadDetails(context, wide: true),
+                  Positioned(
+                    left: rightLeft,
+                    top: 34 * pageScale,
+                    child: _search(context, rightWidth, scale: pageScale),
+                  ),
+                  Positioned(
+                    left: rightLeft,
+                    right: 48 * pageScale,
+                    top: 144 * pageScale,
+                    child: _greeting(context, scale: pageScale),
+                  ),
+                  if (widget.guest)
+                    Positioned(
+                      left: rightLeft,
+                      top: 212 * pageScale,
+                      child: _actions(context, scale: pageScale),
+                    )
+                  else
+                    for (final (index, action) in actions.indexed)
+                      Positioned(
+                        left: rightLeft + (index == 0 ? 0 : 96 * pageScale),
+                        top: (index == 0 ? 212 : 267.4) * pageScale,
+                        child: KubusCube(
+                          item: action,
+                          width: 48 * pageScale,
+                          slant: KubusSlant.falling,
+                        ),
+                      ),
+                  Positioned(
+                    left: rightLeft,
+                    right: 48 * pageScale,
+                    top: 356 * pageScale,
+                    bottom: 0,
+                    child: _leadDetails(context, wide: true),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
             _week(context, pageWidth: width, scale: pageScale),
           ],
         ),
@@ -595,7 +591,8 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
                     retry: retry,
                     retryInk: false,
                   ),
-                if (showWait) HomeMessage(AppLocalizations.of(context)!.commonLoading),
+                if (showWait)
+                  HomeMessage(AppLocalizations.of(context)!.commonLoading),
               ],
             ),
           );
@@ -616,8 +613,7 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (items.isNotEmpty)
-                        _weekWall(items, pageWidth - 459 * scale,
-                            scale),
+                        _weekWall(items, pageWidth - 459 * scale, scale),
                       if (retry != null)
                         HomeMessage(
                           AppLocalizations.of(context)!.commonDidNotLoad,

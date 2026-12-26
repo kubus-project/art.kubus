@@ -154,7 +154,8 @@ void main() {
     expect(errors, isEmpty, reason: errors.join(' | '));
     expect(tester.getTopLeft(find.byKey(const Key('family_square'))),
         const Offset(40, 40));
-    expect(tester.getTopLeft(find.byKey(const Key('desktop-home-search-field'))),
+    expect(
+        tester.getTopLeft(find.byKey(const Key('desktop-home-search-field'))),
         const Offset(920, 34));
     expect(tester.getSize(find.byKey(const Key('desktop-home-search-field'))),
         const Size(472, 55));
@@ -180,9 +181,12 @@ void main() {
             find.byKey(const ValueKey('wall:institution:week-place'))),
         const Offset(1087, 722));
     expect(
-        tester.getRect(find.byKey(const Key('desktop-home-take-a-look'))).bottom,
+        tester
+            .getRect(find.byKey(const Key('desktop-home-take-a-look')))
+            .bottom,
         closeTo(604, 1));
-    expect(find.byKey(const Key('artwork-wall-drawing:lead-without-photo:light')),
+    expect(
+        find.byKey(const Key('artwork-wall-drawing:lead-without-photo:light')),
         findsOneWidget);
   });
 
@@ -265,9 +269,7 @@ void main() {
     );
 
     expect(errors, isEmpty, reason: errors.join(' | '));
-    expect(
-        find.byKey(
-            const Key('artwork-wall-drawing:dark-fallback:dark')),
+    expect(find.byKey(const Key('artwork-wall-drawing:dark-fallback:dark')),
         findsOneWidget);
     expect(find.byKey(const Key('desktop-home-take-a-look')), findsOneWidget);
   });
@@ -327,9 +329,7 @@ void main() {
         lead: _lead('large-text-lead'),
         actions: <KubusCubeItem>[
           KubusCubeItem.place(
-              label: 'Studio',
-              glyph: KubusGlyph.studio,
-              onPressed: () {}),
+              label: 'Studio', glyph: KubusGlyph.studio, onPressed: () {}),
           KubusCubeItem.place(
               label: 'Node', glyph: KubusGlyph.node, onPressed: () {}),
         ],

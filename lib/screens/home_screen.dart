@@ -635,8 +635,8 @@ class _HomeScreenState extends State<HomeScreen> {
               railsLoading: rails.featuredLoading,
               railsFailed: !rails.featuredLoading && rails.error != null,
               onRetryEvents: _retryProgrammeEvents,
-              onRetryRails: () => unawaited(
-                  rails.loadHomeRails(locale: _locale!, force: true)),
+              onRetryRails: () =>
+                  unawaited(rails.loadHomeRails(locale: _locale!, force: true)),
               onOpenEvent: _event,
               onOpenRail: _openRail,
             ),

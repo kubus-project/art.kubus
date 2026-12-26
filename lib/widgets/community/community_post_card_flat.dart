@@ -290,11 +290,10 @@ class _FlatPostCard extends StatelessWidget {
           );
     return Align(
       // On desktop a post stands under its heading, on the column's edge.
-      alignment: card.desktopFeed ||
-              card.desktopPostOpening ||
-              card.externalPostRail
-          ? AlignmentDirectional.topStart
-          : Alignment.topCenter,
+      alignment:
+          card.desktopFeed || card.desktopPostOpening || card.externalPostRail
+              ? AlignmentDirectional.topStart
+              : Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: detailRail ||
@@ -864,8 +863,9 @@ class _FlatActionRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final roles = KubusColorRoles.of(context);
     final accent = card.accentColor;
-    final detail =
-        card.desktopPostDetail || card.desktopPostOpening || card.flatPostDetail;
+    final detail = card.desktopPostDetail ||
+        card.desktopPostOpening ||
+        card.flatPostDetail;
     final familyGlyphs = card.flatFeed || card.desktopFeed || detail;
 
     // Take the wider count targets out of the whitespace before the next
@@ -1012,22 +1012,22 @@ class _FlatActionRow extends StatelessWidget {
         // The icon ends on the column's edge, level with the media.
         if (!card.desktopPostOpening)
           _InteractionButton(
-          square: true,
-          glyph: familyGlyphs ? KubusGlyph.save : null,
-          iconStart: 28,
-          icon: post.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-          semanticLabel: _actionLabel([
-            l10n?.commonSave,
-            post.isBookmarked
-                ? l10n?.communityPostStateSaved
-                : l10n?.communityPostStateNotSaved,
-          ]),
-          toggled: post.isBookmarked,
-          onTap: card.onToggleBookmark,
-          isActive: post.isBookmarked,
-          color: post.isBookmarked ? roles.active : roles.foreground,
-          accentColor: accent,
-        ),
+            square: true,
+            glyph: familyGlyphs ? KubusGlyph.save : null,
+            iconStart: 28,
+            icon: post.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+            semanticLabel: _actionLabel([
+              l10n?.commonSave,
+              post.isBookmarked
+                  ? l10n?.communityPostStateSaved
+                  : l10n?.communityPostStateNotSaved,
+            ]),
+            toggled: post.isBookmarked,
+            onTap: card.onToggleBookmark,
+            isActive: post.isBookmarked,
+            color: post.isBookmarked ? roles.active : roles.foreground,
+            accentColor: accent,
+          ),
       ],
     );
   }

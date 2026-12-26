@@ -722,51 +722,51 @@ class _CommunityMediaImageSlide extends StatelessWidget {
         color: ground,
         child: resolved == null
             ? fallback ?? unavailable
-          : LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final cacheWidth = width.isFinite && width > 0
-                    ? (width * MediaQuery.devicePixelRatioOf(context)).ceil()
-                    : null;
-                return Image.network(
-                  resolved,
-                  fit: fit,
-                  alignment: AlignmentDirectional.centerStart,
-                  width: double.infinity,
-                  height: double.infinity,
-                  cacheWidth: cacheWidth,
-                  gaplessPlayback: true,
-                  loadingBuilder: (context, child, progress) {
-                    if (progress == null) return child;
-                    final loaded = progress.expectedTotalBytes != null
-                        ? progress.cumulativeBytesLoaded /
-                            progress.expectedTotalBytes!
-                        : null;
-                    return Center(
-                      child: square
-                          ? InlineLoading.square(
-                              size: 36,
-                              tileSize: 4,
-                              progress: loaded,
-                              color: KubusColorRoles.of(context).active,
-                            )
-                          : SizedBox(
-                              width: 36,
-                              height: 36,
-                              child: InlineLoading(
-                                expand: true,
-                                shape: BoxShape.circle,
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  final cacheWidth = width.isFinite && width > 0
+                      ? (width * MediaQuery.devicePixelRatioOf(context)).ceil()
+                      : null;
+                  return Image.network(
+                    resolved,
+                    fit: fit,
+                    alignment: AlignmentDirectional.centerStart,
+                    width: double.infinity,
+                    height: double.infinity,
+                    cacheWidth: cacheWidth,
+                    gaplessPlayback: true,
+                    loadingBuilder: (context, child, progress) {
+                      if (progress == null) return child;
+                      final loaded = progress.expectedTotalBytes != null
+                          ? progress.cumulativeBytesLoaded /
+                              progress.expectedTotalBytes!
+                          : null;
+                      return Center(
+                        child: square
+                            ? InlineLoading.square(
+                                size: 36,
                                 tileSize: 4,
                                 progress: loaded,
+                                color: KubusColorRoles.of(context).active,
+                              )
+                            : SizedBox(
+                                width: 36,
+                                height: 36,
+                                child: InlineLoading(
+                                  expand: true,
+                                  shape: BoxShape.circle,
+                                  tileSize: 4,
+                                  progress: loaded,
+                                ),
                               ),
-                            ),
-                    );
-                  },
-                  errorBuilder: (context, error, stackTrace) =>
-                      fallback ?? unavailable,
-                );
-              },
-            ),
+                      );
+                    },
+                    errorBuilder: (context, error, stackTrace) =>
+                        fallback ?? unavailable,
+                  );
+                },
+              ),
       ),
     );
   }

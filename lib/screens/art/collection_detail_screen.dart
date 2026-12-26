@@ -22,6 +22,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_square_title.dart';
 import '../../widgets/common/artwork_wall.dart';
 import '../../widgets/detail/record_columns.dart';
 import '../../widgets/detail/record_opening.dart';
@@ -287,10 +288,10 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
               (desktopAtTop
                   ? 0
                   : back != null && !backBeside
-                  ? KubusSpace.s34
-                  : grid.isDesktop
-                      ? KubusFamilySquare.top
-                      : KubusSpace.s21),
+                      ? KubusSpace.s34
+                      : grid.isDesktop
+                          ? KubusFamilySquare.top
+                          : KubusSpace.s21),
           bottom: media.padding.bottom + KubusSpace.s89,
         ),
         children: [
@@ -347,9 +348,10 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       type: ShareEntityType.collection,
       entityId: collection.id,
       signalReady: true,
-      child: frame(_record(context, collection,
-          failed: (error ?? '').isNotEmpty && !loading,
-          reading: loading || !_answered),
+      child: frame(
+          _record(context, collection,
+              failed: (error ?? '').isNotEmpty && !loading,
+              reading: loading || !_answered),
           desktopAtTop: grid.isDesktop),
     );
   }
@@ -505,14 +507,15 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     final makerName = localOwner
         ? profile.currentUser?.displayName.trim() ?? ''
         : collection.walletAddress.trim();
-    final coverUrl = MediaUrlResolver.resolveDisplayUrl(collection.thumbnailUrl) ??
-        MediaUrlResolver.firstDisplayUrl(
-          collection.artworks
-              .take(1)
-              .expand((work) => <String?>[work.imageUrl, work.imageCid])
-              .toList(growable: false),
-          maxWidth: MediaUrlResolver.cardMaxWidth,
-        );
+    final coverUrl =
+        MediaUrlResolver.resolveDisplayUrl(collection.thumbnailUrl) ??
+            MediaUrlResolver.firstDisplayUrl(
+              collection.artworks
+                  .take(1)
+                  .expand((work) => <String?>[work.imageUrl, work.imageCid])
+                  .toList(growable: false),
+              maxWidth: MediaUrlResolver.cardMaxWidth,
+            );
 
     return [
       RecordColumns(
@@ -700,7 +703,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                       action: HomeLink(l10n.commonRetry, _reload, start: true),
                     ),
                   ),
-                SizedBox(height: KubusSpace.s50 * scale),
+                SizedBox(height: KubusSpace.s55 * scale),
                 Padding(
                   padding: EdgeInsetsDirectional.only(start: columns.wordLeft),
                   child: RecordChapter(

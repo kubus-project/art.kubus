@@ -694,10 +694,12 @@ void main() {
       expect(
         tester
             .widget<ColoredBox>(
-              find.descendant(
-                of: media,
-                matching: find.byType(ColoredBox),
-              ).first,
+              find
+                  .descendant(
+                    of: media,
+                    matching: find.byType(ColoredBox),
+                  )
+                  .first,
             )
             .color,
         KubusColorRoles.of(tester.element(media)).ground,
@@ -720,7 +722,8 @@ void main() {
     expect(media.left, closeTo(0, .01));
     expect(media.top, closeTo(0, .01));
     expect(media.width, lessThan(899));
-    expect(tester.getRect(find.byType(TextField).last).left, greaterThan(media.right));
+    expect(tester.getRect(find.byType(TextField).last).left,
+        greaterThan(media.right));
     expect(tester.takeException(), isNull);
   });
 

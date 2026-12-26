@@ -28,6 +28,7 @@ class KubusPersonalPage extends StatelessWidget {
   final KubusPlace place;
   final bool embedded;
   final List<Widget> children;
+
   /// A wide counterpart for record-like desktop layouts. The existing column
   /// remains the phone and narrow-window implementation.
   final Widget? desktopContent;

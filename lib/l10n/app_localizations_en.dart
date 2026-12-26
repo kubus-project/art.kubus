@@ -90,6 +90,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeBoardWeek => 'This week';
 
   @override
+  String get homeDesktopWeek => 'Week';
+
+  @override
+  String get homeBoardTakeALook => 'Take a look';
+
+  @override
   String get homeBoardToday => 'Today';
 
   @override
@@ -5681,6 +5687,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get savedItemsInstitutionLabel => 'institutions';
 
   @override
+  String get savedItemsFilterPlaces => 'Places';
+
+  @override
   String get savedItemsGroupLabel => 'groups';
 
   @override
@@ -7183,6 +7192,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walletHomeTitle => 'Wallet';
+
+  @override
+  String get walletHomeEditionsAction => 'Editions';
+
+  @override
+  String get walletHomeDigitalEditionsLabel => 'Digital editions';
+
+  @override
+  String get walletHomeSafetyHeading => 'Is it safe?';
+
+  @override
+  String get walletHomeSafetySignLabel => 'This device can sign';
+
+  @override
+  String get walletHomeSafetyBackupLabel => 'Backup copy';
+
+  @override
+  String get walletHomeLatelyHeading => 'Lately';
+
+  @override
+  String get walletHomeAllActivity => 'All activity';
+
+  @override
+  String get walletHomeTestNetworkLabel => 'Test network';
+
+  @override
+  String get walletHomeHideBalancesAction => 'Hide balances';
+
+  @override
+  String get walletHomeShowBalancesAction => 'Show balances';
+
+  @override
+  String get walletHomeConnectAnotherAction => 'Connect another wallet';
 
   @override
   String get walletHomeLoadingLabel => 'Loading your wallet…';
@@ -14740,8 +14782,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileMenuSavedItemsTitle => 'Saved items';
 
   @override
-  String get savedItemsSummarySubtitleEmpty =>
-      'Save artworks, institutions and other items to find them here later.';
+  String get savedItemsSummarySubtitleEmpty => 'Nothing saved yet.';
 
   @override
   String get savedKiwiLine => 'Kiwi is keeping the place warm.';
@@ -16732,6 +16773,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get analyticsBlockedOpenSettings => 'Open Settings';
 
   @override
+  String get analyticsProfileDisabledMessage =>
+      'Your figures are switched off. Switch them on to see how often your work is opened.';
+
+  @override
   String get analyticsBlockedUnavailableTitle => 'Analytics unavailable';
 
   @override
@@ -18655,7 +18700,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'This invitation doesn\'t point to an item that can be opened here.';
 
   @override
-  String get collabEmptyTitle => 'No invitations right now.';
+  String get collabEmptyTitle =>
+      'No invitations right now. When somebody wants to work with you, it will stand here.';
+
+  @override
+  String get collabEmptyAction => 'Invite somebody';
 
   @override
   String collabInviteSemantic(String entity, String role, String name) {
@@ -21917,6 +21966,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get viewHistoryHeading => 'History';
+
+  @override
+  String get searchRecentHeading => 'You looked at these';
 
   @override
   String get viewHistoryEmptyBody =>

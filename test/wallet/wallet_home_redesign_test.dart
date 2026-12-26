@@ -6,6 +6,7 @@ import 'package:art_kubus/widgets/common/kubus_cube.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 
 import '../support/product_surface_harness.dart';
 
@@ -14,7 +15,6 @@ const _address = 'A8FtJ7fvJHZfsmMLfT85rTE6itNCf4qu26A4nU9LeCZ2';
 class _WalletHomeProvider extends WalletProvider {
   _WalletHomeProvider({
     required this.walletAuthority,
-    this.loading = false,
     this.loadError,
     this.balanceVisible = true,
     this.network = 'devnet',
@@ -27,7 +27,6 @@ class _WalletHomeProvider extends WalletProvider {
   }
 
   final WalletAuthoritySnapshot walletAuthority;
-  final bool loading;
   final String? loadError;
   bool balanceVisible;
   final String network;
@@ -38,7 +37,7 @@ class _WalletHomeProvider extends WalletProvider {
   WalletAuthoritySnapshot get authority => walletAuthority;
 
   @override
-  bool get isLoading => loading;
+  bool get isLoading => false;
 
   @override
   WalletSessionPhase get sessionPhase => WalletSessionPhase.ready;

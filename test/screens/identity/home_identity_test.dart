@@ -383,8 +383,7 @@ void main() {
         expect(reachable(), isNotEmpty);
         expect(spoken(), findsOne);
         if (desktop) {
-          await tester
-              .tap(find.byKey(const Key('desktop-home-search-field')));
+          await tester.tap(find.byKey(const Key('desktop-home-search-field')));
         } else {
           tester.widget<HomeHeader>(find.byType(HomeHeader)).search();
         }

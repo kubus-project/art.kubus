@@ -236,6 +236,7 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
           MaterialPageRoute(builder: (_) => const SettingsScreen()),
         );
       }
+
       final permissionState = AnalyticsPermissionState(
         title: AnalyticsBlockedCopy.title(l10n, reason),
         description: AnalyticsBlockedCopy.description(l10n, reason),

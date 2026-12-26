@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import '../../../widgets/inline_loading.dart';
@@ -114,11 +113,10 @@ class _WalletHomeState extends State<WalletHome> {
           normalizedWalletAddress,
         );
 
-        final linkagePending =
-            presentationState == WalletPresentationState.unknown ||
-                presentationState == WalletPresentationState.restoring ||
-                presentationState ==
-                    WalletPresentationState.accountLinkInProgress;
+        final linkagePending = presentationState ==
+                WalletPresentationState.unknown ||
+            presentationState == WalletPresentationState.restoring ||
+            presentationState == WalletPresentationState.accountLinkInProgress;
         if (isDesktop && linkagePending) {
           return _buildDesktopWalletLoading(l10n: l10n);
         }
@@ -407,8 +405,8 @@ class _WalletHomeState extends State<WalletHome> {
             child: Text(l10n.walletHomeReceiveAction),
           ),
         MenuItemButton(
-          onPressed: () => Navigator.of(context)
-              .pushNamed('/wallet/availability-node'),
+          onPressed: () =>
+              Navigator.of(context).pushNamed('/wallet/availability-node'),
           child: Text(l10n.availabilityNodeNavTitle),
         ),
         MenuItemButton(
@@ -496,8 +494,7 @@ class _WalletHomeState extends State<WalletHome> {
                   Positioned(
                     right: offset + 40 * scale,
                     top: 34 * scale,
-                    child:
-                        _buildWalletMoreMenu(walletProvider, ''),
+                    child: _buildWalletMoreMenu(walletProvider, ''),
                   ),
                   Positioned(
                     left: offset + geometry.contentLeft,
@@ -515,9 +512,8 @@ class _WalletHomeState extends State<WalletHome> {
                   Positioned(
                     left: offset + geometry.personLeft,
                     top: 144 * scale,
-                    width: geometry.pageWidth -
-                        40 * scale -
-                        geometry.personLeft,
+                    width:
+                        geometry.pageWidth - 40 * scale - geometry.personLeft,
                     child: HomeMessage(
                       message,
                       action: HomeLink(actionLabel, onAction, ink: true),
@@ -569,15 +565,15 @@ class _WalletHomeState extends State<WalletHome> {
         final solBalance = walletProvider.isBalanceVisible
             ? _getSolBalance().toStringAsFixed(3)
             : '••••';
-        final editionAmount = walletProvider.isBalanceVisible
-            ? editionCount?.toString()
-            : '••••';
+        final editionAmount =
+            walletProvider.isBalanceVisible ? editionCount?.toString() : '••••';
         final items = <KubusCubeItem>[
           KubusCubeItem.place(
             id: 'send',
             label: l10n.walletHomeSendAction,
             glyph: KubusGlyph.send,
-            onPressed: () => _openSendScreen(walletProvider, authority.canTransact),
+            onPressed: () =>
+                _openSendScreen(walletProvider, authority.canTransact),
           ),
           KubusCubeItem.place(
             id: 'receive',
@@ -590,7 +586,8 @@ class _WalletHomeState extends State<WalletHome> {
               id: 'swap',
               label: l10n.walletHomeSwapAction,
               glyph: KubusGlyph.swap,
-              onPressed: () => _openSwapScreen(walletProvider, authority.canTransact),
+              onPressed: () =>
+                  _openSwapScreen(walletProvider, authority.canTransact),
             ),
           KubusCubeItem.place(
             id: 'editions',
@@ -793,7 +790,7 @@ class _WalletHomeState extends State<WalletHome> {
     KubusColorRoles roles,
   ) {
     final type = KubusFamilyType.of(context);
-    final styleFor = (double size) => type.numeral.copyWith(
+    TextStyle styleFor(double size) => type.numeral.copyWith(
           color: roles.foreground,
           fontSize: size,
           height: 1,
@@ -953,7 +950,8 @@ class _WalletHomeState extends State<WalletHome> {
                   ? l10n.walletSecurityUnavailable
                   : l10n.walletSecurityUnknown,
           done: authority.hasEncryptedBackup,
-          onPressed: authority.hasEncryptedBackup ? null : _openBackupProtection,
+          onPressed:
+              authority.hasEncryptedBackup ? null : _openBackupProtection,
           roles: roles,
           scale: scale,
         ),
@@ -1118,11 +1116,11 @@ class _WalletHomeState extends State<WalletHome> {
             amount,
             textAlign: TextAlign.end,
             style: KubusFamilyType.of(context).body.copyWith(
-                  color: roles.foreground,
-                  fontFeatures: const <FontFeature>[
-                    FontFeature.tabularFigures(),
-                  ],
-                ),
+              color: roles.foreground,
+              fontFeatures: const <FontFeature>[
+                FontFeature.tabularFigures(),
+              ],
+            ),
           ),
         ),
         _buildRule(roles),

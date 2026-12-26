@@ -252,6 +252,18 @@ abstract class AppLocalizations {
   /// **'This week'**
   String get homeBoardWeek;
 
+  /// No description provided for @homeDesktopWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Week'**
+  String get homeDesktopWeek;
+
+  /// No description provided for @homeBoardTakeALook.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a look'**
+  String get homeBoardTakeALook;
+
   /// No description provided for @homeBoardToday.
   ///
   /// In en, this message translates to:
@@ -9868,6 +9880,12 @@ abstract class AppLocalizations {
   /// **'institutions'**
   String get savedItemsInstitutionLabel;
 
+  /// No description provided for @savedItemsFilterPlaces.
+  ///
+  /// In en, this message translates to:
+  /// **'Places'**
+  String get savedItemsFilterPlaces;
+
   /// No description provided for @savedItemsGroupLabel.
   ///
   /// In en, this message translates to:
@@ -12387,6 +12405,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Wallet'**
   String get walletHomeTitle;
+
+  /// No description provided for @walletHomeEditionsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Editions'**
+  String get walletHomeEditionsAction;
+
+  /// No description provided for @walletHomeDigitalEditionsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital editions'**
+  String get walletHomeDigitalEditionsLabel;
+
+  /// No description provided for @walletHomeSafetyHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Is it safe?'**
+  String get walletHomeSafetyHeading;
+
+  /// No description provided for @walletHomeSafetySignLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'This device can sign'**
+  String get walletHomeSafetySignLabel;
+
+  /// No description provided for @walletHomeSafetyBackupLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup copy'**
+  String get walletHomeSafetyBackupLabel;
+
+  /// No description provided for @walletHomeLatelyHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Lately'**
+  String get walletHomeLatelyHeading;
+
+  /// No description provided for @walletHomeAllActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'All activity'**
+  String get walletHomeAllActivity;
+
+  /// No description provided for @walletHomeTestNetworkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Test network'**
+  String get walletHomeTestNetworkLabel;
+
+  /// No description provided for @walletHomeHideBalancesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide balances'**
+  String get walletHomeHideBalancesAction;
+
+  /// No description provided for @walletHomeShowBalancesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Show balances'**
+  String get walletHomeShowBalancesAction;
+
+  /// No description provided for @walletHomeConnectAnotherAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect another wallet'**
+  String get walletHomeConnectAnotherAction;
 
   /// No description provided for @walletHomeLoadingLabel.
   ///
@@ -25418,7 +25502,7 @@ abstract class AppLocalizations {
   /// No description provided for @savedItemsSummarySubtitleEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Save artworks, institutions and other items to find them here later.'**
+  /// **'Nothing saved yet.'**
   String get savedItemsSummarySubtitleEmpty;
 
   /// No description provided for @savedKiwiLine.
@@ -28813,6 +28897,12 @@ abstract class AppLocalizations {
   /// **'Open Settings'**
   String get analyticsBlockedOpenSettings;
 
+  /// No description provided for @analyticsProfileDisabledMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your figures are switched off. Switch them on to see how often your work is opened.'**
+  String get analyticsProfileDisabledMessage;
+
   /// No description provided for @analyticsBlockedUnavailableTitle.
   ///
   /// In en, this message translates to:
@@ -32087,8 +32177,14 @@ abstract class AppLocalizations {
   /// No description provided for @collabEmptyTitle.
   ///
   /// In en, this message translates to:
-  /// **'No invitations right now.'**
+  /// **'No invitations right now. When somebody wants to work with you, it will stand here.'**
   String get collabEmptyTitle;
+
+  /// No description provided for @collabEmptyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite somebody'**
+  String get collabEmptyAction;
 
   /// No description provided for @collabInviteSemantic.
   ///
@@ -37580,6 +37676,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'History'**
   String get viewHistoryHeading;
+
+  /// No description provided for @searchRecentHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'You looked at these'**
+  String get searchRecentHeading;
 
   /// No description provided for @viewHistoryEmptyBody.
   ///
