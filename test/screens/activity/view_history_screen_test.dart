@@ -18,7 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
 
-const _key = 'artwork_view_history_v1';
+const _key = 'artwork_view_history_v1.guest.local';
 
 Future<void> _pump(WidgetTester tester,
     {Locale locale = const Locale('en')}) async {

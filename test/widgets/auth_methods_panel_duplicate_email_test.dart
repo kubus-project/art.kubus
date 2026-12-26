@@ -60,6 +60,20 @@ void _installBackendMock(
   BackendApiService().setHttpClient(MockClient(handler));
 }
 
+Future<String> _registrationDiagnostics(Future<void> Function() submit) async {
+  final messages = <String>[];
+  final previous = debugPrint;
+  debugPrint = (String? message, {int? wrapWidth}) {
+    if (message != null) messages.add(message);
+  };
+  try {
+    await submit();
+    return messages.join();
+  } finally {
+    debugPrint = previous;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -144,9 +158,13 @@ void main() {
 
     final submitLabel = find.text('Continue with email');
     expect(submitLabel, findsWidgets);
-    await tester.tap(submitLabel.last);
-    await tester.pump();
-    await tester.pumpAndSettle(const Duration(seconds: 1));
+    final diagnostics = await _registrationDiagnostics(() async {
+      await tester.tap(submitLabel.last);
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+    expect(diagnostics, isNot(contains('duplicate@example.com')));
+    expect(diagnostics, isNot(contains('Pass1234A')));
 
     expect(
       find.text('An account with this email already exists. Sign in instead.'),
@@ -524,10 +542,14 @@ void main() {
             .obscureText,
         isFalse);
 
-    await tester.ensureVisible(find.text('Continue with email').last);
-    await tester.tap(find.text('Continue with email').last);
-    await tester.pump();
-    await tester.pumpAndSettle(const Duration(seconds: 1));
+    final diagnostics = await _registrationDiagnostics(() async {
+      await tester.ensureVisible(find.text('Continue with email').last);
+      await tester.tap(find.text('Continue with email').last);
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+    expect(diagnostics, isNot(contains('verification@example.com')));
+    expect(diagnostics, isNot(contains('Pass1234A')));
 
     expect(verificationTriggered, isTrue);
     expect(tester.widget<TextField>(password).controller?.text, 'Pass1234A');

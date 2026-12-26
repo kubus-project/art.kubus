@@ -99,13 +99,16 @@ class _Cookie implements BrowserSessionApi {
 
   /// Set, the answer waits until it is completed.
   Completer<void>? slow;
-  final renewed = _browserBearer('renewed', expired: false);
+  String renewed = _browserBearer('renewed', expired: false);
 
   @override
   Future<BrowserSessionResult> restore() async {
     restoreCalls += 1;
     await slow?.future;
-    if (refusal != null) return BrowserSessionResult.failure(refusal!);
+    if (refusal != null) {
+      return BrowserSessionResult.failure(refusal!,
+          statusCode: refusal == BrowserSessionOutcome.invalid ? 401 : null);
+    }
     return BrowserSessionResult.success({
       'success': true,
       'data': {
@@ -209,8 +212,10 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    api.setAuthTokenForTesting(
-        AccountSessionFixture.jwt(accountId: 'sample', wallet: accountWallet));
+    if (!api.browserSessionBearerActive) {
+      api.setAuthTokenForTesting(AccountSessionFixture.jwt(
+          accountId: 'sample', wallet: accountWallet));
+    }
     await tester.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
@@ -678,6 +683,52 @@ void main() {
         expect(api.getAuthToken(), isNull);
       });
     }
+  }
+
+  testWidgets('a bound 401 explains expiry at ordinary sign-in',
+      (tester) async {
+    final cookie = browser()..renewed = _browserBearer('bound', expired: true);
+    final gate = SecurityGateProvider();
+    api.bindAuthCoordinator(gate);
+    addTearDown(() {
+      api.bindAuthCoordinator(coordinator);
+      gate.dispose();
+    });
+    api.setAuthTokenForTesting(null);
+    expect(await api.restoreBrowserSessionForStart(), isTrue);
+    final l = await open(tester, realGate: true);
+    expect(api.browserSessionBearerActive, isTrue);
+    cookie.refusal = BrowserSessionOutcome.invalid;
+    await press(tester, find.text(l.reauthSheetOtherAction));
+    expect(cookie.restoreCalls, 2);
+    expect(find.text('ordinary login'), findsOneWidget);
+    expect(find.text(l.authReauthDialogMessage), findsOneWidget);
+  });
+
+  for (final leave in ['stay', 'cancel', 'switch']) {
+    testWidgets('bound browser 401 during confirmation, $leave',
+        (tester) async {
+      final cookie = browser()
+        ..renewed = _browserBearer('bound', expired: true);
+      api.setAuthTokenForTesting(null);
+      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      expect(api.browserSessionBearerActive, isTrue);
+      final l = await open(tester);
+      final answer = cookie.slow = Completer<void>();
+      cookie.refusal = BrowserSessionOutcome.invalid;
+      await press(tester, find.text(l.reauthSheetOtherAction));
+      expect(cookie.restoreCalls, 2);
+      if (leave == 'cancel') await press(tester, find.text(l.commonCancel));
+      if (leave == 'switch') {
+        await api.setAuthToken(AccountSessionFixture.jwt(accountId: 'other'));
+      }
+      answer.complete();
+      await settle(tester);
+      expect(find.byType(RecentSignInSheet), findsNothing);
+      expect(coordinator.failures.map((f) => f.path),
+          leave == 'stay' ? ['/session/confirmation'] : <String>[]);
+      expect(api.authAccountKey, leave == 'switch' ? 'other' : '');
+    });
   }
 
   testWidgets('renewal refused while typing returns to the sheet',

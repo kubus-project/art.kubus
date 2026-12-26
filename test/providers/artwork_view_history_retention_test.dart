@@ -6,11 +6,13 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../auth/browser_session_backend_test.dart' show HeldSignInPreference;
 import '../helpers/secure_storage_absent.dart';
 import '../support/account_security_answers.dart';
 import '../support/account_session_fixture.dart';
 
-const _key = 'artwork_view_history_v1';
+String get _key =>
+    'artwork_view_history_v1.${BackendApiService().authAccountKey}';
 
 String _viewed(String id, int daysAgo) => jsonEncode({
       'artworkId': id,
@@ -54,6 +56,34 @@ void main() {
     _seed();
     artworks = ArtworkProvider();
     addTearDown(artworks.dispose);
+  });
+
+  test('B opens History while the A purge is stalled', () async {
+    final held = HeldSignInPreference('account_cache_purge_pending_v1')
+      ..install();
+    final prefs = await SharedPreferences.getInstance();
+    final history = [_viewed('private-a', 1)];
+    await prefs.setStringList(_key, history);
+    // Old installations also have this list with no owner.
+    await prefs.setStringList('artwork_view_history_v1', history);
+    await artworks.ensureHistoryLoaded();
+    expect(artworks.viewHistoryEntries.single.artworkId, 'private-a');
+    await BackendApiService()
+        .setAuthToken(AccountSessionFixture.jwt(accountId: 'account-b'));
+    await _settle();
+    try {
+      expect(held.started, isTrue);
+      await artworks.ensureHistoryLoaded();
+      expect(artworks.historyLoaded, isTrue);
+      expect(artworks.viewHistoryEntries, isEmpty);
+    } finally {
+      held.release.complete();
+    }
+    await _settle();
+    expect(artworks.viewHistoryEntries, isEmpty);
+    // What is stored, not the copy this test read before the switch.
+    expect((await held.getAll()).keys,
+        isNot(contains('flutter.artwork_view_history_v1')));
   });
 
   test('prunes what is older than the cutoff and keeps the rest', () async {

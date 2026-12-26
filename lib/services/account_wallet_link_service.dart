@@ -54,10 +54,12 @@ class AccountWalletLinkResult {
     required this.walletAddress,
     required this.profilePayload,
     required this.bindPayload,
+    required this.committedEpoch,
   });
 
   /// The server account id (`users.id`) proven to own [walletAddress].
   final String userId;
+  final int committedEpoch;
 
   /// The wallet now linked to [userId].
   final String walletAddress;
@@ -221,11 +223,23 @@ class AccountWalletLinkService {
     final walletProvider = providers?.walletProvider;
     // The link belongs to one account session generation. Every token commit
     // advances the epoch, so it is re-captured after each commit this link makes.
+    final attempt = AuthAttempt.active;
     var sessionEpoch = _backendApi.authSessionEpoch;
     bool isCurrent() {
+      if (attempt?.current == false) return false;
       if (sessionEpoch != _backendApi.authSessionEpoch) return false;
       if (linkGeneration == null || walletProvider == null) return true;
       return walletProvider.isAccountWalletLinkAttemptCurrent(linkGeneration);
+    }
+
+    // Only a renewal in this account and family preserves the attempt.
+    // Once the preference lease begins its epoch must stay exact.
+    void acceptRenewal() {
+      if (attempt?.current == true &&
+          _backendApi.browserSessionBearerActive &&
+          _backendApi.authAccountKey == normalizedUserId) {
+        sessionEpoch = _backendApi.authSessionEpoch;
+      }
     }
 
     void ensureCurrent() {
@@ -253,6 +267,7 @@ class AccountWalletLinkService {
 
     // Force the original Google/email account token back before binding. A
     // wallet create/import/connect must never decide which account binds.
+    ensureCurrent();
     try {
       // The epoch this commit ran under, not a later read of the live epoch: a
       // sign-out that lands before this resumes must not be adopted as current.
@@ -264,6 +279,7 @@ class AccountWalletLinkService {
       ensureCurrent();
       rethrow;
     }
+    ensureCurrent();
     final refreshToken = (originalRefreshToken ?? '').trim();
     if (pending == null && refreshToken.isNotEmpty) {
       await _backendApi.setRefreshToken(refreshToken,
@@ -277,6 +293,7 @@ class AccountWalletLinkService {
 
     Future<AccountWalletLinkResult> verify(Map<String, dynamic> bind) async {
       final response = await readProfile();
+      acceptRenewal();
       if (!isCurrent()) throw unverifiedBindOutcome(null);
       final profile = response['data'] is Map
           ? Map<String, dynamic>.from(response['data'] as Map)
@@ -294,8 +311,15 @@ class AccountWalletLinkService {
       // bind. An accepted bind may still be catching up on the read side.
       if (wallet.isEmpty &&
           (raw == null || raw is String) &&
-          pending?.accepted == false) {
+          pending?.accepted == false &&
+          _needsCheck[normalizedUserId]?.accepted == false) {
         _needsCheck.remove(normalizedUserId);
+      }
+      if (_needsCheck[normalizedUserId]?.accepted == true &&
+          _backendApi.browserSessionBearerActive &&
+          !WalletUtils.equals(
+              _backendApi.getCurrentAuthWalletAddress(), wallet)) {
+        throw unverifiedBindOutcome(null);
       }
       final different = !WalletUtils.equals(wallet, normalizedWallet);
       if (different &&
@@ -322,10 +346,25 @@ class AccountWalletLinkService {
         walletAddress: wallet,
         profilePayload: profile,
         bindPayload: bind,
+        committedEpoch: sessionEpoch,
       );
     }
 
-    if (pending != null) return verify(const {});
+    if (pending != null) {
+      if (pending.accepted &&
+          _backendApi.browserSessionBearerActive &&
+          !WalletUtils.equals(
+              _backendApi.getCurrentAuthWalletAddress(), normalizedWallet)) {
+        if (!await _backendApi.renewBrowserSessionAfterWalletLink() ||
+            attempt?.current == false ||
+            _backendApi.authAccountKey != normalizedUserId) {
+          throw unverifiedBindOutcome(null);
+        }
+        sessionEpoch = _backendApi.authSessionEpoch;
+        ensureCurrent();
+      }
+      return verify(const {});
+    }
 
     // Prove wallet ownership before binding. The backend requires a signed
     // challenge from non-wallet-signed sessions; without it every bind from a
@@ -339,14 +378,22 @@ class AccountWalletLinkService {
                 : _signChallengeWithActiveSigner(
                     walletProvider,
                     normalizedWallet,
+                    () {
+                      acceptRenewal();
+                      ensureCurrent();
+                    },
                   ))
             .timeout(_challengeSignTimeout);
       } catch (_) {
         ensureCurrent();
-        await _restoreOriginalToken(normalizedToken, refreshToken,
-            expectedEpoch: sessionEpoch);
+        if (!_backendApi.browserSessionBearerActive &&
+            _backendApi.getAuthToken() != normalizedToken) {
+          await _restoreOriginalToken(normalizedToken, refreshToken,
+              expectedEpoch: sessionEpoch);
+        }
         rethrow;
       }
+      acceptRenewal();
       ensureCurrent();
     }
 
@@ -359,14 +406,29 @@ class AccountWalletLinkService {
           ? _bindWalletOverride(normalizedWallet,
                   signature: walletProofSignature)
               .timeout(_bindTimeout)
-          : _backendApi.bindAuthenticatedWallet(normalizedWallet,
-              signature: walletProofSignature, timeout: _bindTimeout));
+          : _backendApi.bindAuthenticatedWallet(
+              normalizedWallet,
+              signature: walletProofSignature,
+              timeout: _bindTimeout,
+              onAccepted: (account) {
+                if (account != normalizedUserId) {
+                  throw unverifiedBindOutcome(null);
+                }
+                _needsCheck[account] =
+                    (wallet: normalizedWallet, accepted: true);
+              },
+            ));
     } catch (error) {
+      if (_needsCheck[normalizedUserId]?.accepted == true) {
+        throw unverifiedBindOutcome(error.runtimeType.toString());
+      }
       if (error is TimeoutException) {
         _needsCheck[normalizedUserId] =
             (wallet: normalizedWallet, accepted: false);
       }
-      if (isCurrent() && _backendApi.getAuthToken() != normalizedToken) {
+      if (isCurrent() &&
+          !_backendApi.browserSessionBearerActive &&
+          _backendApi.getAuthToken() != normalizedToken) {
         await _restoreOriginalToken(normalizedToken, refreshToken,
             expectedEpoch: sessionEpoch);
       }
@@ -384,6 +446,7 @@ class AccountWalletLinkService {
     // accepted as that commit. Otherwise the epoch must be unchanged.
     final committedByTransport =
         returnedToken.isNotEmpty && returnedToken == _backendApi.getAuthToken();
+    acceptRenewal();
     if (!committedByTransport) {
       if (!isCurrent()) throw unverifiedBindOutcome(null);
       if (returnedToken.isNotEmpty) {
@@ -433,6 +496,7 @@ class AccountWalletLinkService {
   Future<String> _signChallengeWithActiveSigner(
     WalletProvider? walletProvider,
     String walletAddress,
+    void Function() ensureCurrent,
   ) async {
     if (walletProvider == null ||
         !walletProvider.canTransact ||
@@ -447,6 +511,7 @@ class AccountWalletLinkService {
     }
     final challenge =
         await _backendApi.requestWalletAuthChallenge(walletAddress);
+    ensureCurrent();
     return walletProvider.signMessage(challenge.message);
   }
 
@@ -454,7 +519,7 @@ class AccountWalletLinkService {
       {required int expectedEpoch}) async {
     if (_backendApi.authSessionEpoch != expectedEpoch) return;
     try {
-      await _backendApi.persistAuthTokensFromResponse({
+      await _backendApi.persistAuthTokensFromResponseCommitted({
         'token': token,
         if (refreshToken.isNotEmpty) 'refreshToken': refreshToken,
       }, sessionEpoch: expectedEpoch);

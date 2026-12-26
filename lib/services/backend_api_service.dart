@@ -605,6 +605,11 @@ class BackendApiService
         AccountClosureApi {
   static final BackendApiService _instance = BackendApiService._internal();
   factory BackendApiService() => _instance;
+
+  @visibleForTesting
+  factory BackendApiService.forBrowserTabTest() =>
+      BackendApiService._internal();
+
   Future<Map<String, dynamic>?> _galleryRequest(
     GalleryHost host,
     String method,
@@ -777,6 +782,8 @@ class BackendApiService
   // Generation of the newest logout intent. Only that generation may clear the
   // markers, so a late confirmation of an older intent cannot erase a newer one.
   int _browserLogoutIntentSeq = 0;
+  // A timed-out platform write can still land against a later cookie.
+  final _browserMarkerWrites = <Object>{};
   // A logout is owed to the server and not yet confirmed. Cleared only by a
   // confirmed revocation of the newest intent.
   bool _browserLogoutUnconfirmed = false;
@@ -1898,10 +1905,17 @@ class BackendApiService
     attempt?._issuedGeneration = null;
     AuthAttempt.announce(() {
       AccountIdentity.setAccountKey(_accountKeyOf(token));
-      if (previousIdentity.isNotEmpty &&
-          previousIdentity != _authIdentityOf(token)) {
-        AccountIdentity.notifyChanged().ignore();
+      final identity = _authIdentityOf(token);
+      if (previousIdentity.isEmpty || previousIdentity == identity) return;
+      if (previousIdentity.startsWith('|') &&
+          previousIdentity.length > 1 &&
+          identity.endsWith(previousIdentity)) {
+        // The same account got its first wallet. Its own stored records stay:
+        // clearing them here would race with the link that is saving them.
+        AccountIdentity.notifyListenersChanged();
+        return;
       }
+      AccountIdentity.notifyChanged().ignore();
     });
     return epoch;
   }
@@ -2210,6 +2224,8 @@ class BackendApiService
     Duration timeout = AppConfig.requestTimeout,
     bool retriedAfterReauth = false,
     _BoundedBodyRequest? boundedBody,
+    AccountClosureReceipt? closureReceipt,
+    void Function(http.Response)? onBindResponse,
     bool allowRestrictionReadRetry = true,
     int? expectedSessionEpoch,
     Completer<void>? abort,
@@ -2243,6 +2259,7 @@ class BackendApiService
       throwIfAborted();
     }
 
+    owner?.check();
     if (includeAuth) {
       final token = (_authToken ?? '').trim();
       final needsSessionRestore =
@@ -2259,6 +2276,7 @@ class BackendApiService
       }
     }
 
+    owner?.check();
     if (includeAuth) {
       final token = (_authToken ?? '').trim();
       await _checkClosureForCurrentCredential(token);
@@ -2359,12 +2377,15 @@ class BackendApiService
       case 'POST':
         receivedResponse = await _client
             .post(
-              uri,
-              headers: resolvedHeaders,
-              body: body,
-              encoding: encoding,
-            )
-            .timeout(timeout);
+          uri,
+          headers: resolvedHeaders,
+          body: body,
+          encoding: encoding,
+        )
+            .then((response) {
+          onBindResponse?.call(response);
+          return response;
+        }).timeout(timeout);
         break;
       case 'PUT':
         receivedResponse = await _client
@@ -2389,12 +2410,24 @@ class BackendApiService
       case 'DELETE':
         receivedResponse = await _client
             .delete(
-              uri,
-              headers: resolvedHeaders,
-              body: body,
-              encoding: encoding,
-            )
-            .timeout(timeout);
+          uri,
+          headers: resolvedHeaders,
+          body: body,
+          encoding: encoding,
+        )
+            .then((response) async {
+          // Settlement belongs to the receipt, even after the caller
+          // times out, signs out or leaves the confirmation page.
+          if (closureReceipt != null &&
+              _refusedDelete(BackendApiRequestException(
+                statusCode: response.statusCode,
+                path: uri.path,
+                body: response.body,
+              ))) {
+            await _discardClosureReceipt(closureReceipt);
+          }
+          return response;
+        }).timeout(timeout);
         break;
       default:
         throw ArgumentError('Unsupported method: $method');
@@ -2487,6 +2520,7 @@ class BackendApiService
         allowRestrictionReadRetry: allowRestrictionReadRetry,
         expectedSessionEpoch: expectedSessionEpoch,
         abort: abort,
+        onBindResponse: onBindResponse,
         onDispatch: onDispatch,
         writerToken: startedWith,
       );
@@ -2556,6 +2590,7 @@ class BackendApiService
     // when rejecting a request for auth reasons.
     final canRetry = true;
     if (result.isSuccess && canRetry) {
+      owner?.check();
       if ((_authToken ?? '').isEmpty) {
         await loadAuthToken();
       }
@@ -2573,6 +2608,7 @@ class BackendApiService
         allowRestrictionReadRetry: allowRestrictionReadRetry,
         expectedSessionEpoch: expectedSessionEpoch,
         abort: abort,
+        onBindResponse: onBindResponse,
         onDispatch: onDispatch,
         writerToken: _writerAfterReauth(startedWith),
       );
@@ -2832,6 +2868,7 @@ class BackendApiService
       await _checkClosureForCurrentCredential(token);
       _throwIfWriterChanged(startedWith);
     }
+    AuthAttempt.active?.check();
     final request = requestFactory();
     final baseHeaders = <String, String>{
       'Accept': 'application/json',
@@ -2843,6 +2880,7 @@ class BackendApiService
 
     final streamed = await _client.send(request).timeout(timeout);
     final response = await http.Response.fromStream(streamed).timeout(timeout);
+    AuthAttempt.active?.check();
 
     if (_isSuccessStatus(response.statusCode)) {
       _publicFallbackService.recordBackendSuccess();
@@ -2941,6 +2979,7 @@ class BackendApiService
         this,
         body,
         expectedEpoch: sessionEpoch,
+        attempt: AuthAttempt.active,
       );
 
   Map<String, dynamic> _responsePayload(Map<String, dynamic> body) {
@@ -3548,6 +3587,7 @@ class BackendApiService
   Future<http.Response> _sendAuthRequest(
     String method,
     String path, {
+    void Function(http.Response)? onBindResponse,
     Map<String, String>? queryParameters,
     bool includeAuth = false,
     Map<String, String>? headers,
@@ -3591,6 +3631,7 @@ class BackendApiService
       body: sentBody,
       encoding: encoding,
       isIdempotent: isIdempotent || normalizedMethod == 'GET',
+      onBindResponse: onBindResponse,
       timeout: timeout,
     ).then((response) {
       // Preserve the credential writer's stale success contract.
@@ -4216,11 +4257,13 @@ class BackendApiService
   Future<Map<String, dynamic>> bindAuthenticatedWallet(
     String walletAddress, {
     String? signature,
+    void Function(String account)? onAccepted,
     Duration timeout = AppConfig.requestTimeout,
   }) =>
       _backendApiBindAuthenticatedWallet(
         this,
         walletAddress,
+        onAccepted: onAccepted,
         signature: signature,
         timeout: timeout,
       );
@@ -4562,7 +4605,8 @@ class BackendApiService
       }
       return {'success': false, 'status': response.statusCode};
     } catch (e) {
-      AppConfig.debugPrint('BackendApiService.getMyProfile failed: $e');
+      AppConfig.debugPrint(
+          'BackendApiService.getMyProfile failed (${e.runtimeType})');
       return {'success': false, 'error': e.toString()};
     }
   }
@@ -13259,11 +13303,16 @@ class BackendApiService
 
   /// Stores a receipt. While signed in, it must belong to that account.
   Future<void> saveAccountClosureReceipt(AccountClosureReceipt receipt) async {
+    final epoch = _authSessionEpoch;
     final session = (_authToken ?? '').trim();
     if (session.isNotEmpty && _accountKeyOf(session) != receipt.accountId) {
       throw StateError('Closure receipt belongs to another account');
     }
     final previous = await _storedClosureReceipt();
+    if (epoch != _authSessionEpoch) {
+      throw StateError('Account closure session changed');
+    }
+    AuthAttempt.active?.check();
     if (previous != null && previous.accountId != receipt.accountId) {
       throw StateError('Another account has an unresolved closure receipt');
     }
@@ -13364,9 +13413,16 @@ class BackendApiService
     if (!_credentialStore.closureReceiptPersistenceAvailable) {
       throw StateError('Secure closure receipt storage unavailable');
     }
+    final owner = AuthAttempt.active;
+    owner?.check();
+    final initialEpoch = _authSessionEpoch;
     final token = (_authToken ?? '').trim();
     if (token.isEmpty) {
       await loadAuthToken();
+      owner?.check();
+      if (initialEpoch != _authSessionEpoch) {
+        throw StateError('Account closure session changed');
+      }
     }
     if ((_authToken ?? '').trim().isEmpty) {
       throw Exception(
@@ -13382,6 +13438,7 @@ class BackendApiService
       throw StateError('Account closure needs an account-scoped session');
     }
     void requireSameSession() {
+      owner?.check();
       if (_authSessionEpoch != closureEpoch || _authToken != closureToken) {
         throw StateError('Account closure session changed');
       }
@@ -13397,6 +13454,7 @@ class BackendApiService
       'Authorization': 'Bearer $closureToken',
     };
     onStage?.call(AccountClosureStage.preparing, closureEpoch);
+    requireSameSession();
     try {
       // Obtain and verify storage of a status-only receipt before revoking login.
       // If DELETE commits but the response is lost, this capability still works.
@@ -13423,17 +13481,19 @@ class BackendApiService
       try {
         await saveAccountClosureReceipt(receipt);
         requireSameSession();
-        AuthAttempt.active?.check();
+        onStage?.call(AccountClosureStage.deleting, closureEpoch);
+        requireSameSession();
       } catch (_) {
         // No DELETE left: this receipt closes nothing and must not keep the
         // account out.
         await _discardClosureReceipt(receipt);
         rethrow;
       }
-      onStage?.call(AccountClosureStage.deleting, closureEpoch);
       try {
-        final response = await _delete(
+        final response = await _request(
+          'DELETE',
           Uri.parse('$baseUrl/api/auth/me'),
+          closureReceipt: receipt,
           includeAuth: false,
           headers: closureHeaders,
           isIdempotent: false,
@@ -13447,7 +13507,7 @@ class BackendApiService
         }
       } on BackendApiRequestException catch (refusal) {
         if (_refusedDelete(refusal)) {
-          await _discardClosureReceipt(receipt);
+          requireSameSession();
           onStage?.call(AccountClosureStage.refused, closureEpoch);
         }
         rethrow;

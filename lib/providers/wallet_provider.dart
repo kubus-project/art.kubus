@@ -1991,6 +1991,7 @@ class WalletProvider extends ChangeNotifier {
       return;
     }
     if (WalletUtils.equals(targetWallet, _currentWalletAddress)) {
+      _linkCreation = null;
       _mnemonicBackupRequiredForAuthority = false;
       notifyListeners();
     }
@@ -5332,11 +5333,39 @@ class WalletProvider extends ChangeNotifier {
   Future<T> _runWalletOperationForAccountLink<T>(
     Future<T> Function() operation,
   ) async {
+    if (_suppressAccountLinkIdentityPersistence) {
+      throw StateError('A wallet operation is already in progress.');
+    }
     _suppressAccountLinkIdentityPersistence = true;
     try {
       return await operation();
     } finally {
       _suppressAccountLinkIdentityPersistence = false;
+    }
+  }
+
+  // The signer and its single recovery slot outlive the onboarding page.
+  // Keep the creation future even if a waiter times out or leaves.
+  Future<String>? _linkCreation;
+  String? _linkCreator;
+
+  Future<String> createOrResumeAccountWallet(String account) async {
+    final pending = _linkCreation;
+    if (pending != null) {
+      if (_linkCreator != account) {
+        throw StateError('A recovery phrase is still pending.');
+      }
+      return pending;
+    }
+    _linkCreator = account;
+    final creation = _linkCreation = createWalletForAccountLink();
+    var created = false;
+    try {
+      final address = await creation;
+      created = address.trim().isNotEmpty;
+      return address;
+    } finally {
+      if (!created && identical(_linkCreation, creation)) _linkCreation = null;
     }
   }
 
@@ -5347,6 +5376,14 @@ class WalletProvider extends ChangeNotifier {
   Future<String> createWalletForAccountLink() {
     if (_reportWalletUnavailable()) return Future<String>.value('');
     return _runWalletOperationForAccountLink(() async {
+      final owner = AuthAttempt();
+      if (_mnemonicBackupRequiredForAuthority ||
+          await isMnemonicBackupRequired() ||
+          ((_currentWalletAddress ?? '').isEmpty &&
+              await cachedMnemonicMayRemain())) {
+        throw StateError('A recovery phrase is still pending.');
+      }
+      owner.check();
       final mnemonic = _solanaWalletService!.generateMnemonic();
       final keyPair = await _solanaWalletService.generateKeyPairFromMnemonic(
         mnemonic,
@@ -5358,30 +5395,43 @@ class WalletProvider extends ChangeNotifier {
       if (address.isEmpty) {
         throw StateError('Created wallet did not return an address.');
       }
+      owner.check();
       try {
         final hdKeyPair = await Ed25519HDKeyPair.fromMnemonic(
           mnemonic,
           account: 0,
           change: 0,
         );
+        owner.check();
         _solanaWalletService.setActiveKeyPair(hdKeyPair);
       } catch (e) {
-        _walletLog('account-link create: failed to set active keypair: $e');
+        _walletLog(
+            'account-link create: failed to set active keypair: ${e.runtimeType}');
       }
+      owner.check();
       await clearExternalSigner(notify: false);
+      owner.check();
       _setEncryptedWalletBackupDefinition(null);
       _currentWalletAddress = address;
       SolanaWalletConnectService.instance.updateActiveWalletAddress(address);
       try {
-        await _cacheMnemonic(mnemonic);
+        await _cacheMnemonic(mnemonic, sessionStillValid: () => owner.current);
       } catch (e) {
-        _walletLog('account-link create: mnemonic cache failed: $e');
+        _walletLog(
+            'account-link create: mnemonic cache failed: ${e.runtimeType}');
       }
+      owner.check();
       try {
-        await setMnemonicBackupRequired(required: true, walletAddress: address);
+        await setMnemonicBackupRequired(
+            required: true,
+            walletAddress: address,
+            expectedAuthEpoch: _apiService.authSessionEpoch,
+            expectedAccountKey: owner.account);
       } catch (e) {
-        _walletLog('account-link create: backup-required flag failed: $e');
+        _walletLog(
+            'account-link create: backup-required flag failed: ${e.runtimeType}');
       }
+      owner.check();
       _clearLastError();
       notifyListeners();
       return address;
@@ -5394,6 +5444,11 @@ class WalletProvider extends ChangeNotifier {
   Future<String> importWalletForAccountLink(String mnemonic) {
     if (_reportWalletUnavailable()) return Future<String>.value('');
     return _runWalletOperationForAccountLink(() async {
+      final owner = AuthAttempt();
+      if (_linkCreation != null || await isMnemonicBackupRequired()) {
+        throw StateError('A recovery phrase is still pending.');
+      }
+      owner.check();
       final normalizedMnemonic =
           mnemonic.trim().replaceAll(RegExp(r'\s+'), ' ');
       if (!_solanaWalletService!.validateMnemonic(normalizedMnemonic)) {
@@ -5401,27 +5456,35 @@ class WalletProvider extends ChangeNotifier {
       }
       final derived =
           await _solanaWalletService.derivePreferredKeyPair(normalizedMnemonic);
+      owner.check();
       try {
         _solanaWalletService.setActiveKeyPair(derived.hdKeyPair);
       } catch (e) {
-        _walletLog('account-link import: failed to set active keypair: $e');
+        _walletLog(
+            'account-link import: failed to set active keypair: ${e.runtimeType}');
       }
       await clearExternalSigner(notify: false);
+      owner.check();
       _setEncryptedWalletBackupDefinition(null);
       _currentWalletAddress = derived.address;
       SolanaWalletConnectService.instance
           .updateActiveWalletAddress(derived.address);
       try {
-        await _cacheMnemonic(normalizedMnemonic);
+        await _cacheMnemonic(normalizedMnemonic,
+            sessionStillValid: () => owner.current);
       } catch (e) {
-        _walletLog('account-link import: mnemonic cache failed: $e');
+        _walletLog(
+            'account-link import: mnemonic cache failed: ${e.runtimeType}');
       }
       try {
         // The user typed the phrase, so they demonstrably possess the backup.
-        await markMnemonicBackedUp(walletAddress: derived.address);
+        await markMnemonicBackedUp(
+            walletAddress: derived.address,
+            sessionStillValid: () => owner.current);
       } catch (e) {
-        _walletLog('account-link import: backup flag failed: $e');
+        _walletLog('account-link import: backup flag failed: ${e.runtimeType}');
       }
+      owner.check();
       _clearLastError();
       notifyListeners();
       return derived.address;
@@ -5434,8 +5497,15 @@ class WalletProvider extends ChangeNotifier {
   Future<String> connectExternalWalletForAccountLink(BuildContext context) {
     if (_reportWalletUnavailable()) return Future<String>.value('');
     return _runWalletOperationForAccountLink(() async {
+      final owner = AuthAttempt();
+      if (_linkCreation != null || await isMnemonicBackupRequired()) {
+        throw StateError('A recovery phrase is still pending.');
+      }
+      owner.check();
+      if (!context.mounted) throw StateError('Wallet step closed');
       final signer = ExternalWalletSignerService.instance;
       final result = await signer.connect(context);
+      owner.check();
       final address = result.address.trim();
       if (address.isEmpty) {
         if (signer.isConnectionCurrent(result)) await signer.disconnect();
@@ -5525,6 +5595,7 @@ class WalletProvider extends ChangeNotifier {
 
     // Said before anything is taken away: an app closed halfway through a
     // disconnect must not bring the signer back from the cached phrase.
+    _linkCreation = null;
     _desiredCachedMnemonic = null;
     await _setPendingMnemonicPurge(true);
     _solanaWalletService!.clearActiveKeyPair();

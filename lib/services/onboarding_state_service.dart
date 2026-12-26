@@ -118,12 +118,14 @@ class OnboardingStateService {
   }
 
   static Future<void> migrateLegacyIntroductionDrafts({
+    bool Function()? isCurrent,
     SharedPreferences? prefs,
     required String? scopeKey,
     String? signedInEmail,
     String? priorStoredAccountScopeKey,
   }) async {
     final p = prefs ?? await SharedPreferences.getInstance();
+    if (isCurrent?.call() == false) return;
     final accountKey = AccountIdentity.accountKey.trim();
     final migrationOwner = p.getString(legacyDraftMigrationOwnerKey);
     final wasHandled = p.getBool(legacyDraftMigrationHandledKey) ?? false;
@@ -135,6 +137,7 @@ class OnboardingStateService {
       if (migrationOwner != null || wasHandled) return;
       final legacyEmail = (p.getString(verificationEmailDraftKey) ?? '').trim();
       for (final legacyKey in legacyLocalDraftPreferenceKeys) {
+        if (isCurrent?.call() == false) return;
         if (!p.containsKey(legacyKey)) continue;
         final guestKey = AccountIdentity.scopedKey(
           legacyKey,
@@ -148,11 +151,13 @@ class OnboardingStateService {
             await p.setBool(guestKey, value);
           }
         }
+        if (isCurrent?.call() == false) return;
         await p.remove(legacyKey);
       }
       if (legacyEmail.isNotEmpty) {
-        await markAuthOnboardingPending(prefs: p);
+        await markAuthOnboardingPending(prefs: p, isCurrent: isCurrent);
       }
+      if (isCurrent?.call() == false) return;
       await p.setBool(legacyDraftMigrationHandledKey, true);
       return;
     }
@@ -205,8 +210,10 @@ class OnboardingStateService {
       // email is also present. Once that account's introduction is finished,
       // discard the drafts instead of making them adoptable by a later user.
       for (final legacyKey in legacyLocalDraftPreferenceKeys) {
+        if (isCurrent?.call() == false) return;
         await p.remove(legacyKey);
       }
+      if (isCurrent?.call() == false) return;
       await p.setBool(legacyDraftMigrationHandledKey, true);
       return;
     }
@@ -227,6 +234,7 @@ class OnboardingStateService {
             verificationSignupMethodKey,
           ];
     for (final legacyKey in keysToMove) {
+      if (isCurrent?.call() == false) return;
       if (!p.containsKey(legacyKey)) continue;
       final scopedKey = AccountIdentity.scopedKey(
         legacyKey,
@@ -240,10 +248,13 @@ class OnboardingStateService {
           await p.setBool(scopedKey, value);
         }
       }
+      if (isCurrent?.call() == false) return;
       await p.remove(legacyKey);
     }
+    if (isCurrent?.call() == false) return;
     if (introductionWasUnfinished) {
       await p.remove(legacyDraftEmailOnlyOwnerKey);
+      if (isCurrent?.call() == false) return;
       await p.setBool(legacyDraftMigrationHandledKey, true);
     } else if (migrationScopeKey != null) {
       if (emailBelongsToSession) {
@@ -251,6 +262,7 @@ class OnboardingStateService {
         // profile/persona data. Keep those drafts available to the guest flow
         // so only a new account created from that flow can adopt them.
         for (final legacyKey in legacyLocalDraftPreferenceKeys) {
+          if (isCurrent?.call() == false) return;
           if (!p.containsKey(legacyKey)) continue;
           final guestKey = AccountIdentity.scopedKey(
             legacyKey,
@@ -264,9 +276,12 @@ class OnboardingStateService {
               await p.setBool(guestKey, value);
             }
           }
+          if (isCurrent?.call() == false) return;
           await p.remove(legacyKey);
         }
+        if (isCurrent?.call() == false) return;
         await p.setString(legacyDraftEmailOnlyOwnerKey, accountKey);
+        if (isCurrent?.call() == false) return;
         await p.setBool(legacyDraftMigrationHandledKey, true);
       }
     }
@@ -356,6 +371,7 @@ class OnboardingStateService {
   }
 
   static Future<bool> adoptGuestVerificationDraftIfMatches({
+    bool Function()? isCurrent,
     required SharedPreferences prefs,
     required String accountKey,
     required String signedInEmail,
@@ -382,6 +398,7 @@ class OnboardingStateService {
       verificationSignupMethodKey,
       pendingAccountCreationForVerificationKey,
     ]) {
+      if (isCurrent?.call() == false) return false;
       final guestKey = AccountIdentity.scopedKey(
         baseKey,
         accountKey: guestDraftScopeKey,
@@ -398,6 +415,7 @@ class OnboardingStateService {
           await prefs.setBool(accountScopedKey, value);
         }
       }
+      if (isCurrent?.call() == false) return false;
       await prefs.remove(guestKey);
     }
     return true;
@@ -462,6 +480,7 @@ class OnboardingStateService {
 
   static Future<void> _clearPendingAuthOnboardingForScope(
     SharedPreferences prefs, {
+    bool Function()? isCurrent,
     String? scopeKey,
   }) async {
     final normalizedScope = (scopeKey ?? '').trim();
@@ -469,20 +488,29 @@ class OnboardingStateService {
       return;
     }
     if (normalizedScope.isEmpty) {
+      if (isCurrent?.call() == false) return;
       await prefs.remove(PreferenceKeys.pendingAuthOnboarding);
+      if (isCurrent?.call() == false) return;
       await prefs.remove(fullIntroductionPendingKey);
+      if (isCurrent?.call() == false) return;
       await prefs.remove(fullIntroductionOfferClaimedKey);
       return;
     }
+    if (isCurrent?.call() == false) return;
     await prefs.remove(
       _scopedKey(PreferenceKeys.pendingAuthOnboarding, normalizedScope),
     );
+    if (isCurrent?.call() == false) return;
     await prefs.remove(PreferenceKeys.pendingAuthOnboarding);
+    if (isCurrent?.call() == false) return;
     await prefs.remove(_scopedKey(fullIntroductionPendingKey, normalizedScope));
+    if (isCurrent?.call() == false) return;
     await prefs.remove(fullIntroductionPendingKey);
+    if (isCurrent?.call() == false) return;
     await prefs.remove(
       _scopedKey(fullIntroductionOfferClaimedKey, normalizedScope),
     );
+    if (isCurrent?.call() == false) return;
     await prefs.remove(fullIntroductionOfferClaimedKey);
   }
 
@@ -519,20 +547,28 @@ class OnboardingStateService {
 
   /// Mark onboarding completed and move the app into a stable "returning" state.
   static Future<void> markCompleted({
+    bool Function()? isCurrent,
     SharedPreferences? prefs,
     String? authOnboardingScopeKey,
   }) async {
     final p = prefs ?? await SharedPreferences.getInstance();
+    if (isCurrent?.call() == false) return;
     await p.setBool(PreferenceKeys.hasCompletedOnboarding, true);
+    if (isCurrent?.call() == false) return;
     await p.setBool(PreferenceKeys.hasSeenWelcome, true);
+    if (isCurrent?.call() == false) return;
     await p.setBool(PreferenceKeys.isFirstLaunch, false);
+    if (isCurrent?.call() == false) return;
     await _clearPendingAuthOnboardingForScope(
       p,
+      isCurrent: isCurrent,
       scopeKey: authOnboardingScopeKey,
     );
+    if (isCurrent?.call() == false) return;
     await clearCapabilityScope(prefs: p);
     // A user who finished onboarding (created/linked an account) is no longer a
     // guest; subsequent launches use the normal returning-user flow.
+    if (isCurrent?.call() == false) return;
     await GuestSessionService.clearGuestMode(prefs: p);
   }
 
@@ -633,6 +669,7 @@ class OnboardingStateService {
   }
 
   static Future<OnboardingFlowProgress> loadFlowProgress({
+    bool Function()? isCurrent,
     SharedPreferences? prefs,
     required int onboardingVersion,
     String? flowScopeKey,
@@ -671,6 +708,7 @@ class OnboardingStateService {
             unscopedProgress.deferredSteps.isNotEmpty)) {
       // Migrate unscoped progress to scoped keys and return it.
       await saveFlowProgress(
+        isCurrent: isCurrent,
         prefs: p,
         onboardingVersion: onboardingVersion,
         completedSteps: unscopedProgress.completedSteps,
@@ -719,6 +757,7 @@ class OnboardingStateService {
   }
 
   static Future<void> saveFlowProgress({
+    bool Function()? isCurrent,
     SharedPreferences? prefs,
     required int onboardingVersion,
     required Set<String> completedSteps,
@@ -729,13 +768,16 @@ class OnboardingStateService {
     final versionKey = _scopedKey(_onboardingVersionKey, flowScopeKey);
     final completedKey = _scopedKey(_onboardingCompletedStepsKey, flowScopeKey);
     final deferredKey = _scopedKey(_onboardingDeferredStepsKey, flowScopeKey);
+    if (isCurrent?.call() == false) return;
     await p.setInt(versionKey, onboardingVersion);
+    if (isCurrent?.call() == false) return;
     await p.setStringList(
       completedKey,
       completedSteps
           .where((value) => value.trim().isNotEmpty)
           .toList(growable: false),
     );
+    if (isCurrent?.call() == false) return;
     await p.setStringList(
       deferredKey,
       deferredSteps
@@ -771,6 +813,7 @@ class OnboardingStateService {
   }
 
   static Future<void> markAuthOnboardingPending({
+    bool Function()? isCurrent,
     SharedPreferences? prefs,
     String? scopeKey,
   }) async {
@@ -779,16 +822,21 @@ class OnboardingStateService {
     if (!AppConfig.web3Enabled && normalizedScope.startsWith('wallet:')) {
       return;
     }
+    if (isCurrent?.call() == false) return;
     await p.setBool(
         _scopedKey(PreferenceKeys.pendingAuthOnboarding, scopeKey), true);
     if (normalizedScope.isNotEmpty) {
+      if (isCurrent?.call() == false) return;
       await p.remove(PreferenceKeys.pendingAuthOnboarding);
     }
+    if (isCurrent?.call() == false) return;
     await p.setBool(PreferenceKeys.hasSeenWelcome, true);
+    if (isCurrent?.call() == false) return;
     await p.setBool(PreferenceKeys.isFirstLaunch, false);
   }
 
   static Future<void> markFullIntroductionPending({
+    bool Function()? isCurrent,
     SharedPreferences? prefs,
     String? scopeKey,
   }) async {
@@ -799,18 +847,23 @@ class OnboardingStateService {
       scopeKey: scopeKey,
     );
     if (!wasPending) {
+      if (isCurrent?.call() == false) return;
       await p.remove(
         _scopedKey(fullIntroductionOfferClaimedKey, normalizedScope),
       );
     }
+    if (isCurrent?.call() == false) return;
     await p.setBool(
       _scopedKey(fullIntroductionPendingKey, normalizedScope),
       true,
     );
     if (normalizedScope.isNotEmpty) {
+      if (isCurrent?.call() == false) return;
       await p.remove(fullIntroductionPendingKey);
     }
-    await markAuthOnboardingPending(prefs: p, scopeKey: scopeKey);
+    await markAuthOnboardingPending(
+        prefs: p, scopeKey: scopeKey, isCurrent: isCurrent);
+    if (isCurrent?.call() == false) return;
     await clearCapabilityScope(prefs: p);
   }
 
@@ -895,25 +948,33 @@ class OnboardingStateService {
   }
 
   static Future<void> markGoogleOnboardingRegistrationStarted({
+    bool Function()? isCurrent,
     SharedPreferences? prefs,
     String mode = 'create',
   }) async {
     final p = prefs ?? await SharedPreferences.getInstance();
+    if (isCurrent?.call() == false) return;
     await p.setBool(onboardingGoogleRegistrationInProgressKey, true);
+    if (isCurrent?.call() == false) return;
     await p.setInt(
       onboardingGoogleRegistrationStartedAtKey,
       DateTime.now().millisecondsSinceEpoch,
     );
+    if (isCurrent?.call() == false) return;
     await p.setString(onboardingGoogleRegistrationModeKey, mode);
-    await markAuthOnboardingPending(prefs: p);
+    await markAuthOnboardingPending(prefs: p, isCurrent: isCurrent);
   }
 
   static Future<void> clearGoogleOnboardingRegistrationGuard({
+    bool Function()? isCurrent,
     SharedPreferences? prefs,
   }) async {
     final p = prefs ?? await SharedPreferences.getInstance();
+    if (isCurrent?.call() == false) return;
     await p.remove(onboardingGoogleRegistrationInProgressKey);
+    if (isCurrent?.call() == false) return;
     await p.remove(onboardingGoogleRegistrationStartedAtKey);
+    if (isCurrent?.call() == false) return;
     await p.remove(onboardingGoogleRegistrationModeKey);
   }
 
@@ -951,13 +1012,17 @@ class OnboardingStateService {
   }
 
   static Future<void> markAccountLinkStarted({
+    bool Function()? isCurrent,
     SharedPreferences? prefs,
     required String userId,
   }) async {
     if (!AppConfig.web3Enabled) return;
     final p = prefs ?? await SharedPreferences.getInstance();
+    if (isCurrent?.call() == false) return;
     await p.setBool(onboardingAccountLinkInProgressKey, true);
+    if (isCurrent?.call() == false) return;
     await p.setString(onboardingAccountLinkUserIdKey, userId.trim());
+    if (isCurrent?.call() == false) return;
     await p.setInt(
       onboardingAccountLinkStartedAtKey,
       DateTime.now().millisecondsSinceEpoch,
@@ -965,12 +1030,16 @@ class OnboardingStateService {
   }
 
   static Future<void> clearAccountLinkGuard({
+    bool Function()? isCurrent,
     SharedPreferences? prefs,
   }) async {
     if (!AppConfig.web3Enabled) return;
     final p = prefs ?? await SharedPreferences.getInstance();
+    if (isCurrent?.call() == false) return;
     await p.remove(onboardingAccountLinkInProgressKey);
+    if (isCurrent?.call() == false) return;
     await p.remove(onboardingAccountLinkUserIdKey);
+    if (isCurrent?.call() == false) return;
     await p.remove(onboardingAccountLinkStartedAtKey);
   }
 }

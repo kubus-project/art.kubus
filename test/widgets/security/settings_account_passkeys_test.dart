@@ -2,6 +2,8 @@ import '../../support/two_factor_answers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/testing.dart';
 import 'dart:async';
+import 'package:provider/provider.dart';
+import 'package:art_kubus/screens/web3/wallet/wallet_backup_protection_screen.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/account_passkey_provider.dart';
@@ -26,6 +28,9 @@ import '../../support/settings_navigation.dart';
 class _Ceremony extends PasskeyProtectionService {
   final answer = Completer<Map<String, dynamic>>();
   int prompts = 0;
+
+  @override
+  bool get isAvailable => true;
 
   @override
   Future<bool> supported() async => true;
@@ -677,6 +682,55 @@ void main() {
   });
 
   for (final inPrompt in [false, true]) {
+    testWidgets('leaving wallet protection stops Add (in prompt $inPrompt)',
+        (tester) async {
+      final options = Completer<void>();
+      final ceremony = _Ceremony();
+      final paths = <String>[];
+      final api = BackendApiService()..resetCredentialStoreForTesting();
+      final gate = _Gate(true);
+      addTearDown(gate.dispose);
+      await settingsFixture(tester, const Size(390, 844),
+          securityGateProvider: gate);
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(SettingsScreen));
+      final l = AppLocalizations.of(context)!;
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.contains('/passkey/register/')) {
+          paths.add(request.url.path);
+          await options.future;
+        }
+        return jsonAnswer(200, {
+          'data': {'passkeys': <Object>[]}
+        });
+      }));
+      if (inPrompt) options.complete();
+      unawaited(Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => Provider<PasskeyProtectionService>.value(
+          value: ceremony,
+          child: const WalletBackupProtectionScreen(),
+        ),
+      )));
+      await tester.pumpAndSettle();
+      final add = find.text(l.securityHubAddAccountPasskey);
+      await tester.ensureVisible(add);
+      await tester.pumpAndSettle();
+      await tester.tap(add);
+      await tester.pump();
+      expect(paths, ['/api/auth/passkey/register/options']);
+      expect(ceremony.prompts, inPrompt ? 1 : 0);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(WalletBackupProtectionScreen), findsNothing);
+      if (!inPrompt) options.complete();
+      ceremony.answer.complete({'id': 'sample'});
+      await tester.pumpAndSettle();
+      expect(api.authAccountKey, 'sample');
+      expect(ceremony.prompts, inPrompt ? 1 : 0);
+      expect(paths, ['/api/auth/passkey/register/options']);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
     testWidgets('leaving Settings stops Add (in prompt $inPrompt)',
         (tester) async {
       final options = Completer<void>();

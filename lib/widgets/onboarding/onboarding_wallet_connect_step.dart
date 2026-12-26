@@ -109,12 +109,12 @@ class _OnboardingWalletConnectStepState
     return context.read<ProfileProvider>().currentUser?.accountId;
   }
 
-  Future<_AccountLinkSnapshot?> _captureAccountSnapshot() async {
+  Future<_AccountLinkSnapshot?> _captureAccountSnapshot(
+      AuthAttempt attempt) async {
     if (!AppConfig.web3Enabled) return null;
     final backendApi = BackendApiService();
-    final sessionEpoch = backendApi.authSessionEpoch;
     final userId = await _resolveCurrentUserId();
-    if (!mounted || sessionEpoch != backendApi.authSessionEpoch) return null;
+    if (!mounted || !attempt.current) return null;
     var token = (backendApi.getAuthToken() ?? '').trim();
     if (token.isEmpty) {
       try {
@@ -127,7 +127,7 @@ class _OnboardingWalletConnectStepState
     }
 
     final prefs = await SharedPreferences.getInstance();
-    if (!mounted || sessionEpoch != backendApi.authSessionEpoch) return null;
+    if (!mounted || !attempt.current) return null;
     final prefsStrings = <String, String?>{
       for (final key in _snapshotStringKeys) key: prefs.getString(key),
     };
@@ -136,8 +136,8 @@ class _OnboardingWalletConnectStepState
     };
     return _AccountLinkSnapshot(
       userId: userId!,
-      token: token,
-      sessionEpoch: sessionEpoch,
+      token: backendApi.getAuthToken() ?? token,
+      sessionEpoch: backendApi.authSessionEpoch,
       prefsStrings: prefsStrings,
       prefsBools: prefsBools,
     );
@@ -148,12 +148,13 @@ class _OnboardingWalletConnectStepState
       BackendApiService().authSessionEpoch == snapshot.sessionEpoch &&
       BackendApiService().getAuthToken() == snapshot.token;
 
-  Future<void> _restoreSnapshot(_AccountLinkSnapshot snapshot) async {
-    if (!mounted || !_ownsSnapshot(snapshot)) return;
+  Future<void> _restoreSnapshot(
+      _AccountLinkSnapshot snapshot, AuthAttempt attempt) async {
+    if (!attempt.current || !_ownsSnapshot(snapshot)) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       for (final entry in snapshot.prefsStrings.entries) {
-        if (!mounted || !_ownsSnapshot(snapshot)) return;
+        if (!attempt.current || !_ownsSnapshot(snapshot)) return;
         final value = entry.value;
         if (value == null) {
           await prefs.remove(entry.key);
@@ -162,7 +163,7 @@ class _OnboardingWalletConnectStepState
         }
       }
       for (final entry in snapshot.prefsBools.entries) {
-        if (!mounted || !_ownsSnapshot(snapshot)) return;
+        if (!attempt.current || !_ownsSnapshot(snapshot)) return;
         final value = entry.value;
         if (value == null) {
           await prefs.remove(entry.key);
@@ -180,7 +181,9 @@ class _OnboardingWalletConnectStepState
     Future<String> Function(WalletProvider walletProvider) operation, {
     AuthAttempt? retry,
   }) async {
-    final attempt = retry ?? AuthAttempt();
+    final route = ModalRoute.of(context);
+    bool open() => mounted && (route?.isActive ?? true);
+    final attempt = retry ?? AuthAttempt(accountHeld: open);
     if (!attempt.current) return;
     if (_busyAction != null) return;
     if (!AppConfig.enableWeb3 || !AppConfig.enableWalletConnect) {
@@ -191,8 +194,8 @@ class _OnboardingWalletConnectStepState
     }
 
     // 1. Capture the authenticated account before touching wallet state.
-    final snapshot = await _captureAccountSnapshot();
-    if (!mounted) return;
+    final snapshot = await _captureAccountSnapshot(attempt);
+    if (!mounted || !attempt.current || _busyAction != null) return;
     if (snapshot == null) {
       setState(() {
         _phase = OnboardingWalletLinkPhase.failed;
@@ -200,19 +203,15 @@ class _OnboardingWalletConnectStepState
       });
       return;
     }
-    if (!mounted ||
-        !_ownsSnapshot(snapshot) ||
-        !attempt.current ||
-        (retry != null && snapshot.userId != attempt.account)) {
-      return;
-    }
+    if (snapshot.userId != attempt.account) return;
 
     // Persist the account-link guard so an app refresh recovers into this
     // step instead of falling back to sign-in.
     await OnboardingStateService.markAccountLinkStarted(
       userId: snapshot.userId,
+      isCurrent: () => attempt.current,
     );
-    if (!mounted || !_ownsSnapshot(snapshot)) return;
+    if (!mounted || !attempt.current || _busyAction != null) return;
 
     final profileSnapshot = context.read<ProfileProvider>().heldProfile;
     setState(() {
@@ -224,17 +223,21 @@ class _OnboardingWalletConnectStepState
     try {
       // 2. Local wallet operation only — no backend auth may happen here.
       final walletProvider = context.read<WalletProvider>();
+      if (walletProvider.accountLinkPhase ==
+          WalletAccountLinkPhase.inProgress) {
+        throw StateError('The previous link has not settled.');
+      }
       final pending = AccountWalletLinkService.walletToCheck(snapshot.userId);
       final address = pending ??
           (await operation(walletProvider).timeout(
             const Duration(seconds: 30),
           ))
               .trim();
-      if (!_ownsSnapshot(snapshot)) return;
+      if (!attempt.current) return;
       if (address.isEmpty) {
         throw StateError('Wallet action did not return an address.');
       }
-      if (!mounted || !_ownsSnapshot(snapshot)) return;
+      if (!mounted || !attempt.current) return;
       setState(() {
         _localWallet = address;
         _phase = OnboardingWalletLinkPhase.walletReady;
@@ -244,11 +247,11 @@ class _OnboardingWalletConnectStepState
       // session belongs to a different action and must never be restored here.
       try {
         final prefs = await SharedPreferences.getInstance();
-        if (!mounted || !_ownsSnapshot(snapshot)) return;
+        if (!mounted || !attempt.current) return;
         await prefs.setString('user_id', snapshot.userId);
       } catch (_) {}
 
-      if (!mounted || !_ownsSnapshot(snapshot)) return;
+      if (!mounted || !attempt.current) return;
       setState(() {
         _phase = OnboardingWalletLinkPhase.linking;
       });
@@ -259,7 +262,7 @@ class _OnboardingWalletConnectStepState
           service.linkWalletToCurrentAccount(
             walletAddress: address,
             expectedUserId: snapshot.userId,
-            originalAuthToken: snapshot.token,
+            originalAuthToken: BackendApiService().getAuthToken() ?? '',
             providers: WalletSessionSyncProvidersPayload(
               walletProvider: context.read<WalletProvider>(),
               profileProvider: context.read<ProfileProvider>(),
@@ -271,22 +274,21 @@ class _OnboardingWalletConnectStepState
           : await attempt.retry(link, open: () => mounted);
 
       // 8. Verified: the original account owns the wallet.
-      final payload = result.bindPayload['data'] is Map
-          ? result.bindPayload['data'] as Map
-          : result.bindPayload;
-      final committedToken =
-          (payload['token'] ?? result.bindPayload['token'] ?? snapshot.token)
-              .toString();
-      if (!mounted ||
-          result.userId != snapshot.userId ||
-          BackendApiService().getAuthToken() != committedToken) {
-        return;
-      }
-      final committedEpoch = BackendApiService().authSessionEpoch;
-      await OnboardingStateService.clearAccountLinkGuard();
-      if (!mounted || BackendApiService().authSessionEpoch != committedEpoch) {
-        return;
-      }
+      final api = BackendApiService();
+      final body = result.bindPayload;
+      final data = body['data'] is Map ? body['data'] as Map : body;
+      final returned = data['token'] ?? body['token'];
+      bool committed() =>
+          attempt.current &&
+          result.userId == snapshot.userId &&
+          api.authSessionEpoch == result.committedEpoch &&
+          (api.isSessionOfAccount(result.userId) ||
+              (api.isSessionUnnamed &&
+                  returned != null &&
+                  returned == api.getAuthToken()));
+      if (!mounted || !committed()) return;
+      await OnboardingStateService.clearAccountLinkGuard(isCurrent: committed);
+      if (!mounted || !committed()) return;
       setState(() {
         _unlinkedWallet = null;
         _linkedWallet = result.walletAddress;
@@ -314,11 +316,13 @@ class _OnboardingWalletConnectStepState
       }
       // Roll back wallet/session pollution and stay on this step. The guard
       // stays active so a refresh recovers into WalletConnect, never sign-in.
-      await _restoreSnapshot(snapshot);
+      await _restoreSnapshot(snapshot, attempt);
       // Too long since the sign-in. The wallet made here is kept and linked
       // after a new sign-in; no second wallet is ever made.
       if (isRecentSignInRequired(error) && mounted) {
-        if (!_ownsSnapshot(snapshot) || !attempt.current) return;
+        // AuthAttempt accepts only a renewal of this account and family.
+        // Preference rollback above still requires the exact old credential.
+        if (!attempt.current) return;
         if (retry != null) {
           setState(() {
             _phase = OnboardingWalletLinkPhase.failed;
@@ -348,18 +352,19 @@ class _OnboardingWalletConnectStepState
         }
         return;
       }
+      if (!attempt.current) return;
       if (AccountWalletLinkService.walletToCheck(snapshot.userId) != null) {
         _unlinkedWallet = _localWallet;
       }
       if (profileSnapshot != null && mounted && _ownsSnapshot(snapshot)) {
         try {
-          await context
-              .read<ProfileProvider>()
-              .loadAuthenticatedProfile()
+          final profile = context.read<ProfileProvider>();
+          await attempt
+              .run(() => profile.loadAuthenticatedProfile())
               .timeout(const Duration(seconds: 5));
         } catch (_) {}
       }
-      if (!mounted) return;
+      if (!mounted || !attempt.current) return;
       setState(() {
         _phase = OnboardingWalletLinkPhase.failed;
         _error = _messageForError(error);
@@ -383,12 +388,10 @@ class _OnboardingWalletConnectStepState
   }
 
   Future<void> _createWallet() {
-    final kept = _unlinkedWallet;
     return _runWalletAction(
       OnboardingWalletConnectAction.create,
-      (walletProvider) => kept != null
-          ? Future<String>.value(kept)
-          : walletProvider.createWalletForAccountLink(),
+      (walletProvider) => walletProvider
+          .createOrResumeAccountWallet(BackendApiService().authAccountKey),
     );
   }
 

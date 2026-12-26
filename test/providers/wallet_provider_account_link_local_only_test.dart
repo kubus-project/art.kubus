@@ -1,5 +1,6 @@
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,6 +11,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
@@ -35,6 +37,8 @@ void main() {
       await provider.isMnemonicBackupRequired(walletAddress: address),
       isTrue,
     );
+    await expectLater(provider.createWalletForAccountLink(), throwsStateError);
+    expect(provider.currentWalletAddress, address);
   });
 
   test(

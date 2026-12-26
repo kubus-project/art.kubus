@@ -1,3 +1,10 @@
+import 'dart:convert';
+import 'package:art_kubus/services/account_cache_store.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
+import 'package:art_kubus/services/browser_session/browser_session_api.dart';
+import 'package:art_kubus/services/browser_session/browser_session_controller.dart';
+import 'package:art_kubus/services/browser_session/browser_session_lock.dart';
+import '../auth/browser_session_backend_test.dart' show ScriptedSessionApi;
 import 'package:art_kubus/services/device_identity_service.dart';
 import '../support/two_factor_answers.dart';
 import 'package:http/testing.dart';
@@ -13,7 +20,6 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/account_wallet_link_service.dart';
-import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
@@ -141,29 +147,32 @@ class _Harness {
 Future<_Harness> _pumpStep(
   WidgetTester tester, {
   required AccountWalletLinkService linkService,
+  _Harness? existing,
+  bool advance = false,
 }) async {
   tester.view.physicalSize = const Size(1400, 1600);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 
-  final harness = _Harness(
-    walletProvider: _FakeWalletProvider(),
-    // The account behind the session is the owner's signed-in profile.
-    profileProvider: _FakeProfileProvider()
-      ..setCurrentUser(UserProfile(
-        id: kUserId,
-        userId: kUserId,
-        walletAddress: '',
-        username: 'google_user',
-        displayName: 'Google User',
-        bio: '',
-        avatar: '',
-        createdAt: DateTime(2026),
-        updatedAt: DateTime(2026),
-      )),
-    chatProvider: _RecordingChatProvider(),
-  );
+  final harness = existing ??
+      _Harness(
+        walletProvider: _FakeWalletProvider(),
+        // The account behind the session is the owner's signed-in profile.
+        profileProvider: _FakeProfileProvider()
+          ..setCurrentUser(UserProfile(
+            id: kUserId,
+            userId: kUserId,
+            walletAddress: '',
+            username: 'google_user',
+            displayName: 'Google User',
+            bio: '',
+            avatar: '',
+            createdAt: DateTime(2026),
+            updatedAt: DateTime(2026),
+          )),
+        chatProvider: _RecordingChatProvider(),
+      );
 
   await tester.pumpWidget(
     MultiProvider(
@@ -185,12 +194,17 @@ Future<_Harness> _pumpStep(
         ],
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: OnboardingWalletConnectStep(
-            linkService: linkService,
-            onWalletLinked: (wallet) async {
-              harness.linkedWallets.add(wallet);
-            },
-          ),
+          body: StatefulBuilder(builder: (context, update) {
+            if (advance && harness.linkedWallets.isNotEmpty) {
+              return const Text('Next onboarding step');
+            }
+            return OnboardingWalletConnectStep(
+              linkService: linkService,
+              onWalletLinked: (wallet) async {
+                update(() => harness.linkedWallets.add(wallet));
+              },
+            );
+          }),
         ),
       ),
     ),
@@ -237,6 +251,183 @@ void main() {
     await BackendApiService().setAuthToken(kOriginalToken);
   });
 
+  testWidgets('a pending wallet creation survives leaving and returning',
+      (tester) async {
+    final release = Completer<String>();
+    var binds = 0;
+    final service = AccountWalletLinkService(
+      bindWallet: (_, {signature}) async {
+        binds++;
+        return {'success': true};
+      },
+      fetchMyProfile: () async => {'userId': kUserId, 'walletAddress': kWallet},
+    );
+    final harness = await _pumpStep(tester, linkService: service);
+    harness.walletProvider.deferredCreate = release.future;
+    await tester.tap(find.text('Create wallet'));
+    await _settle(tester, 2);
+    expect(harness.walletProvider.createForAccountLinkCalls, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpStep(tester, linkService: service, existing: harness);
+    await tester.tap(find.text('Create wallet'));
+    await _settle(tester, 2);
+    release.complete(kWallet);
+    await _settle(tester);
+    expect(harness.walletProvider.createForAccountLinkCalls, 1);
+    expect(binds, 1);
+    expect(harness.linkedWallets, [kWallet]);
+  });
+
+  testWidgets('a bind accepted after leaving is only reconciled on return',
+      (tester) async {
+    final release = Completer<void>();
+    var binds = 0;
+    var signatures = 0;
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((request) async {
+      if (!request.url.path.endsWith('/bind-wallet')) {
+        return jsonAnswer(404, {});
+      }
+      binds++;
+      await release.future;
+      return jsonAnswer(200, {
+        'success': true,
+        'data': {
+          'token':
+              AccountSessionFixture.jwt(accountId: kUserId, wallet: kWallet)
+        }
+      });
+    }));
+    final service = AccountWalletLinkService(
+        signWalletChallenge: (_) async => 'test-${++signatures}',
+        fetchMyProfile: () async =>
+            {'userId': kUserId, 'walletAddress': kWallet});
+    final harness = await _pumpStep(tester, linkService: service);
+    await tester.tap(find.text('Create wallet'));
+    await _settle(tester, 3);
+    expect(binds, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    release.complete();
+    await _settle(tester);
+    expect(harness.linkedWallets, isEmpty);
+    expect(api.getAuthToken(), kOriginalToken);
+    expect(AccountWalletLinkService.walletToCheck(kUserId), kWallet);
+    await _pumpStep(tester, linkService: service, existing: harness);
+    await tester.tap(find.text('Retry'));
+    await _settle(tester);
+    expect(harness.linkedWallets, [kWallet]);
+    expect(harness.walletProvider.createForAccountLinkCalls, 1);
+    expect(signatures, 1);
+    expect(binds, 1);
+  });
+
+  for (final refusal in [
+    null,
+    BrowserSessionOutcome.rateLimited,
+    BrowserSessionOutcome.unavailable,
+  ]) {
+    testWidgets('renewal before confirmation and browser recovery $refusal',
+        (tester) async {
+      final api = BackendApiService();
+      final cookie = ScriptedSessionApi();
+      String bearer(String nonce, {bool expired = false, bool linked = false}) {
+        final claims = {
+          'id': kUserId,
+          'bsid': 'family',
+          'nonce': nonce,
+          'exp': expired ? 1000 : 2100000000,
+          'email': 'person@example.test',
+          if (linked) 'walletAddress': kWallet,
+        };
+        return 'e30.${base64Url.encode(utf8.encode(jsonEncode(claims))).replaceAll('=', '')}.test';
+      }
+
+      final renewed = bearer('renewed');
+      final linked = bearer('linked', linked: true);
+      BrowserSessionResult restored(String token) =>
+          BrowserSessionResult.success({
+            'data': {'token': token}
+          });
+      cookie.restoreScript =
+          () => restored(bearer('initial', expired: refusal == null));
+      api.setAuthTokenForTesting(null);
+      api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+      api.debugSetBrowserSessionForTesting(
+          BrowserSessionController(
+              api: cookie, lock: InProcessBrowserSessionLock()),
+          isWeb: () => true);
+      addTearDown(() => api.debugSetBrowserSessionForTesting(null));
+      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      cookie.restoreScript = () => restored(renewed);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('secure_account_email', 'person@example.test');
+      await prefs.setString(
+          'secure_account_status_cache_v1', confirmationStatus(kUserId));
+      var binds = 0;
+      var signatures = 0;
+      final sent = <String?>[];
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/login/email')) {
+          return jsonAnswer(200, {
+            'success': true,
+            'data': {
+              'token': kOriginalToken,
+              'user': {'id': kUserId}
+            }
+          });
+        }
+        if (!request.url.path.endsWith('/bind-wallet')) {
+          return jsonAnswer(404, {});
+        }
+        sent.add(request.headers['Authorization']);
+        if (++binds == 1) {
+          return jsonAnswer(401, {'errorCode': 'REAUTH_REQUIRED'});
+        }
+        cookie.restoreScript = () => refusal == null
+            ? restored(linked)
+            : BrowserSessionResult.failure(refusal);
+        return jsonAnswer(200, {
+          'success': true,
+          'data': {
+            'token':
+                AccountSessionFixture.jwt(accountId: kUserId, wallet: kWallet)
+          }
+        });
+      }));
+      final harness = await _pumpStep(tester,
+          advance: true,
+          linkService: AccountWalletLinkService(
+            signWalletChallenge: (_) async => 'test-${++signatures}',
+            fetchMyProfile: () async =>
+                {'userId': kUserId, 'walletAddress': kWallet},
+          ));
+      await tester.tap(find.text('Create wallet'));
+      await _settle(tester);
+      expect(find.byType(RecentSignInSheet), findsOneWidget);
+      if (refusal == null) expect(sent.single, 'Bearer $renewed');
+      await confirmWithPassword(tester);
+      await _settle(tester);
+      if (refusal != null) {
+        expect(harness.linkedWallets, isEmpty);
+        expect(AccountWalletLinkService.walletToCheck(kUserId), kWallet);
+        cookie.restoreScript = () => restored(linked);
+        await tester.tap(find.text('Retry'));
+        await _settle(tester);
+      }
+      expect(api.getAuthToken(), linked);
+      expect(sent.last, 'Bearer $kOriginalToken');
+      expect(binds, 2);
+      expect(signatures, 2);
+      expect(harness.walletProvider.createForAccountLinkCalls, 1);
+      expect(harness.linkedWallets, [kWallet]);
+      expect(
+          prefs.getBool(
+              OnboardingStateService.onboardingAccountLinkInProgressKey),
+          isNull);
+      expect(find.text('Next onboarding step'), findsOneWidget);
+    });
+  }
+
   testWidgets(
       'create wallet binds under the original token, never wallet-auths, and '
       'marks linked only after verification', (tester) async {
@@ -253,7 +444,11 @@ void main() {
           await releaseBind.future;
           return <String, dynamic>{
             'success': true,
-            'data': <String, dynamic>{'token': 'post-bind-token'},
+            'data': <String, dynamic>{
+              // The server names the same account in the new session.
+              'token':
+                  AccountSessionFixture.jwt(accountId: kUserId, wallet: kWallet)
+            },
           };
         },
         fetchMyProfile: () async => <String, dynamic>{
@@ -373,7 +568,11 @@ void main() {
           tokenAtBindTime = BackendApiService().getAuthToken();
           return <String, dynamic>{
             'success': true,
-            'data': <String, dynamic>{'token': 'post-bind-token'},
+            'data': <String, dynamic>{
+              // The server names the same account in the new session.
+              'token':
+                  AccountSessionFixture.jwt(accountId: kUserId, wallet: kWallet)
+            },
           };
         },
         fetchMyProfile: () async => <String, dynamic>{
@@ -684,7 +883,11 @@ void main() {
             }
             return <String, dynamic>{
               'success': true,
-              'data': <String, dynamic>{'token': 'post-bind-token'},
+              'data': <String, dynamic>{
+                // The server names the same account in the new session.
+                'token': AccountSessionFixture.jwt(
+                    accountId: kUserId, wallet: kWallet)
+              },
             };
           },
           fetchMyProfile: () async => <String, dynamic>{

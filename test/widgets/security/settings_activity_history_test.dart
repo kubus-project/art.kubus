@@ -239,7 +239,7 @@ void main() {
   testWidgets('history on this device is cleared after the question',
       (tester) async {
     SharedPreferences.setMockInitialValues({
-      'artwork_view_history_v1': [
+      'artwork_view_history_v1.guest.local': [
         jsonEncode(
             {'artworkId': 'a', 'viewedAt': DateTime.now().toIso8601String()})
       ],

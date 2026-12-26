@@ -47,11 +47,15 @@ class BrowserSessionController {
 
   /// Joins the restore already in flight in this tab, or starts one inside the
   /// cross-tab lock. Never throws.
-  Future<BrowserSessionResult> restore({bool Function()? allowed}) {
+  Future<BrowserSessionResult> restore({
+    bool Function()? allowed,
+    Future<bool> Function()? sharedMarkerClear,
+  }) {
     final existing = _restoreFlight;
     if (existing != null) return existing;
     final flight = _guarded(() => _lock.run(() async {
-          if (allowed?.call() == false) {
+          if ((sharedMarkerClear != null && !await sharedMarkerClear()) ||
+              allowed?.call() == false) {
             return const BrowserSessionResult.unavailable();
           }
           return _api.restore();
@@ -64,9 +68,13 @@ class BrowserSessionController {
   }
 
   /// Revokes the session family. Never throws.
-  Future<BrowserSessionResult> logout({bool Function()? allowed}) =>
+  Future<BrowserSessionResult> logout({
+    bool Function()? allowed,
+    Future<bool> Function()? stillOwed,
+  }) =>
       _guarded(() => _lock.run(() async {
-            if (allowed?.call() == false) {
+            if ((stillOwed != null && !await stillOwed()) ||
+                allowed?.call() == false) {
               return const BrowserSessionResult.unavailable();
             }
             return _api.logout();

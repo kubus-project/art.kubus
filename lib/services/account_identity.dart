@@ -23,6 +23,18 @@ abstract final class AccountIdentity {
 
   /// Device-level records kept per account. The unscoped keys are the legacy
   /// form; unowned legacy records are discarded without attributing them.
+  static const _historyKey = 'artwork_view_history_v1';
+  static const _guestHistoryKey = '$_historyKey.guest.local';
+
+  // Keep the guest list outside the account namespace. Legacy entries
+  // contain only artwork, marker and time, so no owner can be established.
+  static String get viewHistoryKey {
+    if (_accountKey.isEmpty) return _guestHistoryKey;
+    // Keep distinct ids distinct, including dots in the guest suffix.
+    final id = Uri.encodeComponent(_accountKey).replaceAll('.', '%2E');
+    return '$_historyKey.$id';
+  }
+
   static const String blockedWalletsKey = 'blocked_wallets_v1';
   static const String reportedPostsKey = 'reported_posts';
 
@@ -30,7 +42,8 @@ abstract final class AccountIdentity {
   /// account must not leave behind for the next one on this device.
   static const List<String> _purgedKeys = <String>[
     // Artwork view history: what the previous account browsed.
-    'artwork_view_history_v1',
+    _historyKey,
+    _guestHistoryKey,
     blockedWalletsKey,
     reportedPostsKey,
     // Unowned pre-account history is discarded, never adopted by a new user.
@@ -126,6 +139,7 @@ abstract final class AccountIdentity {
       final prefs = await SharedPreferences.getInstance();
       var complete = true;
       for (final key in const [
+        _historyKey,
         blockedWalletsKey,
         reportedPostsKey,
         'user_action_history',

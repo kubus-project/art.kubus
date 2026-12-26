@@ -268,9 +268,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   bool _verificationPollInFlight = false;
   bool _verificationConfirmInFlight = false;
   bool _emailVerifiedConfirmed = false;
-  bool _autoAdvancingVerification = false;
+  int _verificationGeneration = 0;
+  AuthAttempt? _capturedAttempt;
   bool _finishSignInPromptShown = false;
-  bool _verifiedSigningInMessageShown = false;
   String? _capturedVerificationEmail;
   String? _capturedVerificationPassword;
   String? _flowScopeKey;
@@ -579,9 +579,26 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _flowRoute = ModalRoute.of(context);
     context
         .read<DeferredOnboardingProvider?>()
         ?.trackAccountStep(ModalRoute.of(context));
+  }
+
+  ModalRoute<dynamic>? _flowRoute;
+  int _stepGeneration = 0;
+
+  AuthAttempt _actionOwner({bool onStep = false}) {
+    final load = _accountDraftLoadToken;
+    final step = _stepGeneration;
+    final account = AccountIdentity.accountKey;
+    return AuthAttempt(
+        accountHeld: () =>
+            mounted &&
+            (_flowRoute?.isActive ?? true) &&
+            load == _accountDraftLoadToken &&
+            account == AccountIdentity.accountKey &&
+            (!onStep || step == _stepGeneration));
   }
 
   void _handleAccountIdentityChanged() {
@@ -608,13 +625,17 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   void _clearAccountOwnedOnboardingState() {
+    // Adoption reloads the new account's drafts synchronously. Its own
+    // confirmation continues, but an unrelated session ends the operation.
+    if (_capturedAttempt?.sameSession != true) _leaveVerification();
     _verificationPollTimer?.cancel();
-    _verificationPollInFlight = false;
-    _verificationConfirmInFlight = false;
+    _verificationPollTimer = null;
     _primaryActionInFlight = false;
     _authBusy = false;
     _isFinishingOnboarding = false;
     _draftOwnerAccountKey = '';
+    _personaSelectionInFlight = null;
+    _pendingAvatarSaveRequested = false;
     _selectedPersona = null;
     _localProfileDraft = <String, String>{};
     _verificationDraft = null;
@@ -653,6 +674,18 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     if (normalizedAccountKey == _draftOwnerAccountKey) return;
 
     final loadToken = ++_accountDraftLoadToken;
+    final owner = _actionOwner();
+    // Capture before clearing the guest form. Only the login that owns
+    // this registration may take the entire draft, including the profile.
+    final registration = _capturedAttempt?.current == true &&
+        _pendingAccountCreationForVerification == true &&
+        _isNewAccountJourney &&
+        _draftOwnerAccountKey.isEmpty &&
+        normalizedAccountKey.isNotEmpty &&
+        _currentSessionEmailLower().isNotEmpty &&
+        _currentSessionEmailLower() ==
+            _pendingVerificationEmail?.trim().toLowerCase();
+    if (registration) _journeyOwnerAccountKey = normalizedAccountKey;
     final journeyOwner = _journeyOwnerAccountKey;
     final returningToSameAccount = normalizedAccountKey.isNotEmpty &&
         _lastHydratedAccountKey == normalizedAccountKey;
@@ -665,7 +698,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     setState(() {
       _clearAccountOwnedOnboardingState();
       _flowScopeKey = null;
-      _isInitializing = true;
+      _isInitializing = _capturedAttempt == null;
     });
 
     if (normalizedAccountKey.isEmpty) {
@@ -680,7 +713,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     }
 
     try {
-      final prefs = await SharedPreferences.getInstance();
+      // Guest hydration already obtained this store. Claim synchronously
+      // before progress writes can yield to logout or another sign-in.
+      final prefs = _guestPreferences ?? await SharedPreferences.getInstance();
+      if (registration && owner.current) {
+        await _adoptGuestLocalDrafts(prefs, accountKey: normalizedAccountKey);
+      }
+      if (!owner.current) return;
       final flowScopeKey = OnboardingStateService.buildAuthOnboardingScopeKey(
         walletAddress: _currentSessionWalletAddress(),
         userId: normalizedAccountKey,
@@ -690,46 +729,62 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       } else {
         _scope = null;
       }
+      if (!owner.current) return;
       final ownsNewJourney =
           _isNewAccountJourney && journeyOwner == normalizedAccountKey;
       if (ownsNewJourney) {
         _journeyOwnerAccountKey = normalizedAccountKey;
         await OnboardingStateService.markFullIntroductionPending(
+          isCurrent: () => owner.current,
           prefs: prefs,
           scopeKey: flowScopeKey,
         );
       }
+      if (!owner.current) return;
       await OnboardingStateService.migrateLegacyIntroductionDrafts(
+        isCurrent: () => owner.current,
         prefs: prefs,
         scopeKey: flowScopeKey,
         signedInEmail: _currentSessionEmailLower(),
         priorStoredAccountScopeKey: (prefs.getString('user_id') ?? '').trim(),
       );
+      if (!owner.current) return;
       final guestDraftOwner =
           (prefs.getString(OnboardingStateService.guestDraftAdoptionOwnerKey) ??
                   '')
               .trim();
-      if (ownsNewJourney || guestDraftOwner == normalizedAccountKey) {
+      if (!registration &&
+          (ownsNewJourney || guestDraftOwner == normalizedAccountKey)) {
         await _adoptGuestLocalDrafts(
           prefs,
           accountKey: normalizedAccountKey,
         );
-      } else {
+      } else if (!registration) {
         await OnboardingStateService.adoptGuestVerificationDraftIfMatches(
+          isCurrent: () => owner.current,
           prefs: prefs,
           accountKey: normalizedAccountKey,
           signedInEmail: _currentSessionEmailLower(),
         );
       }
+      if (!mounted ||
+          !owner.current ||
+          loadToken != _accountDraftLoadToken ||
+          AccountIdentity.accountKey != normalizedAccountKey) {
+        return;
+      }
       _flowScopeKey = flowScopeKey;
       _hydrateLocalDrafts(prefs, accountKey: normalizedAccountKey);
       await _syncWalletBackupRequirement();
+      if (!owner.current) return;
       final progress = await OnboardingStateService.loadFlowProgress(
+        isCurrent: () => owner.current,
         prefs: prefs,
         onboardingVersion: _flowVersion,
         flowScopeKey: flowScopeKey,
       );
       if (!mounted ||
+          !owner.current ||
           loadToken != _accountDraftLoadToken ||
           AccountIdentity.accountKey.trim() != normalizedAccountKey) {
         return;
@@ -749,22 +804,27 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         _deferred
           ..clear()
           ..addAll(deferred);
-        _steps = _buildSteps();
-        _currentIndex = _nextIncompleteIndex();
+        if (_capturedAttempt == null) {
+          _steps = _buildSteps();
+          _currentIndex = _nextIncompleteIndex();
+        }
         _isInitializing = false;
       });
       _syncStepSideEffects();
-    } catch (error, stackTrace) {
+    } catch (error) {
       if (kDebugMode) {
         debugPrint(
           'OnboardingFlowScreen account draft reload failed: '
-          '$error\n$stackTrace',
+          '${error.runtimeType}',
         );
       }
+      if (!owner.current) return;
       if (!mounted || loadToken != _accountDraftLoadToken) return;
       setState(() {
-        _steps = _buildSteps();
-        _currentIndex = _nextIncompleteIndex();
+        if (_capturedAttempt == null) {
+          _steps = _buildSteps();
+          _currentIndex = _nextIncompleteIndex();
+        }
         _isInitializing = false;
       });
       _syncStepSideEffects();
@@ -789,8 +849,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     WidgetsBinding.instance.removeObserver(this);
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
     AccountIdentity.removeSessionStartListener(_handleAccountSessionStarted);
-    _verificationPollTimer?.cancel();
-    _capturedVerificationPassword = null;
+    _leaveVerification();
     super.dispose();
   }
 
@@ -814,29 +873,41 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<void> _bootstrap() async {
+    final owner = _actionOwner();
     final accountDraftLoadToken = _accountDraftLoadToken;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!owner.current) return;
       await _syncWalletBackupRequirement();
+      if (!owner.current) return;
       final flowScopeKey =
           _flowScopeKey ?? await _resolveFlowScopeKey(prefs: prefs);
+      if (!owner.current) return;
       _flowScopeKey = flowScopeKey;
       final accountKey = AccountIdentity.accountKey.trim();
       if (_isNewAccountJourney && accountKey.isNotEmpty) {
         _journeyOwnerAccountKey = accountKey;
         await OnboardingStateService.markFullIntroductionPending(
+          isCurrent: () => owner.current,
           prefs: prefs,
           scopeKey: flowScopeKey,
         );
       }
+      if (!owner.current) return;
       await OnboardingStateService.migrateLegacyIntroductionDrafts(
+        isCurrent: () => owner.current,
         prefs: prefs,
         scopeKey: flowScopeKey,
         signedInEmail: _currentSessionEmailLower(),
         priorStoredAccountScopeKey: (prefs.getString('user_id') ?? '').trim(),
       );
-      if (!mounted || accountDraftLoadToken != _accountDraftLoadToken) return;
+      if (!mounted ||
+          !owner.current ||
+          accountDraftLoadToken != _accountDraftLoadToken) {
+        return;
+      }
       await _resolveCapabilityScope(prefs);
+      if (!owner.current) return;
       if (accountKey.isNotEmpty) {
         final guestDraftOwner = (prefs.getString(
                   OnboardingStateService.guestDraftAdoptionOwnerKey,
@@ -849,12 +920,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         } else {
           await OnboardingStateService.adoptGuestVerificationDraftIfMatches(
             prefs: prefs,
+            isCurrent: () => owner.current,
             accountKey: accountKey,
             signedInEmail: _currentSessionEmailLower(),
           );
         }
       }
       if (!mounted ||
+          !owner.current ||
           accountDraftLoadToken != _accountDraftLoadToken ||
           AccountIdentity.accountKey.trim() != accountKey) {
         return;
@@ -885,12 +958,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
       _steps = _buildSteps();
       final progress = await OnboardingStateService.loadFlowProgress(
+        isCurrent: () => owner.current,
         prefs: prefs,
         onboardingVersion: _flowVersion,
         flowScopeKey: flowScopeKey,
       );
 
       if (!mounted ||
+          !owner.current ||
           accountDraftLoadToken != _accountDraftLoadToken ||
           AccountIdentity.accountKey.trim() != accountKey) {
         return;
@@ -939,14 +1014,17 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         await _persistProgress();
       }
 
+      if (!owner.current) return;
       await _loadPermissionStatuses();
+      if (!owner.current) return;
       _syncStepSideEffects();
       _finishScopedFlowIfSatisfied();
-    } catch (error, stackTrace) {
+    } catch (error) {
       if (kDebugMode) {
         debugPrint(
-            'OnboardingFlowScreen._bootstrap failed: $error\n$stackTrace');
+            'OnboardingFlowScreen._bootstrap failed: ${error.runtimeType}');
       }
+      if (!owner.current) return;
       if (!mounted || accountDraftLoadToken != _accountDraftLoadToken) return;
       final fallbackSteps = _buildSteps();
       setState(() {
@@ -998,7 +1076,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     _pendingVerificationSignupMethod = signupMethod;
     _emailVerifiedConfirmed = false;
     _finishSignInPromptShown = false;
-    _verifiedSigningInMessageShown = false;
   }
 
   void _clearPendingEmailVerificationState() {
@@ -1008,7 +1085,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     _pendingVerificationSignupMethod = _emailSignupMethod;
     _emailVerifiedConfirmed = false;
     _finishSignInPromptShown = false;
-    _verifiedSigningInMessageShown = false;
     _capturedVerificationEmail = null;
     _capturedVerificationPassword = null;
   }
@@ -1046,11 +1122,12 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     SharedPreferences prefs, {
     required String accountKey,
   }) async {
+    final owner = _actionOwner();
     final claimed = await OnboardingStateService.claimGuestDraftsForAccount(
       prefs: prefs,
       accountKey: accountKey,
     );
-    if (!claimed) return;
+    if (!claimed || !owner.current) return;
     final guestVerificationEmail = (prefs.getString(
               _localDraftPreferenceKey(
                 _verificationEmailDraftKey,
@@ -1073,6 +1150,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     };
     for (final baseKey
         in OnboardingStateService.legacyLocalDraftPreferenceKeys) {
+      if (!owner.current) return;
       final guestKey = _localDraftPreferenceKey(
         baseKey,
         OnboardingStateService.guestDraftScopeKey,
@@ -1081,6 +1159,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       final isVerificationKey = verificationKeys.contains(baseKey);
       if (isVerificationKey && !guestVerificationBelongsToAccount) {
         await prefs.remove(guestKey);
+        continue;
       } else if (prefs.containsKey(guestKey)) {
         await _copyLocalDraftPreference(
           prefs,
@@ -1088,9 +1167,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           toKey: accountScopedKey,
         );
       }
+      if (!owner.current) return;
       await prefs.remove(guestKey);
     }
-    await _releaseGuestDraftClaimIfEmpty(prefs);
+    if (owner.current) await _releaseGuestDraftClaimIfEmpty(prefs);
   }
 
   Future<void> _releaseGuestDraftClaimIfEmpty(SharedPreferences prefs) async {
@@ -1109,11 +1189,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<void> _loadDraftsForExistingAccount({String? walletAddress}) async {
+    final owner = _actionOwner();
     final accountKey = AccountIdentity.accountKey.trim();
     if (accountKey.isEmpty) return;
     final loadToken = _accountDraftLoadToken;
     final prefs = await SharedPreferences.getInstance();
     if (!mounted ||
+        !owner.current ||
         loadToken != _accountDraftLoadToken ||
         AccountIdentity.accountKey.trim() != accountKey) {
       return;
@@ -1124,11 +1206,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     );
     _flowScopeKey = flowScopeKey;
     await OnboardingStateService.migrateLegacyIntroductionDrafts(
+      isCurrent: () => owner.current,
       prefs: prefs,
       scopeKey: flowScopeKey,
       signedInEmail: _currentSessionEmailLower(),
       priorStoredAccountScopeKey: (prefs.getString('user_id') ?? '').trim(),
     );
+    if (!owner.current) return;
     if (_journeyOwnerAccountKey == accountKey ||
         (prefs.getString(OnboardingStateService.guestDraftAdoptionOwnerKey) ??
                     '')
@@ -1137,12 +1221,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       await _adoptGuestLocalDrafts(prefs, accountKey: accountKey);
     } else {
       await OnboardingStateService.adoptGuestVerificationDraftIfMatches(
+        isCurrent: () => owner.current,
         prefs: prefs,
         accountKey: accountKey,
         signedInEmail: _currentSessionEmailLower(),
       );
     }
     if (!mounted ||
+        !owner.current ||
         loadToken != _accountDraftLoadToken ||
         AccountIdentity.accountKey.trim() != accountKey) {
       return;
@@ -1150,12 +1236,21 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     _hydrateLocalDrafts(prefs, accountKey: accountKey);
   }
 
+  SharedPreferences? _guestPreferences;
+
   void _hydrateLocalDrafts(
     SharedPreferences prefs, {
     required String accountKey,
   }) {
     _draftOwnerAccountKey = accountKey.trim();
     _lastHydratedAccountKey = accountKey.trim();
+    if (accountKey.isEmpty) _guestPreferences = prefs;
+    if (accountKey.isEmpty &&
+        (prefs.getString(OnboardingStateService.guestDraftAdoptionOwnerKey) ??
+                '')
+            .isNotEmpty) {
+      return;
+    }
     final personaKey = _localDraftPreferenceKey(_personaDraftKey, accountKey);
     final profileKey = _localDraftPreferenceKey(_profileDraftKey, accountKey);
     final verificationKey =
@@ -1254,72 +1349,69 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     );
   }
 
-  Future<void> _persistLocalDrafts() async {
-    final prefs = await SharedPreferences.getInstance();
-    final accountKey = AccountIdentity.accountKey.trim();
-    if (accountKey != _draftOwnerAccountKey) return;
-    await _writeLocalDrafts(prefs, accountKey: accountKey);
+  int _draftWrite = 0;
+
+  Future<bool> _persistLocalDrafts([AuthAttempt? action]) {
+    final owner = action ?? _actionOwner();
+    final account = AccountIdentity.accountKey.trim();
+    if (!owner.current || account != _draftOwnerAccountKey) {
+      return Future.value(false);
+    }
+    return _writeLocalDrafts(owner: owner, accountKey: account);
   }
 
-  Future<void> _writeLocalDrafts(
-    SharedPreferences prefs, {
+  Future<bool> _writeLocalDrafts({
+    required AuthAttempt owner,
     required String accountKey,
+    SharedPreferences? preferences,
   }) async {
-    final personaKey = _localDraftPreferenceKey(_personaDraftKey, accountKey);
-    final profileKey = _localDraftPreferenceKey(_profileDraftKey, accountKey);
-    final verificationKey =
-        _localDraftPreferenceKey(_verificationDraftKey, accountKey);
-    final verificationEmailKey =
-        _localDraftPreferenceKey(_verificationEmailDraftKey, accountKey);
-    final verificationPendingKey =
-        _localDraftPreferenceKey(_verificationPendingFlagKey, accountKey);
-    final verificationSignupMethodKey =
-        _localDraftPreferenceKey(_verificationSignupMethodKey, accountKey);
-    final pendingAccountCreationKey = _localDraftPreferenceKey(
-      _pendingAccountCreationForVerificationKey,
-      accountKey,
-    );
-
-    final personaValue = _selectedPersona?.storageValue ?? '';
-    if (personaValue.isEmpty) {
-      await prefs.remove(personaKey);
-    } else {
-      await prefs.setString(personaKey, personaValue);
-    }
-    if (_localProfileDraft.isEmpty) {
-      await prefs.remove(profileKey);
-    } else {
-      await prefs.setString(profileKey, jsonEncode(_localProfileDraft));
-    }
+    // Guest adoption deliberately saves the guest draft while the new
+    // account is active. Both identities must remain as captured.
+    final write = ++_draftWrite;
+    bool current() =>
+        owner.current &&
+        write == _draftWrite &&
+        accountKey == _draftOwnerAccountKey;
     final draft = _verificationDraft;
-    if (draft == null || !draft.hasContent) {
-      await prefs.remove(verificationKey);
-    } else {
-      await prefs.setString(verificationKey, jsonEncode(draft.toJson()));
-    }
-
-    final pendingEmail = (_pendingVerificationEmail ?? '').trim();
-    if (pendingEmail.isEmpty) {
-      await prefs.remove(verificationEmailKey);
-      await prefs.remove(pendingAccountCreationKey);
-    } else {
-      await prefs.setString(verificationEmailKey, pendingEmail);
-      final pendingAccountCreation = _pendingAccountCreationForVerification;
-      if (pendingAccountCreation == null) {
-        await prefs.remove(pendingAccountCreationKey);
-      } else {
-        await prefs.setBool(pendingAccountCreationKey, pendingAccountCreation);
+    final email = (_pendingVerificationEmail ?? '').trim();
+    final values = <String, Object?>{
+      _personaDraftKey: _selectedPersona?.storageValue,
+      _profileDraftKey:
+          _localProfileDraft.isEmpty ? null : jsonEncode(_localProfileDraft),
+      _verificationDraftKey: draft == null || !draft.hasContent
+          ? null
+          : jsonEncode(draft.toJson()),
+      _verificationEmailDraftKey: email.isEmpty ? null : email,
+      _pendingAccountCreationForVerificationKey:
+          email.isEmpty ? null : _pendingAccountCreationForVerification,
+      _verificationPendingFlagKey: _pendingEmailVerification,
+      _verificationSignupMethodKey:
+          _pendingVerificationSignupMethod.trim().isEmpty
+              ? null
+              : _pendingVerificationSignupMethod,
+    };
+    final prefs = preferences ?? await SharedPreferences.getInstance();
+    if (!current()) return false;
+    if (accountKey.isEmpty) {
+      _guestPreferences = prefs;
+      if (!OnboardingStateService.canAdoptGuestDrafts(
+          prefs: prefs, accountKey: accountKey)) {
+        return false;
       }
     }
-    await prefs.setBool(verificationPendingKey, _pendingEmailVerification);
-    if (_pendingVerificationSignupMethod.trim().isEmpty) {
-      await prefs.remove(verificationSignupMethodKey);
-    } else {
-      await prefs.setString(
-        verificationSignupMethodKey,
-        _pendingVerificationSignupMethod,
-      );
+    for (final entry in values.entries) {
+      if (!current()) return false;
+      final key = _localDraftPreferenceKey(entry.key, accountKey);
+      final value = entry.value;
+      if (value is bool) {
+        await prefs.setBool(key, value);
+      } else if (value is String && value.isNotEmpty) {
+        await prefs.setString(key, value);
+      } else {
+        await prefs.remove(key);
+      }
     }
+    return current();
   }
 
   String _currentSessionEmailLower() {
@@ -1369,11 +1461,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<void> _syncWalletBackupRequirement() async {
+    final owner = _actionOwner();
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final isSignedIn =
         Provider.of<ProfileProvider>(context, listen: false).isSignedIn;
     final prefs = await SharedPreferences.getInstance();
+    if (!owner.current) return;
     final walletAddress = await _resolveWalletForBackupCheck(prefs: prefs);
+    if (!owner.current) return;
     final normalizedWalletAddress = (walletAddress ?? '').trim();
     // Onboarding-record scope key, not an identity source.
     final recordScope = AccountIdentity.accountKey.trim();
@@ -1391,12 +1486,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       _walletBackupStatus = const WalletBackupStatusSnapshot.noWallet();
       return;
     }
-    _walletBackupStatus = await WalletBackupStatusResolver.resolve(
-      walletProvider: walletProvider,
-      isSignedIn: isSignedIn,
-      walletAddress: normalizedWalletAddress,
-      refreshRemote: true,
-    );
+    final status = await owner.run(() => WalletBackupStatusResolver.resolve(
+          walletProvider: walletProvider,
+          isSignedIn: isSignedIn,
+          walletAddress: normalizedWalletAddress,
+          refreshRemote: true,
+        ));
+    if (owner.current) _walletBackupStatus = status;
   }
 
   void _showSnack(
@@ -1424,6 +1520,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     Object? userId,
     bool loadProfile = true,
   }) async {
+    final owner = _actionOwner();
     if (!AppConfig.web3Enabled ||
         !AppConfig.allowsDestination(AppDestination.wallet)) {
       return;
@@ -1439,11 +1536,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       chatProvider: Provider.of<ChatProvider>(context, listen: false),
     );
     await const WalletSessionSyncService().bindAuthenticatedWallet(
+      expectedAccountKey: owner.account,
+      isSessionCurrent: () => owner.current,
       providers: providers,
       walletAddress: sessionWallet,
       userId: userId,
       loadProfile: loadProfile,
     );
+    if (!owner.current) return;
     await _syncWalletBackupRequirement();
   }
 
@@ -1469,6 +1569,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   Future<void> _handleEmbeddedEmailRegistrationCaptured(
     AuthEmailRegistrationCapture capture,
   ) async {
+    final owner = _actionOwner();
     final profileProvider = Provider.of<ProfileProvider>(
       context,
       listen: false,
@@ -1478,7 +1579,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         ? true
         : AuthOnboardingService.accountCreationSignal(response) ?? true;
     if (isNewAccount) {
-      await _beginNewAccountJourney();
+      final generation = _accountDraftLoadToken;
+      if (!await _beginNewAccountJourney()) return;
+      if (!owner.current || generation != _accountDraftLoadToken) return;
     } else {
       _isNewAccountJourney = false;
       _scope = widget.requirements;
@@ -1528,13 +1631,15 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     if (walletAddress.isNotEmpty) {
       BackendApiService().setPreferredWalletAddress(walletAddress);
     }
-    await _persistLocalDrafts();
+    if (!await _persistLocalDrafts(owner) || !owner.current) return;
     if (mounted) {
       setState(() {});
     }
   }
 
-  Future<void> _beginNewAccountJourney({bool afterWelcome = false}) async {
+  Future<bool> _beginNewAccountJourney({bool afterWelcome = false}) async {
+    final owner = _actionOwner();
+    final generation = _accountDraftLoadToken;
     _isNewAccountJourney = true;
     if (afterWelcome) {
       _completed.add(_OnboardingStep.welcome);
@@ -1556,63 +1661,84 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       // A page without a captured action still starts the full journey.
     }
     final prefs = await SharedPreferences.getInstance();
-    _flowScopeKey ??= await _resolveFlowScopeKey(prefs: prefs);
+    if (!owner.current) return false;
+    final scope = _flowScopeKey ?? await _resolveFlowScopeKey(prefs: prefs);
+    if (!owner.current) return false;
+    _flowScopeKey = scope;
     await OnboardingStateService.markFullIntroductionPending(
+      isCurrent: () => owner.current,
       prefs: prefs,
       scopeKey: _flowScopeKey,
     );
+    if (!owner.current) return false;
     await OnboardingStateService.migrateLegacyIntroductionDrafts(
+      isCurrent: () => owner.current,
       prefs: prefs,
       scopeKey: _flowScopeKey,
       signedInEmail: _currentSessionEmailLower(),
       priorStoredAccountScopeKey: (prefs.getString('user_id') ?? '').trim(),
     );
+    bool current() =>
+        owner.current &&
+        generation == _accountDraftLoadToken &&
+        accountKey == AccountIdentity.accountKey;
+    if (!current()) return false;
     if (accountKey.isNotEmpty) {
       if (_draftOwnerAccountKey.isEmpty) {
-        await _writeLocalDrafts(prefs, accountKey: '');
+        if (!await _writeLocalDrafts(
+            owner: owner, preferences: prefs, accountKey: '')) {
+          return false;
+        }
+        if (!current()) return false;
       }
       await _adoptGuestLocalDrafts(prefs, accountKey: accountKey);
+      if (!current()) return false;
       _hydrateLocalDrafts(prefs, accountKey: accountKey);
     }
     if (afterWelcome) {
-      await _persistProgress();
+      if (!await _persistProgress()) return false;
     }
-    if (!mounted) return;
+    if (!owner.current) return false;
+    if (!mounted) return false;
     setState(() {
       _steps = _buildSteps();
       _currentIndex = _nextIncompleteIndex();
     });
     _syncStepSideEffects();
+    return true;
   }
 
   Future<void> _executeKeptActionAfterAuthentication({
     required bool emailConfirmed,
   }) async {
+    final owner = _actionOwner();
     try {
       final pendingActions = Provider.of<PendingActionProvider>(
         context,
         listen: false,
       );
-      final action = await pendingActions.resumeAfterAuthentication(
-        emailConfirmed: emailConfirmed,
-        artworkProvider: Provider.of<ArtworkProvider>(context, listen: false),
-        savedItemsProvider:
-            Provider.of<SavedItemsProvider>(context, listen: false),
-      );
-      if (mounted && action != null) _hasKeptAction = true;
+      final action =
+          await owner.run(() => pendingActions.resumeAfterAuthentication(
+                emailConfirmed: emailConfirmed,
+                artworkProvider:
+                    Provider.of<ArtworkProvider>(context, listen: false),
+                savedItemsProvider:
+                    Provider.of<SavedItemsProvider>(context, listen: false),
+              ));
+      if (owner.current && action != null) _hasKeptAction = true;
     } catch (error) {
       if (kDebugMode) {
         debugPrint(
-          'OnboardingFlowScreen kept action execution skipped: $error',
+          'OnboardingFlowScreen kept action execution skipped: ${error.runtimeType}',
         );
       }
     }
   }
 
-  Future<void> _mergeProfileDraftFromCurrentUserIfMissing() async {
+  Future<bool> _mergeProfileDraftFromCurrentUserIfMissing() async {
     final user =
         Provider.of<ProfileProvider>(context, listen: false).heldProfile;
-    if (user == null) return;
+    if (user == null) return true;
     final currentUsername =
         _cleanProfileValue(user.username).replaceFirst(RegExp(r'^@+'), '');
     final currentDisplayName = _cleanProfileValue(user.displayName);
@@ -1634,12 +1760,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       };
       changed = true;
     }
-    if (changed) {
-      await _persistLocalDrafts();
-    }
+    return !changed || await _persistLocalDrafts();
   }
 
-  Future<void> _mergeProfileDraftFromAuthPayloadIfMissing(
+  Future<bool> _mergeProfileDraftFromAuthPayloadIfMissing(
     Map<String, dynamic> payload,
   ) async {
     final user = _userFromAuthPayload(payload);
@@ -1667,21 +1791,20 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       };
       changed = true;
     }
-    if (changed) {
-      await _persistLocalDrafts();
-    }
+    return !changed || await _persistLocalDrafts();
   }
 
-  Future<void> _syncSessionProvidersAndProfile({
+  Future<bool> _syncSessionProvidersAndProfile({
     Map<String, dynamic>? authPayload,
     String? preferredWalletAddress,
   }) async {
+    final owner = _actionOwner();
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
     await BackendApiService()
         .restoreExistingSession(allowRefresh: false)
         .timeout(const Duration(seconds: 3));
-    if (!mounted) return;
+    if (!mounted || !owner.current) return false;
     final user = authPayload == null ? null : _userFromAuthPayload(authPayload);
     final payloadWallet =
         _cleanProfileValue(user?['walletAddress'] ?? user?['wallet_address']);
@@ -1691,21 +1814,26 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       userId: user?['id'],
       loadProfile: false,
     ).timeout(const Duration(seconds: 8));
-    if (!mounted) return;
+    if (!mounted || !owner.current) return false;
     await _syncWalletBackupRequirement();
+    if (!owner.current) return false;
     try {
-      await profileProvider
-          .loadAuthenticatedProfile()
+      await owner
+          .run(() => profileProvider.loadAuthenticatedProfile())
           .timeout(const Duration(seconds: 6));
     } catch (error) {
       if (kDebugMode) {
         debugPrint(
-          'OnboardingFlowScreen._syncSessionProvidersAndProfile authenticated profile refresh failed: $error',
+          'OnboardingFlowScreen._syncSessionProvidersAndProfile authenticated profile refresh failed: ${error.runtimeType}',
         );
       }
     }
-    await _mergeProfileDraftFromCurrentUserIfMissing();
-    _refreshAuthDerivedSteps();
+    if (!owner.current || !await _mergeProfileDraftFromCurrentUserIfMissing()) {
+      return false;
+    }
+    if (!owner.current) return false;
+    if (_capturedAttempt == null) _refreshAuthDerivedSteps();
+    return owner.current;
   }
 
   void _showVerificationSnack(
@@ -2037,6 +2165,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<void> _loadPermissionStatuses() async {
+    final owner = _actionOwner(onStep: true);
     final requestEpoch = ++_permissionStatusEpoch;
     var locationEnabled = false;
     var notificationEnabled = false;
@@ -2044,6 +2173,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       locationEnabled = await _isLocationPermissionGranted();
     } catch (_) {}
 
+    if (!owner.current || requestEpoch != _permissionStatusEpoch) return;
     if (kIsWeb) {
       notificationEnabled = await _isNotificationPermissionGranted();
     } else {
@@ -2054,7 +2184,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       }
     }
 
-    if (!mounted || requestEpoch != _permissionStatusEpoch) return;
+    if (!mounted || !owner.current || requestEpoch != _permissionStatusEpoch) {
+      return;
+    }
     setState(() {
       _locationEnabled = locationEnabled;
       _notificationEnabled = notificationEnabled;
@@ -2073,18 +2205,32 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
   String _stepId(_OnboardingStep step) => step.name;
 
-  Future<void> _persistProgress() async {
+  Future<bool> _persistProgress({
+    _OnboardingStep? completing,
+    _OnboardingStep? deferring,
+  }) async {
+    final owner = _actionOwner(onStep: true);
     final prefs = await SharedPreferences.getInstance();
+    if (!owner.current) return false;
     final flowScopeKey =
         _flowScopeKey ?? await _resolveFlowScopeKey(prefs: prefs);
+    if (!owner.current) return false;
     _flowScopeKey = flowScopeKey;
     await OnboardingStateService.saveFlowProgress(
+      isCurrent: () => owner.current,
       prefs: prefs,
       onboardingVersion: _flowVersion,
-      completedSteps: _completed.map(_stepId).toSet(),
-      deferredSteps: _deferred.map(_stepId).toSet(),
+      completedSteps: {
+        ..._completed.map(_stepId),
+        if (completing != null) _stepId(completing),
+      },
+      deferredSteps: {
+        ..._deferred.where((step) => step != completing).map(_stepId),
+        if (deferring != null) _stepId(deferring),
+      },
       flowScopeKey: flowScopeKey,
     );
+    return owner.current;
   }
 
   int _nextIncompleteIndex() {
@@ -2115,13 +2261,30 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       }
       return;
     }
+    // Back can precede the bootstrap permission reads and the first call
+    // to _syncStepSideEffects. End the operation immediately in either case.
+    if (_currentStep == _OnboardingStep.verifyEmail) {
+      _leaveVerification();
+      _lastSideEffectStep = null;
+    }
+    _stepGeneration++;
     setState(() {
       _currentIndex = (_currentIndex - 1).clamp(0, _steps.length - 1);
     });
     _syncStepSideEffects();
   }
 
+  void _leaveVerification() {
+    _verificationGeneration++;
+    _capturedAttempt?.cancel();
+    _capturedAttempt = null;
+    _verificationPollInFlight = false;
+    _verificationConfirmInFlight = false;
+    _endCapturedSignIn();
+  }
+
   void _startVerificationPollingIfNeeded({bool restartWindow = false}) {
+    if (_verificationConfirmInFlight) return;
     if (_steps.isEmpty) return;
     final pendingEmail = (_pendingVerificationEmail ?? '').trim();
     final shouldPoll =
@@ -2156,116 +2319,48 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<void> _pollVerificationStatus({required String trigger}) async {
-    if (_verificationPollInFlight || _verificationConfirmInFlight || !mounted) {
+    if (!mounted ||
+        _currentStep != _OnboardingStep.verifyEmail ||
+        _verificationPollInFlight ||
+        _verificationConfirmInFlight) {
       return;
     }
-    final accountDraftLoadToken = _accountDraftLoadToken;
+    final owner = _actionOwner(onStep: true);
+    final generation = _verificationGeneration;
     final email = (_pendingVerificationEmail ?? '').trim();
     if (email.isEmpty) return;
-    final l10n = AppLocalizations.of(context)!;
-
     _logVerificationRefresh('refresh start trigger=$trigger');
-    setState(() {
-      _verificationPollInFlight = true;
-    });
+    setState(() => _verificationPollInFlight = true);
     try {
-      final status =
-          await BackendApiService().getEmailVerificationStatus(email: email);
-      if (!mounted || accountDraftLoadToken != _accountDraftLoadToken) return;
-      final verified = status['verified'] == true;
-      _logVerificationRefresh(
-        'refresh result trigger=$trigger verified=$verified',
-      );
-
-      if (!mounted) return;
-      if (_emailVerifiedConfirmed != verified) {
-        setState(() {
-          _emailVerifiedConfirmed = verified;
-        });
+      final status = await owner.run(
+          () => BackendApiService().getEmailVerificationStatus(email: email));
+      if (!mounted ||
+          !owner.current ||
+          generation != _verificationGeneration ||
+          _currentStep != _OnboardingStep.verifyEmail ||
+          _verificationConfirmInFlight ||
+          email != _pendingVerificationEmail) {
+        return;
       }
-
+      final verified = status['verified'] == true;
+      setState(() => _emailVerifiedConfirmed = verified);
       if (!verified) {
         _finishSignInPromptShown = false;
-        _verifiedSigningInMessageShown = false;
         return;
       }
-
-      if (_autoAdvancingVerification || _verificationConfirmInFlight) return;
-
-      if (!_sessionMatchesPendingVerificationEmail()) {
-        final pendingEmail = (_pendingVerificationEmail ?? '').trim();
-        final capturedEmail = (_capturedVerificationEmail ?? '').trim();
-        final canUseCapturedCredentials = pendingEmail.isNotEmpty &&
-            (_capturedVerificationPassword ?? '').isNotEmpty &&
-            capturedEmail.toLowerCase() == pendingEmail.toLowerCase();
-        if (canUseCapturedCredentials && !_autoAdvancingVerification) {
-          setState(() {
-            _autoAdvancingVerification = true;
-          });
-          try {
-            await _confirmVerificationAndContinue();
-          } finally {
-            if (mounted) {
-              setState(() {
-                _autoAdvancingVerification = false;
-              });
-            } else {
-              _autoAdvancingVerification = false;
-            }
-          }
-        } else {
-          _verificationPollTimer?.cancel();
-          _verificationPollTimer = null;
-          _verificationPollStartedAt = null;
-          if (!_finishSignInPromptShown) {
-            _finishSignInPromptShown = true;
-            _showVerificationSnack(
-              l10n.onboardingFlowVerifySignInPrompt,
-              tone: KubusSnackBarTone.warning,
-            );
-          }
-        }
-        return;
-      }
-
-      if (!_verifiedSigningInMessageShown) {
-        _verifiedSigningInMessageShown = true;
-        _showVerificationSnack(
-          l10n.onboardingFlowVerifySigningIn,
-          tone: KubusSnackBarTone.neutral,
-        );
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _autoAdvancingVerification = true;
-      });
-      try {
-        await _confirmVerificationAndContinue();
-      } finally {
-        if (mounted) {
-          setState(() {
-            _autoAdvancingVerification = false;
-          });
-        } else {
-          _autoAdvancingVerification = false;
-        }
-      }
-    } catch (e) {
-      _logVerificationRefresh('refresh failed trigger=$trigger error=$e');
-      // Quietly retry on next tick/resume/manual action.
+      await _confirmVerificationAndContinue(verifiedByPoll: true);
+    } catch (error) {
+      _logVerificationRefresh(
+          'refresh failed trigger=$trigger error=${error.runtimeType}');
     } finally {
-      if (mounted) {
-        setState(() {
-          _verificationPollInFlight = false;
-        });
-      } else {
-        _verificationPollInFlight = false;
+      if (mounted && generation == _verificationGeneration) {
+        setState(() => _verificationPollInFlight = false);
       }
     }
   }
 
   Future<bool> _syncLocalProfileDraftToBackendIfPossible() async {
+    final owner = _actionOwner(onStep: true);
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
     final wallet = (profileProvider.heldProfile?.walletAddress ?? '').trim();
@@ -2309,6 +2404,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       if (_pendingAvatarBytes == null) return true;
       if (_pendingAvatarSaveRequested) {
         await _flushPendingAvatarUploadIfPossible();
+        if (!owner.current) return false;
       }
       return !_pendingAvatarSaveRequested || _pendingAvatarBytes == null;
     }
@@ -2318,31 +2414,35 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     }
 
     try {
-      final saved = await profileProvider.saveProfile(
-        walletAddress: wallet,
-        displayName: displayName.isEmpty ? null : displayName,
-        username: username.isEmpty ? null : username,
-        bio: bio.isEmpty ? null : bio,
-        avatar: avatar.isEmpty ? null : avatar,
-        social: social.isEmpty ? null : social,
-        fieldOfWork: fieldOfWork.isEmpty ? null : fieldOfWork,
-        yearsActive: yearsActive,
-      );
+      final saved = await owner.run(() => profileProvider.saveProfile(
+            walletAddress: wallet,
+            displayName: displayName.isEmpty ? null : displayName,
+            username: username.isEmpty ? null : username,
+            bio: bio.isEmpty ? null : bio,
+            avatar: avatar.isEmpty ? null : avatar,
+            social: social.isEmpty ? null : social,
+            fieldOfWork: fieldOfWork.isEmpty ? null : fieldOfWork,
+            yearsActive: yearsActive,
+          ));
+      if (!owner.current) return false;
       if (!saved) {
         _reportProfileSaveFailed();
         return false;
       }
 
       if (persona != null) {
-        await profileProvider.setUserPersona(persona);
+        await owner.run(() => profileProvider.setUserPersona(persona));
+        if (!owner.current) return false;
       }
 
       if (_pendingAvatarBytes != null && _pendingAvatarSaveRequested) {
         await _flushPendingAvatarUploadIfPossible();
+        if (!owner.current) return false;
         if (_pendingAvatarBytes != null) return false;
       }
       return true;
     } catch (_) {
+      if (!owner.current) return false;
       _reportProfileSaveFailed();
       return false;
     }
@@ -2365,15 +2465,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         _currentStep != _OnboardingStep.verification) {
       return;
     }
-    await Provider.of<AccountVerificationProvider>(context, listen: false)
-        .refresh();
+    final verification = context.read<AccountVerificationProvider>();
+    final owner = _actionOwner(onStep: true);
+    if (owner.current) await owner.run(verification.refresh);
   }
 
   /// Applies as an artist through the account-owned application API (the same
   /// call for every account, with or without a wallet). Institutions use the
   /// claim / request panel, so for them this only moves on. An application that
   /// is already pending or approved is never sent a second time.
-  Future<void> _submitVerification() async {
+  Future<void> _submitVerification(AuthAttempt owner) async {
     final l10n = AppLocalizations.of(context)!;
     final persona = _effectivePersona;
     final verification =
@@ -2410,22 +2511,24 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
     ArtistApplicationSummary? sent;
     try {
-      sent = await verification.submitArtistApplication(
-        portfolioUrl: portfolio,
-        medium: draft.medium,
-        statement: draft.statement,
-      );
+      sent = await owner.run(() => verification.submitArtistApplication(
+            portfolioUrl: portfolio,
+            medium: draft.medium,
+            statement: draft.statement,
+          ));
     } on BackendApiRequestException catch (error) {
       // 409: an application already exists. Show its real state and move on.
       if (error.statusCode == 409) {
-        await verification.refresh();
-        if (mounted) await _markCompleted(_OnboardingStep.verification);
+        if (!owner.current) return;
+        await owner.run(verification.refresh);
+        if (owner.current) await _markCompleted(_OnboardingStep.verification);
         return;
       }
     } catch (_) {
       sent = null;
     }
 
+    if (!owner.current) return;
     if (sent == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -2437,7 +2540,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     }
 
     if (!mounted) return;
-    await _persistLocalDrafts();
+    if (!await _persistLocalDrafts(owner) || !owner.current) return;
     await _markCompleted(_OnboardingStep.verification);
   }
 
@@ -2456,9 +2559,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<void> _markCompleted(_OnboardingStep step) async {
+    final owner = _actionOwner(onStep: true);
+    if (!await _persistProgress(completing: step) || !owner.current) return;
     _completed.add(step);
     _deferred.remove(step);
-    await _persistProgress();
     if (mounted) {
       setState(() {
         _refreshAuthDerivedSteps();
@@ -2473,21 +2577,26 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     }
   }
 
-  Future<void> _deferCurrentStep() async {
+  Future<String?> _deferCurrentStep() async {
+    final failure = AppLocalizations.of(context)!.introActionFailed;
+    final owner = _actionOwner(onStep: true);
     final step = _currentStep;
     if (step == _OnboardingStep.guestPermissions ||
         step == _OnboardingStep.accountPermissions) {
       await _markCompleted(step);
-      return;
+      return _completed.contains(step) ? null : failure;
     }
     if (step == _OnboardingStep.verifyEmail) {
       _showSnack(
         AppLocalizations.of(context)!.authVerifyEmailStatusPending,
         tone: KubusSnackBarTone.neutral,
       );
-      return;
+      return AppLocalizations.of(context)!.authVerifyEmailStatusPending;
     }
 
+    if (!await _persistProgress(deferring: step) || !owner.current) {
+      return failure;
+    }
     if (step == _OnboardingStep.profile && !_pendingAvatarSaveRequested) {
       _pendingAvatarBytes = null;
       _pendingAvatarFileName = null;
@@ -2495,22 +2604,26 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     }
 
     _deferred.add(step);
-    await _persistProgress();
 
     final next = _steps.indexWhere(
       (s) => !_completed.contains(s) && !_deferred.contains(s) && s != step,
     );
-    if (!mounted) return;
+    if (!mounted) return failure;
     setState(() {
       _refreshAuthDerivedSteps();
       _currentIndex = next == -1 ? _steps.length - 1 : next;
     });
     _syncStepSideEffects();
     _finishScopedFlowIfSatisfied();
+    return null;
   }
 
   void _syncStepSideEffects() {
     if (_lastSideEffectStep != _currentStep) {
+      if (_lastSideEffectStep != null) _stepGeneration++;
+      if (_lastSideEffectStep == _OnboardingStep.verifyEmail) {
+        _leaveVerification();
+      }
       FocusManager.instance.primaryFocus?.unfocus();
       _lastSideEffectStep = _currentStep;
     }
@@ -2531,6 +2644,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
   Future<void> _requestPermission(Permission permission) async {
     if (_isRequestingPermission) return;
+    final owner = _actionOwner(onStep: true);
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
 
@@ -2553,6 +2667,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           try {
             await Permission.notification.request();
           } catch (_) {}
+          if (!owner.current) return;
           try {
             await PushNotificationService().requestPermission();
           } catch (_) {}
@@ -2560,6 +2675,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       } else if (permission == Permission.location) {
         final result = await GeolocatorWalkingLocationService.shared
             .acquireLiveFix(requestPermission: true);
+        if (!owner.current) return;
         if (kIsWeb && result.isAvailable) {
           _webLocationGrantedOverride = true;
         }
@@ -2569,8 +2685,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         } catch (_) {}
       }
 
+      if (!owner.current) return;
       await _loadPermissionStatuses();
-      if (!mounted) return;
+      if (!mounted || !owner.current) return;
 
       final granted = _isPermissionGrantedFor(permission);
       if (granted) {
@@ -2587,7 +2704,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       }
 
       final blocked = granted ? false : await _isPermissionBlocked(permission);
-      if (!mounted) return;
+      if (!mounted || !owner.current) return;
 
       if (blocked) {
         _showPermissionSettingsDialog(permission);
@@ -2663,6 +2780,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     required String fieldOfWork,
     required String yearsActive,
   }) async {
+    final owner = _actionOwner(onStep: true);
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
     final wallet = profileProvider.heldProfile?.walletAddress;
@@ -2677,7 +2795,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     };
     _verificationDraft =
         _normalizeVerificationDraftForPersona(_effectivePersona);
-    await _persistLocalDrafts();
+    if (!await _persistLocalDrafts(owner) || !owner.current) return;
 
     if (profileProvider.isSignedIn && profileProvider.heldProfile != null) {
       final specialties = fieldOfWork
@@ -2686,18 +2804,20 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           .where((value) => value.isNotEmpty)
           .toList(growable: false);
       try {
-        final saved = await profileProvider.saveProfile(
-          walletAddress: (wallet ?? '').trim(),
-          displayName: displayName.trim().isEmpty ? null : displayName.trim(),
-          username: username.trim().isEmpty ? null : username.trim(),
-          bio: bio.trim().isEmpty ? null : bio.trim(),
-          avatar: (avatar ?? '').trim().isEmpty ? null : avatar?.trim(),
-          social: website.trim().isEmpty
-              ? null
-              : <String, String>{'website': website.trim()},
-          fieldOfWork: specialties.isEmpty ? null : specialties,
-          yearsActive: int.tryParse(yearsActive.trim()),
-        );
+        final saved = await owner.run(() => profileProvider.saveProfile(
+              walletAddress: (wallet ?? '').trim(),
+              displayName:
+                  displayName.trim().isEmpty ? null : displayName.trim(),
+              username: username.trim().isEmpty ? null : username.trim(),
+              bio: bio.trim().isEmpty ? null : bio.trim(),
+              avatar: (avatar ?? '').trim().isEmpty ? null : avatar?.trim(),
+              social: website.trim().isEmpty
+                  ? null
+                  : <String, String>{'website': website.trim()},
+              fieldOfWork: specialties.isEmpty ? null : specialties,
+              yearsActive: int.tryParse(yearsActive.trim()),
+            ));
+        if (!owner.current) return;
         if (!saved) {
           _reportProfileSaveFailed();
           return;
@@ -2707,6 +2827,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           await _flushPendingAvatarUploadIfPossible();
         }
       } catch (_) {
+        if (!owner.current) return;
         _reportProfileSaveFailed();
         return;
       }
@@ -2716,6 +2837,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     }
 
     // A staged avatar that failed to persist keeps the step open for retry.
+    if (!owner.current) return;
     if (!mounted || _pendingAvatarBytes != null) return;
     await _markCompleted(_OnboardingStep.profile);
   }
@@ -2723,6 +2845,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   Future<String?> _saveIntroductionProfile(
     IntroductionProfileDraft draft,
   ) async {
+    final action = _actionOwner();
+    final failed = AppLocalizations.of(context)!.introProfileSaveFailed;
     await _saveInlineProfile(
       displayName: draft.name,
       username: draft.username,
@@ -2732,12 +2856,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       fieldOfWork: draft.practice,
       yearsActive: draft.yearsActive,
     );
-    if (!mounted) return null;
-    if (_completed.contains(_OnboardingStep.profile)) return null;
-    return AppLocalizations.of(context)!.introProfileSaveFailed;
+    return action.current && _completed.contains(_OnboardingStep.profile)
+        ? null
+        : failed;
   }
 
   Future<String?> _chooseIntroductionPhoto() async {
+    final owner = _actionOwner(onStep: true);
     try {
       final image = await ImagePicker().pickImage(
         source: ImageSource.gallery,
@@ -2745,8 +2870,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         maxHeight: 768,
         imageQuality: 85,
       );
-      if (image == null) return null;
+      if (image == null || !owner.current) return null;
       final bytes = await image.readAsBytes();
+      if (!owner.current) return null;
       if (!mounted) return null;
       await _stageAvatarForLaterUpload(
         bytes: bytes,
@@ -2755,9 +2881,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             : 'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg',
         mimeType: image.mimeType,
       );
+      if (!owner.current) return null;
       setState(() {});
       return null;
     } catch (_) {
+      if (!owner.current) return null;
       if (!mounted) return null;
       return AppLocalizations.of(context)!
           .onboardingFlowProfileAvatarPickFailed;
@@ -2780,11 +2908,12 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<String?> _continueIntroductionPersona() async {
+    final action = _actionOwner();
     final l10n = AppLocalizations.of(context)!;
     final persona = _selectedPersona ?? _trustedProviderPersona;
     if (persona == null) return l10n.introYouRequired;
     await _applyPersonaSelection(persona);
-    return _completed.contains(_OnboardingStep.role)
+    return action.current && _completed.contains(_OnboardingStep.role)
         ? null
         : l10n.introYouSaveFailed;
   }
@@ -2792,11 +2921,12 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   Future<void> _handleEmbeddedRegistrationSuccess(
     Map<String, dynamic> payload,
   ) async {
+    final owner = _actionOwner();
     final isNewAccount =
         AuthOnboardingService.accountCreationSignal(payload) ?? true;
     _pendingAccountCreationForVerification = null;
     if (isNewAccount) {
-      await _beginNewAccountJourney();
+      if (!await _beginNewAccountJourney()) return;
     } else {
       _isNewAccountJourney = false;
       _scope = widget.requirements;
@@ -2804,20 +2934,28 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         walletAddress: _currentSessionWalletAddress(),
       );
     }
+    if (!owner.current) return;
     if (isNewAccount) {
-      await _mergeProfileDraftFromAuthPayloadIfMissing(payload);
+      if (!await _mergeProfileDraftFromAuthPayloadIfMissing(payload)) return;
     }
-    await _syncSessionProvidersAndProfile(authPayload: payload);
-    await OnboardingStateService.clearGoogleOnboardingRegistrationGuard();
+    if (!owner.current) return;
+    if (!await _syncSessionProvidersAndProfile(authPayload: payload)) return;
+    if (!owner.current) return;
+    await OnboardingStateService.clearGoogleOnboardingRegistrationGuard(
+        isCurrent: () => owner.current);
     if (!mounted) return;
+    if (!owner.current) return;
     await _syncWalletBackupRequirement();
+    if (!owner.current) return;
     _refreshAuthDerivedSteps();
     final profileSaved =
         isNewAccount ? await _syncLocalProfileDraftToBackendIfPossible() : true;
+    if (!owner.current) return;
     await _executeKeptActionAfterAuthentication(
       emailConfirmed:
           AuthOnboardingService.emailConfirmedSignal(payload) ?? true,
     );
+    if (!owner.current) return;
     if (!isNewAccount) {
       if (mounted) _navigateToCompletion();
       return;
@@ -2833,9 +2971,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<void> _handleEmbeddedVerificationRequired(String email) async {
+    final owner = _actionOwner();
     _setPendingEmailVerification(email);
     _pendingAccountCreationForVerification ??= true;
-    await _persistLocalDrafts();
+    if (!await _persistLocalDrafts(owner) || !owner.current) return;
     _refreshAuthDerivedSteps();
     if (!mounted) return;
     if (_isNewAccountJourney) {
@@ -2845,6 +2984,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
               .waitForEmailConfirmation();
         } catch (_) {}
       }
+      if (!owner.current) return;
       if (_steps.contains(_OnboardingStep.account)) {
         await _markCompleted(_OnboardingStep.account);
       } else {
@@ -2855,6 +2995,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     }
     if (_steps.contains(_OnboardingStep.account)) {
       await _markCompleted(_OnboardingStep.account);
+      if (!owner.current) return;
       await _jumpToVerifyStep();
     } else {
       setState(() {});
@@ -2863,30 +3004,35 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
   Future<void> _handleEmbeddedEmailRegistrationAttempted(String email) async {
     if (!mounted) return;
+    final owner = _actionOwner();
     setState(() {
       _setPendingEmailVerification(email);
     });
-    await _persistLocalDrafts();
+    if (!await _persistLocalDrafts(owner) || !owner.current) return;
     _syncStepSideEffects();
   }
 
   Future<void> _handleEmbeddedSignInNeedsVerification(String email) async {
+    final owner = _actionOwner();
     await _setPendingVerificationAndRoute(
       email,
       completeAccountStep: false,
     );
+    if (!owner.current) return;
     _pendingAccountCreationForVerification = false;
-    await _persistLocalDrafts();
+    if (!await _persistLocalDrafts(owner)) return;
   }
 
   Future<void> _setPendingVerificationAndRoute(
     String email, {
     required bool completeAccountStep,
   }) async {
+    final owner = _actionOwner();
     _setPendingEmailVerification(email);
-    await _persistLocalDrafts();
+    if (!await _persistLocalDrafts(owner) || !owner.current) return;
     _refreshAuthDerivedSteps();
     await _jumpToVerifyStep();
+    if (!owner.current) return;
     if (completeAccountStep && _steps.contains(_OnboardingStep.account)) {
       await _markCompleted(_OnboardingStep.account);
     }
@@ -2894,7 +3040,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
   Future<void> _handleEmbeddedSignInSuccess(
       Map<String, dynamic> payload) async {
+    final owner = _actionOwner();
     await _accountDraftsSettled();
+    if (!owner.current) return;
     if (!mounted) return;
     final l10n = AppLocalizations.of(context)!;
     final data = (payload['data'] as Map<String, dynamic>?) ?? payload;
@@ -2927,7 +3075,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         );
       }
       _refreshAuthDerivedSteps();
-      await _persistLocalDrafts();
+      if (!await _persistLocalDrafts(owner) || !owner.current) return;
       if (mounted) {
         await _jumpToVerifyStep();
       }
@@ -2939,12 +3087,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         false;
     _pendingAccountCreationForVerification = null;
     if (isNewAccount) {
-      await _beginNewAccountJourney();
+      if (!await _beginNewAccountJourney()) return;
     } else {
       _isNewAccountJourney = false;
       _scope = widget.requirements;
       await _loadDraftsForExistingAccount(walletAddress: signedInWallet);
     }
+    if (!owner.current) return;
 
     // Email validation passed; proceed with auth step completion.
     var shouldPersistDrafts = false;
@@ -2959,19 +3108,25 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     }
 
     if (isNewAccount) {
-      await _mergeProfileDraftFromAuthPayloadIfMissing(payload);
+      if (!await _mergeProfileDraftFromAuthPayloadIfMissing(payload)) return;
     }
-    await _syncSessionProvidersAndProfile(
+    if (!owner.current) return;
+    if (!await _syncSessionProvidersAndProfile(
       authPayload: payload,
       preferredWalletAddress: signedInWallet.isEmpty ? null : signedInWallet,
-    );
+    )) {
+      return;
+    }
+    if (!owner.current) return;
     if (!mounted) return;
     if (shouldPersistDrafts) {
-      await _persistLocalDrafts();
+      if (!await _persistLocalDrafts(owner) || !owner.current) return;
     }
     final profileSaved =
         isNewAccount ? await _syncLocalProfileDraftToBackendIfPossible() : true;
+    if (!owner.current) return;
     await _executeKeptActionAfterAuthentication(emailConfirmed: true);
+    if (!owner.current) return;
     if (!isNewAccount) {
       if (mounted) _navigateToCompletion();
       return;
@@ -3000,6 +3155,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   /// staged bytes are only cleared after a successful upload so a failure can
   /// still be retried later in the flow.
   Future<String?> _flushPendingAvatarUploadIfPossible() async {
+    final owner = _actionOwner(onStep: true);
     final bytes = _pendingAvatarBytes;
     final fileName = (_pendingAvatarFileName ?? '').trim();
     if (bytes == null || fileName.isEmpty) return null;
@@ -3011,19 +3167,22 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     final wallet = (profileProvider.heldProfile?.walletAddress ?? '').trim();
 
     try {
-      final uploadedUrl = await profileProvider.uploadAvatarBytes(
-        fileBytes: bytes,
-        fileName: fileName,
-        walletAddress: wallet,
-        mimeType: _pendingAvatarMimeType,
-      );
+      final uploadedUrl =
+          await owner.run(() => profileProvider.uploadAvatarBytes(
+                fileBytes: bytes,
+                fileName: fileName,
+                walletAddress: wallet,
+                mimeType: _pendingAvatarMimeType,
+              ));
+      if (!owner.current) return null;
       final resolvedUrl = uploadedUrl.trim();
       if (resolvedUrl.isEmpty) return null;
 
-      final saved = await profileProvider.saveProfile(
-        walletAddress: wallet,
-        avatar: resolvedUrl,
-      );
+      final saved = await owner.run(() => profileProvider.saveProfile(
+            walletAddress: wallet,
+            avatar: resolvedUrl,
+          ));
+      if (!owner.current) return null;
       if (!saved) {
         // saveProfile reports backend failures by returning false. Keep the
         // staged bytes so the step can retry instead of pinning the avatar
@@ -3036,7 +3195,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         ..._localProfileDraft,
         'avatar': resolvedUrl,
       };
-      await _persistLocalDrafts();
+      if (!await _persistLocalDrafts(owner) || !owner.current) return null;
 
       _pendingAvatarBytes = null;
       _pendingAvatarFileName = null;
@@ -3044,6 +3203,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       _pendingAvatarSaveRequested = false;
       return resolvedUrl;
     } catch (_) {
+      if (!owner.current) return null;
       // Keep staged avatar for retry after auth/session settles.
       _reportStagedAvatarSaveFailed();
       return null;
@@ -3074,6 +3234,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     ProfileProvider profileProvider,
     String? uploadedAvatarUrl,
   ) async {
+    final owner = _actionOwner();
     // Best known displayable avatar before we rehydrate: the freshly uploaded
     // URL, then the in-memory profile, then the persisted local draft.
     final fallbackAvatar = <String>[
@@ -3084,14 +3245,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
     final wallet = (profileProvider.heldProfile?.walletAddress ?? '').trim();
     try {
-      await profileProvider
-          .loadAuthenticatedProfile()
+      await owner
+          .run(() => profileProvider.loadAuthenticatedProfile())
           .timeout(const Duration(seconds: 6));
     } catch (_) {
-      if (wallet.isNotEmpty) {
+      if (owner.current && wallet.isNotEmpty) {
         try {
-          await profileProvider
-              .loadProfile(wallet)
+          await owner
+              .run(() => profileProvider.loadProfile(wallet))
               .timeout(const Duration(seconds: 6));
         } catch (_) {
           // Keep onboarding completion resilient if hydration is unavailable.
@@ -3099,7 +3260,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       }
     }
 
-    if (fallbackAvatar.isEmpty) return;
+    if (!owner.current || fallbackAvatar.isEmpty) return;
     final current = profileProvider.heldProfile;
     if (current == null) return;
     if (current.avatar.trim().isEmpty) {
@@ -3118,7 +3279,15 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     _capturedVerificationPassword = null;
   }
 
-  Future<void> _confirmVerificationAndContinue() async {
+  Future<void> _confirmVerificationAndContinue(
+      {bool verifiedByPoll = false}) async {
+    final generation = _verificationGeneration;
+    final session = AuthAttempt();
+    bool ownsStep() =>
+        mounted &&
+        generation == _verificationGeneration &&
+        (_flowRoute?.isActive ?? true) &&
+        (_capturedAttempt ?? session).sameSession;
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
     if (_verificationConfirmInFlight) return;
@@ -3136,11 +3305,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         var verified = _emailVerifiedConfirmed;
         var sessionSyncedAfterCapturedLogin = false;
         final emailToCheck = (_pendingVerificationEmail ?? '').trim();
-        if (emailToCheck.isNotEmpty) {
+        if (!verifiedByPoll && emailToCheck.isNotEmpty) {
           try {
-            final status = await BackendApiService()
-                .getEmailVerificationStatus(email: emailToCheck);
-            if (!mounted || accountDraftLoadToken != _accountDraftLoadToken) {
+            final status = await session.run(
+                () => BackendApiService()
+                    .getEmailVerificationStatus(email: emailToCheck),
+                open: ownsStep);
+            if (!ownsStep() ||
+                accountDraftLoadToken != _accountDraftLoadToken) {
               return;
             }
             verified = status['verified'] == true;
@@ -3156,7 +3328,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           }
         }
 
-        if (!verified) {
+        if (!ownsStep() ||
+            accountDraftLoadToken != _accountDraftLoadToken ||
+            !verified) {
           return;
         }
 
@@ -3169,17 +3343,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
               capturedEmail.toLowerCase() == pendingEmail.toLowerCase();
 
           if (canUseCapturedCredentials) {
-            if (!_verifiedSigningInMessageShown) {
-              _verifiedSigningInMessageShown = true;
-              messenger.showKubusSnackBar(
-                SnackBar(content: Text(l10n.onboardingFlowVerifySigningIn)),
-                tone: KubusSnackBarTone.neutral,
-              );
-            }
             if (!mounted) return;
             final route = ModalRoute.of(context);
-            final attempt = AuthAttempt(
-                accountHeld: () => mounted && (route?.isActive ?? true));
+            final attempt = _capturedAttempt = AuthAttempt(
+                accountHeld: () =>
+                    mounted &&
+                    generation == _verificationGeneration &&
+                    (route?.isActive ?? true));
             Map<String, dynamic>? loginPayload;
             try {
               // The first step ends at credential adoption or a challenge.
@@ -3199,10 +3369,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             } catch (_) {
               // A refused or expired first step needs a manual sign-in.
             }
-            if (!mounted || !(route?.isActive ?? true)) return;
+            if (!ownsStep() || !(route?.isActive ?? true)) return;
             _endCapturedSignIn();
             if (loginPayload == null) {
-              if (accountDraftLoadToken != _accountDraftLoadToken) return;
+              if (!ownsStep() ||
+                  accountDraftLoadToken != _accountDraftLoadToken) {
+                return;
+              }
               _finishSignInPromptShown = true;
               messenger.showKubusSnackBar(
                 SnackBar(content: Text(l10n.onboardingFlowVerifySignInPrompt)),
@@ -3225,9 +3398,15 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             }
             accountDraftLoadToken = _accountDraftLoadToken;
             try {
-              await _mergeProfileDraftFromAuthPayloadIfMissing(loginPayload);
+              if (!await _mergeProfileDraftFromAuthPayloadIfMissing(
+                  loginPayload)) {
+                return;
+              }
               if (!mounted || !attempt.sameSession) return;
-              await _syncSessionProvidersAndProfile(authPayload: loginPayload);
+              if (!await _syncSessionProvidersAndProfile(
+                  authPayload: loginPayload)) {
+                return;
+              }
             } catch (_) {
               // A profile refresh cannot change the credential decision.
             }
@@ -3241,28 +3420,19 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             _deferred.remove(_OnboardingStep.account);
             sessionSyncedAfterCapturedLogin = true;
           } else {
-            _finishSignInPromptShown = true;
-            messenger.showKubusSnackBar(
-              SnackBar(
-                content: Text(l10n.onboardingFlowVerifySignInPrompt),
-              ),
-              tone: KubusSnackBarTone.warning,
-            );
+            _endCapturedSignIn();
+            if (!_finishSignInPromptShown) {
+              _finishSignInPromptShown = true;
+              _showVerificationSnack(l10n.onboardingFlowVerifySignInPrompt,
+                  tone: KubusSnackBarTone.warning);
+            }
             return;
           }
         }
 
-        if (!_verifiedSigningInMessageShown) {
-          _verifiedSigningInMessageShown = true;
-          messenger.showKubusSnackBar(
-            SnackBar(content: Text(l10n.onboardingFlowVerifySigningIn)),
-            tone: KubusSnackBarTone.neutral,
-          );
-        }
-
         if (!sessionSyncedAfterCapturedLogin) {
-          await _syncSessionProvidersAndProfile();
-          if (!mounted || accountDraftLoadToken != _accountDraftLoadToken) {
+          if (!await _syncSessionProvidersAndProfile()) return;
+          if (!ownsStep() || accountDraftLoadToken != _accountDraftLoadToken) {
             return;
           }
         }
@@ -3279,13 +3449,20 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
         _clearPendingEmailVerificationState();
         await _executeKeptActionAfterAuthentication(emailConfirmed: true);
-        if (!mounted || accountDraftLoadToken != _accountDraftLoadToken) return;
+        if (!ownsStep() || accountDraftLoadToken != _accountDraftLoadToken) {
+          return;
+        }
         try {
-          await _persistLocalDrafts().timeout(const Duration(seconds: 2));
+          if (!await _persistLocalDrafts()
+              .timeout(const Duration(seconds: 2))) {
+            return;
+          }
         } catch (_) {
           // The confirmed session can continue without a saved draft.
         }
-        if (!mounted || accountDraftLoadToken != _accountDraftLoadToken) return;
+        if (!ownsStep() || accountDraftLoadToken != _accountDraftLoadToken) {
+          return;
+        }
         messenger.showKubusSnackBar(
           SnackBar(
             content: Text(l10n.onboardingFlowVerifySignedInSuccess),
@@ -3300,11 +3477,15 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         _completed.add(_OnboardingStep.verifyEmail);
         _deferred.remove(_OnboardingStep.verifyEmail);
         try {
-          await _persistProgress().timeout(const Duration(seconds: 2));
+          if (!await _persistProgress().timeout(const Duration(seconds: 2))) {
+            return;
+          }
         } catch (_) {
           // Keep the completed step in memory.
         }
-        if (!mounted || accountDraftLoadToken != _accountDraftLoadToken) return;
+        if (!ownsStep() || accountDraftLoadToken != _accountDraftLoadToken) {
+          return;
+        }
       }
 
       if (!mounted) return;
@@ -3314,11 +3495,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       });
       _syncStepSideEffects();
       _finishScopedFlowIfSatisfied();
-    } catch (error, stackTrace) {
-      if (accountDraftLoadToken != _accountDraftLoadToken) return;
+    } catch (error) {
+      if (!ownsStep() || accountDraftLoadToken != _accountDraftLoadToken) {
+        return;
+      }
       if (kDebugMode) {
         debugPrint(
-            'OnboardingFlowScreen._confirmVerificationAndContinue failed: $error\n$stackTrace');
+            'OnboardingFlowScreen._confirmVerificationAndContinue failed: ${error.runtimeType}');
       }
       if (!mounted) return;
       messenger.showKubusSnackBar(
@@ -3326,12 +3509,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         tone: KubusSnackBarTone.error,
       );
     } finally {
-      if (mounted) {
-        setState(() {
-          _verificationConfirmInFlight = false;
-        });
-      } else {
-        _verificationConfirmInFlight = false;
+      if (mounted && generation == _verificationGeneration) {
+        _capturedAttempt = null;
+        setState(() => _verificationConfirmInFlight = false);
       }
     }
   }
@@ -3356,6 +3536,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
   Future<void> _applyPersonaSelection(UserPersona persona) async {
     if (_personaSelectionInFlight != null) return;
+    final load = _accountDraftLoadToken;
+    final owner = _actionOwner(onStep: true);
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
     setState(() {
@@ -3364,7 +3546,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       _verificationDraft = _normalizeVerificationDraftForPersona(persona);
     });
     try {
-      await _persistLocalDrafts();
+      if (!await _persistLocalDrafts(owner) || !owner.current) return;
       final currentUser = profileProvider.heldProfile;
       final wallet = (currentUser?.walletAddress ?? '').trim();
       final accountKey = currentUser?.accountId ?? '';
@@ -3373,52 +3555,54 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       // (a guest walking the flow) keeps the choice in the local draft only,
       // exactly as before, and continues.
       if (wallet.isNotEmpty || accountKey.isNotEmpty) {
-        await profileProvider
-            .setUserPersona(
-              persona,
-              persistToBackend: true,
-              throwOnBackendFailure: true,
-            )
+        await owner
+            .run(() => profileProvider.setUserPersona(
+                  persona,
+                  persistToBackend: true,
+                  throwOnBackendFailure: true,
+                ))
             .timeout(const Duration(seconds: 8));
       }
+      if (!owner.current) return;
       if (wallet.isNotEmpty) {
         try {
-          await profileProvider.loadProfile(wallet).timeout(
+          await owner.run(() => profileProvider.loadProfile(wallet)).timeout(
                 const Duration(seconds: 6),
               );
         } catch (error) {
           if (kDebugMode) {
             debugPrint(
-              'OnboardingFlowScreen._applyPersonaSelection profile refresh failed: $error',
+              'OnboardingFlowScreen._applyPersonaSelection profile refresh failed: ${error.runtimeType}',
             );
           }
         }
       }
+      if (!owner.current) return;
       if (!mounted) return;
       await _markCompleted(_OnboardingStep.role);
-    } catch (error, stackTrace) {
+    } catch (error) {
       if (kDebugMode) {
         debugPrint(
-          'OnboardingFlowScreen._applyPersonaSelection failed: $error\n$stackTrace',
+          'OnboardingFlowScreen._applyPersonaSelection failed: ${error.runtimeType}',
         );
       }
+      if (!owner.current) return;
       if (!mounted) return;
       setState(() {
         _selectedPersona = persona;
         _verificationDraft = _normalizeVerificationDraftForPersona(persona);
       });
     } finally {
-      if (mounted) {
+      if (mounted && load == _accountDraftLoadToken) {
         setState(() {
           _personaSelectionInFlight = null;
         });
-      } else {
-        _personaSelectionInFlight = null;
       }
     }
   }
 
   Future<void> _handleWalletConnectLinked(String walletAddress) async {
+    final owner = _actionOwner(onStep: true);
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
     final l10n = AppLocalizations.of(context)!;
@@ -3438,25 +3622,27 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     // different account or a different/missing wallet.
     var profileReloaded = false;
     try {
-      await profileProvider
-          .loadAuthenticatedProfile()
+      await owner
+          .run(() => profileProvider.loadAuthenticatedProfile())
           .timeout(const Duration(seconds: 6));
       profileReloaded = true;
     } catch (error) {
       debugPrint(
         'OnboardingFlow: post-link profile refresh failed (non-fatal, link '
-        'already verified): $error',
+        'already verified): ${error.runtimeType}',
       );
     }
 
+    if (!owner.current) return;
     try {
       await _syncWalletBackupRequirement();
     } catch (error) {
       debugPrint(
         'OnboardingFlow: wallet backup sync after link failed (non-fatal): '
-        '$error',
+        '${error.runtimeType}',
       );
     }
+    if (!owner.current) return;
     _refreshAuthDerivedSteps();
     if (!mounted) return;
 
@@ -3478,20 +3664,19 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       }
     }
 
-    // Verified link (by the link service) — complete the step regardless of a
-    // transient profile-refresh hiccup.
-    await OnboardingStateService.clearAccountLinkGuard();
+    // The verified widget already cleared this account's link guard.
     await _markCompleted(_OnboardingStep.walletConnect);
   }
 
   Future<bool> _openMnemonicRevealFlow() async {
+    final owner = _actionOwner(onStep: true);
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     if (!_walletBackupOnboardingEnabled) {
       return true;
     }
     final walletAddress = await _resolveWalletForBackupCheck();
-    if (!mounted) return false;
+    if (!mounted || !owner.current) return false;
 
     if ((walletAddress ?? '').isEmpty) {
       messenger.showKubusSnackBar(
@@ -3537,8 +3722,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         );
       },
     );
-    if (!mounted) return false;
+    if (!mounted || !owner.current) return false;
     await _syncWalletBackupRequirement();
+    if (!owner.current) return false;
     _refreshAuthDerivedSteps();
     return !_walletBackupStatus.mnemonicBackupRequired || completed == true;
   }
@@ -3547,12 +3733,15 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     // Voluntary action: refresh status and update the step's done states.
     // Never auto-advances — the user stays on the optional step and continues
     // with the bottom action when ready.
+    final owner = _actionOwner(onStep: true);
     await _openMnemonicRevealFlow();
+    if (!owner.current) return;
     if (!mounted) return;
     setState(() {});
   }
 
   Future<void> _handleWalletBackupIntroCreateEncryptedBackup() async {
+    final owner = _actionOwner(onStep: true);
     final l10n = AppLocalizations.of(context)!;
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
@@ -3563,14 +3752,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       confirm: true,
       actionLabel: l10n.onboardingFlowWalletBackupCreateEncryptedAction,
     );
-    if (!mounted || recoveryPassword == null) return;
+    if (!mounted || !owner.current || recoveryPassword == null) return;
 
     try {
-      final definition = await walletProvider.createEncryptedWalletBackup(
-        recoveryPassword: recoveryPassword,
-      );
-      if (definition == null) return;
+      final definition =
+          await owner.run(() => walletProvider.createEncryptedWalletBackup(
+                recoveryPassword: recoveryPassword,
+              ));
+      if (!owner.current || definition == null) return;
       await _syncWalletBackupRequirement();
+      if (!owner.current) return;
       _refreshAuthDerivedSteps();
       if (!mounted) return;
       messenger.showKubusSnackBar(
@@ -3583,6 +3774,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       // bottom action. No auto-advance / gate.
       setState(() {});
     } catch (_) {
+      if (!owner.current) return;
       if (!mounted) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
@@ -3592,6 +3784,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<void> _handleWalletBackupIntroAddPasskey() async {
+    final owner = _actionOwner(onStep: true);
     final l10n = AppLocalizations.of(context)!;
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
@@ -3603,14 +3796,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       initialValue: l10n.onboardingFlowWalletBackupPasskeyDialogDefaultName,
       actionLabel: l10n.onboardingFlowWalletBackupPasskeyDialogAction,
     );
-    if (!mounted || nickname == null) return;
+    if (!mounted || !owner.current || nickname == null) return;
 
     try {
-      final passkey = await walletProvider.enrollEncryptedWalletBackupPasskey(
-        nickname: nickname,
-      );
-      if (passkey == null) return;
+      final passkey = await owner
+          .run(() => walletProvider.enrollEncryptedWalletBackupPasskey(
+                nickname: nickname,
+              ));
+      if (!owner.current || passkey == null) return;
       await _syncWalletBackupRequirement();
+      if (!owner.current) return;
       if (!mounted) return;
       messenger.showKubusSnackBar(
         SnackBar(
@@ -3624,6 +3819,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       );
       setState(() {});
     } catch (_) {
+      if (!owner.current) return;
       if (!mounted) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
@@ -3645,20 +3841,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         OnboardingFinishFailure.alreadyFinishing,
       );
     }
-    final accountDraftLoadToken = _accountDraftLoadToken;
-    final flowAccountKey = _draftOwnerAccountKey;
+    final owner = _actionOwner();
     bool stillOwnsFinish() =>
-        accountDraftLoadToken == _accountDraftLoadToken &&
-        (flowAccountKey.isEmpty ||
-            AccountIdentity.accountKey.trim() == flowAccountKey);
+        owner.current && _draftOwnerAccountKey == AccountIdentity.accountKey;
     setState(() => _isFinishingOnboarding = true);
 
     try {
       final profileProvider =
           Provider.of<ProfileProvider>(context, listen: false);
       final api = BackendApiService();
-      await _persistLocalDrafts();
-      if (!stillOwnsFinish()) {
+      if (!await _persistLocalDrafts(owner) || !stillOwnsFinish()) {
         return const OnboardingFinishResult.failed(
           OnboardingFinishFailure.sessionRestoreFailed,
         );
@@ -3689,6 +3881,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         final authToken = (api.getAuthToken() ?? '').trim();
         if (authToken.isNotEmpty) {
           final prefs = await SharedPreferences.getInstance();
+          if (!stillOwnsFinish()) throw StateError('Onboarding stopped');
           final storedWallet = AppConfig.web3Enabled
               ? (_currentSessionWalletAddress().isNotEmpty
                   ? _currentSessionWalletAddress()
@@ -3698,8 +3891,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
               : '';
           if (storedWallet.isNotEmpty) {
             try {
-              await profileProvider
-                  .loadProfile(storedWallet)
+              await owner
+                  .run(() => profileProvider.loadProfile(storedWallet))
                   .timeout(const Duration(seconds: 6));
             } catch (_) {
               // Keep onboarding completion resilient even when profile hydration
@@ -3765,13 +3958,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         }
       }
 
-      await _persistLocalDrafts();
-      if (!stillOwnsFinish()) {
+      if (!await _persistLocalDrafts(owner) || !stillOwnsFinish()) {
         return const OnboardingFinishResult.failed(
           OnboardingFinishFailure.sessionRestoreFailed,
         );
       }
       final prefs = await SharedPreferences.getInstance();
+      if (!stillOwnsFinish()) throw StateError('Onboarding stopped');
       await prefs.setBool('has_seen_permissions', true);
       if (!stillOwnsFinish()) {
         return const OnboardingFinishResult.failed(
@@ -3779,11 +3972,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         );
       }
       await OnboardingStateService.markCompleted(
+        isCurrent: stillOwnsFinish,
         prefs: prefs,
         authOnboardingScopeKey: _flowScopeKey,
       );
-      await _persistProgress();
-      if (!stillOwnsFinish()) {
+      if (!stillOwnsFinish() ||
+          !await _persistProgress() ||
+          !stillOwnsFinish()) {
         return const OnboardingFinishResult.failed(
           OnboardingFinishFailure.sessionRestoreFailed,
         );
@@ -3797,21 +3992,21 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       }
       _navigateToCompletion();
       return const OnboardingFinishResult.completed();
-    } catch (error, stackTrace) {
+    } catch (error) {
       if (!stillOwnsFinish()) {
         return const OnboardingFinishResult.failed(
           OnboardingFinishFailure.sessionRestoreFailed,
         );
       }
       if (kDebugMode) {
-        debugPrint('Onboarding finish failed: $error\n$stackTrace');
+        debugPrint('Onboarding finish failed: ${error.runtimeType}');
       }
       _reportProfileSaveFailed();
       return const OnboardingFinishResult.failed(
         OnboardingFinishFailure.sessionRestoreFailed,
       );
     } finally {
-      if (mounted) {
+      if (mounted && owner.current) {
         setState(() => _isFinishingOnboarding = false);
       }
     }
@@ -3956,30 +4151,36 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              if (actionWaitLine != null) ...<Widget>[
-                Text(actionWaitLine, style: KubusFamilyType.of(context).lede),
-                const SizedBox(height: KubusSpace.s21),
+              if (_verificationConfirmInFlight &&
+                  (_capturedAttempt != null || _emailVerifiedConfirmed))
+                Text(l10n.onboardingFlowVerifySigningIn,
+                    style: KubusFamilyType.of(context).lede)
+              else ...[
+                if (actionWaitLine != null) ...<Widget>[
+                  Text(actionWaitLine, style: KubusFamilyType.of(context).lede),
+                  const SizedBox(height: KubusSpace.s21),
+                ],
+                _VerifyEmailStep(
+                  body: _verificationMailNotSent
+                      ? l10n.authVerifyEmailNotSent
+                      : l10n.onboardingFlowVerifyLastBody,
+                  email: _pendingVerificationEmail,
+                  isVerified: _emailVerifiedConfirmed,
+                  isSignedIn: Provider.of<ProfileProvider>(context).isSignedIn,
+                  requiresFinishSignIn: _verificationRequired &&
+                      _emailVerifiedConfirmed &&
+                      !_sessionMatchesPendingVerificationEmail(),
+                  isRefreshingVerification:
+                      _verificationPollInFlight || _verificationConfirmInFlight,
+                  onRefreshVerification: _handleManualVerificationRefresh,
+                  onAuthSuccess: _handleEmbeddedSignInSuccess,
+                  onVerificationRequired:
+                      _handleEmbeddedSignInNeedsVerification,
+                  onBusyChanged: _setAuthBusy,
+                  onResent: () =>
+                      setState(() => _verificationMailNotSent = false),
+                ),
               ],
-              _VerifyEmailStep(
-                body: _verificationMailNotSent
-                    ? l10n.authVerifyEmailNotSent
-                    : l10n.onboardingFlowVerifyLastBody,
-                email: _pendingVerificationEmail,
-                isVerified: _emailVerifiedConfirmed,
-                isSignedIn: Provider.of<ProfileProvider>(context).isSignedIn,
-                requiresFinishSignIn: _verificationRequired &&
-                    _emailVerifiedConfirmed &&
-                    !_sessionMatchesPendingVerificationEmail(),
-                isRefreshingVerification: _verificationPollInFlight ||
-                    _verificationConfirmInFlight ||
-                    _autoAdvancingVerification,
-                onRefreshVerification: _handleManualVerificationRefresh,
-                onAuthSuccess: _handleEmbeddedSignInSuccess,
-                onVerificationRequired: _handleEmbeddedSignInNeedsVerification,
-                onBusyChanged: _setAuthBusy,
-                onResent: () =>
-                    setState(() => _verificationMailNotSent = false),
-              ),
             ],
           ),
         );
@@ -4022,10 +4223,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
               : l10n.introWalletLater,
           onLater: widget.requiresWalletSetup || _accountRequiresWalletSetup
               ? null
-              : () async {
-                  await _deferCurrentStep();
-                  return null;
-                },
+              : _deferCurrentStep,
           stepIndex: stepIndex,
           stepCount: stepCount,
           stepAnnouncement: announcement,
@@ -4322,10 +4520,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       initialWebsite: _localProfileDraft['website'] ?? '',
       onChoosePhoto: _chooseIntroductionPhoto,
       onSave: _saveIntroductionProfile,
-      onLater: () async {
-        await _deferCurrentStep();
-        return null;
-      },
+      onLater: _deferCurrentStep,
       stepIndex: stepIndex,
       stepCount: stepCount,
       stepAnnouncement: announcement,
@@ -4385,19 +4580,21 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       failureFallback: l10n.introApprovalSendFailed,
       retryLabel: l10n.verificationCtaRetry,
       onRetry: () async {
-        await Provider.of<AccountVerificationProvider>(context, listen: false)
-            .refresh();
-        return null;
+        final owner = _actionOwner(onStep: true);
+        final verification = context.read<AccountVerificationProvider>();
+        await owner.run(verification.refresh);
+        return owner.current ? null : l10n.introActionFailed;
       },
       onSend: _sendIntroductionApproval,
       onContinue: () async {
+        final owner = _actionOwner();
         await _markCompleted(_OnboardingStep.verification);
-        return null;
+        return owner.current &&
+                _completed.contains(_OnboardingStep.verification)
+            ? null
+            : l10n.introActionFailed;
       },
-      onLater: () async {
-        await _deferCurrentStep();
-        return null;
-      },
+      onLater: _deferCurrentStep,
       institutionClaimPanel: role == IntroductionApprovalRole.institution
           ? InstitutionVerificationPanel(
               onRequestSent: () => unawaited(
@@ -4419,17 +4616,19 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   Future<String?> _sendIntroductionApproval(
     IntroductionApprovalDraft draft,
   ) async {
+    final action = _actionOwner();
+    final owner = _actionOwner(onStep: true);
     _verificationDraft = _VerificationDraftRecord(
       portfolioUrl: draft.portfolio.trim(),
       medium: draft.focus.trim(),
       statement: draft.statement.trim(),
     );
-    await _persistLocalDrafts();
-    await _submitVerification();
-    if (!mounted) return null;
-    return _completed.contains(_OnboardingStep.verification)
+    final failure = AppLocalizations.of(context)!.introApprovalSendFailed;
+    if (!await _persistLocalDrafts(owner) || !owner.current) return failure;
+    await _submitVerification(owner);
+    return action.current && _completed.contains(_OnboardingStep.verification)
         ? null
-        : AppLocalizations.of(context)!.introApprovalSendFailed;
+        : failure;
   }
 
   Widget _buildBackupPage(
@@ -4487,10 +4686,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         ],
         laterLabel: l10n.introWalletBackupLater,
         actionFailureFallback: l10n.introWalletBackupFailed,
-        onLater: () async {
-          await _deferCurrentStep();
-          return null;
-        },
+        onLater: _deferCurrentStep,
         stepIndex: stepIndex,
         stepCount: stepCount,
         stepAnnouncement: announcement,
@@ -4571,14 +4767,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           _navigateToCompletion();
           return null;
         }
-        _completed.add(_OnboardingStep.accountPermissions);
-        _deferred.remove(_OnboardingStep.accountPermissions);
-        await _persistProgress();
+        final owner = _actionOwner(onStep: true);
+        final failure = AppLocalizations.of(context)!.introActionFailed;
+        const step = _OnboardingStep.accountPermissions;
+        if (!await _persistProgress(completing: step) || !owner.current) {
+          return failure;
+        }
+        _completed.add(step);
+        _deferred.remove(step);
         final result = await _finishOnboarding(reason: 'allow');
-        if (!mounted) return null;
-        return result.didComplete
-            ? null
-            : AppLocalizations.of(context)!.introActionFailed;
+        return owner.current && result.didComplete ? null : failure;
       },
       stepIndex: stepIndex,
       stepCount: stepCount,
@@ -4779,6 +4977,9 @@ class _InlineVerificationPanelState extends State<_InlineVerificationPanel> {
   String? _inlineMessage;
 
   Future<void> _resend() async {
+    final route = ModalRoute.of(context);
+    final owner =
+        AuthAttempt(accountHeld: () => mounted && (route?.isActive ?? true));
     final email = widget.email;
     if (email.isEmpty || _sending) return;
     setState(() {
@@ -4789,6 +4990,7 @@ class _InlineVerificationPanelState extends State<_InlineVerificationPanel> {
     try {
       final response =
           await BackendApiService().resendEmailVerification(email: email);
+      if (!owner.current) return;
       if (!mounted) return;
       final payload = response['data'] is Map ? response['data'] : response;
       final failed = (payload as Map)['emailVerificationSent'] == false;
@@ -4800,6 +5002,7 @@ class _InlineVerificationPanelState extends State<_InlineVerificationPanel> {
             : l10n.authVerifyEmailResendToast;
       });
     } catch (e) {
+      if (!owner.current) return;
       if (!mounted) return;
       final minutes =
           e is BackendApiRequestException ? e.retryAfterMinutes : null;
@@ -4998,6 +5201,9 @@ class _FinishVerificationSignInPanelState
 
   Future<void> _submit() async {
     if (_submitting) return;
+    final route = ModalRoute.of(context);
+    final owner =
+        AuthAttempt(accountHeld: () => mounted && (route?.isActive ?? true));
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final password = _passwordController.text;
@@ -5017,18 +5223,19 @@ class _FinishVerificationSignInPanelState
     try {
       final result = await signInThroughSecondStep(
         context,
-        () => BackendApiService().loginWithEmail(
-          email: widget.email,
-          password: password,
-        ),
+        () => owner.run(() => BackendApiService().loginWithEmail(
+              email: widget.email,
+              password: password,
+            )),
       );
-      if (result == null || !mounted) return;
+      if (result == null || !mounted || !owner.current) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.onboardingFlowSignedInFinishing)),
         tone: KubusSnackBarTone.success,
       );
       await widget.onAuthSuccess(result);
     } on BackendApiRequestException catch (error) {
+      if (!owner.current) return;
       if (!mounted) return;
       final minutes = error.retryAfterMinutes;
       if (minutes != null) {
@@ -5068,6 +5275,7 @@ class _FinishVerificationSignInPanelState
         _inlineError = l10n.authEmailSignInFailed;
       });
     } catch (_) {
+      if (!owner.current) return;
       if (!mounted) return;
       setState(() {
         _inlineError = l10n.authEmailSignInFailed;

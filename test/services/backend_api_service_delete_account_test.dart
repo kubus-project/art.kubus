@@ -653,6 +653,97 @@ void main() {
       expect(api.getAuthToken(), isNotNull);
     });
 
+    for (final refused in [true, false]) {
+      testWidgets('DELETE after HTTP deadline, definitive refusal = $refused',
+          (tester) async {
+        final secure = _MemorySecureStorage();
+        void reopen() => api.resetCredentialStoreForTesting(
+            store: AuthCredentialStore(web: false, secureStorage: secure));
+        reopen();
+        final token = _jwtFor('synthetic-A');
+        api.setAuthTokenForTesting(token);
+        final answer = Completer<http.Response>();
+        var deletes = 0;
+        api.setHttpClient(MockClient((request) async {
+          if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+          if (request.method == 'DELETE') deletes++;
+          return answer.future;
+        }));
+        final stages = <AccountClosureStage>[];
+        // Not expectLater: a widget test may not pump while one is pending.
+        Object? failure;
+        final done = api
+            .deleteMyAccount(onStage: (stage, _) => stages.add(stage))
+            .then<void>((_) {}, onError: (Object e) => failure = e);
+        for (var i = 0; i < 20 && deletes == 0; i++) {
+          await tester.pump();
+        }
+        expect(deletes, 1);
+        await tester
+            .pump(AppConfig.requestTimeout + const Duration(seconds: 1));
+        await done;
+        expect(failure, isA<TimeoutException>());
+        await api.clearAuth();
+        expect(await api.loadAccountClosureReceipt(), isNotNull);
+        answer.complete(refused
+            ? http.Response('{"errorCode":"REAUTH_REQUIRED"}', 401)
+            : http.Response('{}', 502));
+        await tester.pump();
+        expect(stages.last, AccountClosureStage.deleting);
+        reopen();
+        expect(await api.loadAccountClosureReceipt(),
+            refused ? isNull : isNotNull);
+        if (refused) {
+          await api.setAuthToken(token);
+          expect(api.authAccountKey, 'synthetic-A');
+        } else {
+          await expectLater(api.setAuthToken(token), throwsStateError);
+        }
+      });
+
+      test('DELETE after sign-out, definitive refusal = $refused', () async {
+        final secure = _MemorySecureStorage();
+        void reopen() => api.resetCredentialStoreForTesting(
+            store: AuthCredentialStore(web: false, secureStorage: secure));
+        reopen();
+        final token = _jwtFor('synthetic-A');
+        api.setAuthTokenForTesting(token);
+        final sent = Completer<void>();
+        final answer = Completer<http.Response>();
+        api.setHttpClient(MockClient((request) async {
+          if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+          if (request.url.path == '/api/diagnostics/error') {
+            return http.Response('', 204);
+          }
+          expect(request.method, 'DELETE');
+          sent.complete();
+          return answer.future;
+        }));
+        final stages = <AccountClosureStage>[];
+        final attempt = AuthAttempt();
+        final done = expectLater(
+            attempt.run(() =>
+                api.deleteMyAccount(onStage: (stage, _) => stages.add(stage))),
+            throwsA(isA<ConfirmationExpiredException>()));
+        await sent.future;
+        await api.clearAuth();
+        answer.complete(refused
+            ? http.Response('{"errorCode":"REAUTH_REQUIRED"}', 401)
+            : http.Response('{}', 502));
+        await done;
+        expect(stages.last, AccountClosureStage.deleting);
+        reopen();
+        expect(await api.loadAccountClosureReceipt(),
+            refused ? isNull : isNotNull);
+        if (refused) {
+          await api.setAuthToken(token);
+          expect(api.authAccountKey, 'synthetic-A');
+        } else {
+          await expectLater(api.setAuthToken(token), throwsStateError);
+        }
+      });
+    }
+
     test('a late refusal cannot invite deletion of the replacement account',
         () async {
       api.setAuthTokenForTesting(_jwtFor('synthetic-A'));

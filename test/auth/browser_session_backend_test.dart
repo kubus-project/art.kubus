@@ -66,8 +66,10 @@ class HeldSignInPreference extends InMemorySharedPreferencesStore {
 
   @override
   Future<bool> remove(String key) async {
-    if (key == 'flutter.secure_account_email' &&
-        (name == 'remove' || name == 'failed remove')) {
+    if ((name.startsWith('onboarding_persona_draft_v3.') &&
+            key == 'flutter.$name') ||
+        (key == 'flutter.secure_account_email' &&
+            (name == 'remove' || name == 'failed remove'))) {
       started = true;
       await release.future;
     }
@@ -339,6 +341,166 @@ void main() {
   }
 
   group('email login on web', () {
+    test('only an explicit invalid family settles a refused logout', () async {
+      session.logoutScript = () => BrowserSessionResult.failure(
+          BrowserSessionOutcome.invalid,
+          statusCode: 401);
+      expect(await api.endBrowserSessionForLogout(), isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(_sharedLogoutKey), isTrue);
+      session.logoutScript = () => BrowserSessionResult.failure(
+          BrowserSessionOutcome.invalid,
+          statusCode: 401,
+          errorCode: 'BROWSER_SESSION_INVALID');
+      expect(await api.endBrowserSessionForLogout(), isTrue);
+      expect(prefs.containsKey(_sharedLogoutKey), isFalse);
+    });
+
+    test('a disabled logout cannot leave a marker against a new cookie',
+        () async {
+      session.logoutScript = () => const BrowserSessionResult.unavailable();
+      expect(await api.endBrowserSessionForLogout(), isFalse);
+      session.logoutScript = () => BrowserSessionResult.failure(
+          BrowserSessionOutcome.disabled,
+          statusCode: 404);
+      serveEmailLogin(jwt('acct-1'));
+      await api.loginWithEmail(
+          email: 'b@example.invalid', password: 'synthetic-password');
+      expect(session.issueCalls, 0);
+      expect(api.browserSessionBearerActive, isFalse);
+      expect((await SharedPreferences.getInstance()).getBool(_sharedLogoutKey),
+          isTrue);
+    });
+
+    for (final unreadable in [false, true]) {
+      test('queued startup refuses abandoned issue (unreadable $unreadable)',
+          () async {
+        final lock = InProcessBrowserSessionLock();
+        final shared = FlakyIntentStore();
+        final store = _HeldStore();
+        api.resetCredentialStoreForTesting(store: store);
+        final other = BackendApiService.forBrowserTabTest();
+        other.resetCredentialStoreForTesting(
+            store: AuthCredentialStore(web: true));
+        for (final tab in [api, other]) {
+          tab.debugSetBrowserSessionForTesting(
+              BrowserSessionController(api: session, lock: lock),
+              isWeb: () => true);
+          tab.debugSetBrowserSessionLogoutIntentStoresForTesting(
+              primary: shared, fallback: FlakyIntentStore());
+        }
+        serveEmailLogin(jwt('login'));
+        final failed = expectLater(
+            api.loginWithEmail(
+                email: 'a@example.invalid', password: 'made-up-password'),
+            throwsA(anything));
+        await store.started.future;
+        expect(session.issueCalls, 1);
+        expect(await shared.readPendingLogout(), isFalse);
+        final queued = other.restoreBrowserSessionForStart();
+        await pumpEventQueue();
+        expect(session.restoreCalls, 0);
+        session.logoutScript = () {
+          shared.readsFail = unreadable;
+          return const BrowserSessionResult.unavailable();
+        };
+        store.result.complete(false);
+        await failed;
+        expect(await queued, isFalse);
+        shared.readsFail = false;
+        expect(await shared.readPendingLogout(), isTrue);
+        expect(session.logoutCalls, 2);
+        expect(session.restoreCalls, 0);
+        expect(other.hasAuthSession, isFalse);
+      });
+    }
+
+    test('a queued logout rechecks the shared marker inside the cookie lock',
+        () async {
+      final lock = InProcessBrowserSessionLock();
+      api.debugSetBrowserSessionForTesting(
+          BrowserSessionController(api: session, lock: lock),
+          isWeb: () => true);
+      final shared = FlakyIntentStore();
+      api.debugSetBrowserSessionLogoutIntentStoresForTesting(
+          primary: shared, fallback: FlakyIntentStore());
+      await shared.writePendingLogout();
+      final otherTab = Completer<void>();
+      final held = lock.run(() => otherTab.future);
+      final start = api.restoreBrowserSessionForStart();
+      await pumpEventQueue();
+      // Another tab confirmed the old revocation and issued its own cookie.
+      await shared.clear();
+      otherTab.complete();
+      await held;
+      expect(await start, isFalse);
+      expect(session.logoutCalls, 0);
+      expect(session.restoreCalls, 0);
+    });
+
+    test('a late marker write cannot land against a replacement cookie',
+        () async {
+      final gate = Completer<void>();
+      final shared = FlakyIntentStore();
+      final tab = FlakyIntentStore();
+      api.debugSetBrowserSessionLogoutIntentStoresForTesting(
+          primary: GatedWriteIntentStore(shared, gate: gate, freeWrites: 0),
+          fallback: tab);
+      api.debugSetBrowserSessionWaitsForTesting(
+          operation: const Duration(milliseconds: 50));
+      serveEmailLogin(jwt('acct-1'));
+      Future<void> login() async {
+        await api.loginWithEmail(
+            email: 'b@example.invalid', password: 'synthetic-password');
+      }
+
+      await expectLater(login(), throwsStateError);
+      api.debugSetBrowserSessionLogoutIntentStoresForTesting(
+          primary: shared, fallback: tab);
+      await expectLater(login(), throwsStateError);
+      expect(session.issueCalls, 0);
+      gate.complete();
+      await pumpEventQueue();
+      await login();
+      expect(session.issueCalls, 1);
+      expect(await shared.readPendingLogout(), isFalse);
+    });
+
+    test('a stalled sign-in cannot erase a previous device logout', () async {
+      final marker = _StalledMarker('failed write');
+      final tab = FlakyIntentStore();
+      api.debugSetBrowserSessionLogoutIntentStoresForTesting(
+          primary: marker, fallback: tab);
+      api.debugSetBrowserSessionWaitsForTesting(
+          operation: const Duration(milliseconds: 50));
+      session.logoutScript = () => const BrowserSessionResult.unavailable();
+      expect(await api.endBrowserSessionForLogout(), isFalse);
+      serveEmailLogin(jwt('acct-1'));
+      Future<void> login() async {
+        await api.loginWithEmail(
+            email: 'b@example.invalid', password: 'synthetic-password');
+      }
+
+      await expectLater(login(), throwsStateError);
+      expect(marker.held, isTrue);
+      expect(await marker.readPendingLogout(), isTrue);
+      expect(await tab.readDependsOnSharedMarker(), isTrue);
+      expect(session.issueCalls, 0);
+      api.debugSimulateTabReloadForTesting();
+      session.logoutScript = () => BrowserSessionResult.success({});
+      expect(await api.restoreBrowserSessionForStart(), isFalse);
+      expect(session.logoutCalls, 2);
+      expect(session.restoreCalls, 0);
+      expect(await marker.readPendingLogout(), isFalse);
+      await login();
+      final before = session.logoutCalls;
+      api.debugSimulateTabReloadForTesting();
+      api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      expect(session.restoreCalls, 1);
+      expect(session.logoutCalls, before);
+    });
+
     for (final step in [
       'receipt',
       'save',

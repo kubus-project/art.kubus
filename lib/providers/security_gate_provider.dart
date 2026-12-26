@@ -22,6 +22,7 @@ import '../providers/saved_items_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../screens/auth/sign_in_screen.dart';
 import '../widgets/glass_components.dart';
+import '../widgets/kubus_snackbar.dart';
 
 enum SecurityLockReason {
   autoLock,
@@ -614,6 +615,21 @@ class SecurityGateProvider extends ChangeNotifier
       final navigator = appNavigatorKey.currentState;
       if (navigator != null && navigator.mounted) {
         navigator.pushNamedAndRemoveUntil('/sign-in', (_) => false);
+        final epoch = BackendApiService().authSessionEpoch;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!navigator.mounted) return;
+          final page = navigator.overlay?.context;
+          if (page == null ||
+              !page.mounted ||
+              epoch != BackendApiService().authSessionEpoch) {
+            return;
+          }
+          final l = AppLocalizations.of(page);
+          if (l == null) return;
+          ScaffoldMessenger.maybeOf(page)?.showKubusSnackBar(
+            SnackBar(content: Text(l.authReauthDialogMessage)),
+          );
+        });
       }
       return const AuthReauthResult(AuthReauthOutcome.failed);
     }

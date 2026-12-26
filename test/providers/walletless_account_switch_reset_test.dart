@@ -59,9 +59,10 @@ const int _farFutureExpirySeconds = 4102444800;
 
 /// A session token for [accountId]. [refresh] changes the token itself without
 /// changing the account, as a silent token refresh does.
-String _token(String accountId, {int refresh = 0}) {
+String _token(String accountId, {int refresh = 0, String? wallet}) {
   final payload = jsonEncode({
     'id': accountId,
+    if (wallet != null) 'walletAddress': wallet,
     'iat': refresh,
     // A fixed, far-future expiry: a clock-derived one differs between two
     // calls that straddle a second boundary, which made token equality flaky.
@@ -1683,6 +1684,32 @@ void main() {
 
       await api.setAuthToken(_token(_accountB));
       expect(markers.markers, isEmpty);
+    });
+
+    test(
+        'keeps the records stored for the account; another account clears them',
+        () async {
+      await api.setAuthToken(_token(_accountA));
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('user_id', _accountA);
+      await prefs.setString('event_registrations_v1_event-1', 'registered');
+      var told = 0;
+      void listener() => told += 1;
+      AccountIdentity.addListener(listener);
+      addTearDown(() => AccountIdentity.removeListener(listener));
+
+      // The account's first wallet: the same id, now with a wallet beside it.
+      await api.setAuthToken(_token(_accountA, wallet: 'synthetic-wallet-a'));
+      await pumpEventQueue();
+      expect(told, greaterThan(0));
+      expect(prefs.getString('user_id'), _accountA);
+      expect(prefs.getString('event_registrations_v1_event-1'), 'registered');
+
+      await api.setAuthToken(_token(_accountB, wallet: 'synthetic-wallet-a'));
+      await pumpEventQueue();
+      await prefs.reload();
+      expect(prefs.getString('user_id'), isNull);
+      expect(prefs.getString('event_registrations_v1_event-1'), isNull);
     });
   });
 }

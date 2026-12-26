@@ -11,6 +11,7 @@ import '../../services/passkey_protection_service.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_date_format.dart';
+import '../common/kubus_account_watch.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_flat_link.dart';
 import '../common/kubus_icon.dart';
@@ -36,8 +37,7 @@ class _AccountPasskeysSettingsState extends State<AccountPasskeysSettings> {
   KubusFamilyType get _type => KubusFamilyType.of(context);
 
   Future<void> _add() async {
-    final route = ModalRoute.of(context);
-    bool open() => mounted && (route?.isActive ?? false);
+    bool open() => mounted && kubusRouteIsOpen(context);
     final provider = widget.provider;
     final messenger = ScaffoldMessenger.of(context);
     final l10n = _l10n;
@@ -107,7 +107,7 @@ class _AccountPasskeysSettingsState extends State<AccountPasskeysSettings> {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = _l10n;
     final verified = await widget.provider.verifyLocalAction(gate);
-    if (!mounted || ModalRoute.of(context)?.isActive != true) return false;
+    if (!mounted || !kubusRouteIsOpen(context)) return false;
     if (!verified) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.securityHubAuthenticationFailed)),

@@ -74,7 +74,9 @@ class SecurityHubView extends StatefulWidget {
 class _SecurityHubViewState extends State<SecurityHubView> {
   final TextEditingController _pinController = TextEditingController();
   final TextEditingController _confirmController = TextEditingController();
-  static const _passkeyProtectionService = PasskeyProtectionService();
+  late final _passkeyProtectionService =
+      context.read<PasskeyProtectionService?>() ??
+          const PasskeyProtectionService();
 
   _RequiredSetupStep _requiredStep = _RequiredSetupStep.pin;
   bool _busy = false;
@@ -478,7 +480,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
     final verified = await gate.requireSensitiveActionVerification();
-    if (!mounted) return false;
+    if (!mounted || !kubusRouteIsOpen(context)) return false;
     if (!verified) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.securityHubAuthenticationFailed)),
@@ -491,7 +493,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
 
   Future<void> _createAccountPasskey() async {
     if (_busy) return;
-    final attempt = AuthAttempt();
+    final attempt =
+        AuthAttempt(accountHeld: () => mounted && kubusRouteIsOpen(context));
     if (!await _requireLocalAuthentication() || !mounted || !attempt.current) {
       return;
     }

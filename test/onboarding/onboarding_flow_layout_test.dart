@@ -1,3 +1,4 @@
+import 'package:art_kubus/screens/introduction/approval_page.dart';
 import '../auth/browser_session_backend_test.dart' show HeldSignInPreference;
 import '../support/two_factor_answers.dart';
 import 'package:art_kubus/screens/auth/two_factor_challenge_screen.dart';
@@ -374,6 +375,16 @@ class _FakeAvatarProfileProvider extends ProfileProvider {
   }
 }
 
+class _VerificationProfile extends ProfileProvider {
+  int continuations = 0;
+
+  @override
+  Future<void> loadAuthenticatedProfile() async {
+    continuations++;
+    await super.loadAuthenticatedProfile();
+  }
+}
+
 class _RecordingIntroActionExecutor implements PendingActionExecutor {
   int calls = 0;
 
@@ -496,6 +507,277 @@ void main() {
     expect(find.text(l10n.introHelloMakeAccount), findsWidgets);
     expect(find.text(l10n.introHelloLookAround), findsWidgets);
     expect(find.text(l10n.introHelloExistingAccount), findsOneWidget);
+  });
+
+  UserProfile walletless(String id) => UserProfile(
+        id: id,
+        userId: id,
+        walletAddress: '',
+        displayName: id,
+        username: id,
+        avatar: '',
+        bio: '',
+        preferences: ProfilePreferences(persona: 'creator'),
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      );
+
+  for (final step in ['profile', 'role', 'verification']) {
+    testWidgets('a stalled $step save cannot submit after A changes to B',
+        (tester) async {
+      const a = 'draft-a';
+      const b = 'draft-b';
+      final held = HeldSignInPreference('onboarding_persona_draft_v3.$a')
+        ..install();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('onboarding_persona_draft_v3.$b', 'creator');
+      await prefs.setString(
+          'onboarding_dao_application_draft_v1.$b',
+          jsonEncode({
+            'portfolioUrl': 'https://example.test/b',
+            'medium': 'paint',
+            'statement': 'A different application',
+          }));
+      final writes = <String>[];
+      _installBackendMock((request) async {
+        if (request.method == 'POST') writes.add(request.url.path);
+        return jsonAnswer(200, {'success': true, 'data': {}});
+      });
+      final profile = _FakeAvatarProfileProvider(walletless(a));
+      await tester.pumpWidget(_buildTestApp(
+        child: OnboardingFlowScreen(
+            initialStepId: step, isNewAccountJourney: true),
+        locale: const Locale('en'),
+        profileProvider: profile,
+      ));
+      await _pumpOnboardingReady(tester);
+      final element = tester.element(find.byType(OnboardingFlowScreen));
+      final verification =
+          Provider.of<AccountVerificationProvider>(element, listen: false)
+            ..bindAccount(accountId: a, isSignedIn: true);
+      await tester.pump();
+      final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
+      expect(flow.debugCurrentStepId, step);
+      Future<void> submit() async {
+        if (step == 'profile') {
+          await flow.debugSaveInlineProfile(
+              displayName: 'Private A',
+              username: 'private_a',
+              bio: '',
+              avatar: null,
+              website: '',
+              fieldOfWork: '',
+              yearsActive: '');
+        } else if (step == 'role') {
+          await flow.debugTriggerPrimaryAction();
+        } else {
+          await tester.widget<ApprovalPage>(find.byType(ApprovalPage)).onSend(
+              const IntroductionApprovalDraft(
+                  portfolio: 'https://example.test/a',
+                  focus: 'ink',
+                  statement: 'Private A'));
+        }
+      }
+
+      final pending = submit();
+      await tester.pump();
+      expect(held.started, isTrue);
+      AccountSessionFixture.start(accountId: b);
+      await AccountIdentity.notifyChanged();
+      profile.setCurrentUser(walletless(b));
+      verification.bindAccount(accountId: b, isSignedIn: true);
+      await _pumpOnboardingReady(tester);
+      expect(profile.heldProfile?.accountId, b);
+      final before = flow.debugCompletedStepIds;
+      writes.clear();
+      held.release.complete();
+      await pending;
+      await tester.pump();
+      expect(profile.savedProfiles, isEmpty);
+      expect(writes, isEmpty);
+      expect(flow.debugCompletedStepIds, before);
+    });
+  }
+
+  testWidgets('captured registration moves the whole guest draft to A only',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const email = 'first@example.invalid';
+    const username = 'first_private';
+    final backend = _EmailOnboardingBackend(
+        email: email,
+        accountId: 'first',
+        username: username,
+        displayName: 'Private First')
+      ..install();
+    await tester.pumpWidget(_buildTestApp(
+      child: const OnboardingFlowScreen(
+          initialStepId: 'account', isNewAccountJourney: true),
+      locale: const Locale('en'),
+    ));
+    await _pumpOnboardingReady(tester);
+    final l10n = _flowL10n(tester);
+    await _registerEmailAccountThroughFlow(tester,
+        l10n: l10n, email: email, username: username);
+    final prefs = await SharedPreferences.getInstance();
+    const key = 'onboarding_profile_draft_v3';
+    const guest = '$key.${OnboardingStateService.guestDraftScopeKey}';
+    expect(prefs.getString(guest), contains(username));
+    backend.emailVerified = true;
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.text(l10n.onboardingFlowVerifyContinue));
+    await _pumpUntilFound(tester, findIntroductionTitle(l10n.introYouTitle));
+    expect(findIntroductionTitle(l10n.introYouTitle), findsOneWidget);
+    expect(backend.loginRequests, 1);
+    expect(prefs.getString('$key.first'), contains(username));
+    expect(prefs.getString('$key.first'), contains('Private First'));
+    expect(prefs.getString(guest), isNull);
+    for (final field in OnboardingStateService.legacyLocalDraftPreferenceKeys) {
+      expect(
+          prefs.containsKey(
+              '$field.${OnboardingStateService.guestDraftScopeKey}'),
+          isFalse,
+          reason: field);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await BackendApiService().clearAuth();
+    final second = _EmailOnboardingBackend(
+        email: 'second@example.invalid',
+        accountId: 'second',
+        username: 'second_user',
+        displayName: 'Second')
+      ..install();
+    await BackendApiService().registerWithEmail(
+        email: second.email,
+        password: 'B-password-123!',
+        username: second.username);
+    second.emailVerified = true;
+    await BackendApiService()
+        .loginWithEmail(email: second.email, password: 'B-password-123!');
+    expect(second.registrationRequests, 1);
+    expect(BackendApiService().authAccountKey, 'second');
+    await tester.pumpWidget(_buildTestApp(
+      child: const OnboardingFlowScreen(
+          initialStepId: 'profile', isNewAccountJourney: true),
+      locale: const Locale('en'),
+    ));
+    await _pumpOnboardingReady(tester);
+    final dynamic next = tester.state(find.byType(OnboardingFlowScreen));
+    expect(next.debugLocalProfileDraftUsername, isNull);
+    expect(next.debugLocalProfileDraftDisplayName, isNull);
+    expect(prefs.getString('$key.second'), isNull);
+  });
+
+  for (final legacy in [true, false]) {
+    testWidgets(
+        'onboarding profile diagnostics exclude private fields and tokens (legacy $legacy)',
+        (tester) async {
+      AccountSessionFixture.start(accountId: 'private');
+      final profile = ProfileProvider()..setCurrentUser(walletless('private'));
+      await tester.pumpWidget(_buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'profile'),
+        locale: const Locale('en'),
+        profileProvider: profile,
+      ));
+      await _pumpOnboardingReady(tester);
+      final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
+      final token = BackendApiService().getAuthToken()!;
+      var saves = 0;
+      _installBackendMock((request) async {
+        if (request.url.path == '/api/profiles' && request.method == 'POST') {
+          saves++;
+          final answer = {
+            ..._profileJson(
+                walletAddress: '', displayName: 'secret-returned-name'),
+            'id': 'private',
+            'userId': 'private',
+            'token': token,
+            'bio': 'private-answer-only',
+          };
+          return jsonAnswer(
+              200, legacy ? answer : {'success': true, 'data': answer});
+        }
+        return jsonAnswer(200, {'success': true, 'data': {}});
+      });
+      final messages = <String>[];
+      final prior = debugPrint;
+      debugPrint = (String? text, {int? wrapWidth}) => messages.add(text ?? '');
+      try {
+        await flow.debugSaveInlineProfile(
+            displayName: 'Name',
+            username: 'person',
+            bio: '',
+            avatar: null,
+            website: '',
+            fieldOfWork: '',
+            yearsActive: '');
+        await tester.pump();
+      } finally {
+        debugPrint = prior;
+      }
+      expect(saves, 1);
+      expect(flow.debugCompletedStepIds, contains('profile'));
+      for (final value in [
+        token,
+        'secret-returned-name',
+        'private-answer-only'
+      ]) {
+        expect(messages.join(), isNot(contains(value)));
+      }
+    });
+  }
+
+  testWidgets('a timed-out A draft cannot save B after hydration',
+      (tester) async {
+    const a = 'draft-a';
+    const b = 'draft-b';
+    final held = HeldSignInPreference('onboarding_persona_draft_v3.$a')
+      ..install();
+    final prefs = await SharedPreferences.getInstance();
+    for (final id in [a, b]) {
+      await prefs.setString(
+          'onboarding_profile_draft_v3.$id', jsonEncode({'displayName': id}));
+      await prefs.setString(
+          'onboarding_verification_email_v3.$id', '$id@example.test');
+      await prefs.setString('onboarding_dao_application_draft_v1.$id',
+          jsonEncode({'statement': id}));
+    }
+    AccountSessionFixture.start(accountId: a);
+    addTearDown(AccountSessionFixture.end);
+    await tester.pumpWidget(_buildTestApp(
+      child: const OnboardingFlowScreen(initialStepId: 'profile'),
+      locale: const Locale('en'),
+    ));
+    await _pumpOnboardingReady(tester);
+    final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
+    expect(flow.debugLocalProfileDraftDisplayName, a);
+    final Future<void> saving =
+        flow.debugCaptureEmailRegistration(email: '$a@example.test');
+    var timedOut = false;
+    final deadline = saving.timeout(const Duration(seconds: 2), onTimeout: () {
+      timedOut = true;
+    });
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await deadline;
+    expect(timedOut, isTrue);
+    expect(held.started, isTrue);
+    Future<void> switchTo(String id) async {
+      AccountSessionFixture.start(accountId: id);
+      await AccountIdentity.notifyChanged();
+      await _pumpOnboardingReady(tester);
+      expect(flow.debugLocalProfileDraftDisplayName, id);
+    }
+
+    await switchTo(b);
+    held.release.complete();
+    await saving;
+    await switchTo(a);
+    expect(prefs.getString('onboarding_dao_application_draft_v1.$a'),
+        jsonEncode({'statement': a}));
+    expect(prefs.getString('onboarding_verification_email_v3.$a'),
+        '$a@example.test');
   });
 
   testWidgets('profile draft stays with its account after sign out and sign in',
@@ -3720,6 +4002,96 @@ void main() {
     expect(answered, isTrue);
     expect(BackendApiService().hasAuthSession, isFalse);
   });
+
+  for (final pause in ['status', 'login', 'continue']) {
+    testWidgets('verification owns the pending $pause step', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1024));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const email = 'verify@example.test';
+      SharedPreferences.setMockInitialValues({
+        'onboarding_verification_email_v3': email,
+      });
+      AccountSessionFixture.end();
+      addTearDown(AccountSessionFixture.end);
+      final release = Completer<void>();
+      var verified = false;
+      var waiting = false;
+      var logins = 0;
+      final profile = _VerificationProfile();
+      addTearDown(profile.dispose);
+      final token = AccountSessionFixture.jwt(accountId: 'test', email: email);
+      _installBackendMock((request) async {
+        if (request.url.path == '/api/auth/email-status') {
+          if (verified && pause == 'status') {
+            waiting = true;
+            await release.future;
+          }
+          return jsonAnswer(200, {'success': true, 'verified': verified});
+        }
+        if (request.url.path == '/api/auth/login/email') {
+          logins++;
+          waiting = true;
+          await release.future;
+          return jsonAnswer(200, {
+            'success': true,
+            'data': {
+              'token': token,
+              'user': {'id': 'test', 'email': email},
+            }
+          });
+        }
+        return jsonAnswer(200, {
+          'success': true,
+          'data': {..._profileJson(walletAddress: ''), 'userId': 'test'},
+        });
+      });
+      await tester.pumpWidget(_buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'verifyEmail'),
+        locale: const Locale('en'),
+        size: const Size(390, 1024),
+        profileProvider: profile,
+      ));
+      await _pumpOnboardingReady(tester);
+      await _pumpUntilFound(tester, find.text('I verified / Continue'));
+      final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
+      await flow.debugCaptureEmailCredentials(
+          email: email, password: 'made-up-password');
+      verified = true;
+      await tester.tap(find.text('I verified / Continue').last);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump();
+      expect(waiting, isTrue);
+      final l = _flowL10n(tester);
+      if (pause != 'status') {
+        expect(find.byType(EditableText), findsNothing);
+        expect(find.text(l.onboardingFlowVerifySignInTitle), findsNothing);
+        expect(find.widgetWithText(KubusButton, l.commonSignIn), findsNothing);
+        expect(find.text(l.onboardingFlowVerifySigningIn), findsOneWidget);
+      }
+      if (pause != 'continue') {
+        await tester.tap(find
+            .byWidgetPredicate(
+                (w) => w is KubusIcon && w.glyph == KubusGlyph.back)
+            .first);
+        await tester.pump();
+        expect(flow.debugCurrentStepId, 'account');
+      }
+      release.complete();
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(logins, pause == 'status' ? 0 : 1);
+      expect(profile.continuations, pause == 'continue' ? 1 : 0);
+      expect(BackendApiService().getAuthToken(),
+          pause == 'continue' ? token : isNull);
+      expect(flow.debugCurrentStepId, pause == 'continue' ? 'role' : 'account');
+      expect(
+          flow.debugCompletedStepIds,
+          pause == 'continue'
+              ? contains('verifyEmail')
+              : isNot(contains('verifyEmail')));
+    });
+  }
 
   for (final hint in [
     PreferenceKeys.hasCompletedAuthOnboarding,

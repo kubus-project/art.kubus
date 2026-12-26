@@ -1025,29 +1025,68 @@ Future<Map<String, dynamic>> _backendApiBindAuthenticatedWallet(
   String walletAddress, {
   String? signature,
   required Duration timeout,
+  void Function(String account)? onAccepted,
 }) async {
-  var sessionEpoch = service._authSessionEpoch;
   try {
     // A bind from a session-bound bearer continues that browser session; any
     // other bind is a new bearer for a stateless login, so the cookie ends.
     final attempt = AuthAttempt._active ?? AuthAttempt();
-    final continuesSession = _browserSessionIsBound(service);
     const path = '/api/auth/bind-wallet';
+    // Only the dispatched account and wallet own this decision. The live
+    // session may already have changed when the server finally answers.
+    final account = service._tokenAccountId(service._authToken);
+    void recordDecision(http.Response response) {
+      if (onAccepted == null ||
+          attempt.account.isEmpty ||
+          (response.statusCode != 200 && response.statusCode != 201)) {
+        return;
+      }
+      final data = _authMap(response);
+      final replacement = _browserSessionTokenOf(data);
+      final payload = _backendApiResponsePayload(data);
+      final user = payload['user'] is Map ? payload['user'] as Map : payload;
+      final id = user['userId'] ?? user['user_id'] ?? user['id'];
+      final wallet = user['walletAddress'] ?? user['wallet_address'];
+      final tokenWallet = service._tryExtractWalletFromToken(replacement);
+      if (data['success'] == false ||
+          account != attempt.account ||
+          (id != null && id.toString().trim() != account) ||
+          (wallet != null &&
+              !WalletUtils.equals(wallet.toString(), walletAddress)) ||
+          (tokenWallet != null &&
+              tokenWallet.isNotEmpty &&
+              !WalletUtils.equals(tokenWallet, walletAddress)) ||
+          (replacement != null &&
+              service._tokenAccountId(replacement) != account) ||
+          (replacement == null && data['success'] != true)) {
+        throw const DifferentAccountException();
+      }
+      onAccepted(attempt.account);
+    }
+
     final normalizedSignature = (signature ?? '').trim();
-    final response = await service._sendAuthRequest(
-      'POST',
-      path,
-      // Bound the wire answer, never abandon a future that can still commit.
-      timeout: timeout,
-      includeAuth: true,
-      headers: service._getHeaders(includeAuth: true),
-      body: jsonEncode(<String, dynamic>{
-        'walletAddress': walletAddress,
-        if (normalizedSignature.isNotEmpty) 'signature': normalizedSignature,
-      }),
-    );
+    final response = await attempt.run(() => service._sendAuthRequest(
+          'POST',
+          path,
+          // Bound the wire answer, never abandon a future that can still commit.
+          timeout: timeout,
+          onBindResponse: recordDecision,
+          includeAuth: true,
+          headers: service._getHeaders(includeAuth: true),
+          body: jsonEncode(<String, dynamic>{
+            'walletAddress': walletAddress,
+            if (normalizedSignature.isNotEmpty)
+              'signature': normalizedSignature,
+          }),
+        ));
     final data = _authMap(response);
     if (response.statusCode == 200 || response.statusCode == 201) {
+      attempt.check();
+      final continuesSession = _browserSessionIsBound(service);
+      final replacement = _browserSessionTokenOf(data);
+      if (data['success'] == false) {
+        throw const FormatException('Invalid wallet link response');
+      }
       if (attempt._usingProof && attempt._sent == 'POST $path') {
         return await _finishAccountAction(service, attempt, data);
       }
@@ -1055,11 +1094,11 @@ Future<Map<String, dynamic>> _backendApiBindAuthenticatedWallet(
         await _browserSessionEndForSignIn(service, data, attempt);
       }
       attempt.check();
-      sessionEpoch = await service._persistTokenFromResponse(data,
-          expectedEpoch: sessionEpoch, attempt: attempt);
+      final sessionEpoch = await service._persistTokenFromResponse(data,
+          expectedEpoch: attempt._epoch, attempt: attempt);
       attempt.check();
-      if (continuesSession) {
-        service._browserBoundToken = _browserSessionTokenOf(data);
+      if (continuesSession && replacement != null) {
+        service._browserBoundToken = replacement;
       }
       unawaited(service.syncSecureAccountStatusFromResponse(data,
           sessionEpoch: sessionEpoch));

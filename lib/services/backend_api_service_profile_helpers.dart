@@ -21,7 +21,8 @@ Future<Map<String, dynamic>> _backendApiUpdateProfileImpl(
       throw Exception('Failed to update profile: ${response.statusCode}');
     }
   } catch (e) {
-    AppConfig.debugPrint('BackendApiService.updateProfile failed: $e');
+    AppConfig.debugPrint(
+        'BackendApiService.updateProfile failed: ${e.runtimeType}');
     rethrow;
   }
 }
@@ -90,7 +91,8 @@ Future<Map<String, dynamic>> _backendApiGetProfileByWalletImpl(
       },
     );
   } catch (e) {
-    AppConfig.debugPrint('BackendApiService.getProfileByWallet failed: $e');
+    AppConfig.debugPrint(
+        'BackendApiService.getProfileByWallet failed: ${e.runtimeType}');
     rethrow;
   }
 }
@@ -145,7 +147,8 @@ Future<Map<String, dynamic>> _backendApiGetProfilesBatchImpl(
       snapshotRead: snapshotRead,
     );
   } catch (e) {
-    AppConfig.debugPrint('BackendApiService.getProfilesBatch failed: $e');
+    AppConfig.debugPrint(
+        'BackendApiService.getProfilesBatch failed: ${e.runtimeType}');
     return {'success': false, 'error': e.toString()};
   }
 }
@@ -174,7 +177,8 @@ Future<Map<String, dynamic>> _backendApiGetPresenceBatchImpl(
       'body': response.body,
     };
   } catch (e) {
-    AppConfig.debugPrint('BackendApiService.getPresenceBatch failed: $e');
+    AppConfig.debugPrint(
+        'BackendApiService.getPresenceBatch failed: ${e.runtimeType}');
     return {'success': false, 'error': e.toString()};
   }
 }
@@ -207,7 +211,8 @@ Future<Map<String, dynamic>> _backendApiRecordPresenceVisitImpl(
       'body': response.body,
     };
   } catch (e) {
-    AppConfig.debugPrint('BackendApiService.recordPresenceVisit failed: $e');
+    AppConfig.debugPrint(
+        'BackendApiService.recordPresenceVisit failed: ${e.runtimeType}');
     return {'success': false, 'error': e.toString()};
   }
 }
@@ -237,7 +242,8 @@ Future<Map<String, dynamic>> _backendApiPingPresenceImpl(
       'body': response.body,
     };
   } catch (e) {
-    AppConfig.debugPrint('BackendApiService.pingPresence failed: $e');
+    AppConfig.debugPrint(
+        'BackendApiService.pingPresence failed: ${e.runtimeType}');
     return {'success': false, 'error': e.toString()};
   }
 }
@@ -287,7 +293,8 @@ Future<Map<String, dynamic>?> _backendApiFindProfileByUsernameImpl(
       return profiles.first as Map<String, dynamic>;
     }
   } catch (e) {
-    AppConfig.debugPrint('BackendApiService.findProfileByUsername failed: $e');
+    AppConfig.debugPrint(
+        'BackendApiService.findProfileByUsername failed: ${e.runtimeType}');
   }
   return null;
 }
@@ -302,7 +309,10 @@ Future<Map<String, dynamic>> _backendApiSaveProfileImpl(
   final walletAddress =
       (profileData['walletAddress'] ?? profileData['wallet_address'])
           ?.toString();
+  final owner = AuthAttempt.active;
+  owner?.check();
   await service._ensureAuthBeforeWrite(walletAddress: walletAddress);
+  owner?.check();
 
   // Waiting for the next attempt takes time: the profile stays this account's.
   final writerToken = service._authToken;
@@ -310,6 +320,7 @@ Future<Map<String, dynamic>> _backendApiSaveProfileImpl(
   const int maxRetries = 3;
   int attempt = 0;
   while (true) {
+    owner?.check();
     service._throwIfWriterChanged(writerToken);
     attempt++;
     try {
@@ -327,9 +338,27 @@ Future<Map<String, dynamic>> _backendApiSaveProfileImpl(
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         // Some legacy backends used to return a token. Keep support.
-        if (data['token'] is String && (data['token'] as String).isNotEmpty) {
-          await service.setAuthToken(data['token'] as String,
-              expectedEpoch: sessionEpoch);
+        owner?.check();
+        if (data['token'] is String &&
+            (data['token'] as String).isNotEmpty &&
+            data['token'] != service.getAuthToken()) {
+          final replacement = data['token'] as String;
+          final bound = service.browserSessionBearerActive;
+          if (owner != null &&
+              (owner.account.isEmpty ||
+                  service._tokenAccountId(replacement) != owner.account ||
+                  (bound &&
+                      !_browserSessionSameIdentity(
+                          service, service.getAuthToken()!, replacement)))) {
+            throw const DifferentAccountException();
+          }
+          final committed = await service._commitAuthSession(replacement,
+              expectedEpoch: sessionEpoch,
+              attempt: owner,
+              renewal: bound && owner != null);
+          if (bound && owner != null && committed == service.authSessionEpoch) {
+            service._browserBoundToken = replacement;
+          }
           AppConfig.debugPrint(
             'BackendApiService.saveProfile: token received and stored from profile creation',
           );
@@ -367,20 +396,23 @@ Future<Map<String, dynamic>> _backendApiSaveProfileImpl(
         body: response.body,
       );
     } catch (e) {
+      if (e is DifferentAccountException) rethrow;
       if (e is TimeoutException) {
-        AppConfig.debugPrint('BackendApiService.saveProfile timed out: $e');
+        AppConfig.debugPrint(
+            'BackendApiService.saveProfile timed out: ${e.runtimeType}');
         rethrow;
       }
       if (e is BackendApiRequestException &&
           (e.statusCode == 401 || e.statusCode == 403)) {
         rethrow;
       }
+      owner?.check();
       // Another account is signed in now: there is nothing left to repeat.
       service._throwIfWriterChanged(writerToken);
       // If we've exhausted retries, rethrow
       if (attempt >= maxRetries) {
         AppConfig.debugPrint(
-          'BackendApiService.saveProfile failed (final): $e',
+          'BackendApiService.saveProfile failed (final): ${e.runtimeType}',
         );
         rethrow;
       }
@@ -388,7 +420,7 @@ Future<Map<String, dynamic>> _backendApiSaveProfileImpl(
       // If this was a transient error, wait briefly and retry
       final backoff = 1 << (attempt - 1);
       AppConfig.debugPrint(
-        'BackendApiService.saveProfile transient error, retrying in $backoff seconds: $e',
+        'BackendApiService.saveProfile transient error, retrying in $backoff seconds: ${e.runtimeType}',
       );
       await Future.delayed(Duration(seconds: backoff));
     }
@@ -424,7 +456,8 @@ Future<List<Map<String, dynamic>>> _backendApiListArtistsImpl(
       throw Exception('Failed to list artists: ${response.statusCode}');
     }
   } catch (e) {
-    AppConfig.debugPrint('BackendApiService.listArtists failed: $e');
+    AppConfig.debugPrint(
+        'BackendApiService.listArtists failed: ${e.runtimeType}');
     rethrow;
   }
 }

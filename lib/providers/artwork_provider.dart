@@ -74,8 +74,8 @@ class ArtworkProvider extends ChangeNotifier {
   int _accountEpoch = 0;
   static const Duration _artworksFreshWindow = Duration(seconds: 60);
 
-  // Device view history. AccountIdentity purges it on every identity change.
-  static const String _viewHistoryPrefsKey = 'artwork_view_history_v1';
+  // Invalidate pending history operations on account changes and guest exit.
+  int _historyGeneration = 0;
   final List<ViewHistoryEntry> _viewHistory = <ViewHistoryEntry>[];
   bool _historyLoaded = false;
   bool _historyUnreadable = false;
@@ -97,6 +97,7 @@ class ArtworkProvider extends ChangeNotifier {
   /// What a visitor is still reading answers for a visitor: an account that
   /// signs in meanwhile asks for itself instead of joining that reading.
   void _handleSessionStart() {
+    _resetHistory();
     _inFlightArtworkFetches.clear();
     _inFlightArtworkDetailRefreshes.clear();
   }
@@ -246,9 +247,7 @@ class ArtworkProvider extends ChangeNotifier {
     _spatialHistoryLoads.clear();
     _spatialHistoryErrors.clear();
 
-    _viewHistory.clear();
-    _historyLoaded = false;
-    _historyUnreadable = false;
+    _resetHistory();
 
     _comments.clear();
     _commentLoadErrors.clear();
@@ -1333,17 +1332,23 @@ class ArtworkProvider extends ChangeNotifier {
     try {
       final artwork = getArtworkById(artworkId);
       if (artwork != null) {
+        final epoch = _accountEpoch;
+        final key = AccountIdentity.viewHistoryKey;
+        bool current() =>
+            epoch == _accountEpoch && key == AccountIdentity.viewHistoryKey;
         final updatedArtwork = artwork.copyWith(
           viewsCount: artwork.reportedViewsCount == null
               ? null
               : artwork.viewsCount + 1,
         );
         addOrUpdateArtwork(updatedArtwork);
+        if (!current()) return;
         await _recordViewHistory(updatedArtwork);
+        if (!current()) return;
 
         // Sync with backend and reconcile server count (deduplicates per day for authed users).
         final serverViews = await _backendApi.recordArtworkView(artworkId);
-        if (serverViews != null) {
+        if (current() && serverViews != null) {
           final latest = getArtworkById(artworkId);
           if (latest != null && latest.reportedViewsCount != serverViews) {
             addOrUpdateArtwork(latest.copyWith(viewsCount: serverViews));
@@ -1353,7 +1358,8 @@ class ArtworkProvider extends ChangeNotifier {
     } catch (e) {
       // Silent fail for view counting
       if (kDebugMode) {
-        debugPrint('ArtworkProvider: incrementViewCount failed: $e');
+        debugPrint(
+            'ArtworkProvider: incrementViewCount failed: ${e.runtimeType}');
       }
     }
   }
@@ -1812,14 +1818,23 @@ class ArtworkProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _resetHistory() {
+    _historyGeneration++;
+    _viewHistory.clear();
+    _historyLoaded = false;
+    _historyUnreadable = false;
+    _retentionAppliedFor = null;
+  }
+
   Future<void> ensureHistoryLoaded() async {
     if (_historyLoaded) return;
+    final generation = _historyGeneration;
+    final key = AccountIdentity.viewHistoryKey;
     try {
-      final epoch = _accountEpoch;
       final prefs = await SharedPreferences.getInstance();
       // History read for an account that has since changed is not loaded.
-      if (epoch != _accountEpoch) return;
-      final raw = prefs.getStringList(_viewHistoryPrefsKey) ?? <String>[];
+      if (generation != _historyGeneration) return;
+      final raw = prefs.getStringList(key) ?? <String>[];
       _historyUnreadable = false;
       _viewHistory
         ..clear()
@@ -1840,6 +1855,7 @@ class ArtworkProvider extends ChangeNotifier {
       _historyLoaded = true;
       notifyListeners();
     } catch (e) {
+      if (generation != _historyGeneration) return;
       if (kDebugMode) {
         debugPrint('ArtworkProvider: ensureHistoryLoaded error: $e');
       }
@@ -1866,19 +1882,19 @@ class ArtworkProvider extends ChangeNotifier {
 
   /// Removes what was opened before [cutoff] from this device's history.
   Future<void> pruneViewHistoryOlderThan(DateTime cutoff) async {
-    final epoch = _accountEpoch;
+    final generation = _historyGeneration;
+    final key = AccountIdentity.viewHistoryKey;
     await ensureHistoryLoaded();
-    // The history of another account is never pruned by this cutoff.
-    if (epoch != _accountEpoch) return;
+    if (generation != _historyGeneration) return;
     final before = _viewHistory.length;
     _viewHistory.removeWhere((entry) => entry.viewedAt.isBefore(cutoff));
     if (_viewHistory.length == before) return;
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (epoch != _accountEpoch) return;
+      if (generation != _historyGeneration) return;
       await prefs.setStringList(
-        _viewHistoryPrefsKey,
+        key,
         _viewHistory.map((e) => jsonEncode(e.toJson())).toList(),
       );
     } catch (_) {}
@@ -1895,19 +1911,23 @@ class ArtworkProvider extends ChangeNotifier {
   }
 
   Future<void> clearViewHistory() async {
+    final generation = _historyGeneration;
+    final key = AccountIdentity.viewHistoryKey;
     await ensureHistoryLoaded();
+    if (generation != _historyGeneration) return;
     _viewHistory.clear();
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_viewHistoryPrefsKey);
+      if (generation == _historyGeneration) await prefs.remove(key);
     } catch (_) {}
   }
 
   Future<void> _recordViewHistory(Artwork artwork) async {
-    final epoch = _accountEpoch;
+    final generation = _historyGeneration;
+    final key = AccountIdentity.viewHistoryKey;
     await ensureHistoryLoaded();
-    if (epoch != _accountEpoch || _historyUnreadable) return;
+    if (generation != _historyGeneration || _historyUnreadable) return;
     _viewHistory.removeWhere((entry) => entry.artworkId == artwork.id);
     _viewHistory.insert(
       0,
@@ -1923,15 +1943,14 @@ class ArtworkProvider extends ChangeNotifier {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      // A write from before an account change would put the previous
-      // account's history back on the device.
-      if (epoch != _accountEpoch) return;
+      if (generation != _historyGeneration) return;
       await prefs.setStringList(
-        _viewHistoryPrefsKey,
+        key,
         _viewHistory.map((e) => jsonEncode(e.toJson())).toList(),
       );
     } catch (_) {}
 
+    if (generation != _historyGeneration) return;
     try {
       await UserActionLogger.logArtworkView(
         artworkId: artwork.id,

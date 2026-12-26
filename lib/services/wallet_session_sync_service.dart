@@ -191,6 +191,7 @@ class WalletSessionSyncService {
               loadData: true,
               syncBackend: false,
               expectedAuthEpoch: expectedAuthEpoch,
+              sessionStillValid: isSessionCurrent,
               expectedAccountKey: expectedAccountKey,
             )
             .timeout(_walletBindTimeout)),
@@ -224,8 +225,9 @@ class WalletSessionSyncService {
     if (!sessionIsCurrent()) return;
     await _runNonFatal(
       'chat wallet bind',
-      () => AuthAttempt.announce(
-          () => chatProvider.setCurrentWallet(normalizedWallet)),
+      () => AuthAttempt.announce(() => chatProvider.setCurrentWallet(
+          normalizedWallet,
+          shouldContinue: isSessionCurrent)),
     );
   }
 }

@@ -20,6 +20,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
+import 'package:art_kubus/services/browser_session/browser_session_api.dart';
+import 'package:art_kubus/services/browser_session/browser_session_controller.dart';
+import 'package:art_kubus/services/browser_session/browser_session_lock.dart';
+
+import '../auth/browser_session_backend_test.dart' show ScriptedSessionApi;
 import '../support/account_session_fixture.dart';
 
 const String kWallet = 'walletlinkedtestaddress0000000000001';
@@ -275,6 +280,99 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService.authSessionMutationMaxWait = const Duration(seconds: 2);
   });
+
+  for (final refusal in [
+    BrowserSessionOutcome.rateLimited,
+    BrowserSessionOutcome.unavailable,
+    null,
+  ]) {
+    test('one browser bind across renewal ($refusal)', () async {
+      final api = BackendApiService();
+      final cookie = ScriptedSessionApi();
+      String bearer(String nonce, {bool expired = false, bool linked = false}) {
+        final claims = {
+          'id': kUserId,
+          'bsid': 'test-family',
+          'nonce': nonce,
+          'exp': expired ? 1000 : 2100000000,
+          if (linked) 'walletAddress': kWallet,
+        };
+        return 'e30.${base64Url.encode(utf8.encode(jsonEncode(claims))).replaceAll('=', '')}.test';
+      }
+
+      final initial = bearer('initial', expired: refusal == null);
+      final renewed = bearer('renewed');
+      final linked = bearer('linked', linked: true);
+      final proof = AccountSessionFixture.jwt(accountId: kUserId);
+      BrowserSessionResult restored(String token) =>
+          BrowserSessionResult.success({
+            'data': {'token': token}
+          });
+      cookie.restoreScript = () => restored(initial);
+      api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+      api.debugSetBrowserSessionForTesting(
+          BrowserSessionController(
+              api: cookie, lock: InProcessBrowserSessionLock()),
+          isWeb: () => true);
+      addTearDown(() => api.debugSetBrowserSessionForTesting(null));
+      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      expect(api.browserSessionBearerActive, isTrue);
+      var binds = 0;
+      var signatures = 0;
+      api.setHttpClient(MockClient((request) async {
+        final isBind = request.url.path.endsWith('/bind-wallet');
+        if (isBind) {
+          binds++;
+          expect(request.headers['Authorization'],
+              'Bearer ${refusal == null ? renewed : proof}');
+        }
+        final token = !isBind
+            ? proof
+            : refusal == null
+                ? linked
+                : AccountSessionFixture.jwt(
+                    accountId: kUserId, wallet: kWallet);
+        return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {'token': token}
+            }),
+            200);
+      }));
+      Future<AccountWalletLinkResult> link() => AccountWalletLinkService(
+            signWalletChallenge: (_) async {
+              signatures++;
+              return 'made-up-signature';
+            },
+            fetchMyProfile: () async => _accountAProfileResponse(),
+          ).linkWalletToCurrentAccount(
+            walletAddress: kWallet,
+            expectedUserId: kUserId,
+            originalAuthToken: initial,
+          );
+      if (refusal != null) {
+        final attempt = AuthAttempt();
+        await attempt.confirm(() => api.loginWithEmail(
+            email: 'account@example.test', password: 'made-up-password'));
+        expect(attempt.hasProof, isTrue);
+        cookie.restoreScript = () => BrowserSessionResult.failure(refusal);
+        await expectLater(attempt.retry(link),
+            throwsA(isA<AccountWalletLinkVerificationException>()));
+        expect(AccountWalletLinkService.walletToCheck(kUserId), kWallet);
+        cookie.restoreScript = () => restored(linked);
+      } else {
+        cookie.restoreScript = () => restored(renewed);
+      }
+      expect((await link()).walletAddress, kWallet);
+      expect(api.getAuthToken(), linked);
+      expect(api.browserSessionBearerActive, isTrue);
+      expect(api.getCurrentAuthWalletAddress(), kWallet);
+      expect(AccountWalletLinkService.walletToCheck(kUserId), isNull);
+      expect(binds, 1);
+      expect(signatures, 1);
+      expect(cookie.logoutCalls, 0);
+    });
+  }
 
   test('a real accepted bind keeps its credential across a failed profile read',
       () async {
