@@ -27,7 +27,6 @@ import '../../widgets/common/keyboard_inset_padding.dart';
 import '../../widgets/common/kubus_flat_link.dart';
 import '../../widgets/common/kubus_flat_tap.dart';
 import '../../widgets/common/kubus_cached_image.dart';
-import '../../widgets/common/kubus_pressable.dart';
 import '../../widgets/empty_state_card.dart';
 import '../../widgets/achievement/badge_unlock.dart';
 import '../../widgets/forms/kubus_form.dart'
@@ -39,6 +38,7 @@ import '../../services/pending_action_executor.dart';
 import '../../widgets/community/community_post_card.dart';
 import '../../widgets/community/community_post_options_sheet.dart';
 import '../../widgets/community/community_search_institution_tile.dart';
+import '../../widgets/community/community_search_row.dart';
 import '../../widgets/community/community_subject_picker.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_mode_provider.dart';

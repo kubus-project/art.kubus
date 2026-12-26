@@ -67,7 +67,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           rawCount is num ? rawCount : num.tryParse(rawCount.toString()) ?? 0;
       final isCustom = result['isCustom'] == true;
 
-      return _buildFlatSearchResultRow(
+      return CommunitySearchRow(
         label: '#$tag',
         title: KubusFamilyBrandText('#$tag', style: type.rowTitle),
         subtitle: isCustom
@@ -85,7 +85,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         fallbackLabel: AppLocalizations.of(context)!.commonUnknownArtist,
       );
 
-      return _buildFlatSearchResultRow(
+      return CommunitySearchRow(
         label: [
           identity.label,
           if (identity.username != null) identity.username
@@ -113,8 +113,8 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           ? null
           : MediaUrlResolver.resolveDisplayUrl(image.toString());
 
-      return _buildFlatSearchResultRow(
-        label: [title.toString(), artist.toString()].join(', '),
+      return CommunitySearchRow(
+        label: title.toString(),
         title: KubusFamilyBrandText(
           title.toString(),
           style: type.rowTitle,
@@ -149,7 +149,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           AppLocalizations.of(context)!.communitySearchFallbackScreen;
       final icon = result['icon'] as IconData? ?? Icons.open_in_new;
 
-      return _buildFlatSearchResultRow(
+      return CommunitySearchRow(
         label: name.toString(),
         title: KubusFamilyBrandText(
           name.toString(),
@@ -176,8 +176,8 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           ? content.trim()
           : AppLocalizations.of(context)!.communityViewPostButton;
 
-      return _buildFlatSearchResultRow(
-        label: '$author, $snippet',
+      return CommunitySearchRow(
+        label: snippet,
         title: KubusFamilyBrandText(
           snippet,
           style: type.rowTitle,
@@ -194,63 +194,10 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     }
 
     // Default tile
-    return _buildFlatSearchResultRow(
+    return CommunitySearchRow(
       label: result.toString(),
       title: KubusFamilyBrandText(result.toString(), style: type.rowTitle),
       onTap: onTap,
-    );
-  }
-
-  Widget _buildFlatSearchResultRow({
-    required String label,
-    required Widget title,
-    String? subtitle,
-    Widget? leading,
-    Widget? trailing,
-    required VoidCallback onTap,
-  }) {
-    final type = KubusFamilyType.of(context);
-    final colors = KubusFamilyColors.of(context);
-    return KubusPressable(
-      label: label,
-      onPressed: onTap,
-      focusGap: 0,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: KubusSpace.s55),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
-          child: Row(
-            children: [
-              if (leading != null) ...[
-                SizedBox.square(dimension: KubusSpace.s55, child: leading),
-                const SizedBox(width: KubusSpace.s13),
-              ],
-              Expanded(
-                child: subtitle == null
-                    ? title
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          title,
-                          const SizedBox(height: KubusSpace.s8),
-                          KubusFamilyBrandText(
-                            subtitle,
-                            style: type.small.copyWith(color: colors.secondary),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-              ),
-              if (trailing != null) ...[
-                const SizedBox(width: KubusSpace.s13),
-                trailing,
-              ],
-            ],
-          ),
-        ),
-      ),
     );
   }
 
