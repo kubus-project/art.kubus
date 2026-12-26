@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
@@ -190,6 +191,94 @@ void main() {
           expect(outputMarker.b, sourceMarker.b);
         }
       }
+    });
+
+    test('a photograph wider than the saved cover keeps all that was shown',
+        () async {
+      // Red fades in from left to right, green from top to bottom.
+      const width = 3840, height = 2160;
+      final photo = image_lib.Image(width: width, height: height);
+      for (final pixel in photo) {
+        pixel
+          ..r = pixel.x * 255 ~/ (width - 1)
+          ..g = pixel.y * 255 ~/ (height - 1)
+          ..b = 0;
+      }
+      final bytes = Uint8List.fromList(image_lib.encodePng(photo, level: 1));
+      for (final zoom in const [1.0, 1.5]) {
+        final prepared = await ProfileCoverImageProcessor.inspect(bytes: bytes);
+        final initial = ProfileCoverPlacement.initial(prepared.sourceSize);
+        final placement = ProfileCoverPlacement(
+          zoom: zoom,
+          focus: initial.focus,
+        );
+        final shown = ProfileOpeningGeometry.desktop(
+          width: 1440,
+          coverRatio: width / height,
+        ).sourceCrop(
+          source: prepared.sourceSize,
+          zoom: placement.zoom,
+          focus: placement.focus,
+        );
+        final result = await ProfileCoverImageProcessor.crop(
+          bytes: bytes,
+          fileName: 'large.png',
+          sourceSize: prepared.sourceSize,
+          placement: placement,
+        );
+        final saved = image_lib.decodeImage(result.bytes)!;
+        expect(saved.width, 1920);
+        expect(saved.width / saved.height, closeTo(result.masterRatio, 0.002));
+        final first = saved.getPixel(0, 0);
+        final last = saved.getPixel(saved.width - 1, saved.height - 1);
+        expect(first.r, closeTo(shown.left * 255 / width, 2));
+        expect(first.g, closeTo(shown.top * 255 / height, 2));
+        expect(last.r, closeTo(shown.right * 255 / width, 2));
+        expect(last.g, closeTo(shown.bottom * 255 / height, 2));
+      }
+    });
+
+    test('a photograph stays a JPEG, a see-through picture a PNG', () async {
+      Future<ProfileCoverCropResult> saved(Uint8List bytes, String name) async {
+        final prepared = await ProfileCoverImageProcessor.inspect(bytes: bytes);
+        return ProfileCoverImageProcessor.crop(
+          bytes: prepared.previewBytes,
+          fileName: name,
+          sourceSize: prepared.sourceSize,
+          placement: ProfileCoverPlacement.initial(prepared.sourceSize),
+        );
+      }
+
+      final photo = image_lib.Image(width: 192, height: 108)
+        ..clear(image_lib.ColorRgb8(30, 80, 120));
+      final jpeg = await saved(
+        Uint8List.fromList(image_lib.encodeJpg(photo)),
+        'photo.jpg',
+      );
+      expect(jpeg.fileName, 'photo-cover.jpg');
+      expect(jpeg.bytes.take(3), [0xff, 0xd8, 0xff]);
+
+      final glass = image_lib.Image(width: 192, height: 108, numChannels: 4)
+        ..clear(image_lib.ColorRgba8(30, 80, 120, 90));
+      final png = await saved(
+        Uint8List.fromList(image_lib.encodePng(glass)),
+        'glass',
+      );
+      expect(png.fileName, 'glass-cover.png');
+    });
+
+    test('measures pictures with a call the browser has too', () {
+      // On the web ImageDescriptor throws when it is asked for its width, so
+      // every chosen cover "did not load" there while these tests passed.
+      final users = Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((file) => file.path.endsWith('.dart'))
+          .where((file) => RegExp(r'ImageDescriptor\s*\.\s*encoded')
+              .hasMatch(file.readAsStringSync()))
+          .map((file) => file.path)
+          .toList();
+      expect(users, isEmpty);
     });
 
     test('applies EXIF orientation before measuring and cropping', () async {
