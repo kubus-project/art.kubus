@@ -64,11 +64,15 @@ class HomeLink extends StatelessWidget {
       this.icon,
       this.start = false,
       this.destructive = false,
+      this.fullWidth = false,
+      this.minimumHeight = 44,
       this.semanticLabel});
   final KubusGlyph? icon;
 
   /// A link whose action removes something.
   final bool destructive;
+  final bool fullWidth;
+  final double minimumHeight;
   final String label;
   final VoidCallback press;
   final bool ink;
@@ -90,7 +94,7 @@ class HomeLink extends StatelessWidget {
         // With an icon the target is 44 px wide with the icon and its gap, so
         // a short word is not pushed away from its icon.
         constraints: BoxConstraints(
-            minHeight: 44,
+            minHeight: minimumHeight,
             minWidth: icon == null ? 44 : 44 - 20 - KubusSpace.s8),
         child: Align(
             widthFactor: 1,
@@ -121,6 +125,7 @@ class HomeLink extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
               child: child));
     }
+    if (fullWidth) child = SizedBox(width: double.infinity, child: child);
     return KubusPressable(
         label: semanticLabel ?? label, onPressed: press, child: child);
   }

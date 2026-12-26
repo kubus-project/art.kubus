@@ -1,5 +1,7 @@
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/providers/config_provider.dart';
+import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/features/analytics/analytics_presets.dart';
 import 'package:art_kubus/features/analytics/unified_analytics_screen.dart';
 import 'package:art_kubus/features/analytics/widgets/analytics_header.dart';
@@ -12,6 +14,7 @@ import 'package:art_kubus/providers/analytics_filters_provider.dart';
 import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/home_screen.dart';
+import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,6 +33,34 @@ class _RecordingNavigatorObserver extends NavigatorObserver {
 }
 
 void main() {
+  testWidgets('disabled profile figures use the shared empty state',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final stats = _AnalyticsBuildAvailable();
+    final config = _AnalyticsOff();
+    addTearDown(stats.dispose);
+    addTearDown(config.dispose);
+    await pumpProductSurface(
+      tester,
+      child: const AdvancedAnalyticsScreen(
+        statType: 'views',
+        walletAddress: 'profile-owner',
+        initialContext: AnalyticsExperienceContext.profile,
+      ),
+      extraProviders: [
+        ChangeNotifierProvider<StatsProvider>.value(value: stats),
+        ChangeNotifierProvider<ConfigProvider>.value(value: config),
+      ],
+    );
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(AdvancedAnalyticsScreen)),
+    )!;
+    expect(find.byType(KubusEmptyState), findsOneWidget);
+    expect(find.text(l10n.analyticsProfileDisabledMessage), findsOneWidget);
+    expect(find.text(l10n.analyticsBlockedOpenSettings), findsOneWidget);
+  });
+
   testWidgets('analytics back pops the desktop shell screen first', (
     tester,
   ) async {
@@ -398,4 +429,14 @@ void main() {
     await tester.tap(back);
     expect(backCalls, 1);
   });
+}
+
+class _AnalyticsBuildAvailable extends StatsProvider {
+  @override
+  bool get analyticsBuildAvailable => true;
+}
+
+class _AnalyticsOff extends ConfigProvider {
+  @override
+  bool get enableAnalytics => false;
 }

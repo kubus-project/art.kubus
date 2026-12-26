@@ -34,6 +34,7 @@ import 'widgets/analytics_shell_scaffold.dart';
 import 'widgets/analytics_state_widgets.dart';
 import 'widgets/analytics_trend_panel.dart';
 import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/common/kubus_empty_state.dart';
 import 'analytics_export.dart';
 
 @visibleForTesting
@@ -129,6 +130,7 @@ class UnifiedAnalyticsScreen extends StatefulWidget {
     this.entityId,
     this.initialMetricId,
     this.availablePresetKinds,
+    this.profileFigures = false,
     this.embedded = false,
   });
 
@@ -136,6 +138,7 @@ class UnifiedAnalyticsScreen extends StatefulWidget {
   final String? entityId;
   final String? initialMetricId;
   final List<AnalyticsPresetKind>? availablePresetKinds;
+  final bool profileFigures;
   final bool embedded;
 
   @override
@@ -221,6 +224,18 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     if (!capabilities.canView) {
       final reason =
           capabilities.blockedReason ?? AnalyticsBlockedReason.privateOnly;
+      void openSettings() {
+        final shellScope = DesktopShellScope.of(context);
+        if (shellScope != null) {
+          shellScope.pushScreen(
+            const DesktopSettingsScreen(embeddedInShell: true),
+          );
+          return;
+        }
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const SettingsScreen()),
+        );
+      }
       final permissionState = AnalyticsPermissionState(
         title: AnalyticsBlockedCopy.title(l10n, reason),
         description: AnalyticsBlockedCopy.description(l10n, reason),
@@ -229,20 +244,19 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
                 ? l10n.analyticsBlockedOpenSettings
                 : null,
         onAction: reason == AnalyticsBlockedReason.analyticsDisabledByPreference
-            ? () {
-                final shellScope = DesktopShellScope.of(context);
-                if (shellScope != null) {
-                  shellScope.pushScreen(
-                    const DesktopSettingsScreen(embeddedInShell: true),
-                  );
-                  return;
-                }
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                );
-              }
+            ? openSettings
             : null,
       );
+      if (widget.profileFigures &&
+          reason == AnalyticsBlockedReason.analyticsDisabledByPreference) {
+        final figures = KubusEmptyState(
+          message: l10n.analyticsProfileDisabledMessage,
+          actionLabel: l10n.analyticsBlockedOpenSettings,
+          onAction: openSettings,
+        );
+        if (widget.embedded) return figures;
+        return _standaloneStatePage(figures);
+      }
       if (widget.embedded) return permissionState;
       return _standaloneStatePage(permissionState);
     }
