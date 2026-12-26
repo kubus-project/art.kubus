@@ -155,7 +155,6 @@ void main() {
     final pending = Completer<CommunityPost>();
     interactions.run = (_, __) => pending.future;
     await _open(tester, interactions);
-    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
 
     await tester.tap(_repostButton());
     await tester.pump();

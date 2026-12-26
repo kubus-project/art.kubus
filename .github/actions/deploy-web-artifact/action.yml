@@ -191,7 +191,7 @@ runs:
           fi
           if [ "$attempt" -lt 6 ]; then sleep "$((attempt * 10))"; fi
         done
-        echo 'SSH deployment endpoint remained unreachable. No remote files were changed.' >&2
+        echo 'SSH deployment endpoint remained unreachable; no remote files were changed.' >&2
         echo 'Jobs in Amazon regions us-east-1 and us-west-2 could not reach this host (3 of 3 failed). Rerun the failed job to get another runner (6 of 6 worked from Azure).' >&2
         exit 1
 

@@ -1423,7 +1423,12 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       );
     }
 
-    if (destination.kind != AppDestination.ordinary) {
+    // The return from sign-in names the section and the request in its
+    // arguments, and only the named route gives an interrupted text back.
+    final resumesSupport = destination.kind == AppDestination.help &&
+        settings.arguments is Map &&
+        _namedRoutes.containsKey(uri.path);
+    if (destination.kind != AppDestination.ordinary && !resumesSupport) {
       return MaterialPageRoute(
         builder: (context) =>
             ActivityNavigation.screenFor(context, destination)!,

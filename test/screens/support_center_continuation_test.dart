@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/main.dart' show ArtKubus;
 import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
@@ -117,24 +119,10 @@ Widget _app({
       routes: <String, WidgetBuilder>{
         '/sign-in': (_) => _FakeSignIn(pending: pending),
       },
-      // Same mapping as main.dart's '/support' route.
-      onGenerateRoute: (settings) {
-        if (settings.name != '/support') return null;
-        final args = settings.arguments;
-        final map = args is Map ? args : const <Object?, Object?>{};
-        final section =
-            SupportSection.values.asNameMap()[map['section']?.toString()] ??
-                SupportSection.faq;
-        final ticketId = map['ticketId']?.toString();
-        return MaterialPageRoute<void>(
-          settings: settings,
-          builder: (_) => SupportCenterScreen(
-            initialSection: section,
-            resumeInterrupted: true,
-            resumeTicketId: ticketId,
-          ),
-        );
-      },
+      // The app's own route table, so a change there is noticed here.
+      onGenerateRoute: (settings) => settings.name == '/support'
+          ? ArtKubus.buildRouteForTesting(settings)
+          : null,
       home: home,
     ),
   );
@@ -263,6 +251,37 @@ void main() {
     expect(body['subject'], 'Login help');
     expect(body['message'], 'I cannot sign in on Android.');
     expect(body['kind'], 'support');
+  });
+
+  testWidgets('going back in the browser shows the part the address names',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    fakeBackend((request) async => _ok(const <Object?>[]));
+    await tester.pumpWidget(_app(
+      navKey: GlobalKey<NavigatorState>(),
+      support: SupportCenterProvider(supportEnabled: true),
+      pending: PendingActionProvider(),
+      artworks: ArtworkProvider(),
+      saved: SavedItemsProvider(),
+      home: const SupportCenterScreen(initialSection: SupportSection.contact),
+    ));
+    await settle(tester);
+    expect(field('Subject'), findsOneWidget);
+    final entry = PublicEntryNavigation.instance;
+    expect(entry.visiblePageAddress, '/support?section=contact');
+
+    expect(entry.restorePageAddress(Uri.parse('/support?section=bug')), isTrue);
+    await settle(tester);
+    expect(find.text('What happened?'), findsWidgets);
+    expect(entry.visiblePageAddress, '/support?section=bug');
+
+    expect(entry.restorePageAddress(Uri.parse('/support')), isTrue);
+    await settle(tester);
+    expect(field('Subject'), findsNothing);
+    expect(entry.visiblePageAddress, '/support');
+    expect(entry.restorePageAddress(Uri.parse('/saved')), isFalse);
   });
 
   testWidgets('an ordinary open never restores a draft the gate interrupted',

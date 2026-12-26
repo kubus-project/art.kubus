@@ -11,6 +11,10 @@ mixin KubusPageAddress<T extends StatefulWidget> on State<T> {
   /// The path that opens this page.
   String get pageAddress;
 
+  /// Shows [uri] on this page when the browser goes to it, and answers whether
+  /// the page did. A page whose address names an open part overrides this.
+  bool showAddress(Uri uri) => uri.path == Uri.parse(pageAddress).path;
+
   Object? _claim;
   bool _onTop = true;
 
@@ -23,7 +27,7 @@ mixin KubusPageAddress<T extends StatefulWidget> on State<T> {
     _claim ??= PublicEntryNavigation.instance.claimPageAddress(
       context,
       address: () => _onTop ? pageAddress : null,
-      restore: (uri) => _onTop && uri.path == Uri.parse(pageAddress).path,
+      restore: (uri) => _onTop && showAddress(uri),
     );
     if (changed) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
