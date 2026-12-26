@@ -18,6 +18,7 @@ import '../../services/block_list_service.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_cached_image.dart';
+import '../common/kubus_flat_link.dart';
 import '../common/kubus_flat_tap.dart';
 import '../map/map_record_drawing.dart';
 
@@ -105,7 +106,7 @@ class _CloseByRowState extends State<CloseByRow> {
     final accountKey = AccountIdentity.accountKey;
     final reader = widget.readNearby ?? _readNearby;
     final blockedReader =
-        widget.readBlockedAuthors ?? BlockListService().loadBlockedWallets;
+        widget.readBlockedAuthors ?? BlockListService().readBlockedWallets;
     final artworkProvider = context.read<ArtworkProvider?>();
     setState(() {
       _failed = false;
@@ -209,15 +210,10 @@ class _CloseByRowState extends State<CloseByRow> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.commonDidNotLoad),
-          TextButton(
-            style: TextButton.styleFrom(
-              textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontSize: 15,
-                  ),
-            ),
+          Text(l10n.commonDidNotLoad, style: KubusFamilyType.of(context).small),
+          KubusFlatLink(
+            label: l10n.commonRetry,
             onPressed: () => unawaited(_read()),
-            child: Text(l10n.commonRetry),
           ),
         ],
       );
@@ -325,7 +321,7 @@ class _CloseByItemView extends StatelessWidget {
               artwork: artwork,
               marker: work.marker,
             ) ??
-            category;
+            mapCategoryLabel(l10n, category);
     final distance = CloseByRow.formatDistance(work.metres, l10n.localeName);
     final summary = <String>[
       if (categoryLabel.trim().isNotEmpty) categoryLabel.trim(),
