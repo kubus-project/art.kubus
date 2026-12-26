@@ -4,10 +4,11 @@ import 'dart:ui'
         Codec,
         Image,
         ImageByteFormat,
-        ImageDescriptor,
         ImmutableBuffer,
         Offset,
-        Size;
+        Size,
+        TargetImageSize,
+        instantiateImageCodecWithSize;
 
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as image_lib;
@@ -94,6 +95,7 @@ class ProfileCoverCropResult {
 abstract final class ProfileCoverImageProcessor {
   // The 1920 px output at 3x zoom needs 5760 source px; cap the raster at 4096.
   static const int maximumDecodeSide = 4096;
+  static const int maximumOutputWidth = 1920;
 
   static Future<ProfileCoverImageInfo> inspect({
     required Uint8List bytes,
@@ -145,30 +147,18 @@ abstract final class ProfileCoverImageProcessor {
 
 Future<_CoverDecodeResult> _decodeProfileCover(Uint8List bytes) async {
   final buffer = await ImmutableBuffer.fromUint8List(bytes);
-  ImageDescriptor? descriptor;
   Codec? codec;
   Image? firstFrame;
   try {
-    descriptor = await ImageDescriptor.encoded(buffer);
-    final encodedWidth = descriptor.width;
-    final encodedHeight = descriptor.height;
-    if (encodedWidth < 1 || encodedHeight < 1) {
-      throw const FormatException('Unsupported cover picture');
-    }
-
-    codec = await descriptor.instantiateCodec(
-      targetWidth: encodedWidth >= encodedHeight
-          ? math.min(
-              encodedWidth,
-              ProfileCoverImageProcessor.maximumDecodeSide,
-            )
-          : null,
-      targetHeight: encodedHeight > encodedWidth
-          ? math.min(
-              encodedHeight,
-              ProfileCoverImageProcessor.maximumDecodeSide,
-            )
-          : null,
+    // Not ImageDescriptor: the browser cannot tell its width and height.
+    codec = await instantiateImageCodecWithSize(
+      buffer,
+      getTargetSize: (width, height) {
+        const longest = ProfileCoverImageProcessor.maximumDecodeSide;
+        return width >= height
+            ? TargetImageSize(width: math.min(width, longest))
+            : TargetImageSize(height: math.min(height, longest));
+      },
     );
     final frame = await codec.getNextFrame();
     firstFrame = frame.image;
@@ -190,8 +180,6 @@ Future<_CoverDecodeResult> _decodeProfileCover(Uint8List bytes) async {
   } finally {
     firstFrame?.dispose();
     codec?.dispose();
-    descriptor?.dispose();
-    buffer.dispose();
   }
 }
 
@@ -212,7 +200,7 @@ _CoverCropResult _cropProfileCover(_CoverCropRequest request) {
     focus: Offset(request.focusX, request.focusY),
   );
 
-  var width = math.min(1920, sourceCrop.width.floor()).toInt();
+  var width = sourceCrop.width.floor();
   var height = (width / geometry.masterRatio).round();
   while (width > 1 && height > sourceCrop.height.floor()) {
     width--;
@@ -233,10 +221,11 @@ _CoverCropResult _cropProfileCover(_CoverCropRequest request) {
     width: width,
     height: height,
   );
-  if (cropped.width > 1920) {
+  // Everything that was shown is kept; only then does it get smaller.
+  if (cropped.width > ProfileCoverImageProcessor.maximumOutputWidth) {
     cropped = image_lib.copyResize(
       cropped,
-      width: 1920,
+      width: ProfileCoverImageProcessor.maximumOutputWidth,
       interpolation: image_lib.Interpolation.average,
     );
   }
@@ -245,7 +234,10 @@ _CoverCropResult _cropProfileCover(_CoverCropRequest request) {
   final keepPng = extension.endsWith('.png') ||
       extension.endsWith('.webp') ||
       extension.endsWith('.gif') ||
-      cropped.hasAlpha;
+      // The decoded picture always has the channel; a photograph never uses it
+      // and would be many times heavier as PNG.
+      (cropped.hasAlpha &&
+          cropped.any((pixel) => pixel.a < pixel.maxChannelValue));
   final outputBytes = keepPng
       ? Uint8List.fromList(image_lib.encodePng(cropped, level: 6))
       : Uint8List.fromList(image_lib.encodeJpg(cropped, quality: 92));

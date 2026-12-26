@@ -142,6 +142,16 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
                                   ? composerDraft.media.unuploadedCount
                                   : null,
                         ));
+              // The post that is being sent is the one that was on the page when
+              // it was sent, and the page closes with it: nothing can be added
+              // in between and be lost.
+              Widget stillWhileSending(Widget child) => IgnorePointer(
+                    ignoring: composerDraft.isSubmitting,
+                    child: ExcludeFocus(
+                      excluding: composerDraft.isSubmitting,
+                      child: child,
+                    ),
+                  );
               return KubusSendHold(
                 busy: composerDraft.isPosting,
                 builder: (context, held) => PopScope(
@@ -161,32 +171,34 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
                     backHeld: held,
                     onBack: () =>
                         unawaited(_closeComposer(pageContext, composerDraft)),
-                    underHighEnd: _buildComposerGroupSelector(
+                    underHighEnd: stillWhileSending(_buildComposerGroupSelector(
                       pageContext,
                       draft,
                       composerDraft,
                       setPageState,
-                    ),
+                    )),
                     contentGap: KubusSpace.s34,
                     slivers: [
                       // The page already holds its 21 px gutter.
                       SliverToBoxAdapter(
                         child: CommunityComposerFormBody(
-                          category: _buildComposerCategorySelector(
+                          category:
+                              stillWhileSending(_buildComposerCategorySelector(
                             pageContext,
                             draft,
                             composerDraft,
                             setPageState,
-                          ),
-                          textField: CommunityComposerTextField(
+                          )),
+                          textField:
+                              stillWhileSending(CommunityComposerTextField(
                             label: l10n.communityComposerTextLabel,
                             hint: l10n.communityComposerTextHint,
                             controller: composerDraft.bodyController,
                             counter: CommunityComposerCharacterCounter(
                               controller: composerDraft.bodyController,
                             ),
-                          ),
-                          attachments: Column(
+                          )),
+                          attachments: stillWhileSending(Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               CommunityComposerAddActions(
@@ -254,12 +266,12 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
                                 setPageState,
                               ),
                             ],
-                          ),
+                          )),
                           media: CommunityComposerMediaTray(
                             controller: composerDraft.media,
                             showFailure: false,
                           ),
-                          metadata: Column(
+                          metadata: stillWhileSending(Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               _buildChipEditor(
@@ -327,7 +339,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
                                 ),
                               ),
                             ],
-                          ),
+                          )),
                           failure: failure == null
                               ? null
                               : KubusProblemLine(
