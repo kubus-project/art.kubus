@@ -2604,7 +2604,6 @@ class _MapScreenState extends State<MapScreen>
         isAnchorAvailable: () => _tutorialMapKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialMapKey,
-          icon: Icons.map_outlined,
           title: l10n.mapTutorialStepMapTitle,
           body: l10n.mapTutorialStepMapBody,
           advanceOnTargetTap: false,
@@ -2615,7 +2614,6 @@ class _MapScreenState extends State<MapScreen>
         isAnchorAvailable: () => _tutorialMapKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialMapKey,
-          icon: Icons.place_outlined,
           title: l10n.mapTutorialStepMarkersTitle,
           body: l10n.mapTutorialStepMarkersBody,
           advanceOnTargetTap: false,
@@ -2627,7 +2625,6 @@ class _MapScreenState extends State<MapScreen>
             _tutorialAddMarkerButtonKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialAddMarkerButtonKey,
-          icon: Icons.add_location_alt,
           title: l10n.mapTutorialStepCreateMarkerTitle,
           body: l10n.mapTutorialStepCreateMarkerBody,
           advanceOnTargetTap: false,
@@ -2639,7 +2636,6 @@ class _MapScreenState extends State<MapScreen>
         isAnchorAvailable: () => _tutorialNearbyTitleKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialNearbyTitleKey,
-          icon: Icons.view_list,
           title: l10n.mapTutorialStepNearbyTitle,
           body: l10n.mapTutorialStepNearbyBody,
           advanceOnTargetTap: false,
@@ -2659,7 +2655,6 @@ class _MapScreenState extends State<MapScreen>
             _tutorialFilterButtonKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialFilterButtonKey,
-          icon: Icons.filter_alt_outlined,
           title: l10n.mapTutorialStepFiltersTitle,
           body: l10n.mapTutorialStepFiltersBody,
           advanceOnTargetTap: false,
@@ -2675,7 +2670,6 @@ class _MapScreenState extends State<MapScreen>
             _tutorialCenterButtonKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialCenterButtonKey,
-          icon: Icons.my_location,
           title: l10n.mapTutorialStepRecenterTitle,
           body: l10n.mapTutorialStepRecenterBody,
           advanceOnTargetTap: false,

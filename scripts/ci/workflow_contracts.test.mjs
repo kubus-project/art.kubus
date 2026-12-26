@@ -1,4 +1,5 @@
 import './web_start.test.mjs';
+import './flutter_quality_split.test.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
@@ -306,12 +307,12 @@ test('PR validation installs php-curl with the gateway runtime: the origin fetch
 
 test('PR validation runs store-profile tests with Web3 disabled', () => {
   const content = workflow('pr-validation.yml');
-  const start = content.indexOf('\n  flutter_quality:');
-  const end = content.indexOf('\n  map_browser_regression:', start);
-  assert.ok(start >= 0 && end > start, 'Flutter quality job exists');
+  const start = content.indexOf('\n  flutter_contracts:');
+  const end = content.indexOf('\n  flutter_motion:', start);
+  assert.ok(start >= 0 && end > start, 'Flutter contracts job exists');
   const flutter = content.slice(start, end);
   const stepStart = flutter.indexOf('- name: Store-profile tests in disabled profile');
-  assert.ok(stepStart >= 0, 'store-profile test step exists in flutter_quality');
+  assert.ok(stepStart >= 0, 'store-profile test step exists in flutter_contracts');
   const nextStep = flutter.indexOf('\n      - ', stepStart);
   const step = flutter.slice(stepStart, nextStep < 0 ? undefined : nextStep);
   assert.match(
@@ -482,7 +483,8 @@ test('PR validation keeps the PRODUCT motion acceptance gate', () => {
   const content = workflow('pr-validation.yml');
   assert.match(content, /product_motion_gallery_main\.dart/);
   assert.match(content, /scripts\/qa\/product_motion_acceptance\.mjs/);
-  assert.match(content, /for browser in chromium firefox/);
+  assert.match(content, /browser: \[chromium, firefox\]/);
+  assert.match(content, /QA_BROWSER: \$\{\{ matrix\.browser \}\}/);
   assert.match(content, /for reduced in 0 1/);
 });
 
@@ -1057,19 +1059,22 @@ test('PR validation workflow wires the tiers without weakening the required chec
     assert.match(job(name, next), /needs\.changes\.outputs\.tier == 'full'/, `${name} must be gated on the full tier`);
   }
   // The cheap real signals stay in the draft tier.
-  for (const [name, next] of [['guardrails', 'documentation'], ['documentation', 'flutter_quality'], ['backend_contract', 'android'], ['web_routing', 'required']]) {
+  for (const [name, next] of [['guardrails', 'documentation'], ['documentation', 'flutter_static'], ['backend_contract', 'android'], ['web_routing', 'required']]) {
     assert.doesNotMatch(job(name, next), /outputs\.tier/, `${name} must run in the draft tier`);
   }
-  const flutter = job('flutter_quality', 'map_browser_regression');
-  assert.doesNotMatch(flutter.slice(0, flutter.indexOf('steps:')), /outputs\.tier/);
+  // The Flutter check is split into parts; all but the motion acceptance run in the draft tier.
+  for (const [name, next] of [['flutter_static', 'flutter_tests'], ['flutter_tests', 'flutter_contracts'], ['flutter_contracts', 'flutter_motion']]) {
+    const part = job(name, next);
+    assert.doesNotMatch(part.slice(0, part.indexOf('steps:')), /outputs\.tier/, `${name} must run in the draft tier`);
+  }
+  const motion = job('flutter_motion', 'flutter_quality');
+  assert.match(motion.slice(0, motion.indexOf('steps:')), /needs\.changes\.outputs\.tier == 'full'/, 'motion acceptance must be full-tier only');
+  const flutter = job('flutter_static', 'map_browser_regression');
   assert.match(flutter, /flutter analyze --fatal-infos --fatal-warnings/);
-  assert.match(flutter, /flutter test --coverage; else flutter test/);
+  assert.match(flutter, /flutter test --coverage "\$\{files\[@\]\}"; else flutter test "\$\{files\[@\]\}"; fi/);
   // These tests skip without the switch, so a step in every tier has to run them with it.
   assert.match(flutter, /- name: Consented analytics contracts with analytics enabled\n(?:\s*#.*\n)*\s*run: flutter test --dart-define=ANALYTICS_APP_ENABLED=true test\/services\/attribution_actor_transition_test\.dart test\/services\/consented_attribution_contract_test\.dart/);
-  for (const step of [
-    'PRODUCT motion acceptance',
-    'Community feature flag contracts in both configurations',
-  ]) {
+  for (const step of ['Community feature flag contracts in both configurations']) {
     const at = flutter.indexOf(`- name: ${step}`);
     assert.ok(at > 0, `${step} step exists`);
     assert.match(flutter.slice(at, at + 220), /if:\s*\$\{\{ needs\.changes\.outputs\.tier == 'full' \}\}/, `${step} must be full-tier only`);

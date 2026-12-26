@@ -203,6 +203,28 @@ void main() {
     );
   });
 
+  test('direct utility addresses wait for shell initialization', () {
+    const destinations = <String, AppDestination>{
+      '/saved': AppDestination.saved,
+      '/achievements': AppDestination.achievement,
+      '/badges': AppDestination.achievement,
+      '/collab': AppDestination.invites,
+      '/invites': AppDestination.invites,
+      '/support': AppDestination.help,
+      '/help': AppDestination.help,
+      '/messages': AppDestination.messages,
+    };
+    for (final MapEntry(key: address, value: kind) in destinations.entries) {
+      final uri = Uri.parse(address);
+      expect(ShellRoutes.shouldWrapInitialUri(uri), isTrue, reason: address);
+      expect(
+        ShellRoutes.coldShellDestination(uri)?.kind,
+        kind,
+        reason: address,
+      );
+    }
+  });
+
   test('a localized shell address starts through the initializer too', () {
     // Without it the stored browser session was never asked for: a signed-in
     // person who opened /en/map was shown as a guest.
@@ -301,8 +323,7 @@ void main() {
       final updates = Uri.parse('/notifications');
       for (final uri in [conversation, updates]) {
         expect(ShellRoutes.shouldWrapInitialUri(uri), isTrue, reason: '$uri');
-        expect(
-            ShellRoutes.scheduleColdNotificationRoute(uri, opened.add), isTrue);
+        expect(ShellRoutes.scheduleColdShellRoute(uri, opened.add), isTrue);
       }
       // Nothing opens while providers are still hydrating.
       expect(opened, isEmpty);
@@ -325,8 +346,7 @@ void main() {
         Uri.parse('/messages?conversationId=conversation-42'),
         Uri.parse('/notifications'),
       ]) {
-        expect(
-            ShellRoutes.scheduleColdNotificationRoute(uri, opened.add), isTrue);
+        expect(ShellRoutes.scheduleColdShellRoute(uri, opened.add), isTrue);
       }
       // AppInitializer ended on a step the person must finish: no shell.
       AppStartupGate.markReady();
@@ -370,10 +390,8 @@ void main() {
         Uri.parse('/messages-other'),
         Uri.parse('/messages?conversationId=${'c' * 129}'),
       ]) {
-        expect(ShellRoutes.coldNotificationDestination(uri), isNull,
-            reason: '$uri');
-        expect(ShellRoutes.scheduleColdNotificationRoute(uri, opened.add),
-            isFalse);
+        expect(ShellRoutes.coldShellDestination(uri), isNull, reason: '$uri');
+        expect(ShellRoutes.scheduleColdShellRoute(uri, opened.add), isFalse);
       }
       AppStartupGate.markReady();
       expect(opened, isEmpty);
@@ -386,7 +404,7 @@ void main() {
       final wrapped =
           main.indexOf('if (ShellRoutes.shouldWrapInitialUri(uri))');
       final scheduled = main.indexOf(
-          'ShellRoutes.scheduleColdNotificationRoute( uri, _dispatchColdNotificationRoute)');
+          'ShellRoutes.scheduleColdShellRoute(uri, _dispatchColdShellRoute)');
       final initializer = main.indexOf(
           'AppInitializer( preferredShellRoute: ShellRoutes.shellRouteOf(uri), '
           'initialUri: uri)');
@@ -396,8 +414,7 @@ void main() {
     });
 
     test('a bare /messages cold load is also initialised first', () {
-      expect(
-          ShellRoutes.coldNotificationDestination(Uri.parse('/messages'))?.kind,
+      expect(ShellRoutes.coldShellDestination(Uri.parse('/messages'))?.kind,
           AppDestination.messages);
     });
   });
@@ -405,8 +422,8 @@ void main() {
   test('a prepared 3D view cold-loads through the initializer', () {
     final uri = Uri.parse('/prepared-scan/art-1');
     expect(ShellRoutes.shouldWrapInitialUri(uri), isTrue);
-    expect(ShellRoutes.coldNotificationDestination(uri)?.id, 'art-1');
-    expect(ShellRoutes.coldNotificationDestination(Uri.parse('/prepared-scan')),
-        isNull);
+    expect(ShellRoutes.coldShellDestination(uri)?.id, 'art-1');
+    expect(
+        ShellRoutes.coldShellDestination(Uri.parse('/prepared-scan')), isNull);
   });
 }

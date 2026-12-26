@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/page_address.dart';
 import '../../../config/config.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../providers/profile_provider.dart';
@@ -49,7 +50,11 @@ class AchievementsPage extends StatefulWidget
   State<AchievementsPage> createState() => _AchievementsPageState();
 }
 
-class _AchievementsPageState extends State<AchievementsPage> {
+class _AchievementsPageState extends State<AchievementsPage>
+    with KubusPageAddress<AchievementsPage> {
+  @override
+  String get pageAddress => '/achievements';
+
   String _account = AccountIdentity.accountKey;
   SharedPreferences? _store;
 

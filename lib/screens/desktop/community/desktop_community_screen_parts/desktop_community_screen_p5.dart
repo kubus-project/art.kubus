@@ -847,43 +847,37 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     return GestureDetector(
       onTap: _closeComposer,
       child: Container(
-        color: Colors.black.withValues(alpha: 0.5),
+        color: kubusBarrierColor(context),
+        padding: const EdgeInsets.all(KubusSpace.s21),
         child: Center(
           child: GestureDetector(
             onTap: () {},
             child: CommunityComposerSurface(
               width: 560,
-              maxHeight: 600,
-              backgroundColor: Theme.of(context).colorScheme.surface,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  blurRadius: 20,
-                ),
-              ],
+              maxHeight: 800,
               header: CommunityComposerHeaderBar(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
+                padding: const EdgeInsets.fromLTRB(
+                  KubusSpace.s34,
+                  KubusSpace.s21,
+                  KubusSpace.s21,
+                  0,
                 ),
-                borderColor: Theme.of(context)
-                    .colorScheme
-                    .outline
-                    .withValues(alpha: 0.1),
                 title: Text(
                   AppLocalizations.of(context)!.desktopCommunityCreatePostTitle,
-                  style: KubusTextStyles.sectionTitle.copyWith(
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
                 ),
-                leading: IconButton(
+                trailing: IconButton(
                   onPressed: _closeComposer,
                   color: Theme.of(context).colorScheme.onSurface,
                   icon: const KubusIcon(KubusGlyph.close, size: 24),
                   tooltip: AppLocalizations.of(context)!.commonClose,
                 ),
               ),
-              bodyPadding: const EdgeInsets.all(KubusSpacing.lg),
+              bodyPadding: const EdgeInsets.fromLTRB(
+                KubusSpace.s34,
+                KubusSpace.s21,
+                KubusSpace.s34,
+                KubusSpace.s34,
+              ),
               body: CommunityComposerFormBody(
                 category: _buildCategorySelector(),
                 target: _buildGroupAttachmentCard(hub),

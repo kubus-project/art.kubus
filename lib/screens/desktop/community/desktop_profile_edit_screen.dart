@@ -27,6 +27,7 @@ import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/forms/kubus_form.dart';
 import 'package:art_kubus/widgets/profile/profile_edit_form_body.dart';
 import 'package:art_kubus/widgets/profile/profile_edit_page.dart';
+import 'package:art_kubus/widgets/profile/profile_cover_field.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/profile/profile_edit_avatar_preview.dart';
 import 'package:art_kubus/screens/community/profile_cover_placement_screen.dart';
@@ -393,10 +394,18 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           coverPreview: ProfileEditCoverPreview(
             isBusy: _isUploadingCover,
             image: coverImage,
+            emptyField: ProfileCoverField(
+              cover: ProfileCover.owner(
+                _profileProvider?.currentUser,
+                isArtist: _isArtist,
+                isInstitution: _isInstitution,
+              ),
+            ),
           ),
           hasCover: hasCover,
           onPickCover: _pickCoverImage,
           isUploadingCover: _isUploadingCover,
+          showCoverFieldWhenEmpty: true,
           avatarBuilder: (diameter) => ProfileEditAvatarPreview(
             profile: _profileProvider?.currentUser,
             isInstitution: _isInstitution,

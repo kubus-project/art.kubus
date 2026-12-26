@@ -610,15 +610,18 @@ void main() {
           find.byWidgetPredicate(
               (w) => w is KubusIcon && w.glyph == KubusGlyph.settings),
           find.text('Very long name with many more words 0'),
-          find.byWidgetPredicate(
-              (w) => w is KubusIcon && w.glyph == KubusGlyph.refresh)
         ]) {
           await tester.ensureVisible(target);
           await tester.pump();
           await tester.tap(target);
           await tester.pumpAndSettle();
         }
-        expect(actions, ['mark', 'preferences', 'item', 'refresh']);
+        expect(actions, ['mark', 'preferences', 'item']);
+        // The list refreshes itself and by pulling; no lone icon for it.
+        expect(
+            find.byWidgetPredicate(
+                (w) => w is KubusIcon && w.glyph == KubusGlyph.refresh),
+            findsNothing);
       });
     }
   }

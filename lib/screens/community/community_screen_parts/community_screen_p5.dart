@@ -42,7 +42,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     await showCommunityRepostFlow(
       context,
       onQuickRepost: () => _quickRepost(post),
-      onWriteRepost: () => _showRepostModal(post),
+      onWriteRepost: () => _writeRepost(post),
     );
   }
 
@@ -74,231 +74,25 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     }
   }
 
-  void _showRepostModal(CommunityPost post) {
+  Future<void> _writeRepost(CommunityPost post) async {
     if (!mounted) return;
-    final fence = CommunitySessionFence(
-      context.read<CommunityInteractionsProvider>(),
-    );
-    final theme = Theme.of(context);
-    final repostContentController = TextEditingController();
+    final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
-    var repostSubmitting = false;
-    String? repostFailure;
-
-    final repostModal = showAccountModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      // A drag would pass the hold on Back while the repost is being sent.
-      enableDrag: false,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          Future<void> submitRepost() async {
-            if (repostSubmitting || !fence.isCurrent) return;
-            setSheetState(() {
-              repostSubmitting = true;
-              repostFailure = null;
-            });
-            final content = repostContentController.text.trim();
-            final messenger = ScaffoldMessenger.of(context);
-            try {
-              final createdRepost = await context
-                  .read<CommunityInteractionsProvider>()
-                  .createRepost(
-                    originalPost: post,
-                    content: content.isNotEmpty ? content : null,
-                  );
-              if (!mounted || !fence.isCurrent) return;
-              if (sheetContext.mounted) closeKubusRoute(sheetContext);
-              _applyState(() => _communityPosts.insert(0, createdRepost));
-              messenger.showKubusSnackBar(
-                SnackBar(
-                  content: Text(content.isEmpty
-                      ? l10n.postDetailRepostSuccessToast
-                      : l10n.postDetailRepostWithCommentSuccessToast),
-                ),
-              );
-            } catch (error) {
-              if (!fence.isCurrent || error is CommunitySessionChanged) return;
-              if (kDebugMode) {
-                debugPrint('CommunityScreen: repost failed: $error');
-              }
-              if (sheetContext.mounted && kubusRouteIsOpen(sheetContext)) {
-                setSheetState(() {
-                  repostSubmitting = false;
-                  repostFailure = l10n.communityComposerSendFailedInline;
-                });
-              } else if (mounted) {
-                // Left after the hold ran out: it is still said.
-                messenger.showKubusSnackBar(
-                  SnackBar(content: Text(l10n.postDetailRepostFailedToast)),
-                );
-              }
-            }
-          }
-
-          Future<void> requestLeaveRepost() async {
-            if (repostSubmitting || !fence.isCurrent) return;
-            if (repostContentController.text.trim().isNotEmpty) {
-              final discard = await confirmCommunityComposerLeave(sheetContext);
-              if (!discard || !sheetContext.mounted || !fence.isCurrent) {
-                return;
-              }
-            }
-            if (sheetContext.mounted && fence.isCurrent) {
-              closeKubusRoute(sheetContext);
-            }
-          }
-
-          return KubusSendHold(
-            busy: repostSubmitting,
-            builder: (context, held) => PopScope(
-              canPop: false,
-              onPopInvokedWithResult: (didPop, result) {
-                if (!didPop && !held) {
-                  unawaited(requestLeaveRepost());
-                }
-              },
-              child: KeyboardInsetPadding(
-                child: Container(
-                  height: MediaQuery.of(context).size.height * 0.75,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surface,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(KubusRadius.xl),
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      const CommunityComposerHandle(),
-                      CommunityComposerHeaderBar(
-                        title: Text(l10n.postDetailRepostButton),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: KubusSpace.s21,
-                          vertical: KubusSpace.s13,
-                        ),
-                        trailing: TextButton(
-                          onPressed: held ? null : () => requestLeaveRepost(),
-                          style: TextButton.styleFrom(
-                              minimumSize: const Size(44, 44)),
-                          child: Text(
-                            l10n.commonCancel,
-                            style: KubusFamilyType.of(context)
-                                .link
-                                .copyWith(decoration: TextDecoration.underline),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(KubusSpace.s21),
-                          child: CommunityComposerFormBody(
-                            textField: CommunityComposerTextField(
-                              label: l10n.postDetailRepostThoughtsHint,
-                              hint: l10n.postDetailRepostThoughtsHint,
-                              controller: repostContentController,
-                              enabled: !repostSubmitting,
-                              maxLines: 3,
-                            ),
-                            attachments: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(l10n.postDetailRepostingLabel,
-                                    style: KubusFamilyType.of(context).body),
-                                Container(
-                                  padding:
-                                      const EdgeInsets.all(KubusSpacing.md),
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: theme.colorScheme.outline,
-                                    ),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      ProfileIdentitySummary(
-                                        identity: post.authorIdentityData,
-                                        avatarRadius: 24,
-                                        allowFabricatedFallback: true,
-                                        fetchMissingAvatar: false,
-                                        onTap: () => openProfileIdentity(
-                                          context,
-                                          post.authorIdentityData,
-                                        ),
-                                        titleStyle:
-                                            KubusFamilyType.of(context).body,
-                                        subtitleStyle:
-                                            KubusFamilyType.of(context).small,
-                                      ),
-                                      Text(_getTimeAgo(post.timestamp),
-                                          style: KubusFamilyType.of(context)
-                                              .small),
-                                      KubusFamilyBrandText(post.content,
-                                          style:
-                                              KubusFamilyType.of(context).body,
-                                          maxLines: 5,
-                                          overflow: TextOverflow.ellipsis),
-                                      if (MediaUrlResolver.resolveDisplayUrl(
-                                              communityPostPreviewImageUrl(
-                                                  post)) !=
-                                          null)
-                                        Image.network(
-                                          MediaUrlResolver.resolveDisplayUrl(
-                                              communityPostPreviewImageUrl(
-                                                  post))!,
-                                          fit: BoxFit.cover,
-                                          height: 120,
-                                          width: double.infinity,
-                                          errorBuilder: (_, __, ___) =>
-                                              ColoredBox(
-                                            color: KubusFamilyColors.of(context)
-                                                .offset,
-                                            child: const SizedBox(
-                                              height: 120,
-                                              child: Center(
-                                                child: KubusIcon(
-                                                  KubusGlyph.artwork,
-                                                  size: 24,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            failure: repostFailure == null
-                                ? null
-                                : KubusProblemLine(
-                                    repostFailure!,
-                                    retryLabel: l10n.commonRetry,
-                                    onRetry: repostSubmitting
-                                        ? null
-                                        : () => unawaited(submitRepost()),
-                                  ),
-                            action: CommunityComposerSubmitAction(
-                              label: l10n.postDetailRepostButton,
-                              isLoading: repostSubmitting,
-                              onPressed: repostSubmitting
-                                  ? null
-                                  : () => unawaited(submitRepost()),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
+    await showCommunityWriteRepost(
+      context,
+      post: post,
+      onSent: (createdRepost, content) {
+        if (!mounted) return;
+        _applyState(() => _communityPosts.insert(0, createdRepost));
+        messenger.showKubusSnackBar(
+          SnackBar(
+            content: Text(content == null
+                ? l10n.postDetailRepostSuccessToast
+                : l10n.postDetailRepostWithCommentSuccessToast),
+          ),
+        );
+      },
     );
-    unawaited(repostModal.whenComplete(repostContentController.dispose));
   }
 
   void _viewUserProfile(String userId) {

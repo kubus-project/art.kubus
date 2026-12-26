@@ -59,6 +59,7 @@ enum AppDestination {
   achievement,
   messages,
   invites,
+  help,
   wallet,
   connectWallet,
   importWallet,
@@ -221,12 +222,20 @@ enum AppDestination {
         return at(marker, second);
       case 'users':
         return at(profile, second);
-      case 'achievement' || 'achievements' || 'challenge':
+      case 'achievement' ||
+            'achievements' ||
+            'badge' ||
+            'badges' ||
+            'challenge':
         return at(achievement);
       case 'saved':
         return at(saved);
       case 'collab' || 'collab_invite' || 'project':
         return at(invites);
+      case 'invites':
+        return at(invites);
+      case 'support' || 'help':
+        return at(help);
       case 'messages':
         return at(
             messages,

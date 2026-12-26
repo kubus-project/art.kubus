@@ -345,12 +345,12 @@ void main() {
         check('map', 144, 466, 254, 283);
         check('directions', 920, 308, 233.5, 60);
         check('scan', 1166.5, 308, 233.5, 60);
-        check('visit', 419, 1253.4, 220, 48);
-        check('gallery-1', 419, 843, 313, 250.4);
-        check('gallery-2', 753, 864, 313, 250.4);
-        check('gallery-3', 1087, 885, 313, 250.4);
+        check('visit', 419, 1256.4, 220, 48);
+        check('gallery-1', 419, 846, 313, 250.4);
+        check('gallery-2', 753, 867, 313, 250.4);
+        check('gallery-3', 1087, 888, 313, 250.4);
         // Round 2: the figures are one quiet table after Talk.
-        check('figures', 419, 1865.4, 480, 166);
+        check('figures', 419, 1868.4, 480, 166);
       } else {
         check('picture', 0, 0, 390, 520);
         check('name', 21, 750.5, 153.6, 38);
@@ -358,7 +358,7 @@ void main() {
         check('map', 21, 520, 167.5, 167.5);
         check('directions', 21, 861.5, 167.5, 60);
         check('scan', 201.5, 861.5, 167.5, 60);
-        check('visit', 21, 1426.7, 220, 48);
+        check('visit', 21, 1425.7, 220, 48);
         check('gallery-1', 21, 1131.5, 107.33, 134.17);
         check('gallery-2', 141.33, 1152.5, 107.33, 134.17);
         check('gallery-3', 261.66, 1173.5, 107.33, 134.17);

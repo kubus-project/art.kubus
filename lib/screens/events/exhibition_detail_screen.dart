@@ -1,6 +1,7 @@
 import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/providers/gallery_controller.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
@@ -1242,11 +1243,9 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
           final artworksCard = GalleryPanel(
             exhibitionDetail: true,
             fallback: RecordChapter(
-              head: KubusSquareTitle(
-                title: l10n.exhibitionCreatorWorksStep,
-                headingLevel: 2,
-                slant: KubusSlant.falling,
-                beside: Text(
+              head: HomeHeading.panel(
+                l10n.exhibitionCreatorWorksStep,
+                trailing: Text(
                   ex.artworkIds.length.toString(),
                   style: KubusFamilyType.of(context).smallStrong,
                 ),

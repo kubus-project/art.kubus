@@ -477,7 +477,8 @@ class RotatableCubePainter extends CustomPainter {
     _drawEdges(canvas, projector, visibleFaces);
 
     // Draw top-face content (texture or icon/label) if visible
-    if (visibility.top && (topFaceImage != null || icon != null || label != null)) {
+    if (visibility.top &&
+        (topFaceImage != null || icon != null || label != null)) {
       _drawTopFaceContent(canvas, size, projector);
     }
   }

@@ -83,6 +83,7 @@ import '../detail/artwork_provenance_section.dart';
 import '../detail/detail_shell_components.dart';
 import '../detail/public_link_blocks.dart';
 import '../glass_components.dart';
+import '../home/home_parts.dart';
 import '../inline_loading.dart';
 import '../map/dialogs/street_art_claims_dialog.dart';
 import '../navigation/kubus_family_header.dart';

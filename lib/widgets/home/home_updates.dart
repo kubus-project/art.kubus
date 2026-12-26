@@ -229,7 +229,6 @@ class UpdatesLayout extends StatelessWidget {
       required this.body,
       required this.preferences,
       this.showPreferences = false,
-      this.showRefresh = true,
       required this.back,
       required this.openPreferences,
       required this.mark,
@@ -237,9 +236,6 @@ class UpdatesLayout extends StatelessWidget {
   final Widget body;
   final Widget? preferences;
   final bool showPreferences;
-
-  /// Off while the page shows Retry: one way to read again at a time.
-  final bool showRefresh;
   final VoidCallback back, openPreferences;
   final VoidCallback? mark;
   final Future<void> Function()? refresh;
@@ -271,15 +267,8 @@ class UpdatesLayout extends StatelessWidget {
                 alignment: wide ? Alignment.centerLeft : Alignment.centerRight,
                 child: HomeLink(l.homeMarkAllReadButton, mark!)),
         contentGap: KubusSpace.s34);
-    final contents =
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      body,
-      if (refresh != null && showRefresh)
-        Align(
-            alignment: Alignment.centerRight,
-            child: HomeSquare(
-                KubusGlyph.refresh, l.commonRefresh, () => refresh!()))
-    ]);
+    final contents = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch, children: [body]);
     Widget list = ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.only(

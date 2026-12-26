@@ -4,55 +4,6 @@ part of '../community_screen.dart';
 // private state access is intact. setState is routed through
 // the State's _applyState shim.
 extension _CommunityScreenStatePart4 on _CommunityScreenState {
-  Widget _buildSearchSuggestionsList({
-    required List<Map<String, dynamic>> suggestions,
-    required String searchType,
-    required void Function(Map<String, dynamic>) onSelect,
-  }) {
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
-      itemCount: suggestions.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: KubusSpace.s13),
-            child: Text(
-              searchType == 'tags'
-                  ? AppLocalizations.of(context)!.communityPopularTagsTitle
-                  : AppLocalizations.of(context)!.communitySuggestionsTitle,
-              style: KubusFamilyType.of(context).smallStrong,
-            ),
-          );
-        }
-        final suggestion = suggestions[index - 1];
-        return _buildSearchResultTile(
-          result: suggestion,
-          searchType: searchType,
-          onTap: () => onSelect(suggestion),
-        );
-      },
-    );
-  }
-
-  Widget _buildSearchResultsList({
-    required List<Map<String, dynamic>> results,
-    required String searchType,
-    required void Function(Map<String, dynamic>) onSelect,
-  }) {
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
-      itemCount: results.length,
-      itemBuilder: (context, index) {
-        final result = results[index];
-        return _buildSearchResultTile(
-          result: result,
-          searchType: searchType,
-          onTap: () => onSelect(result),
-        );
-      },
-    );
-  }
-
   Widget _buildSearchResultTile({
     required Map<String, dynamic> result,
     required String searchType,
@@ -62,20 +13,21 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     final colors = KubusFamilyColors.of(context);
     if (searchType == 'tags') {
       final tag = result['tag'] ?? result['name'] ?? '';
-      final rawCount = result['count'] ?? result['search_count'] ?? 0;
-      final count =
-          rawCount is num ? rawCount : num.tryParse(rawCount.toString()) ?? 0;
+      final rawCount = result['count'] ?? result['search_count'];
+      final count = rawCount is num
+          ? rawCount
+          : rawCount == null
+              ? null
+              : num.tryParse(rawCount.toString());
       final isCustom = result['isCustom'] == true;
 
       return CommunitySearchRow(
         title: KubusFamilyBrandText('#$tag', style: type.rowTitle),
         subtitle: isCustom
             ? AppLocalizations.of(context)!.communitySearchAddNewTag
-            : count > 0
+            : count != null && count > 0
                 ? AppLocalizations.of(context)!.communitySearchTagUses(count)
                 : null,
-        leading: Icon(Icons.tag, size: 18, color: colors.active),
-        trailing: Icon(Icons.add, size: 18, color: colors.secondary),
         onTap: onTap,
       );
     } else if (searchType == 'profiles') {

@@ -1101,9 +1101,11 @@ void main() {
           tester.widgetList<KubusSquareTitle>(find.byType(KubusSquareTitle));
       expect(sections.map((s) => s.title), [
         l10n.exhibitionDetailProgramTitle,
-        // Without works a visitor sees no empty section; the curator does.
-        if (wide) l10n.exhibitionCreatorWorksStep,
       ]);
+      // Without works a visitor sees no empty section; the curator does, under
+      // a plain heading.
+      expect(find.text(l10n.exhibitionCreatorWorksStep),
+          wide ? findsOneWidget : findsNothing);
       final first = tester.getTopLeft(find.text('Opening'));
       final next = tester.getTopLeft(find.text('Talk'));
       if (wide) {

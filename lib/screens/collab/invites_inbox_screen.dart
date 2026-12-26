@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 
+import '../../core/page_address.dart';
 import '../../models/collab_invite.dart';
 import '../../providers/collab_provider.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -12,7 +13,6 @@ import '../../utils/creator_shell_navigation.dart';
 import '../../utils/profile_handle.dart';
 import '../art/collection_detail_screen.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
-import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_personal_page.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/navigation/kubus_place.dart';
@@ -29,8 +29,7 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 /// product grammar: Accept (primary), Decline (secondary), View (quiet).
 /// This is actionable collaboration state, so it is not styled as a generic
 /// notification row.
-class InvitesInboxScreen extends StatefulWidget
-    implements DesktopStripTitle, DesktopStripCorner {
+class InvitesInboxScreen extends StatefulWidget implements DesktopStripTitle {
   final bool embedded;
 
   const InvitesInboxScreen({super.key, this.embedded = false});
@@ -40,14 +39,14 @@ class InvitesInboxScreen extends StatefulWidget
       AppLocalizations.of(context)!.profileInvitesTooltip;
 
   @override
-  Widget desktopStripCorner(BuildContext context) =>
-      _RefreshInvites(context.read<CollabProvider>());
-
-  @override
   State<InvitesInboxScreen> createState() => _InvitesInboxScreenState();
 }
 
-class _InvitesInboxScreenState extends State<InvitesInboxScreen> {
+class _InvitesInboxScreenState extends State<InvitesInboxScreen>
+    with KubusPageAddress<InvitesInboxScreen> {
+  @override
+  String get pageAddress => '/invites';
+
   final Set<String> _busy = <String>{};
 
   @override
@@ -107,7 +106,7 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen> {
       else if (hasError && invites.isEmpty)
         failure(compact: false)
       else if (invites.isEmpty)
-        // Its one action is the refresh in the word's low corner.
+        // Pull-to-refresh remains available on the empty state.
         HomeMessage(l10n.collabEmptyTitle)
       else
         for (final (i, invite) in invites.indexed) ...[
@@ -127,7 +126,6 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen> {
       place: KubusPlace.invites,
       embedded: widget.embedded,
       onRefresh: _refresh,
-      underHighEnd: widget.embedded ? null : _RefreshInvites(provider),
       children: children,
     );
   }
@@ -231,26 +229,6 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen> {
 
     cannotOpen();
   }
-}
-
-/// Asks for the invitations again, from the word's low corner.
-class _RefreshInvites extends StatelessWidget {
-  const _RefreshInvites(this.provider);
-
-  final CollabProvider provider;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: AppLocalizations.of(context)!.commonRefresh,
-        onPressed: () async {
-          try {
-            await provider.refreshInvites();
-          } catch (_) {
-            // Provider keeps error state.
-          }
-        },
-        icon: const KubusIcon(KubusGlyph.refresh),
-      );
 }
 
 /// One pending invitation.

@@ -41,7 +41,6 @@ import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../../widgets/common/keyboard_inset_padding.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/community/community_post_card.dart';
@@ -52,7 +51,6 @@ import 'post_detail_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
-import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/common/kubus_send_hold.dart';
 import '../../widgets/creator/flat/unsaved_guard.dart';
@@ -1366,7 +1364,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     await showCommunityRepostFlow(
       context,
       onQuickRepost: () => _quickRepost(post),
-      onWriteRepost: () => _showRepostModal(post),
+      onWriteRepost: () => _writeRepost(post),
     );
   }
 
@@ -1405,156 +1403,25 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     }
   }
 
-  void _showRepostModal(CommunityPost post) {
+  Future<void> _writeRepost(CommunityPost post) async {
     if (!mounted) return;
-    final theme = Theme.of(context);
-    final themeProvider = Provider.of<ThemeProvider>(context, listen: false);
-    final repostContentController = TextEditingController();
+    final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
-
-    showAccountModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) => KeyboardInsetPadding(
-        child: Container(
-          height: MediaQuery.of(context).size.height * 0.75,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(KubusRadius.xl),
-            ),
+    await showCommunityWriteRepost(
+      context,
+      post: post,
+      onSent: (_, content) {
+        if (!mounted) return;
+        // The interactions provider already updates the original post count.
+        setState(() {});
+        messenger.showKubusSnackBar(
+          SnackBar(
+            content: Text(content == null
+                ? l10n.postDetailRepostSuccessToast
+                : l10n.postDetailRepostWithCommentSuccessToast),
           ),
-          child: Column(
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.outline,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      l10n.postDetailRepostTitle,
-                      style: KubusTypography.inter(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(sheetContext),
-                          child: Text(l10n.commonCancel,
-                              style: KubusTypography.inter()),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          onPressed: () async {
-                            final content = repostContentController.text.trim();
-                            Navigator.pop(sheetContext);
-                            final messenger = ScaffoldMessenger.of(context);
-
-                            try {
-                              await BackendApiService().createRepost(
-                                originalPostId: post.id,
-                                content: content.isNotEmpty ? content : null,
-                              );
-                              BackendApiService().trackAnalyticsEvent(
-                                eventType: 'repost_created',
-                                postId: post.id,
-                                metadata: {'has_comment': content.isNotEmpty},
-                              );
-
-                              if (!mounted) return;
-                              setState(() {
-                                post.shareCount =
-                                    (post.shareCount + 1).clamp(0, 1 << 30);
-                              });
-                              messenger.showKubusSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    content.isEmpty
-                                        ? l10n.postDetailRepostSuccessToast
-                                        : l10n
-                                            .postDetailRepostWithCommentSuccessToast,
-                                  ),
-                                ),
-                              );
-                            } catch (e) {
-                              if (kDebugMode) {
-                                debugPrint(
-                                    'GroupFeedScreen: repost failed: $e');
-                              }
-                              if (!mounted) return;
-                              messenger.showKubusSnackBar(
-                                SnackBar(
-                                  content:
-                                      Text(l10n.postDetailRepostFailedToast),
-                                ),
-                              );
-                            }
-                          },
-                          child: Text(
-                            l10n.postDetailRepostButton,
-                            style: KubusTypography.inter(),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: TextField(
-                  controller: repostContentController,
-                  maxLines: 3,
-                  decoration: InputDecoration(
-                    hintText: l10n.postDetailRepostThoughtsHint,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(KubusRadius.md),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: KubusSpacing.md),
-              Expanded(
-                child: CommunityMediaViewport(
-                  child: SingleChildScrollView(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: KubusSpacing.lg,
-                      ),
-                      child: CommunityPostCard(
-                        post: post,
-                        accentColor: themeProvider.accentColor,
-                        onOpenPostDetail: _openPostDetail,
-                        onOpenProfileIdentity: (identity) =>
-                            openProfileIdentity(context, identity),
-                        onToggleLike: () => _toggleLike(post),
-                        onOpenComments: () => _openPostDetail(post),
-                        onRepost: () {},
-                        onShare: () {},
-                        onToggleBookmark: () => _toggleBookmark(post),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 

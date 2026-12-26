@@ -465,7 +465,6 @@ MapTutorialStepBinding _binding({
       targetKey: GlobalKey(debugLabel: 'target_$id'),
       title: 'Title $id',
       body: 'Body $id',
-      icon: Icons.map_outlined,
     ),
   );
 }
