@@ -747,6 +747,11 @@ class PreferenceKeys {
   static const String authLastSignInMethodV1 = 'auth_last_sign_in_method_v1';
   static const String browserSessionPendingLogoutV1 =
       'browser_session_pending_logout_v1';
+
+  /// This browser already took part in the session protocol. Never cleared: a
+  /// cookie found without it would be taken for a session from before it.
+  static const String browserSessionAdoptionStartedV1 =
+      'browser_session_adoption_started_v1';
   static const String walletAddress = 'wallet_address';
   static const String walletMnemonicBackedUpV1Prefix =
       'wallet_mnemonic_backed_up_v1';

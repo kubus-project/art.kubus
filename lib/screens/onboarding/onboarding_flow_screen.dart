@@ -1559,6 +1559,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     final accountKey = AccountIdentity.accountKey.trim();
     if (accountKey.isNotEmpty) {
       _journeyOwnerAccountKey = accountKey;
+      // Whoever is signed in has an account. Registering another one here
+      // would mix its name and address into this one.
+      if (!_verificationRequired) _completed.add(_OnboardingStep.account);
     }
     _scope = null;
     _branch = _OnboardingBranch.account;
@@ -3901,7 +3904,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             category: 'community',
           ),
         ],
-        makeAccountLabel: l10n.introHelloMakeAccount,
+        makeAccountLabel:
+            Provider.of<ProfileProvider>(context, listen: false).isSignedIn
+                ? l10n.commonContinue
+                : l10n.introHelloMakeAccount,
         existingAccountLabel: l10n.introHelloExistingAccount,
         lookAroundLabel: l10n.introHelloLookAround,
         accountClosureLabel: l10n.introHelloCloseAccount,

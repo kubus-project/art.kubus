@@ -216,6 +216,8 @@ abstract final class AccountIdentity {
       }
       for (final key in prefs.getKeys().toList(growable: false)) {
         if (key == _guestHistoryKey && !accountSwitch) continue;
+        // A held purge can run after the next account wrote its own list.
+        if (_accountKey.isNotEmpty && key == viewHistoryKey) continue;
         if (_purgedKeyPrefixes.any(key.startsWith)) {
           await prefs.remove(key);
         }

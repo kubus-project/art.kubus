@@ -58,6 +58,7 @@ class BrowserSessionController {
     Future<bool> Function()? sharedMarkerClear,
     Future<bool> Function()? canRestore,
     Future<void> Function()? afterRestore,
+    Future<void> Function(BrowserSessionResult)? afterRefusal,
   }) {
     final existing = _restoreFlight;
     if (existing != null) return existing;
@@ -76,6 +77,8 @@ class BrowserSessionController {
           if (result.isSuccess && afterRestore != null) {
             answer.complete(result);
             await afterRestore();
+          } else if (!result.isSuccess && allowed?.call() != false) {
+            await afterRefusal?.call(result);
           }
           return result;
         }));

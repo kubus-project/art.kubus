@@ -523,6 +523,23 @@ void main() {
     expect(prefs.getBool('pending_mnemonic_purge'), isTrue);
   });
 
+  test('reset keeps the mark that this browser took part in the session',
+      () async {
+    const mark = 'browser_session_adoption_started_v1';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(mark, true);
+    await prefs.setBool('browser_session_adopted_v1', false);
+
+    await SettingsService.clearPreferencesKeepingPendingPurgeForTesting(
+      walletProvider: wallet,
+    );
+
+    await prefs.reload();
+    // The cookie of a sign-out that never reached the server stays refused.
+    expect(prefs.getBool(mark), isTrue);
+    expect(prefs.getBool('browser_session_adopted_v1'), isNull);
+  });
+
   test('reset sets no flag when the phrase is verifiably absent', () async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('unrelated', 'x');

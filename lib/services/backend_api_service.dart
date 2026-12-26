@@ -2230,7 +2230,7 @@ class BackendApiService
     bool retriedAfterReauth = false,
     _BoundedBodyRequest? boundedBody,
     AccountClosureReceipt? closureReceipt,
-    void Function(http.Response)? onBindResponse,
+    void Function(http.Response?)? onBindResponse,
     bool allowRestrictionReadRetry = true,
     int? expectedSessionEpoch,
     Completer<void>? abort,
@@ -2390,6 +2390,9 @@ class BackendApiService
             .then((response) {
           onBindResponse?.call(response);
           return response;
+        }, onError: (Object error, StackTrace stack) {
+          onBindResponse?.call(null);
+          Error.throwWithStackTrace(error, stack);
         }).timeout(timeout);
         break;
       case 'PUT':
@@ -3592,7 +3595,8 @@ class BackendApiService
   Future<http.Response> _sendAuthRequest(
     String method,
     String path, {
-    void Function(http.Response)? onBindResponse,
+    void Function(http.Response?)? onBindResponse,
+    void Function()? onDispatch,
     Map<String, String>? queryParameters,
     bool includeAuth = false,
     Map<String, String>? headers,
@@ -3637,6 +3641,7 @@ class BackendApiService
       encoding: encoding,
       isIdempotent: isIdempotent || normalizedMethod == 'GET',
       onBindResponse: onBindResponse,
+      onDispatch: onDispatch,
       timeout: timeout,
     ).then((response) {
       // Preserve the credential writer's stale success contract.
@@ -4263,12 +4268,14 @@ class BackendApiService
     String walletAddress, {
     String? signature,
     void Function(String account)? onAccepted,
+    void Function(bool open)? onWire,
     Duration timeout = AppConfig.requestTimeout,
   }) =>
       _backendApiBindAuthenticatedWallet(
         this,
         walletAddress,
         onAccepted: onAccepted,
+        onWire: onWire,
         signature: signature,
         timeout: timeout,
       );

@@ -465,6 +465,64 @@ void main() {
     expect(api.getAuthToken(), token);
   });
 
+  for (final accepted in [true, false]) {
+    testWidgets(
+        'an open bind is still waited for after a walletless read (accepted $accepted)',
+        (tester) async {
+      final api = BackendApiService();
+      final token = AccountSessionFixture.jwt(accountId: kUserId);
+      api.setAuthTokenForTesting(token);
+      final late = Completer<http.Response>();
+      var binds = 0;
+      var linked = false;
+      api.setHttpClient(MockClient((request) async {
+        binds++;
+        return late.future;
+      }));
+      Future<AccountWalletLinkResult> link() => AccountWalletLinkService(
+            signWalletChallenge: (_) async => 'made-up-signature',
+            fetchMyProfile: () async {
+              final answer = _accountAProfileResponse();
+              if (!linked) (answer['data'] as Map)['walletAddress'] = null;
+              return answer;
+            },
+          ).linkWalletToCurrentAccount(
+            walletAddress: kWallet,
+            expectedUserId: kUserId,
+            originalAuthToken: token,
+          );
+      final outcome = _settle(link());
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 11));
+      expect(await outcome, isA<AccountWalletLinkVerificationException>());
+      // Retry reads a profile the open request has not reached yet.
+      expect(
+          await _settle(link()), isA<AccountWalletLinkVerificationException>());
+      expect(AccountWalletLinkService.walletToCheck(kUserId), kWallet);
+      linked = accepted;
+      late.complete(http.Response(
+          jsonEncode(accepted
+              ? {
+                  'data': {
+                    'token': AccountSessionFixture.jwt(
+                        accountId: kUserId, wallet: kWallet)
+                  }
+                }
+              : {'success': false}),
+          accepted ? 200 : 500));
+      await tester.pump();
+      if (accepted) {
+        expect((await link()).walletAddress, kWallet);
+      } else {
+        // Answered and still without a wallet: a new bind may be made.
+        expect(await _settle(link()),
+            isA<AccountWalletLinkVerificationException>());
+        expect(AccountWalletLinkService.walletToCheck(kUserId), isNull);
+      }
+      expect(binds, 1);
+    });
+  }
+
   test('account change clears a stale link failure and invalidates old attempt',
       () async {
     final walletProvider = _RecordingWalletProvider();

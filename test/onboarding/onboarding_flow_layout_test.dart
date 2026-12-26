@@ -1494,6 +1494,36 @@ void main() {
     expect(find.text(l10n.introHelloMakeAccount), findsWidgets);
   });
 
+  testWidgets('a signed-in person is never asked to register another account',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final profile = _FakeAvatarProfileProvider(UserProfile(
+      id: 'profile_signed_in_a',
+      userId: 'account_signed_in_a',
+      walletAddress: '',
+      username: 'signed_in_a',
+      displayName: 'Account A',
+      bio: '',
+      avatar: '',
+      createdAt: DateTime(2026, 3, 16),
+      updatedAt: DateTime(2026, 3, 16),
+    ));
+    await tester.pumpWidget(_buildTestApp(
+      child: const OnboardingFlowScreen(),
+      locale: const Locale('en'),
+      size: const Size(390, 1200),
+      profileProvider: profile,
+    ));
+    await _pumpOnboardingReady(tester);
+    final l10n = _flowL10n(tester);
+    await tester.tap(find.text(l10n.commonContinue).first);
+    await _pumpUntilFound(tester, findIntroductionTitle(l10n.introYouTitle));
+    expect(findIntroductionTitle(l10n.introNewAccountTitle), findsNothing);
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(state.debugCompletedStepIds, contains('account'));
+  });
+
   testWidgets('leaving after the first step resumes at New account',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 1200));

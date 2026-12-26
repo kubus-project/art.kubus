@@ -96,6 +96,27 @@ void main() {
     expect(artworks.viewHistoryEntries, isEmpty);
   });
 
+  test('a held purge of A leaves what B has looked at since', () async {
+    final held = HeldSignInPreference('account_cache_purge_pending_v1')
+      ..install();
+    final prefs = await SharedPreferences.getInstance();
+    final previous = _key;
+    await prefs.setStringList(previous, [_viewed('private-a', 1)]);
+    final change = BackendApiService()
+        .setAuthToken(AccountSessionFixture.jwt(accountId: 'account-b'));
+    await _settle();
+    expect(held.started, isTrue);
+    final own = _key;
+    expect(own, isNot(previous));
+    await prefs.setStringList(own, [_viewed('seen-by-b', 0)]);
+    held.release.complete();
+    await change;
+    await _settle();
+    final stored = await held.getAll();
+    expect(stored.keys, isNot(contains('flutter.$previous')));
+    expect(stored.keys, contains('flutter.$own'));
+  });
+
   test('first wallet preserves the account list until sign-out', () async {
     final prefs = await SharedPreferences.getInstance();
     const guest = 'artwork_view_history_v1.guest.local';

@@ -120,7 +120,7 @@ class _PreferencesLogoutIntentStore implements BrowserSessionLogoutIntentStore {
 // survives a missing adoption record. Before changing the cookie, invalidate
 // even an earlier successful adoption and verify the durable write. All writes
 // run inside the cookie lock, including writes that outlive a caller deadline.
-const _adoptionVersion = 'browser_session_adoption_started_v1';
+const _adoptionVersion = PreferenceKeys.browserSessionAdoptionStartedV1;
 const _adopted = 'browser_session_adopted_v1';
 
 Future<bool> _writeAdoption(bool adopted) async {
@@ -133,6 +133,18 @@ Future<bool> _writeAdoption(bool adopted) async {
         prefs.getBool(_adopted) == adopted;
   } catch (_) {
     return false;
+  }
+}
+
+/// Gives back the one restore of a pre-update session after an answer that
+/// refused it before the server looked at the cookie. Runs in the cookie lock.
+Future<void> _reopenAdoption() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_adopted);
+    await prefs.remove(_adoptionVersion);
+  } catch (_) {
+    // It stays consumed: the person signs in once.
   }
 }
 
@@ -334,6 +346,13 @@ _BrowserRestoreFlight _browserSessionRestoreFlight(BackendApiService service) {
           afterRestore: () async {
             if (migrating && await flight.retained.future) {
               await _writeAdoption(true);
+            }
+          },
+          afterRefusal: (refusal) async {
+            // Without an answer the cookie may already have been rotated.
+            final status = refusal.statusCode;
+            if (migrating && (status == 429 || status == 503)) {
+              await _reopenAdoption();
             }
           },
           // A queued issue can leave a newly owed logout behind it.

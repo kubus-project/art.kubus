@@ -1026,6 +1026,7 @@ Future<Map<String, dynamic>> _backendApiBindAuthenticatedWallet(
   String? signature,
   required Duration timeout,
   void Function(String account)? onAccepted,
+  void Function(bool open)? onWire,
 }) async {
   try {
     // A bind from a session-bound bearer continues that browser session; any
@@ -1035,8 +1036,10 @@ Future<Map<String, dynamic>> _backendApiBindAuthenticatedWallet(
     // Only the dispatched account and wallet own this decision. The live
     // session may already have changed when the server finally answers.
     final account = service._tokenAccountId(service._authToken);
-    void recordDecision(http.Response response) {
-      if (onAccepted == null ||
+    void recordDecision(http.Response? response) {
+      onWire?.call(false);
+      if (response == null ||
+          onAccepted == null ||
           attempt.account.isEmpty ||
           (response.statusCode != 200 && response.statusCode != 201)) {
         return;
@@ -1071,6 +1074,7 @@ Future<Map<String, dynamic>> _backendApiBindAuthenticatedWallet(
           // Bound the wire answer, never abandon a future that can still commit.
           timeout: timeout,
           onBindResponse: recordDecision,
+          onDispatch: () => onWire?.call(true),
           includeAuth: true,
           headers: service._getHeaders(includeAuth: true),
           body: jsonEncode(<String, dynamic>{

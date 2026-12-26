@@ -129,7 +129,7 @@ class AccountWalletLinkService {
   // The widget may recreate this service between taps. Keep no credential.
   static int _nextAttempt = 0;
   static final _needsCheck =
-      <String, ({int number, String wallet, bool accepted})>{};
+      <String, ({int number, String wallet, bool accepted, bool open})>{};
 
   static String? walletToCheck(String userId) =>
       _needsCheck[userId.trim()]?.wallet;
@@ -277,9 +277,22 @@ class AccountWalletLinkService {
     bool ownsRecord() => _needsCheck[normalizedUserId]?.number == number;
     void accept() {
       if (ownsRecord()) {
-        _needsCheck[normalizedUserId] =
-            (number: number, wallet: normalizedWallet, accepted: true);
+        _needsCheck[normalizedUserId] = (
+          number: number,
+          wallet: normalizedWallet,
+          accepted: true,
+          open: false
+        );
       }
+    }
+
+    // The wait for the answer ends before the request does. While it is still
+    // open, a profile without a wallet proves nothing.
+    void onWire(bool open) {
+      final record = _needsCheck[normalizedUserId];
+      if (record?.number != number || record!.accepted) return;
+      _needsCheck[normalizedUserId] =
+          (number: number, wallet: record.wallet, accepted: false, open: open);
     }
 
     if (pending != null &&
@@ -315,6 +328,7 @@ class AccountWalletLinkService {
             .timeout(_verifyTimeout);
 
     Future<AccountWalletLinkResult> verify(Map<String, dynamic> bind) async {
+      final wasOpen = _needsCheck[normalizedUserId]?.open ?? false;
       final response = await readProfile();
       acceptRenewal();
       if (!isCurrent() || !ownsRecord()) throw unverifiedBindOutcome(null);
@@ -334,6 +348,7 @@ class AccountWalletLinkService {
       // bind. An accepted bind may still be catching up on the read side.
       if (wallet.isEmpty &&
           (raw == null || raw is String) &&
+          !wasOpen &&
           pending?.accepted == false &&
           _needsCheck[normalizedUserId]?.accepted == false) {
         _needsCheck.remove(normalizedUserId);
@@ -425,8 +440,12 @@ class AccountWalletLinkService {
     if (_needsCheck.containsKey(normalizedUserId)) {
       throw unverifiedBindOutcome(null);
     }
-    _needsCheck[normalizedUserId] =
-        (number: number, wallet: normalizedWallet, accepted: false);
+    _needsCheck[normalizedUserId] = (
+      number: number,
+      wallet: normalizedWallet,
+      accepted: false,
+      open: false
+    );
     try {
       bindPayload = await (_bindWalletOverride != null
           ? _bindWalletOverride(normalizedWallet,
@@ -436,6 +455,7 @@ class AccountWalletLinkService {
               normalizedWallet,
               signature: walletProofSignature,
               timeout: _bindTimeout,
+              onWire: onWire,
               onAccepted: (account) {
                 if (account != normalizedUserId) {
                   throw unverifiedBindOutcome(null);

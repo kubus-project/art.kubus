@@ -420,6 +420,46 @@ void main() {
       expect(restores, 1);
     });
 
+    for (final (name, status, again) in [
+      ('busy', 503, true),
+      ('too many', 429, true),
+      ('refused', 401, false),
+      ('lost', null, false),
+    ]) {
+      test('the one restore of an old session after an answer: $name',
+          () async {
+        var restores = 0;
+        final lock = InProcessBrowserSessionLock();
+        final legacy = HttpBrowserSessionApi(
+          endpointUri: (path) => Uri.parse('https://example.invalid/$path'),
+          client: MockClient((request) async {
+            if (++restores == 1) {
+              if (status == null) throw http.ClientException('lost');
+              return http.Response('{}', status);
+            }
+            return http.Response(
+                jsonEncode({
+                  'data': {'token': sessionJwt('legacy')}
+                }),
+                200);
+          }),
+        );
+        api.debugSetBrowserSessionForTesting(
+            BrowserSessionController(api: legacy, lock: lock),
+            isWeb: () => true);
+        expect(await api.restoreBrowserSessionForStart(), isFalse);
+        await pumpEventQueue();
+        final next = BackendApiService.forBrowserTabTest()
+          ..resetCredentialStoreForTesting(
+              store: AuthCredentialStore(web: true))
+          ..debugSetBrowserSessionForTesting(
+              BrowserSessionController(api: legacy, lock: lock),
+              isWeb: () => true);
+        expect(await next.restoreBrowserSessionForStart(), again);
+        expect(restores, again ? 2 : 1);
+      });
+    }
+
     for (final reject in [false, true]) {
       test('another tab needs a durable adoption (write refused $reject)',
           () async {

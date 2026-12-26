@@ -483,6 +483,7 @@ class SettingsService {
           prefs.getBool(PreferenceKeys.browserSessionPendingLogoutV1) == true;
       for (final key in prefs.getKeys()) {
         if (preservedWalletKeys.contains(key) ||
+            key == PreferenceKeys.browserSessionAdoptionStartedV1 ||
             (keepBrowserLogout &&
                 key == PreferenceKeys.browserSessionPendingLogoutV1)) {
           continue;
@@ -496,7 +497,14 @@ class SettingsService {
             await walletProvider.cachedMnemonicMayRemain();
     final keepBrowserLogout =
         prefs.getBool(PreferenceKeys.browserSessionPendingLogoutV1) == true;
+    // Without this mark another tab takes a cookie whose sign-out never
+    // reached the server for a session from before the update.
+    final adoptionStarted =
+        prefs.getBool(PreferenceKeys.browserSessionAdoptionStartedV1) == true;
     await prefs.clear();
+    if (adoptionStarted) {
+      await prefs.setBool(PreferenceKeys.browserSessionAdoptionStartedV1, true);
+    }
     await DeviceIdentityService.instance.forget();
     if (keepPurge) {
       await prefs.setBool(WalletProvider.pendingMnemonicPurgeKey, true);
