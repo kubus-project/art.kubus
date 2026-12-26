@@ -995,6 +995,7 @@ class _MapScreenState extends State<MapScreen>
 
     _kubusMapController = KubusMapController(
       viewPixelRatio: () => View.of(context).devicePixelRatio,
+      viewportHeight: () => _mapViewportSize()?.height,
       ids: const KubusMapControllerIds(
         layers: MapScreenConstants.mobileLayerIds,
       ),
@@ -4316,6 +4317,10 @@ class _MapScreenState extends State<MapScreen>
             .where((marker) => (marker.artworkId ?? '').trim().isNotEmpty)
             .map((marker) => marker.artworkId!.trim())
             .toSet(),
+        beforeSubmit: () => ensureMarkerSignerReady(
+          context,
+          isAccountCurrent: accountStillCurrent,
+        ),
       );
       if (!mounted || result == null || !accountStillCurrent()) return;
 
@@ -4354,11 +4359,6 @@ class _MapScreenState extends State<MapScreen>
     required bool Function() isAccountCurrent,
   }) async {
     if (!mounted || !isAccountCurrent()) return null;
-    final signerReady = await ensureMarkerSignerReady(
-      context,
-      isAccountCurrent: isAccountCurrent,
-    );
-    if (!signerReady || !mounted || !isAccountCurrent()) return null;
 
     final l10n = AppLocalizations.of(context)!;
     final exhibitionsProvider = context.read<ExhibitionsProvider>();

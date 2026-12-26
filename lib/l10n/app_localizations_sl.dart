@@ -90,6 +90,12 @@ class AppLocalizationsSl extends AppLocalizations {
   String get homeBoardWeek => 'Ta teden';
 
   @override
+  String get homeDesktopWeek => 'Teden';
+
+  @override
+  String get homeBoardTakeALook => 'Oglej si delo';
+
+  @override
   String get homeBoardToday => 'Danes';
 
   @override
@@ -2597,7 +2603,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Odgovora ni bilo mogoče poslati. Poskusi znova.';
 
   @override
-  String get onboardingFlowVerifyContinue => 'Potrjeno / Nadaljuj';
+  String get onboardingFlowVerifyContinue => 'Preveri potrditev';
 
   @override
   String get onboardingFlowVerifySignInPrompt =>
@@ -3238,10 +3244,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsWalletConnectionNotConnected => 'Ni povezano';
 
   @override
-  String get walletSessionAccountSignedIn => 'Prijavljen/-a';
+  String get walletSessionAccountSignedIn => 'Prijava je aktivna';
 
   @override
-  String get walletSessionAccountSignedOut => 'Odjavljen/-a';
+  String get walletSessionAccountSignedOut => 'Brez prijave';
 
   @override
   String get walletSessionSignerReady => 'Podpisovanje je na voljo';
@@ -3386,6 +3392,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Zakleni aplikacijo po neaktivnosti';
 
   @override
+  String get settingsAutoLockNotSignOutHint =>
+      'To zaklene aplikacijo. Ne odjavi te.';
+
+  @override
   String get settingsDataAnalyticsSectionTitle => 'Podatki in analitika';
 
   @override
@@ -3406,7 +3416,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsDataExportTileSubtitle =>
-      'Za kopijo podatkov se obrni na podporo';
+      'Ena datoteka s podatki tvojega računa';
 
   @override
   String get settingsAboutSectionTitle => 'O aplikaciji';
@@ -4702,7 +4712,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get mapLocationUnavailableToast =>
-      'Tvoje lokacije ne moremo določiti.';
+      'Lokacije ni mogoče določiti. Vklopi lokacijo ali poišči kraj.';
 
   @override
   String get mapTargetMarkerUnavailableToast =>
@@ -5737,6 +5747,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get savedItemsInstitutionLabel => 'institucije';
+
+  @override
+  String get savedItemsFilterPlaces => 'Kraji';
 
   @override
   String get savedItemsGroupLabel => 'skupine';
@@ -7259,6 +7272,39 @@ class AppLocalizationsSl extends AppLocalizations {
   String get walletHomeTitle => 'Denarnica';
 
   @override
+  String get walletHomeEditionsAction => 'Izdaje';
+
+  @override
+  String get walletHomeDigitalEditionsLabel => 'Digitalne izdaje';
+
+  @override
+  String get walletHomeSafetyHeading => 'Je varna?';
+
+  @override
+  String get walletHomeSafetySignLabel => 'Ta naprava lahko podpisuje';
+
+  @override
+  String get walletHomeSafetyBackupLabel => 'Varnostna kopija';
+
+  @override
+  String get walletHomeLatelyHeading => 'Nazadnje';
+
+  @override
+  String get walletHomeAllActivity => 'Vsa dejavnost';
+
+  @override
+  String get walletHomeTestNetworkLabel => 'Testno omrežje';
+
+  @override
+  String get walletHomeHideBalancesAction => 'Skrij stanja';
+
+  @override
+  String get walletHomeShowBalancesAction => 'Prikaži stanja';
+
+  @override
+  String get walletHomeConnectAnotherAction => 'Poveži drugo denarnico';
+
+  @override
   String get walletHomeLoadingLabel => 'Nalaganje denarnice…';
 
   @override
@@ -8357,6 +8403,34 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get sendTokenNoTokensMessage =>
       'Poveži ali ustvari denarnico, da izbereš žetone za pošiljanje.';
+
+  @override
+  String get walletTokenMissing =>
+      'Tega žetona ni v tvoji denarnici. Izberi drugega.';
+
+  @override
+  String get walletFeeIncomplete =>
+      'Transakcija je oddana, vendar plačilo dela provizije ni uspelo. Ne pošiljaj je znova.';
+
+  @override
+  String get walletAmountPrecision =>
+      'Vnesi znesek, ki ga je mogoče natančno izraziti s tem žetonom.';
+
+  @override
+  String get walletSubmissionUnknown =>
+      'Transakcija je morda uspela. Pred ponovnim pošiljanjem preveri dejavnost v denarnici.';
+
+  @override
+  String get walletSplitBalance =>
+      'Tvoje stanje je razdeljeno med več računov. Vnesi manjši znesek ali izberi MAX.';
+
+  @override
+  String get walletEarlierPaymentArrived =>
+      'Prejšnja transakcija je uspela, zato zdaj ni bilo poslano nič. Če želiš enak znesek poslati še enkrat, ga vnesi znova.';
+
+  @override
+  String get walletFeeUnknown =>
+      'Nakazilo je oddano. Morda je bil plačan tudi del provizije. Preveri dejavnost v denarnici in nakazila ne pošiljaj znova.';
 
   @override
   String sendTokenButtonLabel(Object token) {
@@ -9721,7 +9795,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonNow => 'Zdaj';
 
   @override
-  String get commonNotAvailableShort => 'N/A';
+  String get commonNotAvailableShort => '–';
 
   @override
   String get eventManagerWord => 'Upravljaj';
@@ -10171,7 +10245,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String marketplaceMintConfirmCollectionDescription(Object collection) {
-    return 'Ustvaril/-a boš digitalno izdajo iz zbirke \"$collection\".';
+    return 'Nastala bo digitalna izdaja iz zbirke \"$collection\".';
   }
 
   @override
@@ -10256,7 +10330,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get marketplacePropertyMintTimestampLabel => 'Izdano ob';
 
   @override
-  String get marketplacePropertyMintedByLabel => 'Izdal/-a';
+  String get marketplacePropertyMintedByLabel => 'Kdo je izdal';
 
   @override
   String get marketplaceNftCollectibleLabel => 'Digitalna izdaja';
@@ -10742,12 +10816,12 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String presenceLastSeenLabel(Object timeAgo) {
-    return 'Nazadnje viden/-a $timeAgo';
+    return 'Nazadnje tu $timeAgo';
   }
 
   @override
   String presenceLastSeenAtLabel(Object location) {
-    return 'Nazadnje viden/-a pri $location';
+    return 'Nazadnje tukaj: $location';
   }
 
   @override
@@ -10940,7 +11014,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get communityLocationUnableToDetermineToast =>
-      'Lokacije ni mogoče določiti.';
+      'Lokacije ni mogoče določiti. Vklopi lokacijo in poskusi znova.';
 
   @override
   String get communityLocationUnableToAccessToast =>
@@ -12139,6 +12213,9 @@ class AppLocalizationsSl extends AppLocalizations {
       'Web3 funkcije so trenutno na voljo v dev-net omrežju.';
 
   @override
+  String get mnemonicRevealPageTitle => 'Tvoje besede';
+
+  @override
   String get mnemonicRevealTitle => 'Prikaži obnovitveno frazo';
 
   @override
@@ -12309,7 +12386,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Prijava z e-pošto ali Googlom lahko obnovi samo dostop do računa. Prenosi še vedno zahtevajo dostop do denarnice na tej napravi ali povezano zunanjo denarnico. Šifrirana kopija na strežniku podpira obnovitev in strežniku nikoli ne omogoči upravljanja tvoje denarnice.';
 
   @override
-  String get walletSecuritySignedOutMethod => 'Odjavljen/-a';
+  String get walletSecuritySignedOutMethod => 'Brez prijave';
 
   @override
   String get walletSecuritySignInMethodEmail => 'E-pošta';
@@ -12331,7 +12408,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get walletSecuritySignInMethodWallet => 'Podpis denarnice';
 
   @override
-  String get walletSecuritySignInMethodUnknown => 'Prijavljen/-a';
+  String get walletSecuritySignInMethodUnknown => 'Prijava je aktivna';
 
   @override
   String get walletSecurityNotAvailable => 'Ni na voljo';
@@ -12549,7 +12626,205 @@ class AppLocalizationsSl extends AppLocalizations {
   String get securityHubPinLocalLock => 'PIN / lokalni zaklep';
 
   @override
-  String get securityHubAccountSignInPasskey => 'Passkey za prijavo v račun';
+  String get securityHubAccountSignInGroup => 'Prijava v račun';
+
+  @override
+  String get securityHubSignInLengthTitle => 'Ponovna prijava po';
+
+  @override
+  String get securityHubSignInLengthDescription =>
+      'Po tem času te vsaka naprava prosi za ponovno prijavo. To ni zaklepanje aplikacije.';
+
+  @override
+  String get securityHubSignInLengthStandard => 'Običajno';
+
+  @override
+  String get securityHubSignInLengthStandardHint =>
+      '7 dni v aplikaciji. V brskalniku: 7 dni brez uporabe, največ 30 dni.';
+
+  @override
+  String get securityHubSignInLengthStandardChangeHint =>
+      'Če se vrneš na običajno prijavo, sprememba traja 24 ur. Do takrat velja omejitev 1 dan.';
+
+  @override
+  String get securityHubSignInLength1Day => '1 dan';
+
+  @override
+  String get securityHubSignInLength1DayHint => 'Prijava velja največ 24 ur.';
+
+  @override
+  String get securityHubSignInLengthShortenTitle =>
+      'Nastaviti prijavo na 1 dan?';
+
+  @override
+  String get securityHubSignInLengthShortenConfirm =>
+      'Naprave, ki so se prijavile pred več kot enim dnem, tudi ta, te bodo prosile za ponovno prijavo.';
+
+  @override
+  String get securityHubSignInEmailsTitle => 'E-pošta ob novi prijavi';
+
+  @override
+  String get securityHubSignInEmailsDescription =>
+      'Pišemo ti, ko se v tvoj račun prijavi naprava, ki je še ne poznamo.';
+
+  @override
+  String securityHubSignInEmailsStopsAt(String date) {
+    return 'Ta sporočila se ustavijo $date.';
+  }
+
+  @override
+  String get securityHubSignInEmailsUnavailable =>
+      'Dodaj in potrdi e-naslov, da jih lahko prejemaš.';
+
+  @override
+  String get settingsActivityHistoryTitle => 'Zgodovina dejavnosti';
+
+  @override
+  String get settingsActivityHistorySubtitle =>
+      'Izberi, kako dolgo hranimo zgodovino ogledov in prebrana obvestila.';
+
+  @override
+  String get settingsActivityHistoryKeep => 'Dokler ne izbrišem računa';
+
+  @override
+  String get settingsActivityHistory2Years => '2 leti';
+
+  @override
+  String get settingsActivityHistory1Year => '1 leto';
+
+  @override
+  String get settingsActivityHistory6Months => '6 mesecev';
+
+  @override
+  String get settingsActivityHistory3Months => '3 mesece';
+
+  @override
+  String get settingsActivityHistoryCovers =>
+      'Odstranimo zgodovino ogledov umetnin in objav ter prebrana obvestila. Zapise dejavnosti ločimo od tvojega računa. Na našem strežniku in v tej napravi.';
+
+  @override
+  String get settingsActivityHistoryNotCovers =>
+      'To ne vpliva na tvoje objave, sporočila, odkritja in shranjene vsebine, neprebrana in moderatorska obvestila ter zapise, ki jih hranimo za zaščito računov.';
+
+  @override
+  String get settingsActivityHistoryCountsNote =>
+      'Številke na tvojem profilu ostanejo enake.';
+
+  @override
+  String get settingsActivityHistoryBackups =>
+      'V varnostnih kopijah ostane, dokler jih ne zamenjajo nove.';
+
+  @override
+  String get settingsActivityHistoryDelayNote =>
+      'Krajši čas začne veljati po 24 urah, zato si lahko še premisliš.';
+
+  @override
+  String get settingsActivityHistoryMailNote =>
+      'Ko ga izbereš, ti pišemo na e-pošto.';
+
+  @override
+  String settingsActivityHistoryStartsAt(String date) {
+    return 'Od $date odstranjujemo starejšo dejavnost.';
+  }
+
+  @override
+  String settingsActivityHistoryConfirmTitle(String period) {
+    String _temp0 = intl.Intl.selectLogic(
+      period,
+      {
+        'm3': '3 mesecev',
+        'm6': '6 mesecev',
+        'y1': '1 leta',
+        'other': '2 let',
+      },
+    );
+    return 'Odstranim vse, kar je starejše od $_temp0?';
+  }
+
+  @override
+  String get settingsActivityHistoryConfirmBody =>
+      'Tega ni mogoče razveljaviti.';
+
+  @override
+  String settingsActivityHistoryLastCleaned(String date) {
+    return 'Nazadnje počiščeno $date';
+  }
+
+  @override
+  String get settingsActivityHistoryTooMany =>
+      'Preveč sprememb v kratkem času. Poskusi znova čez eno uro.';
+
+  @override
+  String get viewHistoryClearOnDevice => 'Počisti zgodovino v tej napravi';
+
+  @override
+  String get viewHistoryClearOnDeviceConfirmTitle =>
+      'Počistim zgodovino v tej napravi?';
+
+  @override
+  String get settingsActivityHistoryConfirmDelayBody =>
+      'Začne se čez 24 ur. Do takrat si lahko še premisliš, potem tega ni mogoče razveljaviti.';
+
+  @override
+  String get settingsActivityHistoryConfirmAction => 'Odstrani starejše';
+
+  @override
+  String get settingsActivityHistoryGroup => 'Tvoja zgodovina';
+
+  @override
+  String securityHubSignInLengthPending(Object date) {
+    return 'Običajno trajanje začne veljati $date. Do takrat velja omejitev 1 dan.';
+  }
+
+  @override
+  String get securityHubAccountSecurityLoadFailed =>
+      'Varnostnih nastavitev prijave ni bilo mogoče naložiti.';
+
+  @override
+  String get securityHubAccountSecurityChangeFailed =>
+      'Nastavitev prijave ni bilo mogoče posodobiti. Prikazana je zadnja potrjena nastavitev.';
+
+  @override
+  String get securityHubSignOutEverywhereAction => 'Odjava povsod';
+
+  @override
+  String get securityHubSignOutEverywhereConfirmTitle =>
+      'Odjava na vseh napravah?';
+
+  @override
+  String get securityHubSignOutEverywhereConfirmBody =>
+      'Odjavimo te tukaj in na vseh drugih telefonih, računalnikih in brskalnikih. Takoj se lahko spet prijaviš.';
+
+  @override
+  String get securityHubSignOutEverywherePasskeysNote =>
+      'Tvoji ključi za dostop ostanejo. Odstrani tiste, ki jih ne prepoznaš.';
+
+  @override
+  String get securityHubSignOutEverywherePasskeysUnknownNote =>
+      'Če imaš ključe za dostop, ostanejo. Odstrani tiste, ki jih ne prepoznaš.';
+
+  @override
+  String get securityHubSignOutEverywhereFailed =>
+      'Odjava povsod ni uspela. Na tej napravi prijava še velja.';
+
+  @override
+  String get securityHubSigningOut => 'Odjavljanje';
+
+  @override
+  String get securityHubSignedOutHereUnconfirmed =>
+      'Na tej napravi je odjava končana. Drugih naprav nismo mogli potrditi.';
+
+  @override
+  String get securityHubSignOutEverywherePasskeysNoteElsewhere =>
+      'Tvoji ključi za dostop ostanejo. Tiste, ki jih ne prepoznaš, odstrani na app.kubus.site v brskalniku, ki podpira ključe za dostop.';
+
+  @override
+  String get securityHubSignOutEverywherePasskeysUnknownNoteElsewhere =>
+      'Če imaš ključe za dostop, ostanejo. Tiste, ki jih ne prepoznaš, odstrani na app.kubus.site v brskalniku, ki podpira ključe za dostop.';
+
+  @override
+  String get securityHubAccountSignInPasskey =>
+      'Ključ za dostop za prijavo v račun';
 
   @override
   String get securityHubWalletRecoveryPasskey =>
@@ -12583,11 +12858,35 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get securityHubPasskeyAlreadyRegistered =>
-      'Ta passkey je že registriran.';
+      'Ta ključ za dostop je že registriran.';
 
   @override
   String get securityHubBrowserPromptCancelledOrTimedOut =>
       'Poziv brskalnika je bil preklican ali je potekel.';
+
+  @override
+  String get securityHubPasskeyOriginNotAllowed =>
+      'Ta naslov aplikacije ni dovoljen za ključe za dostop. Odpri uradno aplikacijo in poskusi znova.';
+
+  @override
+  String get securityHubPasskeySetupIncomplete =>
+      'Podatki za nastavitev ključa za dostop niso popolni. Poskusi znova.';
+
+  @override
+  String get securityHubPasskeyRequestExpired =>
+      'Zahteva za ključ za dostop je potekla. Začni znova.';
+
+  @override
+  String get securityHubPasskeyCredentialNotFound =>
+      'Ta ključ za dostop ni več registriran v računu.';
+
+  @override
+  String get securityHubPasskeyVerificationFailed =>
+      'Ključa za dostop ni bilo mogoče preveriti. Poskusi znova.';
+
+  @override
+  String get securityHubPasskeyTemporarilyUnavailable =>
+      'Storitev za ključe za dostop trenutno ni na voljo. Kmalu poskusi znova.';
 
   @override
   String get securityHubStatusSecured => 'Zavarovano';
@@ -12687,19 +12986,19 @@ class AppLocalizationsSl extends AppLocalizations {
   String get securityHubRestoreAccess => 'Obnovi dostop';
 
   @override
-  String get securityHubAddAccountPasskey => 'Dodaj passkey za račun';
+  String get securityHubAddAccountPasskey => 'Dodaj ključ za dostop do računa';
 
   @override
   String get securityHubAccountPasskeyAdded =>
-      'Passkey za prijavo v račun je dodan.';
+      'Ključ za dostop za prijavo v račun je dodan.';
 
   @override
   String get securityHubAccountPasskeyRemoved =>
-      'Passkey za prijavo v račun je odstranjen.';
+      'Ključ za dostop za prijavo v račun je odstranjen.';
 
   @override
   String get securityHubRemoveAccountPasskeyTitle =>
-      'Odstrani passkey za prijavo v račun?';
+      'Odstraniti ključ za dostop za prijavo v račun?';
 
   @override
   String get securityHubSecureThisDevice => 'Zavaruj to napravo';
@@ -12742,7 +13041,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get securityHubAccountPasskeyStatusUnavailable =>
-      'Stanje passkeyja za prijavo v račun trenutno ni na voljo.';
+      'Stanje ključa za dostop za prijavo v račun trenutno ni na voljo.';
 
   @override
   String get securityHubWalletRecoveryPasskeyDefaultName =>
@@ -12754,11 +13053,19 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get securityHubAccountSignInDescription =>
-      'Služi za prijavo v art.kubus brez e-pošte, Googla ali podpisa denarnice.';
+      'Uporabi ga za prijavo brez e-pošte, Googla ali podpisa z denarnico.';
+
+  @override
+  String get securityHubAccountSignInStoreDescription =>
+      'Uporabi ga za prijavo brez e-pošte ali Googla.';
 
   @override
   String get securityHubPinDescription =>
       'Varuje občutljiva dejanja z računom in denarnico na tej napravi.';
+
+  @override
+  String get securityHubPinStoreDescription =>
+      'Varuje občutljiva dejanja z računom na tej napravi.';
 
   @override
   String get securityHubCreateBackupDescription =>
@@ -12798,7 +13105,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get securityHubRemoveAccountPasskeyBody =>
-      'Ta passkey se ne bo več uporabljal za prijavo v art.kubus na tem računu.';
+      'Ta ključ za dostop se ne bo več uporabljal za prijavo v art.kubus na tem računu.';
 
   @override
   String get securityHubRestoreSigningBeforeTransfers =>
@@ -13023,7 +13330,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletBackupProtectionAddPasskeyDescription =>
-      'Passkeyju dodaj oznako, da boš napravo ali brskalnik pozneje prepoznal/-a.';
+      'Passkeyju dodaj oznako za poznejše prepoznavanje naprave ali brskalnika.';
 
   @override
   String get walletBackupProtectionDefaultPasskeyName => 'Ta naprava';
@@ -13427,9 +13734,25 @@ class AppLocalizationsSl extends AppLocalizations {
   String get manageMarkersSearchNoResults => 'Ni rezultatov';
 
   @override
-  String manageMarkersPickSubjectTitle(Object subjectType) {
-    return 'Izberi $subjectType';
-  }
+  String get manageMarkersPickArtworkSentence => 'Izberi umetnino.';
+
+  @override
+  String get manageMarkersPickStreetArtSentence => 'Izberi ulično umetnino.';
+
+  @override
+  String get manageMarkersPickExhibitionSentence => 'Izberi razstavo.';
+
+  @override
+  String get manageMarkersPickInstitutionSentence => 'Izberi institucijo.';
+
+  @override
+  String get manageMarkersPickEventSentence => 'Izberi dogodek.';
+
+  @override
+  String get manageMarkersPickGroupSentence => 'Izberi skupino.';
+
+  @override
+  String get manageMarkersPickMiscSentence => 'Izberi drugo lokacijo.';
 
   @override
   String get manageMarkersSearchSubjectsHint => 'Išči subjekte';
@@ -13457,6 +13780,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCommentAddedToast => 'Komentar je dodan!';
+
+  @override
+  String get profilePostsEmptySentence => 'Objav še ni.';
 
   @override
   String get profileFieldOfWorkLabel => 'Področje dela';
@@ -14550,7 +14876,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get desktopCommunityGroupJoinedLabel => 'Pridruženo';
 
   @override
-  String get desktopCommunityGroupsSearchHint => 'Išči skupine...';
+  String get desktopCommunityGroupsSearchHint => 'Išči skupine';
 
   @override
   String desktopCommunityGroupMembersLabel(num count) {
@@ -14924,8 +15250,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get profileMenuSavedItemsTitle => 'Shranjene vsebine';
 
   @override
-  String get savedItemsSummarySubtitleEmpty =>
-      'Shrani umetnine, institucije in druge vsebine, da jih pozneje najdeš na enem mestu.';
+  String get savedItemsSummarySubtitleEmpty => 'Nič še ni shranjeno.';
 
   @override
   String get savedKiwiLine => '';
@@ -16171,7 +16496,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get exhibitionDetailAttendanceConfirmingAction => 'Potrjujem…';
 
   @override
-  String get exhibitionDetailAttendanceAlreadyCheckedIn => 'Že prijavljen/-a';
+  String get exhibitionDetailAttendanceAlreadyCheckedIn =>
+      'Prisotnost je že zabeležena';
 
   @override
   String get exhibitionDetailAttendanceMoveCloserHint =>
@@ -16182,7 +16508,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get exhibitionDetailAttendanceAlreadyCheckedInToast =>
-      'Že prijavljen/-a.';
+      'Prisotnost je že zabeležena.';
 
   @override
   String get exhibitionDetailAttendanceUnableToConfirmToast =>
@@ -16498,7 +16824,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String walletSetupSignedInAs(String name) {
-    return 'Prijavljen/-a kot $name';
+    return 'Račun: $name';
   }
 
   @override
@@ -16584,6 +16910,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletSetupPhaseLinked => 'Denarnica je povezana s tem računom.';
+
+  @override
+  String get walletSetupDifferentWallet =>
+      'S tem računom je povezana druga denarnica.';
 
   @override
   String get walletSetupPhaseFailed => 'Preveri stanje povezave denarnice';
@@ -16928,6 +17258,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsBlockedOpenSettings => 'Odpri nastavitve';
+
+  @override
+  String get analyticsProfileDisabledMessage =>
+      'Tvoje številke so izklopljene. Vklopi jih in poglej, kolikokrat so odprli tvoja dela.';
 
   @override
   String get analyticsBlockedUnavailableTitle => 'Analitika ni na voljo';
@@ -18881,7 +19215,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'To povabilo ne kaže na vsebino, ki jo je mogoče odpreti tukaj.';
 
   @override
-  String get collabEmptyTitle => 'Trenutno ni povabil.';
+  String get collabEmptyTitle =>
+      'Trenutno ni povabil. Ko te kdo povabi k sodelovanju, bo tukaj.';
+
+  @override
+  String get collabEmptyAction => 'Odpri Skupnost';
 
   @override
   String collabInviteSemantic(String entity, String role, String name) {
@@ -19854,6 +20192,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get settingsExportFailed =>
       'Podatkov ni bilo mogoče pripraviti. Poskusi znova ali piši na support@kubus.site.';
+
+  @override
+  String get settingsExportTooLarge =>
+      'Tvojih podatkov je preveč, da bi jih pripravili tukaj. Piši na support@kubus.site in poslali ti jih bomo.';
 
   @override
   String get messagesAttachmentUnavailable => 'Priloga ni na voljo.';
@@ -21527,6 +21869,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mapSearchFieldLabel => 'Išči umetnine, umetnike, kraje in dogodke';
 
   @override
+  String get mapComingBack => 'Zemljevid se vrača.';
+
+  @override
   String get mapCredits => 'Viri zemljevida';
 
   @override
@@ -22042,6 +22387,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsPageSecurity => 'Prijava in varnost';
 
   @override
+  String get settingsPagePasskeys => 'Ključi za dostop';
+
+  @override
   String get settingsPagePrivacy => 'Zasebnost in lokacija';
 
   @override
@@ -22074,11 +22422,11 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsPageGuest => 'Gost';
 
   @override
-  String get settingsPageDevice => 'V tej napravi';
+  String get settingsPageDevice => 'Na tej napravi';
 
   @override
   String get settingsPageIntro =>
-      'Izberi videz aplikacije in določi, katere podatke deliš v tej napravi.';
+      'Izberi videz aplikacije in določi, katere podatke deliš na tej napravi.';
 
   @override
   String get settingsPageEn => 'English';
@@ -22167,7 +22515,364 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsPageIndigo => 'Indigo';
 
   @override
+  String get twoStepChallengeBody =>
+      'Še en korak: 6-⁠mestna koda iz aplikacije za preverjanje.';
+
+  @override
+  String get twoStepChallengeRecoveryBody =>
+      'Še en korak: ena od obnovitvenih kod.';
+
+  @override
+  String get twoStepChallengeUseRecoveryCode => 'Uporabi obnovitveno kodo';
+
+  @override
+  String get twoStepChallengeUseApp => 'Uporabi kodo iz aplikacije';
+
+  @override
+  String get twoStepAuthenticatorUnavailable =>
+      'Kode iz aplikacije trenutno ne delujejo. Uporabi obnovitveno kodo.';
+
+  @override
+  String twoStepCodeInvalid(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ostane še $count poskusov',
+      few: 'Ostanejo še $count poskusi',
+      two: 'Ostaneta še 2 poskusa',
+      one: 'Ostane še 1 poskus',
+    );
+    return 'Koda se ne ujema. $_temp0.';
+  }
+
+  @override
+  String twoStepLockedMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minut',
+      few: '$minutes minute',
+      two: '2 minuti',
+      one: '1 minuto',
+    );
+    return 'Preveč poskusov. Poskusi znova čez $_temp0.';
+  }
+
+  @override
+  String twoStepLockedHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours ur',
+      few: '$hours ure',
+      two: '2 uri',
+      one: '1 uro',
+    );
+    return 'Preveč poskusov. Poskusi znova čez $_temp0.';
+  }
+
+  @override
+  String get twoStepLockedUseRecoveryCode =>
+      'V tej napravi lahko še vedno uporabiš obnovitveno kodo.';
+
+  @override
+  String get twoStepPendingExpired => 'Predolgo je trajalo. Prijavi se znova.';
+
+  @override
+  String get twoStepUnavailable =>
+      'Prijava v dveh korakih trenutno ni na voljo. Poskusi znova pozneje.';
+
+  @override
+  String get twoStepChallengeHeading => 'Koda';
+
+  @override
+  String get securityHubTwoStepTitle => 'Prijava v dveh korakih';
+
+  @override
+  String get securityHubTwoStepDescriptionOff =>
+      'Po prijavi te vprašamo še za 6-⁠mestno kodo iz aplikacije za preverjanje pristnosti.';
+
+  @override
+  String securityHubTwoStepDescriptionOn(int count, String date) {
+    return 'Vklopljeno od $date. Preostale obnovitvene kode: $count.';
+  }
+
+  @override
+  String get securityHubTwoStepOn => 'Vklopljeno.';
+
+  @override
+  String securityHubTwoStepOnSince(String date) {
+    return 'Vklopljeno od $date.';
+  }
+
+  @override
+  String securityHubTwoStepCodesLeft(int count) {
+    return 'Preostale obnovitvene kode: $count.';
+  }
+
+  @override
+  String get securityHubTwoStepNeedsEmail =>
+      'Najprej dodaj in potrdi e-naslov.';
+
+  @override
+  String get securityHubTwoStepNeedsPassword => 'Najprej dodaj geslo.';
+
+  @override
+  String securityHubTwoStepPasswordTooNew(String date) {
+    return 'Tvoje geslo je novo. To lahko vklopiš po $date.';
+  }
+
+  @override
+  String securityHubTwoStepPasswordCooldown(String date) {
+    return 'Po nedavni ponastavitvi gesla te spremembe ne moreš izvesti do $date.';
+  }
+
+  @override
+  String securityHubTwoStepRecoveryResetDelay(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours ur',
+      few: '$hours ure',
+      two: '2 uri',
+      one: '1 uro',
+    );
+    return 'Če ne moreš uporabiti aplikacije za kode ali obnovitvenih kod, obnovitev po e-pošti traja najmanj $_temp0.';
+  }
+
+  @override
+  String get securityHubTwoStepSetUpAction => 'Nastavi';
+
+  @override
+  String get securityHubTwoStepRecoveryCodesAction => 'Obnovitvene kode';
+
+  @override
+  String get securityHubTwoStepTurnOffAction => 'Izklopi';
+
+  @override
+  String get twoStepProtectsNote =>
+      'To te zaščiti, če kdo izve tvoje geslo. Ne pomaga, če kdo pride v tvojo e-pošto.';
+
+  @override
+  String get twoStepSetupOldAppsWarning =>
+      'Starejše različice aplikacije se po vklopu ne morejo prijaviti. Najprej posodobi aplikacijo na drugih napravah.';
+
+  @override
+  String get twoStepSetupSessionsNote =>
+      'Vklop odjavi tvoje druge naprave. Ta ostane prijavljena.';
+
+  @override
+  String get twoStepSetupScanTitle =>
+      'Dodaj art.kubus v aplikacijo za preverjanje';
+
+  @override
+  String get twoStepSetupScanBody =>
+      'Skeniraj kodo QR ali kopiraj ključ in ga dodaj ročno.';
+
+  @override
+  String get twoStepSetupKeyBody =>
+      'Kopiraj ključ in ga ročno dodaj v aplikacijo za preverjanje.';
+
+  @override
+  String get twoStepSetupCopyKey => 'Kopiraj ključ';
+
+  @override
+  String get twoStepSetupOpenApp => 'Odpri aplikacijo za preverjanje';
+
+  @override
+  String get twoStepSetupNoAppFound =>
+      'Aplikacija za preverjanje se ni odprla. Kopiraj ključ in ga dodaj ročno.';
+
+  @override
+  String get twoStepSetupShowQr => 'Pokaži kodo QR';
+
+  @override
+  String get twoStepSetupConfirmTitle => 'Vpiši 6-⁠mestno kodo';
+
+  @override
+  String get twoStepSetupTurnOn => 'Vklopi';
+
+  @override
+  String get twoStepRecoveryCodesTitle => 'Shrani obnovitvene kode';
+
+  @override
+  String get twoStepRecoveryCodesBody =>
+      'Vsaka koda deluje enkrat, ko telefona nimaš pri roki. Shrani jih na varno. Pozneje jih ne moremo več pokazati.';
+
+  @override
+  String get twoStepRecoveryCodesCopyAll => 'Kopiraj vse';
+
+  @override
+  String get twoStepRecoveryCodesShare => 'Shrani ali deli';
+
+  @override
+  String get twoStepRecoveryCodesSaved => 'Kode so shranjene';
+
+  @override
+  String get twoStepRecoveryCodesLeaveTitle => 'Zapustim brez shranjevanja?';
+
+  @override
+  String get twoStepRecoveryCodesLeaveBody =>
+      'Te kode se ne bodo več prikazale.';
+
+  @override
+  String get twoStepChallengeNoPhone => 'Nimam telefona';
+
+  @override
+  String get twoStepRecoveryTitle => 'Si brez telefona in brez kod?';
+
+  @override
+  String get twoStepRecoveryBodyDays =>
+      'Prijavo v dveh korakih lahko izklopimo namesto tebe. Zaradi varnosti to traja nekaj dni, e-pošto pa ti pošljemo zdaj. Če telefon najdeš, se prijavi s kodo in zahteva se prekliče.';
+
+  @override
+  String get twoStepRecoveryLimit =>
+      'Preveč zahtev za ponastavitev. Poskusi pozneje ali uporabi obnovitveno kodo.';
+
+  @override
+  String twoStepRecoveryLimitUntil(String date) {
+    return 'Preveč zahtev za ponastavitev. Znova lahko poskusiš po $date ali uporabiš obnovitveno kodo.';
+  }
+
+  @override
+  String get twoStepRecoveryBusy => 'To ni uspelo. Poskusi znova čez trenutek.';
+
+  @override
+  String twoStepRecoveryBody(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours ur',
+      few: '$hours ure',
+      two: '2 uri',
+      one: '1 uro',
+    );
+    return 'Prijavo v dveh korakih lahko izklopimo namesto tebe. Zaradi varnosti to traja $_temp0, e-pošto pa ti pošljemo zdaj. Če telefon najdeš, se prijavi s kodo in zahteva se prekliče.';
+  }
+
+  @override
+  String get twoStepRecoveryStartAction => 'Začni ponastavitev';
+
+  @override
+  String twoStepRecoveryPending(String from, String until) {
+    return 'Ponastavitev lahko dokončaš od $from do $until.';
+  }
+
+  @override
+  String get twoStepRecoveryCompleteAction => 'Dokončaj in se prijavi';
+
+  @override
+  String twoStepRecoveryBanner(String date) {
+    return 'Nekdo je zahteval izklop prijave v dveh korakih. Dokončati ga je mogoče od $date.';
+  }
+
+  @override
+  String get twoStepRecoveryCancelAction => 'Prekliči zahtevo';
+
+  @override
+  String get twoStepTurnOffTitle => 'Izklopim prijavo v dveh korakih?';
+
+  @override
+  String get twoStepTurnOffBody => 'Vpiši geslo in trenutno kodo.';
+
+  @override
+  String get twoStepCodesHeading => 'Kode';
+
+  @override
+  String get twoStepRecoveryHowToCancel =>
+      'Za preklic se prijavi s kodo ali spremeni geslo.';
+
+  @override
+  String get twoStepRecoveryCodesLeaveAction => 'Zapusti';
+
+  @override
+  String get twoStepWrongPassword => 'Geslo se ne ujema.';
+
+  @override
+  String get twoStepSetupExpired =>
+      'Predolgo je trajalo. Vpiši geslo še enkrat.';
+
+  @override
+  String get twoStepSetupKeyLabel => 'Ključ';
+
+  @override
+  String get twoStepKeyCopied => 'Kopirano';
+
+  @override
+  String get twoStepRecoveryCodeLabel => 'Obnovitvena koda';
+
+  @override
+  String get twoStepNewCodesBody =>
+      'Vpiši trenutno kodo. Nove kode nadomestijo stare.';
+
+  @override
+  String get twoStepAddPasswordAction => 'Dodaj geslo';
+
+  @override
+  String get reauthSheetBody =>
+      'Za to je potrebna prijava iz zadnjih 10 minut.';
+
+  @override
+  String get reauthSheetPasswordAction => 'Potrdi z geslom';
+
+  @override
+  String get reauthSheetWalletAction => 'Podpiši z denarnico';
+
+  @override
+  String get reauthSheetOtherAction => 'Prijavi se drugače';
+
+  @override
+  String get reauthSheetWrongAccount =>
+      'To je drug račun. Prijavi se s tem, ki ga zdaj uporabljaš.';
+
+  @override
+  String get reauthSheetNoPassword =>
+      'Ta račun nima gesla. Izberi »Prijavi se drugače«.';
+
+  @override
+  String get twoStepResetGone =>
+      'Ta ponastavitev ne čaka več. Lahko začneš novo.';
+
+  @override
+  String get reauthSheetFailed =>
+      'Nismo mogli potrditi, da si to ti. Poskusi znova.';
+
+  @override
+  String get authSignInFirstForEmail =>
+      'Ta račun že obstaja. Najprej se prijavi, nato v nastavitvah dodaj e-naslov in geslo.';
+
+  @override
+  String get twoStepNewCodeAfterSignIn =>
+      'Prijava je potrjena. Vnesi novo kodo iz aplikacije. Če je bila koda pravkar uporabljena, počakaj na naslednjo.';
+
+  @override
+  String twoStepRecoveryNotReady(String date) {
+    return 'To lahko dokončaš od $date.';
+  }
+
+  @override
+  String get twoStepClipboardNote => 'Odložišče se po 60 sekundah izprazni.';
+
+  @override
+  String get twoStepClipboardNoteWhileOpen =>
+      'Dokler si v aplikaciji, odložišče po 60 sekundah izpraznimo.';
+
+  @override
+  String get twoStepClipboardNoteWeb => 'Po lepljenju izprazni odložišče.';
+
+  @override
+  String get twoStepClipboardUnavailable =>
+      'Ni kopirano. Ta iPhone tega v odložišču ne more zaščititi. Zapiši si to ali vnesi ročno.';
+
+  @override
+  String get twoStepTooMany =>
+      'Preveč poskusov. Počakaj malo in poskusi znova.';
+
+  @override
   String get viewHistoryHeading => 'Zgodovina';
+
+  @override
+  String get searchRecentHeading => 'Nazadnje ogledano';
 
   @override
   String get viewHistoryEmptyBody =>
@@ -24169,4 +24874,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get gangTipBothJustOpened => '';
+
+  @override
+  String savedItemsFactUntil(String date) {
+    return 'Do $date';
+  }
 }

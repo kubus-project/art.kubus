@@ -837,6 +837,8 @@ class _DesktopShellState extends State<DesktopShell> {
           _screenStack.map((entry) => entry.screen).toList(growable: false),
         ) >=
         0;
+    // The wallet is a place of its own beside the rail: Home is not lit too.
+    if (!onProfile && _activeRoute == _walletRoute) return {KubusPlace.wallet};
     return {
       if (onProfile)
         KubusPlace.profile

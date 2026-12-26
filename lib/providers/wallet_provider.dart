@@ -30,6 +30,8 @@ import '../config/api_keys.dart';
 import '../utils/kubus_failure.dart';
 import '../utils/wallet_utils.dart';
 import '../utils/token_amounts.dart';
+import '../utils/wallet_transfer.dart';
+import '../services/auth/two_factor_required.dart';
 
 enum BiometricAuthOutcome {
   success,
@@ -172,18 +174,6 @@ enum ManagedWalletReconnectOutcome {
 void _walletLog(String message) {
   if (!kDebugMode) return;
   AppConfig.debugPrint('WalletProvider: $message');
-}
-
-class _PlannedSplTransferRecord {
-  const _PlannedSplTransferRecord({
-    required this.id,
-    required this.label,
-    required this.amount,
-  });
-
-  final String id;
-  final String label;
-  final double amount;
 }
 
 final class _MnemonicCacheSnapshot {
@@ -404,6 +394,7 @@ class WalletProvider extends ChangeNotifier {
       {SolanaWalletService? solanaWalletService, bool deferInit = false})
       : _solanaWalletService = solanaWalletService ??
             (AppConfig.web3Enabled ? SolanaWalletService() : null) {
+    AccountIdentity.addListener(_forgetSecondStep);
     if (!deferInit) {
       unawaited(initialize());
     }
@@ -706,7 +697,7 @@ class WalletProvider extends ChangeNotifier {
       }
       return phrase;
     } catch (e) {
-      _walletLog('failed to read cached mnemonic: $e');
+      _walletLog('failed to read cached mnemonic (${e.runtimeType})');
       return null;
     }
   }
@@ -798,7 +789,7 @@ class WalletProvider extends ChangeNotifier {
             return;
           }
         } catch (e) {
-          _walletLog('failed to cache mnemonic: $e');
+          _walletLog('failed to cache mnemonic (${e.runtimeType})');
           if (sessionStillValid != null && !sessionStillValid()) {
             await _clearStaleCachedMnemonic(mnemonic);
           }
@@ -912,7 +903,7 @@ class WalletProvider extends ChangeNotifier {
               _pendingMnemonicMutations.isEmpty;
       if (confirmed) await _setPendingMnemonicPurge(false);
     } catch (e) {
-      _walletLog('failed to reconcile cached mnemonic: $e');
+      _walletLog('failed to reconcile cached mnemonic (${e.runtimeType})');
     }
   }
 
@@ -1222,6 +1213,8 @@ class WalletProvider extends ChangeNotifier {
         mnemonic,
         preDerived: candidate,
         markBackedUp: false,
+        // Restoring a signer (including retries) cannot confirm creation.
+        syncBackend: false,
       );
       _cachedDerivedCandidate = null;
       // reset retry state
@@ -1288,6 +1281,25 @@ class WalletProvider extends ChangeNotifier {
 
   // Getters
   Wallet? get wallet => _wallet;
+  bool get holdingsAreCurrent =>
+      wallet == null || wallet!.address.trim() == currentWalletAddress?.trim();
+
+  List<Token> get transferTokens => holdingsAreCurrent
+      ? tokens
+          .where((t) =>
+              t.type != TokenType.nft &&
+              t.contractAddress.isNotEmpty &&
+              (t.contractAddress != 'native' || t.isSol))
+          .toList()
+      : <Token>[];
+
+  Token? transactionToken(String? mint) {
+    for (final token in transferTokens) {
+      if (token.contractAddress == mint) return token;
+    }
+    return null;
+  }
+
   List<Token> get tokens => List.unmodifiable(_tokens);
   List<WalletTransaction> get transactions =>
       List.unmodifiable(_visibleTransactions(_transactions));
@@ -1989,6 +2001,7 @@ class WalletProvider extends ChangeNotifier {
       return;
     }
     if (WalletUtils.equals(targetWallet, _currentWalletAddress)) {
+      _linkCreation = null;
       _mnemonicBackupRequiredForAuthority = false;
       notifyListeners();
     }
@@ -3246,6 +3259,7 @@ class WalletProvider extends ChangeNotifier {
     return '${_solanaWalletService!.currentNetwork}|$address';
   }
 
+  int _loadSequence = 0;
   Future<void>? _walletDataLoad;
   String? _walletDataLoadKey;
   String? _walletDataLoadedKey;
@@ -3255,19 +3269,22 @@ class WalletProvider extends ChangeNotifier {
   /// current when the load begins. The balance fetches take seconds, and the
   /// backend sync that follows them must not log this wallet in over a session
   /// that moved on meanwhile.
-  Future<void> _loadData({int? authEpoch}) {
+  Future<void> _loadData(
+      {int? authEpoch, bool fresh = false, bool syncBackend = true}) {
     if (!walletOperationsAvailable) {
       _reportWalletUnavailable();
       return Future<void>.value();
     }
-    // One balance/token/history sync per wallet and network at a time: the
-    // initializer, cached-wallet import and screens may all ask together.
+    // Ordinary reads coalesce. A post-submission read supersedes them.
     final key = _walletDataKey ?? '';
     final inFlight = _walletDataLoad;
-    if (inFlight != null && _walletDataLoadKey == key) return inFlight;
+    if (!fresh && inFlight != null && _walletDataLoadKey == key) {
+      return inFlight;
+    }
     final load = _loadDataUncoalesced(
       key,
-      authEpoch ?? _apiService.authSessionEpoch,
+      syncBackend ? authEpoch ?? _apiService.authSessionEpoch : null,
+      ++_loadSequence,
     );
     _walletDataLoad = load;
     _walletDataLoadKey = key;
@@ -3280,7 +3297,10 @@ class WalletProvider extends ChangeNotifier {
     return load;
   }
 
-  Future<void> _loadDataUncoalesced(String key, int authEpoch) async {
+  Future<void> _loadDataUncoalesced(
+      String key, int? authEpoch, int sequence) async {
+    bool current() =>
+        sequence == _loadSequence && (_walletDataKey ?? '') == key;
     _isLoading = true;
     _sessionPhase = WalletSessionPhase.restoring;
     notifyListeners();
@@ -3289,27 +3309,29 @@ class WalletProvider extends ChangeNotifier {
 
     try {
       _walletLog('_loadData: loading from blockchain');
-      await _loadFromBlockchain(authEpoch);
-      _clearLastError();
+      await _loadFromBlockchain(authEpoch, sequence);
+      if (!current()) return;
+      if (_wallet != null) _clearLastError();
       // _loadFromBlockchain reports failure by leaving no wallet.
       if (key.isNotEmpty && _wallet != null) {
         _walletDataLoadedKey = key;
         _walletDataLoadedAt = DateTime.now();
       }
     } catch (e) {
-      _walletLog('error loading wallet data: $e');
-      _setLastError(e);
+      if (current()) _setLastError(e);
     } finally {
-      _isLoading = false;
-      if (_sessionPhase == WalletSessionPhase.restoring) {
-        _sessionPhase = WalletSessionPhase.ready;
+      if (sequence == _loadSequence) {
+        _isLoading = false;
+        if (current() && _sessionPhase == WalletSessionPhase.restoring) {
+          _sessionPhase = WalletSessionPhase.ready;
+        }
+        notifyListeners();
       }
-      notifyListeners();
     }
   }
 
-  Future<void> _loadFromBlockchain([int? authEpoch]) async {
-    final loadEpoch = authEpoch ?? _apiService.authSessionEpoch;
+  Future<void> _loadFromBlockchain(int? loadEpoch, int sequence) async {
+    final requestedKey = _walletDataKey;
     try {
       if (_currentWalletAddress == null) {
         _walletLog('no wallet address available; clearing wallet data');
@@ -3321,8 +3343,9 @@ class WalletProvider extends ChangeNotifier {
       }
 
       // Load Solana wallet data
-      await _loadSolanaWallet(_currentWalletAddress!, loadEpoch);
+      await _loadSolanaWallet(_currentWalletAddress!, loadEpoch, sequence);
     } catch (e) {
+      if (sequence != _loadSequence || _walletDataKey != requestedKey) return;
       _walletLog('error loading blockchain data: $e');
       // Clear data on error when mock data is disabled
       _wallet = null;
@@ -3332,7 +3355,9 @@ class WalletProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadSolanaWallet(String address, int authEpoch) async {
+  Future<void> _loadSolanaWallet(
+      String address, int? authEpoch, int sequence) async {
+    final requestedKey = _walletDataKey;
     try {
       final solBalance = await _solanaWalletService!.getBalance(address);
       final tokenBalances =
@@ -3342,6 +3367,7 @@ class WalletProvider extends ChangeNotifier {
         address,
         limit: 50,
       );
+      if (sequence != _loadSequence || _walletDataKey != requestedKey) return;
 
       // Native SOL token first
       _tokens = [
@@ -3397,9 +3423,15 @@ class WalletProvider extends ChangeNotifier {
         lastUpdated: DateTime.now(),
       );
 
-      await _syncBackendData(address, expectedAuthEpoch: authEpoch);
-      _clearLastError();
+      if (authEpoch != null) {
+        await _syncBackendData(address,
+            expectedAuthEpoch: authEpoch, allowSignIn: false);
+      }
+      if (sequence == _loadSequence && _walletDataKey == requestedKey) {
+        _clearLastError();
+      }
     } catch (e) {
+      if (sequence != _loadSequence || _walletDataKey != requestedKey) return;
       _walletLog('error loading Solana wallet: $e');
       _setLastError(e);
       rethrow;
@@ -3420,6 +3452,7 @@ class WalletProvider extends ChangeNotifier {
     final merged = <String, WalletTransaction>{};
 
     for (final transaction in _transactionOverridesBySignature.values) {
+      if (transaction.fromAddress != _currentWalletAddress) continue;
       if (transaction.signature.trim().isEmpty) continue;
       merged[transaction.signature] = transaction;
     }
@@ -3656,6 +3689,7 @@ class WalletProvider extends ChangeNotifier {
   Future<bool> _syncBackendData(
     String address, {
     int? expectedAuthEpoch,
+    bool allowSignIn = true,
   }) async {
     final sessionEpoch = expectedAuthEpoch ?? _apiService.authSessionEpoch;
     // The account the session belongs to at entry. With the epoch, it binds the
@@ -3693,7 +3727,7 @@ class WalletProvider extends ChangeNotifier {
             if (sessionEnded()) return false;
           } catch (e) {
             if (sessionEnded()) return false;
-            if (e.toString().contains('Profile not found')) {
+            if (allowSignIn && e.toString().contains('Profile not found')) {
               try {
                 final reg = await _apiService.session.registerWalletBootstrap(
                   walletAddress: address,
@@ -3734,6 +3768,9 @@ class WalletProvider extends ChangeNotifier {
       } catch (e) {
         _walletLog('stats snapshot fetch failed: $e');
       }
+
+      // Balance and activity reads never own a login, even after creation.
+      if (!allowSignIn) return !sessionEnded();
 
       // Keep backend auth aligned only when this provider owns signer
       // authority. Profile bootstrap above is separate from session issuance.
@@ -3786,20 +3823,19 @@ class WalletProvider extends ChangeNotifier {
 
   Token? getTokenByMint(String? mint) {
     if (mint == null) return null;
-    final normalized = mint.trim().toLowerCase();
+    final normalized = mint.trim();
     if (normalized.isEmpty) return null;
 
     // Reads the public holdings view rather than the backing field, so every consumer sees the
     // same token set.
     for (final token in tokens) {
-      if (token.contractAddress.toLowerCase() == normalized) {
+      if (token.contractAddress == normalized) {
         return token;
       }
     }
 
-    if (normalized == 'native' ||
-        normalized == ApiKeys.wrappedSolMintAddress.toLowerCase()) {
-      return getTokenBySymbol('SOL');
+    if (normalized == ApiKeys.wrappedSolMintAddress) {
+      return transactionToken('native');
     }
     return null;
   }
@@ -3833,105 +3869,22 @@ class WalletProvider extends ChangeNotifier {
     return token?.balance ?? 0.0;
   }
 
-  BigInt _toRawTokenAmount(double amount, int decimals) {
-    return BigInt.from((amount * pow(10, decimals)).round());
-  }
+  Future<int> solTransferNetworkFee() => _solanaWalletService!
+      .solTransferNetworkFee(_currentWalletAddress!)
+      .timeout(const Duration(seconds: 10));
 
-  bool _isSpendableTokenAccount(TokenAccountHolding account) {
-    final state = account.state.trim().toLowerCase();
-    return state.isEmpty || state == 'initialized';
-  }
-
-  int _compareTokenAccountsByPriority(
-    TokenAccountHolding a,
-    TokenAccountHolding b,
-  ) {
-    if (a.isAssociatedTokenAccount != b.isAssociatedTokenAccount) {
-      return a.isAssociatedTokenAccount ? -1 : 1;
-    }
-    final rawCompare = (BigInt.tryParse(b.rawAmount) ?? BigInt.zero).compareTo(
-      BigInt.tryParse(a.rawAmount) ?? BigInt.zero,
-    );
-    if (rawCompare != 0) return rawCompare;
-    return a.address.toLowerCase().compareTo(b.address.toLowerCase());
-  }
-
-  Map<String, String> _planSplSourceTokenAccountsFromOwnedAccounts({
-    required List<TokenAccountHolding> authoritativeAccounts,
-    required Token tokenMeta,
-    required List<_PlannedSplTransferRecord> transfers,
-  }) {
-    if (authoritativeAccounts.isEmpty) {
-      throw SolanaWalletSendException(
-        'No owned token account data is available for ${tokenMeta.symbol}. Refresh wallet data and try again.',
-      );
-    }
-
-    final orderedAccounts = List<TokenAccountHolding>.from(
-      authoritativeAccounts,
-    )..sort(_compareTokenAccountsByPriority);
-    final remainingByAddress = <String, BigInt>{
-      for (final account in orderedAccounts)
-        account.address: BigInt.tryParse(account.rawAmount) ?? BigInt.zero,
-    };
-
-    final plannedSources = <String, String>{};
-    for (final transfer in transfers) {
-      if (transfer.amount <= 0) continue;
-      final requiredRaw =
-          _toRawTokenAmount(transfer.amount, tokenMeta.decimals);
-      if (requiredRaw <= BigInt.zero) continue;
-
-      TokenAccountHolding? selected;
-      for (final account in orderedAccounts) {
-        if (!_isSpendableTokenAccount(account)) continue;
-        final remaining = remainingByAddress[account.address] ?? BigInt.zero;
-        if (remaining < requiredRaw) continue;
-        selected = account;
-        break;
+  Map<String, String> _requireSources(
+      List<TokenAccountHolding> accounts, Map<String, BigInt> legs) {
+    if (accounts.isEmpty) throw const MissingWalletToken();
+    final sources = transferSources(accounts, legs);
+    if (sources == null) {
+      if (spendableUnits(accounts) >= legs.values.reduce((a, b) => a + b)) {
+        throw const SplitTokenBalance();
       }
-
-      if (selected == null) {
-        final totalRemaining = orderedAccounts.fold<BigInt>(
-          BigInt.zero,
-          (sum, account) => _isSpendableTokenAccount(account)
-              ? sum + (remainingByAddress[account.address] ?? BigInt.zero)
-              : sum,
-        );
-        if (totalRemaining >= requiredRaw) {
-          throw SolanaWalletSendException(
-            'No single owned token account can cover ${transfer.amount} ${tokenMeta.symbol} for ${transfer.label}. Balance is split across multiple token accounts.',
-          );
-        }
-        throw SolanaWalletSendException(
-          'Insufficient ${tokenMeta.symbol} balance in the actual source token accounts for ${transfer.label}.',
-        );
-      }
-
-      remainingByAddress[selected.address] =
-          (remainingByAddress[selected.address] ?? BigInt.zero) - requiredRaw;
-      plannedSources[transfer.id] = selected.address;
+      throw const SolanaWalletSendException(
+          'Insufficient balance including fees.');
     }
-
-    return plannedSources;
-  }
-
-  Future<Map<String, String>> _planSplSourceTokenAccounts({
-    required String walletAddress,
-    required String mint,
-    required Token tokenMeta,
-    required List<_PlannedSplTransferRecord> transfers,
-  }) async {
-    final authoritativeAccounts =
-        await _solanaWalletService!.getOwnedTokenAccountsForMint(
-      ownerAddress: walletAddress,
-      mint: mint,
-    );
-    return _planSplSourceTokenAccountsFromOwnedAccounts(
-      authoritativeAccounts: authoritativeAccounts,
-      tokenMeta: tokenMeta,
-      transfers: transfers,
-    );
+    return sources;
   }
 
   BackendWalletFeeSplitterConfigDto _buildDirectFeeSplitterFallbackConfig() {
@@ -4060,8 +4013,8 @@ class WalletProvider extends ChangeNotifier {
         BigInt.from(10000);
     final treasuryRaw = totalRaw - teamRaw;
     return <String, int>{
-      'team': teamRaw.toInt(),
-      'treasury': treasuryRaw.toInt(),
+      'team': TokenAmounts.checkedInt(teamRaw),
+      'treasury': TokenAmounts.checkedInt(treasuryRaw),
     };
   }
 
@@ -4081,6 +4034,7 @@ class WalletProvider extends ChangeNotifier {
     );
     final signature = await _solanaWalletService!.submitSignedTransactionBase64(
       signedTransaction,
+      lastValidBlockHeight: unsignedTransaction.lastValidBlockHeight,
     );
     return SubmittedSolanaTransactionRecord(
       signature: signature,
@@ -4143,6 +4097,7 @@ class WalletProvider extends ChangeNotifier {
     if (toAddress.trim().isEmpty) {
       throw Exception('Recipient address is required');
     }
+    TokenAmounts.checkedInt(rawAmount);
     if (rawAmount <= BigInt.zero) {
       throw Exception('Amount must be greater than zero');
     }
@@ -4160,42 +4115,47 @@ class WalletProvider extends ChangeNotifier {
       );
     }
 
-    final sourceAccounts = _planSplSourceTokenAccountsFromOwnedAccounts(
-      authoritativeAccounts: tokenMeta.ownedTokenAccounts,
-      tokenMeta: tokenMeta,
-      transfers: [
-        _PlannedSplTransferRecord(
-          id: 'primary',
-          label: 'promotion payment',
-          amount: TokenAmounts.toDisplayDouble(rawAmount, decimals),
-        ),
-      ],
+    final service = _solanaWalletService!;
+    final account = AccountIdentity.accountKey;
+    return service.guardPayment(
+      sender: walletAddress,
+      recipient: toAddress.trim(),
+      mint: mintAddress,
+      units: rawAmount,
+      // A promotion keeps its own record of which request was paid.
+      tellArrived: false,
+      stillCurrent: () =>
+          currentWalletAddress == walletAddress &&
+          AccountIdentity.accountKey == account &&
+          canTransact,
+      submit: () async {
+        final sourceAccounts = _requireSources(
+            tokenMeta.ownedTokenAccounts, {'primary': rawAmount});
+
+        final useExternalSigner = hasExternalSigner && !hasLocalSigner;
+        return useExternalSigner
+            ? await _submitUnsignedTransactionRecord(
+                await service.buildTransferSplTokenTransactionBase64Raw(
+                  fromAddress: walletAddress,
+                  mint: mintAddress,
+                  toAddress: toAddress,
+                  rawAmount: rawAmount,
+                  decimals: decimals,
+                  sourceTokenAccount: sourceAccounts['primary'],
+                ),
+              )
+            : await service.transferSplTokenRaw(
+                mint: mintAddress,
+                toAddress: toAddress,
+                rawAmount: rawAmount,
+                decimals: decimals,
+                sourceTokenAccount: sourceAccounts['primary'],
+              );
+      },
     );
-
-    final useExternalSigner = hasExternalSigner && !hasLocalSigner;
-    final submission = useExternalSigner
-        ? await _submitUnsignedTransactionRecord(
-            await _solanaWalletService!
-                .buildTransferSplTokenTransactionBase64Raw(
-              fromAddress: walletAddress,
-              mint: mintAddress,
-              toAddress: toAddress,
-              rawAmount: rawAmount,
-              decimals: decimals,
-              sourceTokenAccount: sourceAccounts['primary'],
-            ),
-          )
-        : await _solanaWalletService!.transferSplTokenRaw(
-            mint: mintAddress,
-            toAddress: toAddress,
-            rawAmount: rawAmount,
-            decimals: decimals,
-            sourceTokenAccount: sourceAccounts['primary'],
-          );
-
-    return submission;
   }
 
+  /// [token] is a case-sensitive SPL mint or 'native' for SOL.
   Future<WalletTransactionSubmissionResult?> sendTransaction({
     required String token,
     required double amount,
@@ -4212,123 +4172,122 @@ class WalletProvider extends ChangeNotifier {
     if (toAddress.trim().isEmpty) {
       throw Exception('Recipient address is required');
     }
-    if (amount <= 0) {
+    if (!amount.isFinite || amount <= 0) {
       throw Exception('Amount must be greater than zero');
     }
 
     try {
       final walletAddress = _currentWalletAddress!;
-      final feeTeam = amount * ApiKeys.kubusTeamFeePct;
-      final feeTreasury = amount * ApiKeys.kubusTreasuryFeePct;
-      final totalRequired = amount + feeTeam + feeTreasury;
-      final balance = getTokenBalance(token);
-      if (balance < totalRequired) {
-        throw Exception(
-            'Insufficient balance. Needed $totalRequired $token including fees.');
+      final tokenMeta = transactionToken(token);
+      if (tokenMeta == null) throw const MissingWalletToken();
+      final isSol = tokenMeta.isSol;
+      final mint = tokenMeta.contractAddress;
+      final decimals = tokenMeta.decimals;
+      final units = TokenAmounts.fromDouble(amount, decimals);
+      TokenAmounts.checkedInt(units);
+      if (units <= BigInt.zero) throw ArgumentError('Invalid token amount');
+      final legs = tokenMeta.transferLegs(units);
+      if (legs.values.reduce((a, b) => a + b) > tokenMeta.balanceUnits) {
+        throw Exception('Insufficient balance including fees.');
       }
-
-      final isSol = token.toUpperCase() == 'SOL';
-      final tokenMeta = getTokenBySymbol(token);
-      if (!isSol && tokenMeta == null) {
-        throw SolanaWalletSendException(
-          'Token metadata unavailable for $token. Refresh wallet data and try again.',
-        );
-      }
-      final decimals = tokenMeta?.decimals ?? ApiKeys.kub8Decimals;
-      final mint = tokenMeta?.contractAddress ?? ApiKeys.kub8MintAddress;
-      final splSourceAccounts = !isSol
-          ? await _planSplSourceTokenAccounts(
-              walletAddress: walletAddress,
-              mint: mint,
-              tokenMeta: tokenMeta!,
-              transfers: [
-                _PlannedSplTransferRecord(
-                  id: 'primary',
-                  label: 'primary send',
-                  amount: amount,
-                ),
-                if (feeTeam > 0)
-                  _PlannedSplTransferRecord(
-                    id: 'team_fee',
-                    label: 'team fee',
-                    amount: feeTeam,
-                  ),
-                if (feeTreasury > 0)
-                  _PlannedSplTransferRecord(
-                    id: 'treasury_fee',
-                    label: 'treasury fee',
-                    amount: feeTreasury,
-                  ),
-              ],
-            )
-          : const <String, String>{};
+      final feeTeam = TokenAmounts.toDisplayDouble(
+          legs['team_fee'] ?? BigInt.zero, decimals);
+      final feeTreasury = TokenAmounts.toDisplayDouble(
+          legs['treasury_fee'] ?? BigInt.zero, decimals);
+      final service = _solanaWalletService!;
+      final network = currentSolanaNetwork;
       final useExternalSigner = hasExternalSigner && !hasLocalSigner;
       final submittedAt = DateTime.now();
       final partialErrors = <String>[];
+      var feeUnknown = false;
+      late final Map<String, String> splSourceAccounts;
+      final account = AccountIdentity.accountKey;
+      bool samePayer() =>
+          currentWalletAddress == walletAddress &&
+          currentSolanaNetwork == network &&
+          AccountIdentity.accountKey == account;
+      bool current() =>
+          samePayer() &&
+          canTransact &&
+          transactionToken(mint)?.decimals == decimals;
 
-      SubmittedSolanaTransactionRecord primarySubmission;
-
-      if (useExternalSigner) {
-        if (isSol) {
-          final tx =
-              await _solanaWalletService!.buildTransferSolTransactionBase64(
-            fromAddress: walletAddress,
-            toAddress: toAddress,
-            amount: amount,
-          );
-          primarySubmission = await _submitUnsignedTransactionRecord(tx);
-        } else {
-          final tx = await _solanaWalletService!
-              .buildTransferSplTokenTransactionBase64(
-            fromAddress: walletAddress,
-            mint: mint,
-            toAddress: toAddress,
-            amount: amount,
-            decimals: decimals,
-            sourceTokenAccount: splSourceAccounts['primary'],
-          );
-          primarySubmission = await _submitUnsignedTransactionRecord(tx);
-        }
-      } else if (isSol) {
-        primarySubmission = await _solanaWalletService!.transferSol(
-          toAddress: toAddress,
-          amount: amount,
-        );
-      } else {
-        primarySubmission = await _solanaWalletService!.transferSplToken(
-          mint: mint,
-          toAddress: toAddress,
-          amount: amount,
-          decimals: decimals,
-          sourceTokenAccount: splSourceAccounts['primary'],
-        );
-      }
+      final primarySubmission = await service.guardPayment(
+        sender: walletAddress,
+        recipient: toAddress.trim(),
+        mint: mint,
+        units: units,
+        stillCurrent: current,
+        submit: () async {
+          splSourceAccounts = isSol
+              ? const <String, String>{}
+              : _requireSources(
+                  await service.getOwnedTokenAccountsForMint(
+                    ownerAddress: walletAddress,
+                    mint: mint,
+                  ),
+                  legs,
+                );
+          if (!current()) throw const MissingWalletToken();
+          if (useExternalSigner) {
+            if (isSol) {
+              final tx = await service.buildTransferSolTransactionBase64(
+                fromAddress: walletAddress,
+                toAddress: toAddress,
+                lamports: TokenAmounts.checkedInt(units),
+              );
+              return _submitUnsignedTransactionRecord(tx);
+            } else {
+              final tx =
+                  await service.buildTransferSplTokenTransactionBase64Raw(
+                fromAddress: walletAddress,
+                mint: mint,
+                toAddress: toAddress,
+                rawAmount: units,
+                decimals: decimals,
+                sourceTokenAccount: splSourceAccounts['primary'],
+              );
+              return _submitUnsignedTransactionRecord(tx);
+            }
+          } else if (isSol) {
+            return service.transferSol(
+              toAddress: toAddress,
+              lamports: TokenAmounts.checkedInt(units),
+            );
+          } else {
+            return service.transferSplTokenRaw(
+              mint: mint,
+              toAddress: toAddress,
+              rawAmount: units,
+              decimals: decimals,
+              sourceTokenAccount: splSourceAccounts['primary'],
+            );
+          }
+        },
+      );
 
       Future<SubmittedSolanaTransactionRecord> submitFeeTransfer({
         required String label,
         required String targetAddress,
-        required double feeAmount,
+        required BigInt feeAmount,
         String? sourceTokenAccount,
       }) async {
         if (useExternalSigner) {
           if (isSol) {
-            final tx =
-                await _solanaWalletService.buildTransferSolTransactionBase64(
+            final tx = await service.buildTransferSolTransactionBase64(
               fromAddress: walletAddress,
               toAddress: targetAddress,
-              amount: feeAmount,
+              lamports: TokenAmounts.checkedInt(feeAmount),
             );
             return _submitUnsignedTransactionRecord(
               tx,
               metadata: {'label': label},
             );
           }
-          final tx =
-              await _solanaWalletService.buildTransferSplTokenTransactionBase64(
+          final tx = await service.buildTransferSplTokenTransactionBase64Raw(
             fromAddress: walletAddress,
             mint: mint,
             toAddress: targetAddress,
-            amount: feeAmount,
+            rawAmount: feeAmount,
             decimals: decimals,
             sourceTokenAccount: sourceTokenAccount,
           );
@@ -4339,14 +4298,14 @@ class WalletProvider extends ChangeNotifier {
         }
 
         final record = isSol
-            ? await _solanaWalletService.transferSol(
+            ? await service.transferSol(
                 toAddress: targetAddress,
-                amount: feeAmount,
+                lamports: TokenAmounts.checkedInt(feeAmount),
               )
-            : await _solanaWalletService.transferSplToken(
+            : await service.transferSplTokenRaw(
                 mint: mint,
                 toAddress: targetAddress,
-                amount: feeAmount,
+                rawAmount: feeAmount,
                 decimals: decimals,
                 sourceTokenAccount: sourceTokenAccount,
               );
@@ -4373,13 +4332,14 @@ class WalletProvider extends ChangeNotifier {
         final related = WalletRelatedTransaction(
           signature: submission.signature,
           label: label,
-          token: token,
+          token: tokenMeta.symbol,
           tokenMint: isSol ? 'native' : mint,
           amount: feeAmount,
           status: TransactionStatus.submitted,
           explorerUrl: submission.explorerUrl,
           metadata: {
             'isFeeTransfer': true,
+            'decimals': decimals,
             'linkedPrimarySignature': primarySubmission.signature,
           },
         );
@@ -4393,7 +4353,7 @@ class WalletProvider extends ChangeNotifier {
             status: TransactionStatus.submitted,
             direction: WalletTransactionDirection.outgoing,
             finality: WalletTransactionFinality.unknown,
-            token: token,
+            token: tokenMeta.symbol,
             tokenMint: isSol ? 'native' : mint,
             assetKind: isSol
                 ? WalletTransactionAssetKind.native
@@ -4409,7 +4369,7 @@ class WalletProvider extends ChangeNotifier {
             isOptimistic: true,
             assetChanges: [
               WalletTransactionAssetChange(
-                symbol: token,
+                symbol: tokenMeta.symbol,
                 mint: isSol ? 'native' : mint,
                 decimals: decimals,
                 assetKind: isSol
@@ -4434,41 +4394,33 @@ class WalletProvider extends ChangeNotifier {
         );
       }
 
-      if (feeTeam > 0) {
-        try {
-          final submission = await submitFeeTransfer(
-            label: 'Team fee',
-            targetAddress: ApiKeys.kubusTeamWallet,
-            feeAmount: feeTeam,
-            sourceTokenAccount: splSourceAccounts['team_fee'],
-          );
-          addRelatedFeeTransaction(
-            label: 'Team fee',
-            feeAmount: feeTeam,
-            targetAddress: ApiKeys.kubusTeamWallet,
-            submission: submission,
-          );
-        } catch (e) {
-          partialErrors.add('Team fee transfer failed: $e');
+      for (final (id, label, address) in [
+        ('team_fee', 'Team fee', ApiKeys.kubusTeamWallet),
+        ('treasury_fee', 'Treasury fee', ApiKeys.kubusTreasuryWallet),
+      ]) {
+        final raw = legs[id];
+        if (raw == null) continue;
+        if (!current()) {
+          partialErrors.add('$label transfer stopped');
+          continue;
         }
-      }
-
-      if (feeTreasury > 0) {
         try {
           final submission = await submitFeeTransfer(
-            label: 'Treasury fee',
-            targetAddress: ApiKeys.kubusTreasuryWallet,
-            feeAmount: feeTreasury,
-            sourceTokenAccount: splSourceAccounts['treasury_fee'],
+            label: label,
+            targetAddress: address,
+            feeAmount: raw,
+            sourceTokenAccount: splSourceAccounts[id],
           );
           addRelatedFeeTransaction(
-            label: 'Treasury fee',
-            feeAmount: feeTreasury,
-            targetAddress: ApiKeys.kubusTreasuryWallet,
+            label: label,
+            feeAmount: TokenAmounts.toDisplayDouble(raw, decimals),
+            targetAddress: address,
             submission: submission,
           );
-        } catch (e) {
-          partialErrors.add('Treasury fee transfer failed: $e');
+        } on SolanaSubmissionUnknown {
+          feeUnknown = true;
+        } catch (_) {
+          partialErrors.add('$label transfer failed');
         }
       }
 
@@ -4480,7 +4432,7 @@ class WalletProvider extends ChangeNotifier {
         status: TransactionStatus.submitted,
         direction: WalletTransactionDirection.outgoing,
         finality: WalletTransactionFinality.unknown,
-        token: token,
+        token: tokenMeta.symbol,
         tokenMint: isSol ? 'native' : mint,
         assetKind: isSol
             ? WalletTransactionAssetKind.native
@@ -4500,7 +4452,7 @@ class WalletProvider extends ChangeNotifier {
         gasFee: gasPrice,
         assetChanges: [
           WalletTransactionAssetChange(
-            symbol: token,
+            symbol: tokenMeta.symbol,
             mint: isSol ? 'native' : mint,
             decimals: decimals,
             assetKind: isSol
@@ -4519,20 +4471,25 @@ class WalletProvider extends ChangeNotifier {
           'feeTeam': feeTeam,
           'feeTreasury': feeTreasury,
           'partialErrors': partialErrors,
+          if (feeUnknown) 'feeUnknown': true,
         },
       );
 
-      _rememberTransactionOverride(primaryTransaction);
-      for (final transaction in relatedWalletTransactions) {
-        _rememberTransactionOverride(transaction);
+      if (samePayer()) {
+        _rememberTransactionOverride(primaryTransaction);
+        for (final transaction in relatedWalletTransactions) {
+          _rememberTransactionOverride(transaction);
+        }
+        _transactions = _mergeTransactions(_transactions);
+        notifyListeners();
       }
-      _transactions = _mergeTransactions(_transactions);
-      notifyListeners();
 
       try {
-        await _loadFromBlockchain();
-      } catch (e) {
-        partialErrors.add('History refresh failed: $e');
+        if (samePayer()) {
+          await refreshAfterSubmission();
+        }
+      } catch (_) {
+        partialErrors.add('History refresh failed');
       }
 
       final mergedPrimary =
@@ -4550,11 +4507,12 @@ class WalletProvider extends ChangeNotifier {
         relatedTransactions: relatedTransactions,
         metadata: {
           'partialErrors': partialErrors,
+          if (feeUnknown) 'feeUnknown': true,
           'primarySignature': primarySubmission.signature,
         },
       );
-    } catch (e, st) {
-      _walletLog('sendTransaction failed: $e\n$st');
+    } catch (e) {
+      _walletLog('sendTransaction failed (${e.runtimeType})');
       rethrow;
     }
   }
@@ -4636,6 +4594,29 @@ class WalletProvider extends ChangeNotifier {
     }
   }
 
+  TwoFactorRequiredException? _secondStep;
+  String? _secondStepWallet;
+
+  void _forgetSecondStep() {
+    _secondStep = null;
+    _secondStepWallet = null;
+  }
+
+  /// The question for the second step that the last signed sign-in of
+  /// [walletAddress] met. A screen that can ask for the code takes it once.
+  TwoFactorRequiredException? takeSecondStepChallenge(String walletAddress) {
+    final challenge = _secondStep;
+    if (challenge == null ||
+        challenge.attempt?.current == false ||
+        !WalletUtils.equals(_secondStepWallet, walletAddress) ||
+        !DateTime.now().isBefore(challenge.expiresAt) ||
+        !challenge.expiresAt.isAfter(DateTime.now())) {
+      return null;
+    }
+    _secondStep = null;
+    return challenge;
+  }
+
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
@@ -4656,13 +4637,18 @@ class WalletProvider extends ChangeNotifier {
     }
 
     try {
+      AuthAttempt.active?.check();
+      _secondStep = null;
       _apiService.setPreferredWalletAddress(
         targetWallet,
         expectedAuthSessionEpoch: _apiService.authSessionEpoch,
       );
       await _apiService.signedActions.ensureWalletSignedSession(
         walletAddress: targetWallet,
-        signMessage: _signSignInMessage,
+        signMessage: (message) {
+          AuthAttempt.active?.check();
+          return _signSignInMessage(message);
+        },
         expectedEpoch: expectedAuthEpoch,
       );
       final authWallet =
@@ -4670,7 +4656,12 @@ class WalletProvider extends ChangeNotifier {
       return (_apiService.getAuthToken() ?? '').trim().isNotEmpty &&
           WalletUtils.equals(authWallet, targetWallet);
     } catch (e) {
-      _walletLog('ensureBackendSessionForActiveSigner failed: $e');
+      if (e is TwoFactorRequiredException && e.attempt?.current != false) {
+        _secondStep = e;
+        _secondStepWallet = targetWallet;
+      }
+      _walletLog(
+          'ensureBackendSessionForActiveSigner failed (${e.runtimeType})');
       return false;
     }
   }
@@ -4692,6 +4683,7 @@ class WalletProvider extends ChangeNotifier {
     }
   }
 
+  /// Both token arguments are holding mints, as in [previewSwapQuote].
   Future<WalletTransactionSubmissionResult?> swapTokens({
     required String fromToken,
     required String toToken,
@@ -4712,87 +4704,116 @@ class WalletProvider extends ChangeNotifier {
 
     try {
       final walletAddress = _currentWalletAddress!;
+      final network = currentSolanaNetwork;
       final submittedAt = DateTime.now();
       final partialErrors = <String>[];
-      final feeSplitterConfig = await _getWalletFeeSplitterConfig();
-      final fromTokenMeta = getTokenBySymbol(fromToken);
-      final toTokenMeta = getTokenBySymbol(toToken);
-      final inputMint = fromToken.toUpperCase() == 'SOL'
-          ? ApiKeys.wrappedSolMintAddress
-          : _resolveMintAddress(fromTokenMeta!);
-      final outputMint = toToken.toUpperCase() == 'SOL'
-          ? ApiKeys.wrappedSolMintAddress
-          : _resolveMintAddress(toTokenMeta!);
-      final inputDecimals = fromToken.toUpperCase() == 'SOL'
-          ? 9
-          : fromTokenMeta?.decimals ?? ApiKeys.kub8Decimals;
-      final outputDecimals = toToken.toUpperCase() == 'SOL'
-          ? 9
-          : toTokenMeta?.decimals ?? ApiKeys.kub8Decimals;
+      final from = transactionToken(fromToken);
+      final to = transactionToken(toToken);
+      if (from == null ||
+          to == null ||
+          _currentWalletAddress != walletAddress) {
+        throw const MissingWalletToken();
+      }
+      if (fromAmount > from.balance || from.routeMint == to.routeMint) {
+        throw ArgumentError('Invalid swap');
+      }
+      final inputMint = from.routeMint;
+      final outputMint = to.routeMint;
+      final inputDecimals = from.decimals;
+      final outputDecimals = to.decimals;
       final slippageBps =
           (((slippage ?? 0.005) * 10000).round()).clamp(1, 5000).toInt();
-      final totalProtocolFeePct = feeSplitterConfig.totalFeePct;
-      final swapPlatformFeeBps = feeSplitterConfig.platformFeeBps;
-      final inputAmountRaw = (fromAmount * pow(10, inputDecimals)).round();
-      final swapQuote =
-          quote != null && quote.platformFeeBps == swapPlatformFeeBps
-              ? quote
-              : await _solanaWalletService!.fetchSwapQuote(
-                  inputMint: inputMint,
-                  outputMint: outputMint,
-                  inputAmountRaw: inputAmountRaw,
-                  inputDecimals: inputDecimals,
-                  outputDecimals: outputDecimals,
-                  slippageBps: slippageBps,
-                  platformFeeBps: swapPlatformFeeBps,
-                );
-      final estimatedOutput =
-          swapQuote.outputAmount > 0 ? swapQuote.outputAmount : toAmount;
-      final estimatedOutputRaw = swapQuote.outputAmountRaw > 0
-          ? swapQuote.outputAmountRaw
-          : (estimatedOutput * pow(10, outputDecimals)).round();
-      final totalPlatformFeeRaw = swapQuote.platformFeeAmountRaw > 0
-          ? swapQuote.platformFeeAmountRaw
-          : (totalProtocolFeePct > 0 && totalProtocolFeePct < 1
-              ? (estimatedOutputRaw *
-                      (totalProtocolFeePct / (1 - totalProtocolFeePct)))
-                  .round()
-              : 0);
-      final splitRawAmounts = _splitPlatformFeeRawAmounts(
-        totalPlatformFeeRaw: totalPlatformFeeRaw,
-        teamShareBpsOfPlatformFee: feeSplitterConfig.teamShareBpsOfPlatformFee,
+      final inputAmountRaw = TokenAmounts.checkedInt(
+          TokenAmounts.fromDouble(fromAmount, inputDecimals));
+      final account = AccountIdentity.accountKey;
+      bool samePayer() =>
+          currentWalletAddress == walletAddress &&
+          currentSolanaNetwork == network &&
+          AccountIdentity.accountKey == account;
+      bool current() =>
+          samePayer() &&
+          canTransact &&
+          transactionToken(fromToken)?.decimals == inputDecimals &&
+          transactionToken(toToken)?.decimals == outputDecimals;
+      final service = _solanaWalletService!;
+      late final BackendWalletFeeSplitterConfigDto feeSplitterConfig;
+      late final SwapQuote swapQuote;
+      late final int totalPlatformFeeRaw, feeTeamRaw, feeTreasuryRaw;
+
+      Future<SubmittedSolanaTransactionRecord> submitSwap() async {
+        feeSplitterConfig = await _getWalletFeeSplitterConfig();
+        final totalProtocolFeePct = feeSplitterConfig.totalFeePct;
+        final swapPlatformFeeBps = feeSplitterConfig.platformFeeBps;
+        swapQuote = quote ??
+            await service.fetchSwapQuote(
+              inputMint: inputMint,
+              outputMint: outputMint,
+              inputAmountRaw: inputAmountRaw,
+              inputDecimals: inputDecimals,
+              outputDecimals: outputDecimals,
+              slippageBps: slippageBps,
+              platformFeeBps: swapPlatformFeeBps,
+            );
+        if (swapQuote.platformFeeBps != swapPlatformFeeBps ||
+            !swapQuote.matchesTrade(from, to, inputAmountRaw, slippageBps)) {
+          throw StateError('Swap quote changed');
+        }
+        final estimatedOutputRaw = swapQuote.outputAmountRaw;
+        totalPlatformFeeRaw = swapQuote.platformFeeAmountRaw > 0
+            ? swapQuote.platformFeeAmountRaw
+            : (totalProtocolFeePct > 0 && totalProtocolFeePct < 1
+                ? TokenAmounts.checkedInt(BigInt.from((estimatedOutputRaw *
+                        (totalProtocolFeePct / (1 - totalProtocolFeePct)))
+                    .roundToDouble()))
+                : 0);
+        final splitRawAmounts = _splitPlatformFeeRawAmounts(
+          totalPlatformFeeRaw: totalPlatformFeeRaw,
+          teamShareBpsOfPlatformFee:
+              feeSplitterConfig.teamShareBpsOfPlatformFee,
+        );
+        feeTeamRaw = splitRawAmounts['team'] ?? 0;
+        feeTreasuryRaw = splitRawAmounts['treasury'] ?? 0;
+        final feeSplitterProgram = feeSplitterConfig.isProgramMode
+            ? FeeSplitterProgramInstructionRecord(
+                programId: feeSplitterConfig.program!.programId,
+                configAccountAddress: feeSplitterConfig.program!.configAccount,
+                vaultAuthorityAddress:
+                    feeSplitterConfig.program!.vaultAuthority,
+                teamWalletAddress: feeSplitterConfig.teamWalletAddress,
+                treasuryWalletAddress: feeSplitterConfig.treasuryWalletAddress,
+                totalPlatformFeeAmountRaw: totalPlatformFeeRaw,
+              )
+            : null;
+        final swapTx = await service.buildJupiterSwapTransactionBase64(
+          userPublicKey: walletAddress,
+          inputMint: inputMint,
+          outputMint: outputMint,
+          inputAmountRaw: inputAmountRaw,
+          slippageBps: slippageBps,
+          wrapAndUnwrapSol: from.isSol || to.isSol,
+          quote: swapQuote,
+          platformFeeBps: swapPlatformFeeBps,
+          platformFeeOwnerAddress: feeSplitterConfig.feeVaultOwnerAddress,
+          feeSplitterProgram: feeSplitterProgram,
+        );
+        if (!current()) throw const MissingWalletToken();
+        return _submitUnsignedTransactionRecord(swapTx);
+      }
+
+      final primarySubmission = await service.guardPayment(
+        sender: walletAddress,
+        recipient: 'swap:$toToken',
+        mint: fromToken,
+        units: BigInt.from(inputAmountRaw),
+        stillCurrent: current,
+        submit: submitSwap,
       );
-      final feeTeamRaw = splitRawAmounts['team'] ?? 0;
-      final feeTreasuryRaw = splitRawAmounts['treasury'] ?? 0;
+      final swapPlatformFeeBps = feeSplitterConfig.platformFeeBps;
+      final estimatedOutput = swapQuote.outputAmount;
       final totalPlatformFee =
           _rawTokenAmountToUi(totalPlatformFeeRaw, outputDecimals);
       final feeTeam = _rawTokenAmountToUi(feeTeamRaw, outputDecimals);
       final feeTreasury = _rawTokenAmountToUi(feeTreasuryRaw, outputDecimals);
-      final feeSplitterProgram = feeSplitterConfig.isProgramMode
-          ? FeeSplitterProgramInstructionRecord(
-              programId: feeSplitterConfig.program!.programId,
-              configAccountAddress: feeSplitterConfig.program!.configAccount,
-              vaultAuthorityAddress: feeSplitterConfig.program!.vaultAuthority,
-              teamWalletAddress: feeSplitterConfig.teamWalletAddress,
-              treasuryWalletAddress: feeSplitterConfig.treasuryWalletAddress,
-              totalPlatformFeeAmountRaw: totalPlatformFeeRaw,
-            )
-          : null;
-      final swapTx =
-          await _solanaWalletService!.buildJupiterSwapTransactionBase64(
-        userPublicKey: walletAddress,
-        inputMint: inputMint,
-        outputMint: outputMint,
-        inputAmountRaw: inputAmountRaw,
-        slippageBps: slippageBps,
-        wrapAndUnwrapSol:
-            fromToken.toUpperCase() == 'SOL' || toToken.toUpperCase() == 'SOL',
-        quote: swapQuote,
-        platformFeeBps: swapPlatformFeeBps,
-        platformFeeOwnerAddress: feeSplitterConfig.feeVaultOwnerAddress,
-        feeSplitterProgram: feeSplitterProgram,
-      );
-      final primarySubmission = await _submitUnsignedTransactionRecord(swapTx);
       final relatedTransactions = <WalletRelatedTransaction>[];
       BackendSwapFeeSettlementStatusDto? feeSettlementStatus;
       final settlementStatusLabel =
@@ -4804,10 +4825,11 @@ class WalletProvider extends ChangeNotifier {
 
       if (feeSplitterConfig.isBackendFallbackMode && totalPlatformFeeRaw > 0) {
         try {
+          if (!samePayer()) throw const MissingWalletToken();
           final hasBackendSession = await ensureBackendSessionForActiveSigner(
             walletAddress: walletAddress,
           );
-          if (!hasBackendSession) {
+          if (!hasBackendSession || !samePayer()) {
             throw Exception(
               'Wallet-signed backend session is required to settle swap fees.',
             );
@@ -4827,8 +4849,12 @@ class WalletProvider extends ChangeNotifier {
             feeSettlementStatus = await _apiService.walletSettlements
                 .getSwapFeeSettlementStatus(primarySubmission.signature);
           }
-        } catch (e) {
-          partialErrors.add('Swap fee settlement failed: $e');
+          if (!feeSettlementStatus.isPending &&
+              !feeSettlementStatus.isSettled) {
+            partialErrors.add('Swap fee settlement failed');
+          }
+        } catch (_) {
+          partialErrors.add('Swap fee settlement failed');
         }
       }
 
@@ -4840,9 +4866,9 @@ class WalletProvider extends ChangeNotifier {
         status: TransactionStatus.submitted,
         direction: WalletTransactionDirection.swap,
         finality: WalletTransactionFinality.unknown,
-        token: fromToken,
-        tokenMint: inputMint,
-        assetKind: fromToken.toUpperCase() == 'SOL'
+        token: from.symbol,
+        tokenMint: fromToken,
+        assetKind: from.isSol
             ? WalletTransactionAssetKind.native
             : WalletTransactionAssetKind.spl,
         amount: fromAmount,
@@ -4854,14 +4880,14 @@ class WalletProvider extends ChangeNotifier {
         timestamp: submittedAt,
         lastValidBlockHeight: primarySubmission.lastValidBlockHeight,
         isOptimistic: true,
-        swapToToken: toToken,
+        swapToToken: to.symbol,
         swapToAmount: estimatedOutput,
         assetChanges: [
           WalletTransactionAssetChange(
-            symbol: fromToken,
-            mint: inputMint,
+            symbol: from.symbol,
+            mint: fromToken,
             decimals: inputDecimals,
-            assetKind: fromToken.toUpperCase() == 'SOL'
+            assetKind: from.isSol
                 ? WalletTransactionAssetKind.native
                 : WalletTransactionAssetKind.spl,
             amount: -fromAmount,
@@ -4870,10 +4896,10 @@ class WalletProvider extends ChangeNotifier {
             counterparty: 'Jupiter',
           ),
           WalletTransactionAssetChange(
-            symbol: toToken,
-            mint: outputMint,
+            symbol: to.symbol,
+            mint: toToken,
             decimals: outputDecimals,
-            assetKind: toToken.toUpperCase() == 'SOL'
+            assetKind: to.isSol
                 ? WalletTransactionAssetKind.native
                 : WalletTransactionAssetKind.spl,
             amount: estimatedOutput,
@@ -4927,14 +4953,18 @@ class WalletProvider extends ChangeNotifier {
         },
       );
 
-      _rememberTransactionOverride(primaryTransaction);
-      _transactions = _mergeTransactions(_transactions);
-      notifyListeners();
+      if (samePayer()) {
+        _rememberTransactionOverride(primaryTransaction);
+        _transactions = _mergeTransactions(_transactions);
+        notifyListeners();
+      }
 
       try {
-        await _loadFromBlockchain();
-      } catch (e) {
-        partialErrors.add('History refresh failed: $e');
+        if (samePayer()) {
+          await refreshAfterSubmission();
+        }
+      } catch (_) {
+        partialErrors.add('History refresh failed');
       }
 
       final mergedPrimary =
@@ -4960,8 +4990,8 @@ class WalletProvider extends ChangeNotifier {
               feeSettlementStatus?.status ?? settlementStatusLabel,
         },
       );
-    } catch (e, st) {
-      _walletLog('swapTokens failed: $e\n$st');
+    } catch (e) {
+      _walletLog('swapTokens failed (${e.runtimeType})');
       rethrow;
     }
   }
@@ -4977,13 +5007,12 @@ class WalletProvider extends ChangeNotifier {
       throw Exception('Amount must be greater than zero');
     }
 
-    final from = getTokenBySymbol(fromToken);
-    final to = getTokenBySymbol(toToken);
-    if (from == null || to == null) {
-      throw Exception('Token not available in your wallet');
-    }
+    final from = transactionToken(fromToken);
+    final to = transactionToken(toToken);
+    if (from == null || to == null) throw const MissingWalletToken();
+    if (from.routeMint == to.routeMint) throw ArgumentError('Invalid pair');
 
-    final balance = getTokenBalance(fromToken);
+    final balance = from.balance;
     if (balance <= 0) {
       throw Exception('No balance available for $fromToken');
     }
@@ -4993,7 +5022,8 @@ class WalletProvider extends ChangeNotifier {
 
     final inputDecimals = from.decimals;
     final outputDecimals = to.decimals;
-    final rawAmount = (amount * pow(10, inputDecimals)).round();
+    final rawAmount =
+        TokenAmounts.checkedInt(TokenAmounts.fromDouble(amount, inputDecimals));
     if (rawAmount <= 0) {
       throw Exception('Amount too small for $fromToken');
     }
@@ -5002,8 +5032,8 @@ class WalletProvider extends ChangeNotifier {
     final feeSplitterConfig = await _getWalletFeeSplitterConfig();
 
     return _solanaWalletService!.fetchSwapQuote(
-      inputMint: _resolveMintAddress(from),
-      outputMint: _resolveMintAddress(to),
+      inputMint: from.routeMint,
+      outputMint: to.routeMint,
       inputAmountRaw: rawAmount,
       inputDecimals: inputDecimals,
       outputDecimals: outputDecimals,
@@ -5041,6 +5071,9 @@ class WalletProvider extends ChangeNotifier {
     };
   }
 
+  // A read begun before submission may still contain the old balance.
+  Future<void> refreshAfterSubmission() => _loadData(fresh: true);
+
   Future<void> refreshData() async {
     if (_reportWalletUnavailable()) return;
     await _loadData();
@@ -5070,7 +5103,8 @@ class WalletProvider extends ChangeNotifier {
       solanaWalletService.setActiveKeyPair(hdKeyPair);
       _walletLog('active keypair set for newly created wallet');
     } catch (e) {
-      _walletLog('failed to set active keypair for new wallet: $e');
+      _walletLog(
+          'failed to set active keypair for new wallet (${e.runtimeType})');
     }
 
     final address = keyPair.publicKey.trim();
@@ -5090,20 +5124,6 @@ class WalletProvider extends ChangeNotifier {
       _walletLog('failed to persist wallet address: $e');
     }
 
-    // Load the newly created wallet from blockchain and sync backend
-    try {
-      await _loadData();
-    } catch (e) {
-      _walletLog('createWallet: loadData failed: $e');
-    }
-    if (syncBackend) {
-      try {
-        await _syncBackendData(address);
-      } catch (e) {
-        _walletLog('createWallet: sync backend failed: $e');
-      }
-    }
-
     // Cache mnemonic for reuse
     try {
       await _cacheMnemonic(mnemonic);
@@ -5119,6 +5139,9 @@ class WalletProvider extends ChangeNotifier {
 
     _clearLastError();
     notifyListeners();
+    // Only the active foreground flow can request authentication after
+    // confirmation. A late balance failure must not start a second sync.
+    _loadData(fresh: true, syncBackend: syncBackend).ignore();
 
     return {
       'mnemonic': mnemonic,
@@ -5169,6 +5192,7 @@ class WalletProvider extends ChangeNotifier {
     // The load and sync below are bound to the session current now even for a
     // caller that passed no epoch, scope, or session check.
     final bindEpoch = expectedAuthEpoch ?? _apiService.authSessionEpoch;
+    final bindAccount = _apiService.pendingAuthAccountKey;
 
     if (!solanaWalletService.validateMnemonic(mnemonic)) {
       throw Exception('Invalid mnemonic phrase');
@@ -5246,9 +5270,14 @@ class WalletProvider extends ChangeNotifier {
     if (syncBackend && _currentWalletAddress != null) {
       var synced = true;
       try {
+        // The same account may have renewed its token while the balances loaded:
+        // that is still the session this import belongs to.
+        final sameAccount = bindAccount.isNotEmpty &&
+            _apiService.pendingAuthAccountKey == bindAccount;
         synced = await _syncBackendData(
           _currentWalletAddress!,
-          expectedAuthEpoch: accountBoundRecovery ? null : bindEpoch,
+          expectedAuthEpoch:
+              accountBoundRecovery || sameAccount ? null : bindEpoch,
         );
         _walletLog('backend data synced');
       } catch (e) {
@@ -5301,11 +5330,39 @@ class WalletProvider extends ChangeNotifier {
   Future<T> _runWalletOperationForAccountLink<T>(
     Future<T> Function() operation,
   ) async {
+    if (_suppressAccountLinkIdentityPersistence) {
+      throw StateError('A wallet operation is already in progress.');
+    }
     _suppressAccountLinkIdentityPersistence = true;
     try {
       return await operation();
     } finally {
       _suppressAccountLinkIdentityPersistence = false;
+    }
+  }
+
+  // The signer and its single recovery slot outlive the onboarding page.
+  // Keep the creation future even if a waiter times out or leaves.
+  Future<String>? _linkCreation;
+  String? _linkCreator;
+
+  Future<String> createOrResumeAccountWallet(String account) async {
+    final pending = _linkCreation;
+    if (pending != null) {
+      if (_linkCreator != account) {
+        throw StateError('A recovery phrase is still pending.');
+      }
+      return pending;
+    }
+    _linkCreator = account;
+    final creation = _linkCreation = createWalletForAccountLink();
+    var created = false;
+    try {
+      final address = await creation;
+      created = address.trim().isNotEmpty;
+      return address;
+    } finally {
+      if (!created && identical(_linkCreation, creation)) _linkCreation = null;
     }
   }
 
@@ -5316,6 +5373,14 @@ class WalletProvider extends ChangeNotifier {
   Future<String> createWalletForAccountLink() {
     if (_reportWalletUnavailable()) return Future<String>.value('');
     return _runWalletOperationForAccountLink(() async {
+      final owner = AuthAttempt();
+      if (_mnemonicBackupRequiredForAuthority ||
+          await isMnemonicBackupRequired() ||
+          ((_currentWalletAddress ?? '').isEmpty &&
+              await cachedMnemonicMayRemain())) {
+        throw StateError('A recovery phrase is still pending.');
+      }
+      owner.check();
       final mnemonic = _solanaWalletService!.generateMnemonic();
       final keyPair = await _solanaWalletService.generateKeyPairFromMnemonic(
         mnemonic,
@@ -5327,30 +5392,43 @@ class WalletProvider extends ChangeNotifier {
       if (address.isEmpty) {
         throw StateError('Created wallet did not return an address.');
       }
+      owner.check();
       try {
         final hdKeyPair = await Ed25519HDKeyPair.fromMnemonic(
           mnemonic,
           account: 0,
           change: 0,
         );
+        owner.check();
         _solanaWalletService.setActiveKeyPair(hdKeyPair);
       } catch (e) {
-        _walletLog('account-link create: failed to set active keypair: $e');
+        _walletLog(
+            'account-link create: failed to set active keypair: ${e.runtimeType}');
       }
+      owner.check();
       await clearExternalSigner(notify: false);
+      owner.check();
       _setEncryptedWalletBackupDefinition(null);
       _currentWalletAddress = address;
       SolanaWalletConnectService.instance.updateActiveWalletAddress(address);
       try {
-        await _cacheMnemonic(mnemonic);
+        await _cacheMnemonic(mnemonic, sessionStillValid: () => owner.current);
       } catch (e) {
-        _walletLog('account-link create: mnemonic cache failed: $e');
+        _walletLog(
+            'account-link create: mnemonic cache failed: ${e.runtimeType}');
       }
+      owner.check();
       try {
-        await setMnemonicBackupRequired(required: true, walletAddress: address);
+        await setMnemonicBackupRequired(
+            required: true,
+            walletAddress: address,
+            expectedAuthEpoch: _apiService.authSessionEpoch,
+            expectedAccountKey: owner.account);
       } catch (e) {
-        _walletLog('account-link create: backup-required flag failed: $e');
+        _walletLog(
+            'account-link create: backup-required flag failed: ${e.runtimeType}');
       }
+      owner.check();
       _clearLastError();
       notifyListeners();
       return address;
@@ -5363,6 +5441,11 @@ class WalletProvider extends ChangeNotifier {
   Future<String> importWalletForAccountLink(String mnemonic) {
     if (_reportWalletUnavailable()) return Future<String>.value('');
     return _runWalletOperationForAccountLink(() async {
+      final owner = AuthAttempt();
+      if (_linkCreation != null || await isMnemonicBackupRequired()) {
+        throw StateError('A recovery phrase is still pending.');
+      }
+      owner.check();
       final normalizedMnemonic =
           mnemonic.trim().replaceAll(RegExp(r'\s+'), ' ');
       if (!_solanaWalletService!.validateMnemonic(normalizedMnemonic)) {
@@ -5370,27 +5453,35 @@ class WalletProvider extends ChangeNotifier {
       }
       final derived =
           await _solanaWalletService.derivePreferredKeyPair(normalizedMnemonic);
+      owner.check();
       try {
         _solanaWalletService.setActiveKeyPair(derived.hdKeyPair);
       } catch (e) {
-        _walletLog('account-link import: failed to set active keypair: $e');
+        _walletLog(
+            'account-link import: failed to set active keypair: ${e.runtimeType}');
       }
       await clearExternalSigner(notify: false);
+      owner.check();
       _setEncryptedWalletBackupDefinition(null);
       _currentWalletAddress = derived.address;
       SolanaWalletConnectService.instance
           .updateActiveWalletAddress(derived.address);
       try {
-        await _cacheMnemonic(normalizedMnemonic);
+        await _cacheMnemonic(normalizedMnemonic,
+            sessionStillValid: () => owner.current);
       } catch (e) {
-        _walletLog('account-link import: mnemonic cache failed: $e');
+        _walletLog(
+            'account-link import: mnemonic cache failed: ${e.runtimeType}');
       }
       try {
         // The user typed the phrase, so they demonstrably possess the backup.
-        await markMnemonicBackedUp(walletAddress: derived.address);
+        await markMnemonicBackedUp(
+            walletAddress: derived.address,
+            sessionStillValid: () => owner.current);
       } catch (e) {
-        _walletLog('account-link import: backup flag failed: $e');
+        _walletLog('account-link import: backup flag failed: ${e.runtimeType}');
       }
+      owner.check();
       _clearLastError();
       notifyListeners();
       return derived.address;
@@ -5403,8 +5494,15 @@ class WalletProvider extends ChangeNotifier {
   Future<String> connectExternalWalletForAccountLink(BuildContext context) {
     if (_reportWalletUnavailable()) return Future<String>.value('');
     return _runWalletOperationForAccountLink(() async {
+      final owner = AuthAttempt();
+      if (_linkCreation != null || await isMnemonicBackupRequired()) {
+        throw StateError('A recovery phrase is still pending.');
+      }
+      owner.check();
+      if (!context.mounted) throw StateError('Wallet step closed');
       final signer = ExternalWalletSignerService.instance;
       final result = await signer.connect(context);
+      owner.check();
       final address = result.address.trim();
       if (address.isEmpty) {
         if (signer.isConnectionCurrent(result)) await signer.disconnect();
@@ -5450,6 +5548,13 @@ class WalletProvider extends ChangeNotifier {
   /// Shared by [disconnectWallet] and [clearAccountSessionKeepWallet] so the two
   /// cannot drift.
   void _clearAccountData() {
+    _loadSequence++;
+    _walletDataLoad = null;
+    _walletDataLoadKey = null;
+    _walletDataLoadedAt = null;
+    _walletDataLoadedKey = null;
+    _isLoading = false;
+    _transactionOverridesBySignature.clear();
     _tokens.clear();
     _transactions.clear();
     _achievementTokenTotal = 0.0;
@@ -5494,6 +5599,7 @@ class WalletProvider extends ChangeNotifier {
 
     // Said before anything is taken away: an app closed halfway through a
     // disconnect must not bring the signer back from the cached phrase.
+    _linkCreation = null;
     _desiredCachedMnemonic = null;
     await _setPendingMnemonicPurge(true);
     _solanaWalletService!.clearActiveKeyPair();
@@ -5573,16 +5679,9 @@ class WalletProvider extends ChangeNotifier {
 
   String get currentSolanaNetwork => _solanaWalletService?.currentNetwork ?? '';
 
-  String _resolveMintAddress(Token token) {
-    if (token.symbol.toUpperCase() == 'SOL' ||
-        token.contractAddress.toLowerCase() == 'native') {
-      return ApiKeys.wrappedSolMintAddress;
-    }
-    return token.contractAddress;
-  }
-
   @override
   void dispose() {
+    AccountIdentity.removeListener(_forgetSecondStep);
     _stopListeningForExternalSignerInvalidation();
     super.dispose();
   }

@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/saved_item.dart';
+import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
@@ -12,12 +14,36 @@ import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
 
 final _savedAt = DateTime(2026, 12, 18, 14, 30);
+
+/// Nine kinds, of which two have more on the server.
+class _DesktopKinds extends _Kinds {
+  _DesktopKinds() : super(SavedItemType.values);
+  final List<SavedItemType> asked = [];
+  @override
+  bool get isInitialized => true;
+  @override
+  bool get syncFailed => false;
+  @override
+  List<SavedItemRecord> getSavedItems({SavedItemType? type}) => [
+        for (final kind in SavedItemType.values)
+          if (type == null || type == kind) ..._of(kind),
+      ];
+  @override
+  bool hasMore(SavedItemType type) =>
+      type == SavedItemType.artwork || type == SavedItemType.event;
+  @override
+  Future<bool> loadMore(SavedItemType type) async {
+    asked.add(type);
+    return true;
+  }
+}
 
 class _Kinds extends SavedItemsProvider {
   _Kinds(this.types);
@@ -161,6 +187,63 @@ void main() {
       expect(find.textContaining('Saved artworks'), findsNothing);
     });
   }
+
+  testWidgets('the desktop wall has one Load more for every kind',
+      (tester) async {
+    final provider = _DesktopKinds();
+    addTearDown(provider.dispose);
+    final previousOnError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: const SavedItemsScreen(),
+      size: const Size(1440, 1800),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
+      ],
+    );
+    FlutterError.onError = previousOnError;
+    expect(find.text('All 9'), findsOneWidget);
+    final more = find.text('Load more');
+    expect(more, findsOneWidget);
+    expect(find.textContaining('Load more '), findsNothing);
+    await tester.ensureVisible(more);
+    await tester.pump();
+    await tester.tap(more);
+    await tester.pump();
+    expect(provider.asked, [SavedItemType.artwork, SavedItemType.event]);
+  });
+
+  testWidgets('a saved work names its kind in words, never the raw key',
+      (tester) async {
+    final provider = _DesktopKinds();
+    final artworks = ArtworkProvider()
+      ..addOrUpdateArtwork(Artwork(
+        id: 'artwork-1',
+        title: 'Robba Fountain',
+        artist: 'Francesco Robba',
+        description: '',
+        position: const LatLng(46.05, 14.5),
+        rewards: 0,
+        createdAt: DateTime(2026),
+        category: 'public_art',
+      ));
+    addTearDown(provider.dispose);
+    addTearDown(artworks.dispose);
+    final previousOnError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: const SavedItemsScreen(),
+      size: const Size(1440, 1800),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
+        ChangeNotifierProvider<ArtworkProvider>.value(value: artworks),
+      ],
+    );
+    FlutterError.onError = previousOnError;
+    expect(find.text('Robba Fountain'), findsOneWidget);
+    expect(find.text('Artwork'), findsOneWidget);
+    expect(find.textContaining('public_art'), findsNothing);
+  });
 
   testWidgets('dates carry no clock time', (tester) async {
     await _pump(tester, [SavedItemType.artist]);

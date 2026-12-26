@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../config/config.dart';
 import '../main_app.dart';
 import '../screens/activity/advanced_analytics_screen.dart';
+import '../screens/settings_entry_screen.dart';
 import '../features/map/shared/map_entry_camera.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
@@ -44,6 +45,11 @@ class ShellRoutes {
     if (destination.kind == AppDestination.preparedScan) {
       return (destination.id?.length ?? 0) <= 128 ? destination : null;
     }
+    // Only the page itself: `/rewards` and `/staking` are older names whose
+    // own route answers them.
+    if (uri.path == '/wallet') {
+      return AppConfig.allowsDestination(destination) ? destination : null;
+    }
     if (uri.path != '/messages' && !uri.path.startsWith('/messages/')) {
       return AppConfig.allowsDestination(destination) &&
               const {
@@ -82,6 +88,8 @@ class ShellRoutes {
 
   static bool shouldWrapInitialUri(Uri uri) {
     if (coldShellDestination(uri) != null) return true;
+    // Mails link here; the session must be restored before Settings opens.
+    if (SettingsEntryScreen.routeFor(uri) != null) return true;
     // Analytics is a cold entry only after AppInitializer has hydrated the
     // existing provider tree. Query values are deliberately inert here.
     if (uri.path == analytics) return true;
@@ -100,11 +108,17 @@ class ShellRoutes {
   /// much as `/map` is, and start with the same stored session.
   static String shellRouteOf(Uri uri) => _localizedShellRoute(uri) ?? uri.path;
 
+  /// Resolve the client route behind a localized address while retaining its
+  /// query and fragment for attribution and post-auth continuation.
+  static Uri routeLookupUri(Uri uri) {
+    final parts = _localizedPathParts(uri);
+    if (parts == null) return uri;
+    return uri.replace(path: '/${parts.last}');
+  }
+
   static String? _localizedShellRoute(Uri uri) {
-    final parts = uri.pathSegments.where((part) => part.isNotEmpty).toList();
-    if (parts.length != 2 || (parts.first != 'en' && parts.first != 'sl')) {
-      return null;
-    }
+    final parts = _localizedPathParts(uri);
+    if (parts == null) return null;
     final destination = AppDestination.resolve(uri);
     if (destination.id != null || destination.target != null) return null;
     return switch (destination.kind) {
@@ -112,6 +126,14 @@ class ShellRoutes {
       AppDestination.post => community,
       _ => null,
     };
+  }
+
+  static List<String>? _localizedPathParts(Uri uri) {
+    final parts = uri.pathSegments.where((part) => part.isNotEmpty).toList();
+    if (parts.length != 2 || (parts.first != 'en' && parts.first != 'sl')) {
+      return null;
+    }
+    return parts;
   }
 
   static bool _isBenignLaunchParameter(String rawKey) {

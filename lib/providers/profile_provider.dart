@@ -116,7 +116,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
   /// response that arrives afterwards must not write the previous account.
   int get _accountSessionEpoch => BackendApiService().authSessionEpoch;
   bool _isCurrentSessionRequest(int epoch) =>
-      !_disposed && epoch == _accountSessionEpoch;
+      !_disposed &&
+      AuthAttempt.active?.current != false &&
+      (epoch == _accountSessionEpoch ||
+          (AuthAttempt.active != null &&
+              BackendApiService().browserSessionBearerActive));
   bool _isSavingPreferences = false;
   bool _hasUnsyncedPreferences = false;
   String? _preferencesSaveError;
@@ -359,16 +363,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
   // Try to extract a usable URL from various upload response shapes
   String? _extractUrlFromUploadResult(Map<String, dynamic> resultMap) {
     try {
-      debugPrint(
-        '_extractUrlFromUploadResult: resultMap keys = ${resultMap.keys}',
-      );
-
       // Direct normalized field from BackendApiService
       if (resultMap.containsKey('uploadedUrl') &&
           resultMap['uploadedUrl'] != null &&
           resultMap['uploadedUrl'].toString().isNotEmpty) {
         final url = resultMap['uploadedUrl'].toString();
-        debugPrint('Found uploadedUrl: $url');
         return url;
       }
 
@@ -378,14 +377,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
         final data = Map<String, dynamic>.from(
           resultMap['data'] as Map<String, dynamic>,
         );
-        debugPrint('data keys: ${data.keys}');
 
         // Check for avatar field first (our backend returns this)
         if (data.containsKey('avatar') &&
             data['avatar'] != null &&
             (data['avatar'] as String).isNotEmpty) {
           final url = data['avatar'] as String;
-          debugPrint('Found data.avatar: $url');
           return url;
         }
 
@@ -428,7 +425,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
         final raw = Map<String, dynamic>.from(
           resultMap['raw'] as Map<String, dynamic>,
         );
-        debugPrint('raw keys: ${raw.keys}');
         if (raw.containsKey('data') && raw['data'] is Map<String, dynamic>) {
           final d = Map<String, dynamic>.from(
             raw['data'] as Map<String, dynamic>,
@@ -460,7 +456,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
       return null;
     } catch (e) {
-      debugPrint('Error extracting upload URL: $e');
+      debugPrint('Error extracting upload URL: ${e.runtimeType}');
       return null;
     }
   }
@@ -985,7 +981,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
       if (isCurrentRequest()) notifyListeners();
     } catch (e) {
-      debugPrint('Error loading backend stats: $e');
+      debugPrint('Error loading backend stats: ${e.runtimeType}');
     }
   }
 
@@ -1062,11 +1058,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
       notifyListeners();
     } catch (e) {
       if (!isCurrentLoad()) return;
-      _error = 'Failed to load authenticated profile: $e';
+      _error = 'Failed to load authenticated profile: ${e.runtimeType}';
       _isLoading = false;
       _hasHydratedProfile = false;
       _isAccountProfileHydrationPending = false;
-      debugPrint('Error loading authenticated profile: $e');
+      debugPrint('Error loading authenticated profile: ${e.runtimeType}');
       notifyListeners();
       rethrow;
     } finally {
@@ -1107,8 +1103,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
     notifyListeners();
 
     try {
-      debugPrint('ProfileProvider: Loading profile for wallet: $walletAddress');
-
       // Prefer cached user service profile to avoid extra backend calls
       try {
         final user = await UserService.getUserById(walletAddress);
@@ -1158,13 +1152,10 @@ class ProfileProvider extends foundation.ChangeNotifier {
           );
           if (!isCurrentLoad()) return;
           try {
-            debugPrint(
-              'ProfileProvider.loadProfile: profileData keys = ${profileData.keys}',
-            );
             _currentUser = UserProfile.fromJson(profileData);
           } catch (e, st) {
             debugPrint(
-              'ProfileProvider.loadProfile: UserProfile.fromJson failed: $e',
+              'ProfileProvider.loadProfile: UserProfile.fromJson failed: ${e.runtimeType}',
             );
             debugPrint('Stack trace: $st');
             // Fallback to a minimal profile to avoid crash in the UI
@@ -1205,10 +1196,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
         _currentUser = _currentUser?.copyWith(preferences: mergedPrefs);
         await _persistPreferences(mergedPrefs, sessionEpoch: sessionEpoch);
         if (!isCurrentLoad()) return;
-        debugPrint(
-          'ProfileProvider: Profile loaded from backend: ${_currentUser?.username}',
-        );
-
         // Load additional stats (collections, followers, following)
         await _loadBackendStats(walletAddress, isCurrent: isCurrentLoad);
         if (!isCurrentLoad()) return;
@@ -1222,26 +1209,22 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
         if (!shouldAutoRegister || !allowWalletAutoRegister) {
           debugPrint(
-            'ProfileProvider: Profile fetch failed (no auto-register): $e',
+            'ProfileProvider: Profile fetch failed (no auto-register): ${e.runtimeType}',
           );
           rethrow;
         }
 
         debugPrint(
-          'ProfileProvider: Profile not found on backend, auto-registering via auth: $e',
+          'ProfileProvider: Profile not found on backend, auto-registering via auth: ${e.runtimeType}',
         );
         // Profile doesn't exist; ask auth/register to bootstrap the wallet-root
         // user/profile. Signer-backed session issuance is separate.
         try {
-          final reg = await _apiService.registerWallet(
+          await _apiService.registerWallet(
             walletAddress: walletAddress,
             username: 'user_${walletAddress.substring(0, 8)}',
           );
           if (!isCurrentLoad()) return;
-          debugPrint(
-            'ProfileProvider: Auto-registration (auth) response: $reg',
-          );
-
           // After registration, prefer cached UserService or fetch profile
           final user = await UserService.getUserById(walletAddress);
           if (!isCurrentLoad()) return;
@@ -1305,7 +1288,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
         } catch (regError) {
           if (!isCurrentLoad()) return;
           debugPrint(
-            'ProfileProvider: Auto-registration failed: $regError, creating local default',
+            'ProfileProvider: Auto-registration failed: ${regError.runtimeType}, creating local default',
           );
           // If registration also fails, create local default
           _currentUser = _createDefaultProfile(walletAddress);
@@ -1331,10 +1314,10 @@ class ProfileProvider extends foundation.ChangeNotifier {
       notifyListeners();
     } catch (e) {
       if (!isCurrentLoad()) return;
-      _error = 'Failed to load profile: $e';
+      _error = 'Failed to load profile: ${e.runtimeType}';
       _isLoading = false;
       _hasHydratedProfile = true;
-      debugPrint('Error loading profile: $e');
+      debugPrint('Error loading profile: ${e.runtimeType}');
       notifyListeners();
     } finally {
       _releaseStaleLoad(requestEpoch);
@@ -1412,8 +1395,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
       // now: a late response must not mark the signed-out session signed in.
       if (!isCurrentRequest()) return false;
 
-      debugPrint('ProfileProvider: raw saveProfile response: $savedProfileRaw');
-
       // Backends can return either:
       // 1) a profile map directly, or
       // 2) an envelope (e.g. { success: true, data: {...profile...}).
@@ -1442,7 +1423,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
         }
         profileJson = candidate;
       } catch (e) {
-        debugPrint('ProfileProvider: failed to parse saveProfile response: $e');
+        debugPrint(
+            'ProfileProvider: failed to parse saveProfile response: ${e.runtimeType}');
         final fallbackCover =
             profileData['coverImage'] ?? _currentUser?.coverImage;
         final fallbackCreatedAt = _currentUser?.createdAt ?? DateTime.now();
@@ -1574,9 +1556,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
         await prefs.setString('username', persistedUsername);
       }
       if (!isCurrentRequest()) return false;
-      debugPrint(
-        'ProfileProvider: Profile saved successfully for wallet: $walletAddress',
-      );
 
       // Persist to UserService cache (the source of truth for other surfaces)
       _publishSavedProfileToUserCache(sessionEpoch);
@@ -1592,7 +1571,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
       if (!isCurrentRequest()) return false;
       _error =
           'Profile save timed out. Your connection may be slow. Please retry.';
-      debugPrint('ProfileProvider.saveProfile timed out: $e');
+      debugPrint('ProfileProvider.saveProfile timed out: ${e.runtimeType}');
       return false;
     } catch (e) {
       if (!isCurrentRequest()) return false;
@@ -1603,12 +1582,13 @@ class ProfileProvider extends foundation.ChangeNotifier {
           errMsg.toLowerCase().contains('too many requests')) {
         _error = 'Too many requests. Please wait a moment and try again.';
       } else {
-        _error = 'Failed to save profile: $e';
+        _error = 'Failed to save profile';
       }
-      debugPrint('Error saving profile: $e');
+      debugPrint('Error saving profile: ${e.runtimeType}');
       return false;
     } finally {
-      if (isCurrentRequest()) {
+      if (isCurrentRequest() ||
+          (!_disposed && sessionEpoch == _accountSessionEpoch)) {
         _isLoading = false;
         notifyListeners();
       }
@@ -1767,13 +1747,14 @@ class ProfileProvider extends foundation.ChangeNotifier {
       if (!isCurrentRequest()) return false;
       _error =
           'Profile save timed out. Your connection may be slow. Please retry.';
-      debugPrint('ProfileProvider.saveProfileMedia timed out: $e');
+      debugPrint(
+          'ProfileProvider.saveProfileMedia timed out: ${e.runtimeType}');
       notifyListeners();
       return false;
     } catch (e) {
       if (!isCurrentRequest()) return false;
-      _error = 'Failed to save profile media: $e';
-      debugPrint('Error saving profile media: $e');
+      _error = 'Failed to save profile media';
+      debugPrint('Error saving profile media: ${e.runtimeType}');
       notifyListeners();
       return false;
     }
@@ -1806,17 +1787,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
       // Normalize response: backend may wrap in { data: { url: ... } }
       final Map<String, dynamic> resultMap = Map<String, dynamic>.from(result);
-      debugPrint('ProfileProvider.uploadAvatar: raw upload result: $resultMap');
-
-      // Store debug info early so UI can inspect it on failure
-      _lastUploadDebug = {'result': resultMap};
+      _lastUploadDebug = {'received': true};
       notifyListeners();
 
       // Prefer a normalized uploadedUrl if provided by BackendApiService
       // Try to extract URL from the upload result using helper
       String? rawUrl = _extractUrlFromUploadResult(resultMap);
-      _lastUploadDebug ??= {};
-      _lastUploadDebug!['extractedUrl'] = rawUrl;
       final url = rawUrl?.toString();
       final resolved = _resolveUrl(url);
 
@@ -1825,13 +1801,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
       // Verify the raster URL is reachable and points to an image
       final verified = await _verifyImageUrl(raster);
       if (!isCurrentRequest()) return '';
-      _lastUploadDebug!['resolved'] = resolved;
-      _lastUploadDebug!['raster'] = raster;
       _lastUploadDebug!['verified'] = verified;
       notifyListeners();
       if (!verified) {
         debugPrint(
-          'ProfileProvider.uploadAvatar: uploaded URL not verified as image: $raster',
+          'ProfileProvider.uploadAvatar: uploaded image not verified',
         );
         // Don't fail the upload if remote verification fails. Accept the URL
         // returned by backend so clients can use backend-hosted avatars even
@@ -1852,16 +1826,16 @@ class ProfileProvider extends foundation.ChangeNotifier {
       return raster;
     } on TimeoutException catch (e, stackTrace) {
       if (!isCurrentRequest()) return '';
-      debugPrint('ProfileProvider.uploadAvatar timed out: $e');
+      debugPrint('ProfileProvider.uploadAvatar timed out: ${e.runtimeType}');
       _lastUploadDebug = {
-        'error': e.toString(),
+        'error': 'avatar upload timed out',
         'stackTrace': stackTrace.toString(),
       };
       notifyListeners();
       rethrow;
     } catch (e) {
       if (!isCurrentRequest()) return '';
-      debugPrint('Error uploading avatar: $e');
+      debugPrint('Error uploading avatar: ${e.runtimeType}');
       // Return empty string so the UI uses local initials instead of synthetic URLs
       return '';
     }
@@ -1879,10 +1853,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
     bool isCurrentRequest() => _isCurrentSessionRequest(sessionEpoch);
     try {
       debugPrint('ProfileProvider.uploadAvatarBytes: start');
-      debugPrint('   fileName: $fileName');
-      debugPrint('   mimeType: $mimeType');
-      debugPrint('   fileBytes length: ${fileBytes.length}');
-      debugPrint('   walletAddress: $walletAddress');
 
       // Determine MIME type from file extension if not provided
       String fileType = mimeType ?? 'image/jpeg';
@@ -1917,16 +1887,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
       debugPrint('   API call completed successfully');
 
       final Map<String, dynamic> resultMap = Map<String, dynamic>.from(result);
-      debugPrint(
-        'ProfileProvider.uploadAvatarBytes: raw upload result: $resultMap',
-      );
-      _lastUploadDebug = {'result': resultMap};
+      _lastUploadDebug = {'received': true};
       notifyListeners();
 
       // Extract and normalize URL
       String? rawUrl = _extractUrlFromUploadResult(resultMap);
-      _lastUploadDebug ??= {};
-      _lastUploadDebug!['extractedUrl'] = rawUrl;
       final url = rawUrl?.toString();
       final resolved = _resolveUrl(url);
       final raster = resolved.isNotEmpty ? _convertSvgToRaster(resolved) : '';
@@ -1939,13 +1904,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
       // Verify reachable image
       final verified = await _verifyImageUrl(raster);
       if (!isCurrentRequest()) throw const ProfileOperationCancelled();
-      _lastUploadDebug!['resolved'] = resolved;
-      _lastUploadDebug!['raster'] = raster;
       _lastUploadDebug!['verified'] = verified;
       notifyListeners();
       if (!verified) {
         debugPrint(
-          'ProfileProvider.uploadAvatarBytes: uploaded URL not verified as image: $raster',
+          'ProfileProvider.uploadAvatarBytes: uploaded image not verified',
         );
         // Do not throw here; accept the returned URL so the app can display
         // backend-hosted images even if the quick HEAD/GET check fails.
@@ -1966,9 +1929,10 @@ class ProfileProvider extends foundation.ChangeNotifier {
       rethrow;
     } on TimeoutException catch (e, stackTrace) {
       if (!isCurrentRequest()) throw const ProfileOperationCancelled();
-      debugPrint('ProfileProvider.uploadAvatarBytes timed out: $e');
+      debugPrint(
+          'ProfileProvider.uploadAvatarBytes timed out: ${e.runtimeType}');
       _lastUploadDebug = {
-        'error': e.toString(),
+        'error': 'avatar upload timed out',
         'stackTrace': stackTrace.toString(),
       };
       notifyListeners();
@@ -1976,11 +1940,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
     } catch (e, stackTrace) {
       if (!isCurrentRequest()) throw const ProfileOperationCancelled();
       debugPrint(
-        'ProfileProvider.uploadAvatarBytes: error uploading avatar bytes: $e',
+        'ProfileProvider.uploadAvatarBytes: error uploading avatar bytes: ${e.runtimeType}',
       );
       debugPrint('Stack trace: $stackTrace');
       _lastUploadDebug = {
-        'error': e.toString(),
+        'error': e.runtimeType.toString(),
         'stackTrace': stackTrace.toString(),
       };
       notifyListeners();
@@ -2028,10 +1992,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
   }) async {
     if (_disposed) return false;
     final sessionEpoch = _accountSessionEpoch;
-    debugPrint('ProfileProvider: Creating profile from wallet: $walletAddress');
-    debugPrint(
-      'ProfileProvider: Username: ${username ?? _generateUsername(walletAddress)}',
-    );
     // Compute effective username once and use it for both username and displayName
     final effectiveUsername = username ?? _generateUsername(walletAddress);
     // Instead of saving profile client-side, call server auth/register so server
@@ -2221,8 +2181,13 @@ class ProfileProvider extends foundation.ChangeNotifier {
         .where(
             (entry) => AppConfig.web3Enabled || entry.key != 'wallet_address')
         .toList(growable: false);
-    if (entries.isEmpty) return;
-    await BackendApiService().withAuthSessionLease(sessionEpoch, () async {
+    if (entries.isEmpty ||
+        !isCurrent() ||
+        !_isCurrentSessionRequest(sessionEpoch)) {
+      return;
+    }
+    await BackendApiService().withAuthSessionLease(_accountSessionEpoch,
+        () async {
       if (!isCurrent()) return;
       try {
         final prefs = await _ensurePrefs();
@@ -2449,7 +2414,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
         notifyListeners();
       }
       debugPrint(
-        'ProfileProvider.updatePreferences: backend update failed: $e',
+        'ProfileProvider.updatePreferences: backend update failed: ${e.runtimeType}',
       );
       return false;
     }
@@ -2588,7 +2553,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
       _hasUnsyncedPreferences = true;
       _preferencesSaveError = _preferenceSyncErrorMessage(e);
       _pendingPreferencesSync = _currentUser?.preferences ?? _cachedPreferences;
-      debugPrint('ProfileProvider.updatePreferences failed: $e');
+      debugPrint('ProfileProvider.updatePreferences failed: ${e.runtimeType}');
       notifyListeners();
       return false;
     }

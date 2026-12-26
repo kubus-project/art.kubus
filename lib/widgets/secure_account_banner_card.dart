@@ -54,8 +54,8 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
       final prefs = await SharedPreferences.getInstance();
       final dismissed =
           prefs.getBool(PreferenceKeys.secureAccountPromptDismissedV1) ?? false;
-      final storedEmail =
-          (prefs.getString(PreferenceKeys.secureAccountEmail) ?? '').trim();
+      // Read and kept for this account only.
+      final account = BackendApiService().authAccountKey;
       var hasEmail = false;
       var hasPassword = false;
       var emailAuthEnabled = true;
@@ -73,7 +73,9 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
         if (cacheAgeMs >= 0 && cacheAgeMs <= _statusCacheTtl.inMilliseconds) {
           try {
             final decoded = jsonDecode(cachedRaw);
-            if (decoded is Map<String, dynamic>) {
+            if (decoded is Map<String, dynamic> &&
+                account.isNotEmpty &&
+                decoded['accountId'] == account) {
               hasEmail = decoded['hasEmail'] == true;
               hasPassword = decoded['hasPassword'] == true;
               emailAuthEnabled = decoded['emailAuthEnabled'] != false;
@@ -100,6 +102,7 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
             await prefs.setString(
               PreferenceKeys.secureAccountStatusCacheV1,
               jsonEncode({
+                'accountId': api.authAccountKey,
                 'hasEmail': hasEmail,
                 'hasPassword': hasPassword,
                 'emailAuthEnabled': emailAuthEnabled,
@@ -113,8 +116,12 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
             );
           }
         } catch (_) {
-          final tokenEmail =
-              (BackendApiService().getCurrentAuthEmail() ?? '').trim();
+          final api = BackendApiService();
+          final tokenEmail = (api.getCurrentAuthEmail() ?? '').trim();
+          final storedEmail =
+              ((await api.getCachedSecureAccountStatus())['email'] ?? '')
+                  .toString()
+                  .trim();
           hasEmail = storedEmail.isNotEmpty || tokenEmail.isNotEmpty;
           // Legacy backend fallback: if we can only infer email, assume password is set too.
           hasPassword = hasEmail;

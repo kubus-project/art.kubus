@@ -5,6 +5,11 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/settings_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// Reads the plugin's platform store behind the preferences cache.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/types.dart';
 
 const MethodChannel _secureStorage =
     MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
@@ -84,6 +89,31 @@ class _FakeSecureStorage {
   void uninstall() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_secureStorage, null);
+  }
+}
+
+/// Notices when [mark] is taken away, even if it is written again later.
+class _WatchedStore extends InMemorySharedPreferencesStore {
+  _WatchedStore(this.mark) : super.empty();
+  final String mark;
+  bool gone = false;
+
+  @override
+  Future<bool> remove(String key) {
+    if (key == mark) gone = true;
+    return super.remove(key);
+  }
+
+  @override
+  Future<bool> clear() {
+    gone = true;
+    return super.clear();
+  }
+
+  @override
+  Future<bool> clearWithParameters(ClearParameters parameters) {
+    gone = true;
+    return super.clearWithParameters(parameters);
   }
 }
 
@@ -521,6 +551,27 @@ void main() {
     );
 
     expect(prefs.getBool('pending_mnemonic_purge'), isTrue);
+  });
+
+  test('reset keeps the mark that this browser took part in the session',
+      () async {
+    const mark = 'browser_session_adoption_started_v1';
+    final store = _WatchedStore('flutter.$mark');
+    SharedPreferencesStorePlatform.instance = store;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(mark, true);
+    await prefs.setBool('browser_session_adopted_v1', false);
+
+    await SettingsService.clearPreferencesKeepingPendingPurgeForTesting(
+      walletProvider: wallet,
+    );
+
+    await prefs.reload();
+    // The cookie of a sign-out that never reached the server stays refused,
+    // at every moment another tab can look.
+    expect(store.gone, isFalse);
+    expect(prefs.getBool(mark), isTrue);
+    expect(prefs.getBool('browser_session_adopted_v1'), isNull);
   });
 
   test('reset sets no flag when the phrase is verifiably absent', () async {

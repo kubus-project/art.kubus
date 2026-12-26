@@ -18,7 +18,9 @@ import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/common/artwork_cover_fallback.dart';
+import 'package:art_kubus/widgets/common/artwork_wall.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result_list.dart';
 import 'package:art_kubus/widgets/creator/creator_kit.dart';
@@ -91,34 +93,117 @@ void main() {
     expect(find.text('Delete'), findsOneWidget);
   });
 
-  // R45.5 replaces the title over a scrim: the name never lies on a picture.
-  for (final (width, cover) in const [
-    (390.0, Size(348, 196)),
-    (1440.0, Size(899.67, 405)),
-  ]) {
-    testWidgets('the cover stands on the content edge at $width',
-        (tester) async {
-      final harness = _CollectionHarness();
-      addTearDown(harness.dispose);
-      _view(tester, Size(width, 2000));
+  testWidgets('the phone cover stays on the content edge', (tester) async {
+    final harness = _CollectionHarness();
+    addTearDown(harness.dispose);
+    _view(tester, const Size(390, 2000));
 
-      await tester.pumpWidget(harness
-          .app(const CollectionDetailScreen(collectionId: 'collection-1')));
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(harness
+        .app(const CollectionDetailScreen(collectionId: 'collection-1')));
+    await tester.pumpAndSettle();
 
-      final picture = tester.getRect(find.byType(HomePhoto));
-      final name = tester.getRect(find.text('Public collection'));
-      expect(picture.left,
-          moreOrLessEquals(width < 761 ? 21 : 500.33, epsilon: .5));
-      expect(picture.width, moreOrLessEquals(cover.width, epsilon: .5));
-      expect(picture.height, moreOrLessEquals(cover.height, epsilon: .5));
-      expect(name.top, greaterThan(picture.bottom));
-      expect(name.left, picture.left);
-      // The first and last icon's ink stands on the content edges.
-      expect(tester.getRect(find.byTooltip('Save')).center.dx - 12,
-          moreOrLessEquals(picture.left, epsilon: .5));
-    });
-  }
+    final picture = tester.getRect(find.byType(HomePhoto));
+    final name = tester.getRect(find.text('Public collection'));
+    expect(picture.left, closeTo(21, .5));
+    expect(picture.width, closeTo(348, .5));
+    expect(picture.height, closeTo(196, .5));
+    expect(name.top, greaterThan(picture.bottom));
+    expect(name.left, picture.left);
+    expect(tester.getRect(find.byTooltip('Save')).center.dx - 12,
+        closeTo(picture.left, .5));
+  });
+
+  testWidgets('desktop collection opening and wall follow the drawing',
+      (tester) async {
+    final harness = _CollectionHarness(works: const [
+      {'id': 'w1', 'title': 'First work'},
+      {'id': 'w2', 'title': 'Second work'},
+      {'id': 'w3', 'title': 'Third work'},
+    ]);
+    addTearDown(harness.dispose);
+    _view(tester, const Size(1440, 1800));
+
+    await tester.pumpWidget(harness
+        .app(const CollectionDetailScreen(collectionId: 'collection-1')));
+    await tester.pumpAndSettle();
+
+    final picture = tester.getRect(
+      find.byKey(const ValueKey<String>('record-opening-picture')),
+    );
+    final square = tester.getRect(
+      find.byKey(const ValueKey<String>('record-opening-square')),
+    );
+    final save = tester.getRect(
+      find.byKey(const ValueKey<String>('collection-save-action')),
+    );
+    final wall = tester.getRect(
+      find.byKey(const ValueKey<String>('collection-artwork-wall')),
+    );
+    final worksTitle = tester.getRect(find.byWidgetPredicate(
+      (widget) =>
+          widget is KubusSquareTitle &&
+          widget.title ==
+              AppLocalizations.of(tester.element(find.byType(ArtworkWall)))!
+                  .exhibitionCreatorWorksStep,
+    ));
+    expect(picture.left, closeTo(0, .01));
+    expect(picture.top, closeTo(0, .01));
+    expect(picture.width, closeTo(899, .01));
+    expect(picture.height, closeTo(599, .01));
+    expect(square.left, closeTo(144, .01));
+    expect(square.top, closeTo(472, .01));
+    expect(square.width, closeTo(254, .01));
+    expect(square.height, closeTo(254, .01));
+    expect(save.left, closeTo(920, .01));
+    expect(save.width, closeTo(234, .01));
+    expect(wall.left, closeTo(419, .01));
+    expect(wall.top, closeTo(654, .01));
+    expect(worksTitle.left, closeTo(144, .01));
+    expect(worksTitle.top, closeTo(760, 1));
+    expect(tester.getTopLeft(find.byTooltip('Share')).dy, closeTo(34, .01));
+    expect(find.text('works'), findsOneWidget);
+    // The number and its word stand on the square's left edge.
+    expect(tester.getTopLeft(find.text('3')).dx, closeTo(165, 1));
+    expect(tester.getTopLeft(find.text('works')).dx, closeTo(165, 1));
+    // Equal 4:5 pictures, each column lower than the one before.
+    final tiles = [
+      for (final title in ['First work', 'Second work', 'Third work'])
+        tester.getRect(find
+            .ancestor(
+                of: find.text(title), matching: find.byType(KubusPressable))
+            .first),
+    ];
+    expect(tiles[1].width, closeTo(tiles[0].width, .5));
+    expect(tiles[2].width, closeTo(tiles[0].width, .5));
+    expect(tiles[1].top - tiles[0].top, closeTo(34, .5));
+    expect(tiles[2].top - tiles[1].top, closeTo(34, .5));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop collection scales at 1024 with large text',
+      (tester) async {
+    final harness = _CollectionHarness(works: const [
+      {'id': 'w1', 'title': 'First work'},
+    ]);
+    addTearDown(harness.dispose);
+    _view(tester, const Size(1024, 1500));
+
+    await tester.pumpWidget(harness.app(MediaQuery(
+      data: const MediaQueryData(
+        size: Size(1024, 1500),
+        textScaler: TextScaler.linear(2),
+      ),
+      child: const CollectionDetailScreen(collectionId: 'collection-1'),
+    )));
+    await tester.pumpAndSettle();
+
+    final picture = tester.getRect(
+      find.byKey(const ValueKey<String>('record-opening-picture')),
+    );
+    expect(picture.left, closeTo(0, .01));
+    expect(picture.width, lessThan(899));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('works keep the record order, a missing picture keeps its place',
       (tester) async {
@@ -309,9 +394,9 @@ void _review() {
         'artworks': works,
       };
   Future<void> open(WidgetTester tester, _CollectionHarness harness,
-      {Widget? child}) async {
+      {Widget? child, Size size = const Size(390, 2000)}) async {
     addTearDown(harness.dispose);
-    _view(tester, const Size(390, 2000));
+    _view(tester, size);
     await tester.pumpWidget(harness.app(
         child ?? const CollectionDetailScreen(collectionId: 'collection-1')));
     for (var i = 0; i < 4; i++) {
@@ -332,6 +417,31 @@ void _review() {
     expect(find.text(l10n.collectionDetailNoArtworksYet), findsNothing);
     expect(find.byType(KubusSearchLoading), findsOneWidget);
   });
+
+  for (final size in const [Size(390, 844), Size(1440, 1200)]) {
+    testWidgets('a preview without a count claims no number (${size.width})',
+        (tester) async {
+      for (final fails in [false, true]) {
+        final harness = _CollectionHarness(
+            answer: fails ? null : Completer<Map<String, dynamic>>().future,
+            loadError: fails
+                ? const BackendApiRequestException(
+                    statusCode: 503, path: '/api/collections/collection-1')
+                : null,
+            seed: false);
+        harness.collections.seedPublicPresentation(const {
+          'id': 'collection-1',
+          'title': 'Public collection',
+        });
+        await open(tester, harness, size: size);
+        expect(find.textContaining('Public collection'), findsWidgets);
+        expect(find.text('0'), findsNothing);
+        expect(find.text(l10n.homeBoardWorks(0)), findsNothing);
+        expect(find.text(l10n.collectionDetailNoArtworksYet), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+  }
 
   testWidgets('3 and 12: after a failed read only the ruled line stands',
       (tester) async {

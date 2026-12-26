@@ -10,6 +10,7 @@ import '../../config/api_keys.dart';
 import '../../models/promotion.dart';
 import '../../providers/promotion_provider.dart';
 import '../../providers/wallet_provider.dart';
+import '../../services/account_identity.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -122,10 +123,11 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
   /// promotion request. Cleared whenever the selection changes or the attempt completes.
   String? _submitIdempotencyKey;
 
-  /// A KUB8 transfer that is already on chain but not yet verified. While this is set the user
-  /// must retry verification, never sign again.
-  PromotionRequestSubmission? _pendingKub8Submission;
-  String? _pendingKub8Signature;
+  (String?, String, String) _payer(WalletProvider wallet) => (
+        wallet.currentWalletAddress,
+        wallet.currentSolanaNetwork.trim().toLowerCase(),
+        AccountIdentity.accountKey,
+      );
   int _quoteRequestGeneration = 0;
 
   @override
@@ -145,7 +147,9 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
       if (_selectedRateCard!.isSlotBased) _selectedSlot = 1;
     }
     // A transfer already on chain waits on the payment step.
-    if (context.read<PromotionProvider>().pendingKub8Signature != null) {
+    final payer = _payer(context.read<WalletProvider>());
+    if (context.read<PromotionProvider>().pendingKub8For(payer.$1, payer.$2) !=
+        null) {
       _step = _steps - 1;
       _paymentMethod = PromotionPaymentMethod.kub8Spl;
     }
@@ -269,6 +273,12 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
     final rateCard = _selectedRateCard;
     final provider = context.read<PromotionProvider>();
     final walletProvider = context.read<WalletProvider>();
+    final payer = _payer(walletProvider);
+    if (_submitting || provider.signingKub8For(payer.$1, payer.$2)) return;
+    if (provider.pendingKub8For(payer.$1, payer.$2) != null) {
+      await _retryKub8Verification();
+      return;
+    }
     final quote = provider.currentQuote;
 
     if (rateCard == null || quote == null) return;
@@ -298,7 +308,7 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
         walletAddress: walletAddress,
       );
 
-      if (!mounted) return;
+      if (!mounted || payer != _payer(walletProvider)) return;
 
       if (submission == null) {
         setState(() => _error = l10n.promotionBuilderSubmitError);
@@ -352,6 +362,7 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
     final walletProvider = context.read<WalletProvider>();
     final messenger = ScaffoldMessenger.of(context);
     final walletAddress = walletProvider.currentWalletAddress;
+    final payer = _payer(walletProvider);
     final payment = submission.kub8Payment;
     if (!walletProvider.walletOperationsAvailable) {
       if (mounted) {
@@ -378,6 +389,9 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
         required BigInt rawAmount,
         required int decimals,
       }) async {
+        if (!mounted || payer != _payer(walletProvider)) {
+          throw StateError('Payment wallet changed.');
+        }
         final record = await walletProvider.sendSplTokenPaymentRaw(
           mintAddress: mintAddress,
           toAddress: destinationOwner,
@@ -393,14 +407,12 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
       },
     );
 
-    if (!mounted) return;
+    if (!mounted || payer != _payer(walletProvider)) return;
 
     if (outcome.isConfirmed) {
       // The balance really changed, so refresh the wallet before leaving.
       unawaited(walletProvider.refreshData());
       setState(() {
-        _pendingKub8Submission = null;
-        _pendingKub8Signature = null;
         _submitIdempotencyKey = null;
       });
       messenger.showKubusSnackBar(
@@ -411,31 +423,25 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
     }
 
     if (outcome.needsVerificationRetry) {
-      // The transfer is on chain. Retrying must verify the existing signature, never sign again.
+      // The verification action and status read the scoped provider record.
       unawaited(walletProvider.refreshData());
-      setState(() {
-        _pendingKub8Submission = submission;
-        _pendingKub8Signature = outcome.signature;
-        _error = outcome.message ?? l10n.promotionBuilderPaymentConfirming;
-      });
       return;
     }
 
     setState(() {
-      _error = outcome.message ?? l10n.promotionBuilderSubmitError;
+      _error = l10n.promotionBuilderSubmitError;
     });
   }
 
   /// Retry verification of a transfer that is already on chain.
   Future<void> _retryKub8Verification() async {
     final provider = context.read<PromotionProvider>();
-    final requestId =
-        provider.pendingKub8RequestId ?? _pendingKub8Submission?.request.id;
-    final signature = provider.pendingKub8Signature ?? _pendingKub8Signature;
-    if (requestId == null || signature == null) return;
 
     final l10n = AppLocalizations.of(context)!;
     final walletProvider = context.read<WalletProvider>();
+    final payer = _payer(walletProvider);
+    final payment = provider.pendingKub8For(payer.$1, payer.$2);
+    if (_submitting || payment == null || payment.signature.isEmpty) return;
     final messenger = ScaffoldMessenger.of(context);
 
     setState(() {
@@ -444,16 +450,14 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
     });
     try {
       final outcome = await provider.verifyPendingKub8Payment(
-        requestId: requestId,
-        signature: signature,
+        requestId: payment.requestId,
+        signature: payment.signature,
         walletAddress: walletProvider.currentWalletAddress,
       );
-      if (!mounted) return;
+      if (!mounted || payer != _payer(walletProvider)) return;
       if (outcome.isConfirmed) {
         unawaited(walletProvider.refreshData());
         setState(() {
-          _pendingKub8Submission = null;
-          _pendingKub8Signature = null;
           _submitIdempotencyKey = null;
         });
         messenger.showKubusSnackBar(
@@ -462,9 +466,6 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
         if (mounted) closeKubusRoute(context);
         return;
       }
-      setState(() {
-        _error = outcome.message ?? l10n.promotionBuilderPaymentConfirming;
-      });
     } finally {
       if (mounted) {
         setState(() => _submitting = false);
@@ -578,9 +579,10 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
         final hasPendingFiatCheckout =
             _paymentMethod == PromotionPaymentMethod.fiatCard &&
                 _pendingFiatSubmission != null;
-        final hasPendingKub8Verification = isKub8 &&
-            (promotionProvider.pendingKub8Signature != null ||
-                _pendingKub8Submission != null);
+        final payer = _payer(walletProvider);
+        final pending = promotionProvider.pendingKub8For(payer.$1, payer.$2);
+        final hasPendingKub8Verification = pending != null;
+        final signing = promotionProvider.signingKub8For(payer.$1, payer.$2);
 
         final quoteUsable = quote != null &&
             !quote.isExpired &&
@@ -712,7 +714,14 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
 
         final payment = <Widget>[
           heading(l10n.promotionBuilderPriceSummaryTitle),
-          if (quote != null)
+          if (hasPendingKub8Verification)
+            PromotionNotice(
+              key: const Key('promotionBuilderKub8Status'),
+              tone: kubusStatusToneColor(
+                  KubusColorRoles.of(context), KubusStatusTone.warning),
+              message: l10n.promotionBuilderPaymentConfirming,
+            )
+          else if (quote != null)
             PriceSummaryCard(
               quote: quote,
               selectedPaymentMethod: _paymentMethod,
@@ -720,6 +729,7 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
               hasEnoughKub8: kub8RequiredRaw == null ? null : hasEnoughKub8,
               kub8AvailableText: kub8AvailableText,
               onPaymentMethodChanged: (method) {
+                if (_submitting || signing) return;
                 setState(() {
                   _paymentMethod = method;
                   if (_paymentMethod != PromotionPaymentMethod.fiatCard) {
@@ -730,7 +740,7 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
             ),
           // KUB8 payment readiness. The exact required and available amounts
           // are shown so an insufficient balance is obvious before paying.
-          if (isKub8 && quote != null) ...[
+          if (!hasPendingKub8Verification && isKub8 && quote != null) ...[
             const SizedBox(height: KubusSpace.s21),
             _Kub8PaymentStatus(
               supported: kub8Supported,
@@ -738,8 +748,6 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
               hasEnough: hasEnoughKub8,
               requiredAmount: quote.kub8?.amount ?? '0',
               availableAmount: kub8AvailableText,
-              pendingVerification: hasPendingKub8Verification,
-              stage: promotionProvider.kub8Stage,
             ),
           ],
         ];
@@ -749,7 +757,10 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
             ? (_selectedRateCard == null || (_step == 1 && slotTaken)
                 ? null
                 : () => _goTo(_step + 1))
-            : (canSubmit && !_submitting
+            : (canSubmit &&
+                    !_submitting &&
+                    !signing &&
+                    pending?.signature.isEmpty != true
                 ? (hasPendingKub8Verification
                     ? _retryKub8Verification
                     : (hasPendingFiatCheckout
@@ -1144,8 +1155,6 @@ class _Kub8PaymentStatus extends StatelessWidget {
     required this.hasEnough,
     required this.requiredAmount,
     required this.availableAmount,
-    required this.pendingVerification,
-    required this.stage,
   });
 
   final bool supported;
@@ -1153,8 +1162,6 @@ class _Kub8PaymentStatus extends StatelessWidget {
   final bool hasEnough;
   final String requiredAmount;
   final String availableAmount;
-  final bool pendingVerification;
-  final Kub8PaymentStage stage;
 
   @override
   Widget build(BuildContext context) {
@@ -1168,9 +1175,6 @@ class _Kub8PaymentStatus extends StatelessWidget {
       tone = KubusStatusTone.negative;
     } else if (!canSign) {
       message = l10n.promotionBuilderConnectWalletForKub8;
-      tone = KubusStatusTone.warning;
-    } else if (pendingVerification || stage == Kub8PaymentStage.submitted) {
-      message = l10n.promotionBuilderPaymentConfirming;
       tone = KubusStatusTone.warning;
     } else if (!hasEnough) {
       message = '${l10n.promotionBuilderKub8Required}: $requiredAmount KUB8 · '

@@ -162,6 +162,13 @@ class AccountVerificationProvider extends ChangeNotifier {
     final accountId = _accountId;
     if (accountId == null) return;
     final generation = _generation;
+    final owner = AuthAttempt.active;
+    bool current() =>
+        !_disposed &&
+        generation == _generation &&
+        accountId == _accountId &&
+        owner?.current != false;
+    if (!current()) return;
     if (_state == null && _load != AccountVerificationLoad.loading) {
       _load = AccountVerificationLoad.loading;
       _notify();
@@ -169,7 +176,7 @@ class AccountVerificationProvider extends ChangeNotifier {
     try {
       final fetched = await (_fetchOverride ??
           (_api ?? BackendApiService()).getAccountVerification)();
-      if (generation != _generation || accountId != _accountId) return;
+      if (!current()) return;
       if (fetched.accountId != accountId) {
         // The server answered for a different account than the one signed in.
         // Never apply it.
@@ -186,9 +193,10 @@ class AccountVerificationProvider extends ChangeNotifier {
         _selectedInstitutionId = null;
       }
     } catch (error) {
-      if (generation != _generation || accountId != _accountId) return;
+      if (!current()) return;
       if (kDebugMode) {
-        debugPrint('AccountVerificationProvider.refresh failed: $error');
+        debugPrint(
+            'AccountVerificationProvider.refresh failed: ${error.runtimeType}');
       }
       // Cannot confirm any more: unlock nothing, deny nothing.
       _state = null;
@@ -207,6 +215,8 @@ class AccountVerificationProvider extends ChangeNotifier {
     required String medium,
     required String statement,
   }) async {
+    final owner = AuthAttempt.active;
+    if (owner?.current == false) return null;
     final accountId = _accountId;
     if (accountId == null) return null;
     final generation = _generation;
@@ -220,9 +230,13 @@ class AccountVerificationProvider extends ChangeNotifier {
       medium: medium,
       statement: statement,
     );
-    if (generation != _generation || accountId != _accountId) return null;
+    bool current() =>
+        generation == _generation &&
+        accountId == _accountId &&
+        owner?.current != false;
+    if (!current()) return null;
     await refresh();
-    return application;
+    return current() ? application : null;
   }
 
   /// Ask for a new institutional presence (reviewed by an administrator).

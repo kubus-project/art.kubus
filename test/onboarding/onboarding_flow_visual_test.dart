@@ -2,13 +2,17 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -24,6 +28,8 @@ Widget _buildTestApp({
   Size size = const Size(390, 844),
   bool disableAnimations = false,
   ProfileProvider? profileProvider,
+  WalletProvider? walletProvider,
+  SecurityGateProvider? securityGateProvider,
 }) {
   return MultiProvider(
     providers: [
@@ -32,9 +38,16 @@ Widget _buildTestApp({
       ChangeNotifierProvider<ProfileProvider>.value(
         value: profileProvider ?? ProfileProvider(),
       ),
-      ChangeNotifierProvider<WalletProvider>(
-        create: (_) => WalletProvider(deferInit: true),
-      ),
+      if (walletProvider == null)
+        ChangeNotifierProvider<WalletProvider>(
+          create: (_) => WalletProvider(deferInit: true),
+        )
+      else
+        ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+      if (securityGateProvider != null)
+        ChangeNotifierProvider<SecurityGateProvider>.value(
+          value: securityGateProvider,
+        ),
     ],
     child: MaterialApp(
       locale: const Locale('en'),
@@ -49,6 +62,19 @@ Widget _buildTestApp({
       ),
     ),
   );
+}
+
+class _DialogWalletProvider extends WalletProvider {
+  _DialogWalletProvider() : super(deferInit: true);
+
+  @override
+  Future<String?> readCachedMnemonic() async => null;
+
+  @override
+  Future<bool> hasPinOrThrow() async => false;
+
+  @override
+  Future<bool> canUseBiometrics() async => false;
 }
 
 Future<void> _pumpOnboardingReady(WidgetTester tester) async {
@@ -91,6 +117,63 @@ void main() {
   final web3 = AppConfig.allowsDestination(AppDestination.wallet);
 
   group('wallet step', () {
+    testWidgets('recovery phrase dialog uses the flat family form',
+        (tester) async {
+      const walletAddress = '4Nd1m5sP3v1bE7c9Q2w6z8YkLmNoPrStUvWxYzABcDeF';
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+      for (final size in <Size>[
+        const Size(390, 1200),
+        const Size(1440, 1200)
+      ]) {
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'wallet_address': walletAddress,
+          '${PreferenceKeys.walletMnemonicBackupRequiredV1Prefix}:$walletAddress':
+              true,
+        });
+        final profileProvider = _signedInAccountWithoutWallet();
+        final walletProvider = _DialogWalletProvider();
+        final gate = SecurityGateProvider(promptCooldown: Duration.zero);
+        gate.bindDependencies(
+          profileProvider: profileProvider,
+          walletProvider: walletProvider,
+          notificationProvider: NotificationProvider(),
+        );
+
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          _buildTestApp(
+            child: OnboardingFlowScreen(
+              forceDesktop: size.width >= 1024,
+              initialStepId: 'walletBackupIntro',
+            ),
+            size: size,
+            profileProvider: profileProvider,
+            walletProvider: walletProvider,
+            securityGateProvider: gate,
+          ),
+        );
+        // Saved preferences are read outside the fake clock.
+        for (var i = 0; i < 8; i++) {
+          await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 150)));
+          await _pumpOnboardingReady(tester);
+        }
+
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(OnboardingFlowScreen)),
+        )!;
+        await tester.tap(find.text(l10n.introWalletBackupShow));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(find.byType(KubusAlertDialog), findsOneWidget);
+        expect(find.text(l10n.mnemonicRevealTitle), findsOneWidget);
+        expect(find.byType(LiquidGlassCard), findsNothing);
+        expect(find.byType(LiquidGlassPanel), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+    }, skip: !web3);
+
     testWidgets(
         'wallet step leads with one primary decision and progressive disclosure',
         (tester) async {
@@ -111,6 +194,14 @@ void main() {
       expect(find.text('I already have a wallet'), findsOneWidget);
       expect(find.text('Import wallet'), findsNothing);
       expect(find.text('Connect wallet'), findsNothing);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(OnboardingFlowScreen)),
+      )!;
+      final walletTitle = tester.widget<Text>(find.text(l10n.walletSetupTitle));
+      final walletSubtitle =
+          tester.widget<Text>(find.text(l10n.walletSetupSubtitle));
+      expect(walletTitle.style?.color, KubusFamilyColors.light.ink);
+      expect(walletSubtitle.style?.color, KubusFamilyColors.light.ink);
 
       await tester.tap(find.text('I already have a wallet'));
       // First pump starts the AnimatedSize reveal, second completes it.
@@ -118,6 +209,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Import wallet'), findsOneWidget);
+      expect(
+        find.byKey(const Key('onboarding_wallet_recovery_phrase')),
+        findsOneWidget,
+      );
+      expect(find.byType(LiquidGlassCard), findsNothing);
+      expect(find.byType(LiquidGlassPanel), findsNothing);
       // This native test build has no Reown project ID, so the unavailable
       // external-wallet action must stay hidden after disclosure.
       expect(find.text('Connect wallet'), findsNothing);
@@ -144,7 +241,7 @@ void main() {
 
     testWidgets('wallet page uses its painted title without a legacy rail',
         (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      await tester.binding.setSurfaceSize(const Size(1440, 900));
       addTearDown(() async => tester.binding.setSurfaceSize(null));
 
       await tester.pumpWidget(
@@ -153,7 +250,7 @@ void main() {
             forceDesktop: true,
             initialStepId: 'walletConnect',
           ),
-          size: const Size(1400, 900),
+          size: const Size(1440, 900),
           profileProvider: _signedInAccountWithoutWallet(),
         ),
       );

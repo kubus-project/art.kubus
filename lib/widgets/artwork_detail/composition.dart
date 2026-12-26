@@ -283,7 +283,7 @@ extension _Composition on _ArtworkDetailState {
               child: ArtworkAuthorLine(
                   artwork: a,
                   detail: true,
-                  suffix: switch (_recordedYear(a)) {
+                  suffix: switch (a.recordedYear) {
                     final year? => ', $year',
                     _ => ''
                   },
@@ -306,15 +306,6 @@ extension _Composition on _ArtworkDetailState {
       headTools: [if (more != null) more],
       phoneHeadTools: [if (more != null) more],
     );
-  }
-
-  /// The year of the work, only where the record states one.
-  String? _recordedYear(Artwork a) {
-    for (final key in const ['year', 'creationYear', 'creation_year']) {
-      final value = a.metadata?[key]?.toString().trim() ?? '';
-      if (RegExp(r'^\d{4}$').hasMatch(value)) return value;
-    }
-    return null;
   }
 
   void _noteCoverShape(Size size) {
@@ -374,12 +365,16 @@ extension _Composition on _ArtworkDetailState {
     final ar = a.arEnabled &&
         a.arStatus == ArtworkArStatus.ready &&
         AppConfig.isFeatureEnabled('ar');
+    final here = _canConfirmHere(context, a);
     final directions = !position
         ? null
         : KubusButton(
             key: const Key('work-directions'),
             label: l.commonGetDirections,
             glyph: KubusGlyph.directions,
+            variant: here
+                ? KubusButtonVariant.secondary
+                : KubusButtonVariant.primary,
             isFullWidth: true,
             form: true,
             horizontalPadding: KubusSpace.s8,
@@ -398,14 +393,23 @@ extension _Composition on _ArtworkDetailState {
             horizontalPadding: KubusSpace.s8,
             onPressed: () => Navigator.pushNamed(context, '/ar'));
     final first = directions ?? view;
-    if (first == null) return null;
     final pair = directions != null && view != null;
-    return RecordOpeningActionPair(
-        first: first,
-        firstLabel:
-            directions != null ? l.commonGetDirections : l.commonViewInAr,
-        second: pair ? view : null,
-        secondLabel: pair ? l.commonViewInAr : null);
+    final others = first == null
+        ? null
+        : RecordOpeningActionPair(
+            first: first,
+            firstLabel:
+                directions != null ? l.commonGetDirections : l.commonViewInAr,
+            second: pair ? view : null,
+            secondLabel: pair ? l.commonViewInAr : null);
+    if (!here) return others;
+    return _stack([
+      _buildAttendanceConfirmSection(a, 220, opening: true),
+      if (others != null) ...[
+        const SizedBox(height: KubusSpace.s13),
+        others,
+      ],
+    ]);
   }
 
   Widget _responses(Artwork a, ArtworkProvider provider, bool saved) {

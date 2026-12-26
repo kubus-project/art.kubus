@@ -18,7 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
 
-const _key = 'artwork_view_history_v1';
+const _key = 'artwork_view_history_v1.guest.local';
 
 Future<void> _pump(WidgetTester tester,
     {Locale locale = const Locale('en')}) async {
@@ -147,6 +147,8 @@ void main() {
       await openHistory(tester, cached);
       expect(find.byType(KubusSearchResultRow), findsNWidgets(cached.length));
       expect(find.text('This did not load.'), findsOneWidget);
+      // Nothing that removes stands beside an unread part.
+      expect(find.text('Clear history on this device'), findsNothing);
       down = false;
       // The breaker that the outage opened is closed again.
       await PublicFallbackService().resetForTesting();

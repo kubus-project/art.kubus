@@ -252,7 +252,10 @@ class CommunityHubProvider extends CommunitySession {
       list.consecutiveFullyDroppedPages = 0;
     }
     late final Future<void> work;
-    bool current() => person == session && identical(list.request, work);
+    // A closed page answers to nobody. The request may be sent (and the person
+    // read again) only after the provider has been disposed.
+    bool current() =>
+        !isDisposed && person == session && identical(list.request, work);
     Future<void> run() async {
       var rows = page == 1 ? <T>[] : [...list.rows];
       bool deleted(T row) =>

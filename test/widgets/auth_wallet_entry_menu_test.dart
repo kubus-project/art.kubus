@@ -2,6 +2,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/widgets/auth_methods_panel.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -76,6 +77,7 @@ void main() {
         find.text(l10n.connectWalletOptionWalletConnectTitle), findsOneWidget);
     expect(find.text(l10n.connectWalletCreateTitle), findsOneWidget);
     expect(find.text(l10n.connectWalletLinkExistingTitle), findsOneWidget);
+    expect(find.byType(LiquidGlassPanel), findsNothing);
     // The wallet step carries no pills (ruling after signin-8).
     expect(find.text(l10n.connectWalletAdvancedBadge), findsNothing);
   });
@@ -98,6 +100,7 @@ void main() {
         find.text(l10n.connectWalletOptionWalletConnectTitle), findsOneWidget);
     expect(find.text(l10n.connectWalletCreateTitle), findsOneWidget);
     expect(find.text(l10n.connectWalletLinkExistingTitle), findsOneWidget);
+    expect(find.byType(LiquidGlassPanel), findsNothing);
     // The wallet step carries no pills (ruling after signin-8).
     expect(find.text(l10n.connectWalletAdvancedBadge), findsNothing);
   });

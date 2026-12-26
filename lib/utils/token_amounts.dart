@@ -17,6 +17,56 @@ class TokenAmountException implements Exception {
 class TokenAmounts {
   const TokenAmounts._();
 
+  static bool fitsInt(BigInt raw) =>
+      !raw.isNegative &&
+      raw.bitLength <= 63 &&
+      raw.isValidInt &&
+      BigInt.from(raw.toInt()) == raw;
+
+  static int checkedInt(BigInt raw) {
+    if (!fitsInt(raw)) {
+      throw const TokenAmountException('Token amount outside integer range.');
+    }
+    return raw.toInt();
+  }
+
+  static int rpcUnits(Object? value) {
+    if (value == null) return 0;
+    if (value is num && value.isFinite && value == value.truncateToDouble()) {
+      return checkedInt(BigInt.from(value));
+    }
+    return checkedInt(parseRawUnits(value.toString()));
+  }
+
+  static String formatActivity(double amount,
+      [int? decimals, int minimum = 0]) {
+    if (!amount.isFinite) return '–';
+    // Legacy history can lack mint metadata. Expand scientific notation
+    // without padding a double out to its binary approximation.
+    final parts = amount.abs().toString().split('e-');
+    var text = parts.first.replaceFirst(RegExp(r'\.0$'), '');
+    if (parts.length == 2) {
+      final zeros = '0' * (int.parse(parts.last) - 1);
+      text = '0.$zeros${text.replaceAll('.', '')}';
+    }
+    int places() =>
+        text.contains('.') ? text.length - text.indexOf('.') - 1 : 0;
+    if (decimals != null &&
+        decimals >= 0 &&
+        decimals <= 18 &&
+        places() > decimals &&
+        amount.abs() < 1e21) {
+      final raw = fromDouble(amount.abs(), decimals);
+      if (raw != BigInt.zero) text = fromRawUnits(raw, decimals);
+    }
+    if (decimals != null && minimum > decimals) minimum = decimals;
+    if (places() < minimum && !text.contains('e')) {
+      if (!text.contains('.')) text += '.';
+      text += '0' * (minimum - places());
+    }
+    return amount < 0 ? '-$text' : text;
+  }
+
   static final RegExp _decimalPattern = RegExp(r'^-?\d+(\.\d+)?$');
   static final RegExp _integerPattern = RegExp(r'^\d+$');
 

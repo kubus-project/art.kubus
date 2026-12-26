@@ -147,6 +147,12 @@ class ProfilePackageService {
     return outcome.valueOrNull;
   }
 
+  /// The answer to a lookup that a sign-in, a sign-out or a change of the
+  /// profile has overtaken. It is dropped, which says nothing about the
+  /// profile: whoever still shows the page asks again.
+  static const PublicEntityLoadOutcome<ProfileCriticalPackage> overtaken =
+      PublicEntityTransientFailure<ProfileCriticalPackage>(reason: 'overtaken');
+
   /// Public-entry variant of [loadPublicProfileCriticalPackage]: a failed
   /// lookup is a [PublicEntityTransientFailure], never a missing profile.
   static Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>
@@ -178,15 +184,19 @@ class ProfilePackageService {
     }
 
     final existing = _criticalInFlight[lookup.cacheKey];
-    if (existing != null) return existing;
+    if (existing != null) {
+      final outcome = await existing;
+      return sessionEpoch == _sessionEpoch ? outcome : overtaken;
+    }
 
     final watch = Stopwatch()..start();
     _debugTelemetry('profile_package_critical_network_load',
         wallet: lookup.cacheKey);
-    final shouldCheckInvalidation = lookup.wallet.isNotEmpty;
-    final invalidationEpoch = shouldCheckInvalidation
-        ? (_criticalInvalidationEpoch[lookup.wallet] ?? 0)
-        : 0;
+    // The answer may carry another identity than the one asked with (an id or
+    // a name leads to a wallet), so its own count at the start is compared.
+    final invalidationsAtStart = Map<String, int>.of(
+      _criticalInvalidationEpoch,
+    );
     final future = _loadFreshPublicProfileCriticalOutcome(
       lookup,
       sessionEpoch: sessionEpoch,
@@ -196,15 +206,20 @@ class ProfilePackageService {
     try {
       final outcome = await future;
       // A result for a session that has ended is neither returned nor stored.
-      if (sessionEpoch != _sessionEpoch) {
-        return const PublicEntityNotFound();
-      }
+      if (sessionEpoch != _sessionEpoch) return overtaken;
       final critical = outcome.valueOrNull;
-      if (critical != null && critical.isComplete) {
-        if (shouldCheckInvalidation &&
-            _criticalInvalidatedSince(critical.user.id, invalidationEpoch)) {
-          return const PublicEntityNotFound();
+      final complete = critical != null && critical.isComplete;
+      if (complete || outcome is PublicEntityNotFound) {
+        final identity = critical?.user.id ??
+            (lookup.wallet.isNotEmpty ? lookup.wallet : lookup.cacheKey);
+        if (_criticalInvalidatedSince(
+          identity,
+          invalidationsAtStart[WalletUtils.canonical(identity)] ?? 0,
+        )) {
+          return overtaken;
         }
+      }
+      if (complete) {
         _storeCriticalPackage(critical);
         if (lookup.wallet.isEmpty && lookup.cacheKey.isNotEmpty) {
           _criticalCache[lookup.cacheKey] = critical;

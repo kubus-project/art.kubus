@@ -4,9 +4,25 @@ import 'dart:ui' show Rect;
 
 import 'package:share_plus/share_plus.dart';
 
+import 'account_identity.dart';
+import 'auth/two_factor_required.dart';
 import 'backend_api_service.dart';
 
-enum AccountDataExportOutcome { saved, signInRequired, tooManyRequests, failed }
+enum AccountDataExportOutcome {
+  saved,
+  signInRequired,
+
+  /// Signed in, but too long ago for this: the caller asks to confirm.
+  signInTooOld,
+  tooManyRequests,
+
+  /// Too large to prepare here: support sends it. Retrying cannot work.
+  tooLarge,
+
+  /// The account left while the file was being made: nothing is delivered.
+  dropped,
+  failed,
+}
 
 typedef AccountDataExportFetch = Future<List<int>> Function();
 typedef AccountDataExportDeliver = Future<void> Function(
@@ -56,23 +72,56 @@ class AccountDataExportService {
         _running = null;
       });
 
+  /// The file belongs to the account and session that asked for it: once they
+  /// have left, also briefly, it is dropped before anything reaches the device.
   Future<AccountDataExportOutcome> _run(Rect? shareOrigin) async {
+    final api = BackendApiService();
+    final account = api.authAccountKey;
+    final signedIn = api.hasAuthSession;
+    final attempt = AuthAttempt.active;
+    var left = false;
+    void check() => left = left ||
+        attempt?.current == false ||
+        api.pendingAuthAccountKey != account ||
+        api.hasAuthSession != signedIn;
+    AccountIdentity.addListener(check);
+    try {
+      return await _export(shareOrigin, () {
+        check();
+        return left;
+      });
+    } finally {
+      AccountIdentity.removeListener(check);
+    }
+  }
+
+  Future<AccountDataExportOutcome> _export(
+      Rect? shareOrigin, bool Function() left) async {
     final List<int> bytes;
     try {
       bytes = await _fetch();
     } on BackendApiRequestException catch (error) {
+      if (left()) return AccountDataExportOutcome.dropped;
+      if (isRecentSignInRequired(error)) {
+        return AccountDataExportOutcome.signInTooOld;
+      }
       switch (error.statusCode) {
         case 401:
         case 403:
           return AccountDataExportOutcome.signInRequired;
+        case 413 when error.apiCode == 'EXPORT_TOO_LARGE':
+          return AccountDataExportOutcome.tooLarge;
         case 429:
           return AccountDataExportOutcome.tooManyRequests;
         default:
           return AccountDataExportOutcome.failed;
       }
     } catch (_) {
-      return AccountDataExportOutcome.failed;
+      return left()
+          ? AccountDataExportOutcome.dropped
+          : AccountDataExportOutcome.failed;
     }
+    if (left()) return AccountDataExportOutcome.dropped;
     if (bytes.isEmpty) return AccountDataExportOutcome.failed;
     try {
       await _deliver(

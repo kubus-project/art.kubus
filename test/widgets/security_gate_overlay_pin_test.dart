@@ -7,6 +7,7 @@ import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/widgets/security_gate_overlay.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -130,5 +131,74 @@ void main() {
     expect(find.text('Aplikacija je zaklenjena'), findsOneWidget);
     expect(find.text('Za nadaljevanje potrdi, da si to ti.'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
+  });
+
+  testWidgets('locked cover is opaque, blocks the page and owns focus',
+      (tester) async {
+    for (final size in <Size>[const Size(390, 844), const Size(1440, 900)]) {
+      await tester.binding.setSurfaceSize(size);
+      var backgroundPressed = 0;
+      final gate = SecurityGateProvider(promptCooldown: Duration.zero);
+      final wallet = _Wallet(pinStoreThrows: false);
+      gate.bindDependencies(
+        profileProvider: ProfileProvider(),
+        walletProvider: wallet,
+        notificationProvider: NotificationProvider(),
+      );
+      await gate.lock(SecurityLockReason.sensitiveAction);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<ThemeProvider>(
+                create: (_) => ThemeProvider()),
+            ChangeNotifierProvider<LocaleProvider>(
+                create: (_) => LocaleProvider()),
+            ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+            ChangeNotifierProvider<SecurityGateProvider>.value(value: gate),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: SecurityGateOverlay(
+              child: Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed: () => backgroundPressed += 1,
+                    child: const Text('behind lock'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final cover = find.byKey(const Key('security_lock_ground'));
+      expect(cover, findsOneWidget);
+      expect(tester.getSize(cover), size);
+      expect(
+          find.byKey(const Key('security_lock_focus_scope')), findsOneWidget);
+      expect(
+        (tester
+                .widget<FocusScope>(
+                  find.byKey(const Key('security_lock_focus_scope')),
+                )
+                .focusNode! as FocusScopeNode)
+            .traversalEdgeBehavior,
+        TraversalEdgeBehavior.closedLoop,
+      );
+      expect(find.byType(LiquidGlassPanel), findsNothing);
+      expect(find.text('behind lock'), findsOneWidget);
+
+      await tester.tap(find.text('behind lock'), warnIfMissed: false);
+      await tester.pump();
+      expect(backgroundPressed, 0);
+      expect(tester.takeException(), isNull);
+    }
+    addTearDown(() => tester.binding.setSurfaceSize(null));
   });
 }

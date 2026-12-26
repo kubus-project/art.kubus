@@ -16,6 +16,7 @@ import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
+import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart' show HomeLink;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -32,13 +33,15 @@ import '../../support/qa_font_loader.dart';
 const _postId = 'post-visual-1';
 final _created = DateTime.utc(2026, 12, 12, 12);
 
-CommunityPost _post({bool withPicture = false}) => CommunityPost(
+CommunityPost _post({bool withPicture = false, bool compact = false}) =>
+    CommunityPost(
       id: _postId,
       authorName: 'Ana Kos',
       authorUsername: 'ana.kos',
-      content:
-          'The room changed when the afternoon light reached the last wall. '
-          'I stayed long enough to see it happen twice.',
+      content: compact
+          ? 'A short note.'
+          : 'The room changed when the afternoon light reached the last wall. '
+              'I stayed long enough to see it happen twice.',
       timestamp: _created,
       commentCount: 3,
       likeCount: 24,
@@ -170,6 +173,7 @@ Future<void> _pumpDetail(
   bool fetchPostById = false,
   bool singleCommentThread = false,
   bool withPicture = false,
+  bool compactPost = false,
   bool failCommentRefresh = false,
   List<String>? sentReplies,
   UserProfile? signedInProfile,
@@ -181,7 +185,9 @@ Future<void> _pumpDetail(
     sentReplies: sentReplies,
   );
   final detail = PostDetailScreen(
-    post: fetchPostById ? null : _post(withPicture: withPicture),
+    post: fetchPostById
+        ? null
+        : _post(withPicture: withPicture, compact: compactPost),
     postId: fetchPostById ? _postId : null,
     initialAction: initialAction,
   );
@@ -348,8 +354,23 @@ void main() {
         final post = tester.getRect(find.byType(CommunityPostCard));
         final comments = tester.getRect(find.text('Old root'));
         if (desktop) {
-          expect(post.width, greaterThan(1100));
-          expect(comments.left, greaterThan(post.left + 300));
+          final postTitle = tester.getRect(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is KubusSquareTitle &&
+                  widget.title ==
+                      AppLocalizations.of(
+                        tester.element(find.byType(PostDetailScreen)),
+                      )!
+                          .commonPost,
+            ),
+          );
+          expect(postTitle.left, closeTo(144, .01));
+          expect(postTitle.width, closeTo(254, .01));
+          expect(post.left, closeTo(419, .01));
+          expect(post.width, closeTo(600, .01));
+          expect(comments.left, greaterThan(post.left));
+          expect(comments.right, lessThan(post.right));
         }
         expect(post.top, lessThan(200));
         expect(comments.top, greaterThan(post.top));
@@ -358,6 +379,35 @@ void main() {
       });
     }
   }
+
+  testWidgets('a desktop post with a picture stands as drawn at 1440x900', (
+    tester,
+  ) async {
+    await _pumpDetail(
+      tester,
+      captureKey: const ValueKey<String>('post-detail-capture'),
+      size: const Size(1440, 900),
+      withPicture: true,
+    );
+    expect(tester.takeException(), isNull);
+    final picture = tester.getRect(find.byType(CommunityPostMediaCarousel));
+    final post = tester.getRect(find.byType(CommunityPostCard));
+    debugPrint('P23 post picture $picture card $post');
+    // post-d: the picture from the top left corner to the side column.
+    expect(picture.topLeft, Offset.zero);
+    expect(picture.width, closeTo(899, 1));
+    expect(picture.height, closeTo(674, 1));
+    expect(
+      tester
+          .widget<CommunityPostMediaCarousel>(
+              find.byType(CommunityPostMediaCarousel))
+          .pictureAlignment,
+      AlignmentDirectional.centerEnd,
+      reason: 'a picture shown whole stands beside its words',
+    );
+    expect(tester.getRect(find.text('Old root')).left, closeTo(920, 1));
+    await _capture(tester, 'post-picture-1440x900');
+  });
 
   testWidgets('reply count and comment dock use family typography and glyphs', (
     tester,
@@ -546,7 +596,7 @@ void main() {
   });
 
   testWidgets(
-    'post counts sit 8 px after their icons and the dock stays below the row',
+    'post media opening keeps its photo, toolbar, actions and reply dock in place',
     (tester) async {
       for (final size in [const Size(390, 1060), const Size(1440, 900)]) {
         for (final brightness in Brightness.values) {
@@ -556,6 +606,8 @@ void main() {
             size: size,
             brightness: brightness,
             withPicture: true,
+            compactPost: true,
+            singleCommentThread: true,
           );
           final card = find.byType(CommunityPostCard);
           final media = find.byType(CommunityPostMediaCarousel);
@@ -575,7 +627,7 @@ void main() {
 
           for (final (number, icon, next) in [
             ('24', KubusGlyph.like, KubusGlyph.comment),
-            ('3', KubusGlyph.comment, KubusGlyph.repost),
+            ('1', KubusGlyph.comment, KubusGlyph.repost),
             ('2', KubusGlyph.repost, KubusGlyph.share),
           ]) {
             final countRect = tester.getRect(count(number));
@@ -598,7 +650,6 @@ void main() {
           if (size.width < 900) {
             expect(field.left, closeTo(21, .01));
             expect(field.right, closeTo(size.width - 21, .01));
-          } else {
             final mediaRect = tester.getRect(media);
             final author = tester.getRect(
               find.byKey(const ValueKey<String>(
@@ -607,51 +658,111 @@ void main() {
             );
             expect(mediaRect.left, closeTo(field.left, .01));
             expect(mediaRect.right, closeTo(field.right, .01));
-            expect(mediaRect.height, closeTo(380, .01));
-            expect(mediaRect.top - author.bottom, closeTo(89, .01));
-
-            for (final action in [
-              KubusGlyph.like,
-              KubusGlyph.comment,
-              KubusGlyph.repost,
-              KubusGlyph.share,
-              KubusGlyph.save,
-            ]) {
-              expect(
-                tester.getRect(glyph(action)).bottom,
-                lessThanOrEqualTo(field.top),
-                reason: '$action stays above the fixed comment bar',
-              );
-            }
+            // A phone picture stands 4:5 on the reading column.
+            expect(mediaRect.height, closeTo(mediaRect.width * 5 / 4, .01));
+            expect(mediaRect.top, greaterThanOrEqualTo(author.bottom));
             final scroll = tester.getRect(
               find.byKey(const ValueKey<String>('post-detail-scroll-area')),
             );
             expect(scroll.bottom, lessThanOrEqualTo(field.top));
+          } else {
+            final mediaRect = tester.getRect(media);
+            final author = tester.getRect(
+              find.byKey(const ValueKey<String>(
+                'community-post-author-$_postId',
+              )),
+            );
+            final portrait = tester.getRect(find.descendant(
+              of: find.byKey(const ValueKey<String>(
+                'community-post-author-$_postId',
+              )),
+              matching: find.byType(KubusIdentityAvatar),
+            ));
+            expect(mediaRect.left, closeTo(0, .01));
+            expect(mediaRect.top, closeTo(0, .01));
+            expect(mediaRect.width, closeTo(899, .01));
+            expect(mediaRect.height, closeTo(674, 1));
+            expect(author.left, closeTo(920, .01));
+            expect(author.top, closeTo(91, .01));
+            expect(portrait.width, closeTo(55, .01));
+            expect(portrait.height, closeTo(55, .01));
+            expect(field.left, closeTo(920, .01));
+            expect(field.bottom, closeTo(674, 1));
+            // Words first, then what can be done with them, then the reply.
+            expect(
+              tester.getRect(find.text('A short note.')).bottom,
+              lessThanOrEqualTo(tester.getRect(glyph(KubusGlyph.like)).top),
+            );
+            expect(find.byType(KubusSquareTitle), findsNothing);
+            expect(
+              tester.getTopLeft(find.byTooltip('Save')).dy,
+              closeTo(34, .01),
+            );
+            expect(
+              tester.getTopLeft(find.byTooltip('More')).dy,
+              closeTo(34, .01),
+            );
           }
 
-          final image = tester.widget<Image>(
-            find.descendant(of: media, matching: find.byType(Image)).first,
-          );
-          expect(image.alignment, AlignmentDirectional.centerStart);
-          expect(image.fit, BoxFit.contain);
-          expect(
-            tester
-                .widget<ColoredBox>(
-                  find
-                      .descendant(
-                        of: media,
-                        matching: find.byType(ColoredBox),
-                      )
-                      .first,
-                )
-                .color,
-            KubusColorRoles.of(tester.element(media)).ground,
-          );
+          for (final action in [
+            KubusGlyph.like,
+            KubusGlyph.comment,
+            KubusGlyph.repost,
+            KubusGlyph.share,
+            if (size.width < 900) KubusGlyph.save,
+          ]) {
+            expect(
+              tester.getRect(glyph(action)).bottom,
+              lessThanOrEqualTo(field.top),
+              reason: '$action stays above the reply field',
+            );
+          }
+
           expect(tester.takeException(), isNull);
         }
       }
+      final media = find.byType(CommunityPostMediaCarousel);
+      final image = tester.widget<Image>(
+        find.descendant(of: media, matching: find.byType(Image)).first,
+      );
+      // On the desktop the words stand to the right of the picture.
+      expect(image.alignment, AlignmentDirectional.centerEnd);
+      expect(image.fit, BoxFit.contain);
+      expect(
+        tester
+            .widget<ColoredBox>(
+              find
+                  .descendant(
+                    of: media,
+                    matching: find.byType(ColoredBox),
+                  )
+                  .first,
+            )
+            .color,
+        KubusColorRoles.of(tester.element(media)).ground,
+      );
     },
   );
+
+  testWidgets('a desktop post scales its opening at 1024 with large text', (
+    tester,
+  ) async {
+    await _pumpDetail(
+      tester,
+      captureKey: const ValueKey<String>('post-detail-capture'),
+      size: const Size(1024, 1200),
+      textScale: 2,
+      withPicture: true,
+    );
+
+    final media = tester.getRect(find.byType(CommunityPostMediaCarousel));
+    expect(media.left, closeTo(0, .01));
+    expect(media.top, closeTo(0, .01));
+    expect(media.width, lessThan(899));
+    expect(tester.getRect(find.byType(TextField).last).left,
+        greaterThan(media.right));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'post actions and controls use family glyphs on the reading edges',
@@ -782,7 +893,8 @@ void main() {
       if (width >= 900) {
         final card = tester.getRect(find.byType(CommunityPostCard));
         final field = tester.getRect(find.byType(TextField).last);
-        expect(field.left, closeTo(card.left + 345, 1));
+        // From the desktop grid on, the card itself is the reading column.
+        expect(field.left, closeTo(card.left + (width < 1024 ? 345 : 0), 1));
         expect(field.right, lessThanOrEqualTo(card.right));
       }
       expect(tester.takeException(), isNull);

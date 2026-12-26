@@ -26,6 +26,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../screens/auth/two_factor_challenge_screen.dart';
+import '../services/auth/two_factor_required.dart';
 
 class AuthEmailRegistrationCapture {
   const AuthEmailRegistrationCapture({
@@ -51,7 +53,6 @@ class AuthMethodsPanel extends StatefulWidget {
     this.embedded = false,
     this.onAuthSuccess,
     this.onVerificationRequired,
-    this.onEmailRegistrationAttempted,
     this.onEmailRegistrationCaptured,
     this.onEmailCredentialsCaptured,
     this.preferredEmailGreetingName,
@@ -78,7 +79,6 @@ class AuthMethodsPanel extends StatefulWidget {
   final ValueChanged<bool>? onBusyChanged;
   final Future<void> Function(Map<String, dynamic> payload)? onAuthSuccess;
   final ValueChanged<String>? onVerificationRequired;
-  final ValueChanged<String>? onEmailRegistrationAttempted;
   final Future<void> Function(AuthEmailRegistrationCapture capture)?
       onEmailRegistrationCaptured;
   final Future<void> Function(String email, String password)?
@@ -124,6 +124,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
   final _confirmPasswordController = TextEditingController();
   final _usernameController = TextEditingController();
   bool _isSubmitting = false;
+  AuthAttempt? _googlePrompt;
   bool _isGoogleSubmitting = false;
   String? _emailError;
   String? _passwordError;
@@ -176,10 +177,12 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     setState(() => _passwordVisibilityResetVersion++);
   }
 
-  void _showGoogleSignInTimeout(String problem) {
+  void _showGoogleSignInTimeout(String problem, [AuthAttempt? attempt]) {
+    final owner = attempt ?? _googlePrompt ?? AuthAttempt();
+    if (!mounted || !owner.current) return;
     if (widget.googleAuthOrigin == 'onboarding') {
-      unawaited(
-          OnboardingStateService.clearGoogleOnboardingRegistrationGuard());
+      unawaited(OnboardingStateService.clearGoogleOnboardingRegistrationGuard(
+          isCurrent: () => mounted && owner.current));
     }
     unawaited(
       TelemetryService().trackSignUpFailure(
@@ -483,6 +486,9 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     });
     if (!emailLooksValid || !passwordOk || !confirmOk || !usernameOk) return;
 
+    final route = ModalRoute.of(context);
+    final owner =
+        AuthAttempt(accountHeld: () => mounted && (route?.isActive ?? true));
     unawaited(TelemetryService().trackSignUpAttempt(method: 'email'));
     setState(() {
       _isSubmitting = true;
@@ -492,17 +498,21 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     });
     try {
       AppConfig.debugPrint(
-          'AuthMethodsPanel._registerWithEmail: start email registration for $email');
+          'AuthMethodsPanel._registerWithEmail: start email registration');
       final api = BackendApiService();
-      final registrationResponse = await api
-          .registerWithEmail(
-            email: email,
-            password: password,
-            username: username.isNotEmpty ? username : null,
-            displayName: effectiveDisplayName,
-            termsAccepted: termsAccepted,
-          )
-          .timeout(const Duration(seconds: 16));
+      final registrationResponse = await owner
+          .run(() => api.registerWithEmail(
+                email: email,
+                password: password,
+                username: username.isNotEmpty ? username : null,
+                displayName: effectiveDisplayName,
+                termsAccepted: termsAccepted,
+              ))
+          .timeout(const Duration(seconds: 16), onTimeout: () {
+        owner.cancel();
+        throw TimeoutException('Registration timed out');
+      });
+      if (!mounted || !owner.current) return;
       AppConfig.debugPrint(
           'AuthMethodsPanel._registerWithEmail: registerWithEmail completed');
       final responseData =
@@ -529,7 +539,6 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
               '')
           .toString()
           .trim();
-      widget.onEmailRegistrationAttempted?.call(email);
       if (widget.onEmailRegistrationCaptured != null) {
         await widget.onEmailRegistrationCaptured!(
           AuthEmailRegistrationCapture(
@@ -544,10 +553,13 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
           ),
         );
       }
+      if (!mounted || !owner.current) return;
       if (widget.onEmailCredentialsCaptured != null) {
         await widget.onEmailCredentialsCaptured!(email, password);
       }
+      if (!mounted || !owner.current) return;
       final prefs = await SharedPreferences.getInstance();
+      if (!mounted || !owner.current) return;
       final authOnboardingScopeKey =
           OnboardingStateService.buildAuthOnboardingScopeKey(
         walletAddress: backendWallet.isEmpty ? null : backendWallet,
@@ -557,18 +569,21 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
           AuthOnboardingService.accountCreationSignal(registrationResponse) ??
               true;
       await AuthOnboardingService.markRegistrationJourneyIfNew(
+        isCurrent: () => owner.current,
         prefs: prefs,
         payload: registrationResponse,
         walletAddress: backendWallet.isEmpty ? null : backendWallet,
         userId: backendUserId.isEmpty ? email.toLowerCase() : backendUserId,
       );
+      if (!mounted || !owner.current) return;
       if (isNewAccount) {
         await OnboardingStateService.markAuthOnboardingPending(
+          isCurrent: () => owner.current,
           prefs: prefs,
           scopeKey: authOnboardingScopeKey,
         );
       }
-      if (!mounted) return;
+      if (!mounted || !owner.current) return;
       // Registered, but the server says no mail left: never claim one did.
       final mailNotSent = responseData['emailVerificationSent'] == false;
       _hideRegistrationPasswords();
@@ -608,6 +623,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       // Note: email registration no longer creates a session until verification.
       // Avoid writing local account/session state here.
     } on TimeoutException catch (e) {
+      if (!owner.sameSession) return;
       widget.onError?.call(e);
       // A timeout is a failed attempt like any other: omitting it left
       // attempts != successes + failures in the funnel.
@@ -616,10 +632,18 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       if (!mounted) return;
       setState(() => _formProblem = l10n.commonNetworkErrorToast);
     } catch (e) {
+      if (!mounted || !owner.current) return;
       widget.onError?.call(e);
       unawaited(TelemetryService().trackSignUpFailure(
           method: 'email', errorClass: e.runtimeType.toString()));
       if (!mounted) return;
+      if (isRecentSignInRequired(e)) {
+        setState(() {
+          _emailError = l10n.authSignInFirstForEmail;
+          _showCompactEmailForm = true;
+        });
+        return;
+      }
       final usernameTaken = isAuthMethodsPanelUsernameTakenConflict(e);
       if (usernameTaken) {
         _hideRegistrationPasswords();
@@ -673,13 +697,19 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       _methodProblem = null;
       _methodProblemRetry = null;
     });
+    final route = ModalRoute.of(context);
+    final owner =
+        AuthAttempt(accountHeld: () => mounted && (route?.isActive ?? true));
     try {
       if (widget.googleAuthOrigin == 'onboarding') {
-        await OnboardingStateService.markGoogleOnboardingRegistrationStarted();
+        await OnboardingStateService.markGoogleOnboardingRegistrationStarted(
+            isCurrent: () => owner.current);
       }
+      if (!mounted || !owner.current) return;
       final attempt = await runGoogleSignInAttempt(
         signIn: GoogleAuthService().signIn,
       );
+      if (!mounted || !owner.current) return;
       final googleResult = attempt.result;
       if (googleResult == null) {
         final timeoutProblem = googleSignInAttemptProblem(
@@ -687,11 +717,13 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
           timeoutMessage: l10n.authGoogleSignInFailed,
         );
         if (timeoutProblem != null) {
-          _showGoogleSignInTimeout(timeoutProblem);
+          _showGoogleSignInTimeout(timeoutProblem, owner);
           return;
         }
         if (widget.googleAuthOrigin == 'onboarding') {
-          await OnboardingStateService.clearGoogleOnboardingRegistrationGuard();
+          await OnboardingStateService.clearGoogleOnboardingRegistrationGuard(
+              isCurrent: () => owner.current);
+          if (!mounted || !owner.current) return;
         }
         unawaited(TelemetryService()
             .trackSignUpFailure(method: 'google', errorClass: 'cancelled'));
@@ -701,15 +733,23 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       final api = BackendApiService();
       // Never auto-create a wallet during Google registration. Wallet setup
       // is a dedicated step that binds to the authenticated users.id.
-      final result = await loginWithGoogleWalletRecovery(
-        api: api,
-        googleResult: googleResult,
-        walletAddress: null,
-        createSignerBackedWallet: () async => null,
-        origin: widget.googleAuthOrigin,
+      if (!mounted) return;
+      final result = await signInThroughSecondStep(
+        context,
+        () => owner.run(
+            () => loginWithGoogleWalletRecovery(
+                  api: api,
+                  googleResult: googleResult,
+                  walletAddress: null,
+                  createSignerBackedWallet: () async => null,
+                  origin: widget.googleAuthOrigin,
+                ),
+            open: () => mounted),
       );
+      if (result == null || !mounted || !owner.current) return;
       await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
     } catch (e) {
+      if (!mounted || !owner.current) return;
       widget.onError?.call(e);
       unawaited(TelemetryService().trackSignUpFailure(
           method: 'google', errorClass: e.runtimeType.toString()));
@@ -920,6 +960,11 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       onRetryProblem: _methodProblemRetry,
       onGoogleBusyChanged: (open) {
         if (!mounted) return;
+        final route = ModalRoute.of(context);
+        _googlePrompt = open
+            ? AuthAttempt(
+                accountHeld: () => mounted && (route?.isActive ?? true))
+            : null;
         setState(() {
           _googleWindowOpen = open;
           if (open) {
@@ -983,7 +1028,8 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
         setState(() => _revealAllRegistrationMethods = true);
       },
       onWebGoogleAuthResult: (GoogleAuthResult googleResult) async {
-        if (_isGoogleSubmitting) {
+        final owner = _googlePrompt ?? AuthAttempt();
+        if (!mounted || !owner.current || _isGoogleSubmitting) {
           return;
         }
         unawaited(
@@ -996,17 +1042,24 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
         try {
           if (widget.googleAuthOrigin == 'onboarding') {
             await OnboardingStateService
-                .markGoogleOnboardingRegistrationStarted();
+                .markGoogleOnboardingRegistrationStarted(
+                    isCurrent: () => mounted && owner.current);
           }
           final api = BackendApiService();
-          final result = await loginWithGoogleWalletRecovery(
-            api: api,
-            googleResult: googleResult,
-            walletAddress: null,
-            createSignerBackedWallet: () async => null,
-            origin: widget.googleAuthOrigin,
+          if (!context.mounted || !owner.current) return;
+          final result = await signInThroughSecondStep(
+            context,
+            () => owner.run(
+                () => loginWithGoogleWalletRecovery(
+                      api: api,
+                      googleResult: googleResult,
+                      walletAddress: null,
+                      createSignerBackedWallet: () async => null,
+                      origin: widget.googleAuthOrigin,
+                    ),
+                open: () => mounted),
           );
-          if (!mounted) return;
+          if (result == null || !mounted || !owner.current) return;
           await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
         } finally {
           if (mounted) {
@@ -1015,9 +1068,12 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
         }
       },
       onWebGoogleAuthError: (Object error) {
+        final owner = _googlePrompt ?? AuthAttempt();
+        if (!mounted || !owner.current) return;
         if (widget.googleAuthOrigin == 'onboarding') {
           unawaited(
-            OnboardingStateService.clearGoogleOnboardingRegistrationGuard(),
+            OnboardingStateService.clearGoogleOnboardingRegistrationGuard(
+                isCurrent: () => mounted && owner.current),
           );
         }
         widget.onError?.call(error);

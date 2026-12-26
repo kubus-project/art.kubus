@@ -95,8 +95,14 @@
                    {
                        "path":  "/settings",
                        "group":  "finite",
-                       "classification":  "alias",
+                       "classification":  "interactive",
                        "testUrl":  "/settings"
+                   },
+                   {
+                       "path":  "/settings/security",
+                       "group":  "finite",
+                       "classification":  "interactive",
+                       "testUrl":  "/settings/security"
                    },
                    {
                        "path":  "/marketplace",

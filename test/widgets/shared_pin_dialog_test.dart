@@ -129,9 +129,10 @@ void main() {
     await frames(tester, 4);
   }
 
-  void expectSaidInside(WidgetTester tester, String message) {
+  void expectSaidInside(WidgetTester tester, String message, {Finder? card}) {
     final said = find.descendant(
-        of: find.byType(KubusAlertDialog), matching: find.text(message));
+        of: card ?? find.byType(KubusAlertDialog),
+        matching: find.text(message));
     expect(said, findsOneWidget);
     expect(said.hitTestable(), findsOneWidget);
     final handle = tester.ensureSemantics();
@@ -211,12 +212,12 @@ void main() {
   testWidgets('a refused verification is said in the auto-lock dialog',
       (tester) async {
     await open(tester, l10n.settingsAutoLockTileTitle);
+    final card = find.byKey(const Key('settings_choice'));
     final never = find.descendant(
-        of: find.byType(KubusAlertDialog),
-        matching: find.text(l10n.settingsAutoLockNever));
+        of: card, matching: find.text(l10n.settingsAutoLockNever));
     await tester.ensureVisible(never);
     await tester.tap(never);
     await frames(tester, 4);
-    expectSaidInside(tester, l10n.securityHubAuthenticationFailed);
+    expectSaidInside(tester, l10n.securityHubAuthenticationFailed, card: card);
   });
 }

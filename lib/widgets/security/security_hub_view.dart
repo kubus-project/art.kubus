@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'recent_sign_in_sheet.dart';
 import '../inline_loading.dart';
 import 'package:provider/provider.dart';
 
@@ -23,6 +24,8 @@ import '../../services/wallet_backup_passkey_service.dart';
 import '../../services/wallet_recovery_flow_service.dart';
 import '../../utils/design_tokens.dart';
 import '../glass_components.dart';
+import '../common/kubus_family_brand.dart';
+import '../common/kubus_problem_line.dart';
 import '../kubus_button.dart';
 import '../kubus_card.dart';
 import '../kubus_snackbar.dart';
@@ -72,7 +75,9 @@ class SecurityHubView extends StatefulWidget {
 class _SecurityHubViewState extends State<SecurityHubView> {
   final TextEditingController _pinController = TextEditingController();
   final TextEditingController _confirmController = TextEditingController();
-  static const _passkeyProtectionService = PasskeyProtectionService();
+  late final _passkeyProtectionService =
+      context.read<PasskeyProtectionService?>() ??
+          const PasskeyProtectionService();
 
   _RequiredSetupStep _requiredStep = _RequiredSetupStep.pin;
   bool _busy = false;
@@ -476,7 +481,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
     final verified = await gate.requireSensitiveActionVerification();
-    if (!mounted) return false;
+    if (!mounted || !kubusRouteIsOpen(context)) return false;
     if (!verified) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.securityHubAuthenticationFailed)),
@@ -489,25 +494,33 @@ class _SecurityHubViewState extends State<SecurityHubView> {
 
   Future<void> _createAccountPasskey() async {
     if (_busy) return;
-    if (!await _requireLocalAuthentication() || !mounted) return;
+    final attempt =
+        AuthAttempt(accountHeld: () => mounted && kubusRouteIsOpen(context));
+    if (!await _requireLocalAuthentication() || !mounted || !attempt.current) {
+      return;
+    }
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
-      await _passkeyProtectionService.registerAccountPasskey(
-        api: BackendApiService(),
-        deviceLabel: l10n.walletBackupProtectionDefaultPasskeyName,
-        purpose: 'account_sign_in',
+      await runWithRecentSignIn(
+        context,
+        () => _passkeyProtectionService.registerAccountPasskey(
+          api: BackendApiService(),
+          deviceLabel: l10n.walletBackupProtectionDefaultPasskeyName,
+          purpose: 'account_sign_in',
+        ),
+        attempt: attempt,
       );
-      if (!mounted) return;
+      if (!mounted || !attempt.current) return;
       await _refresh();
-      if (!mounted) return;
+      if (!mounted || !attempt.current) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.securityHubAccountPasskeyAdded)),
         tone: KubusSnackBarTone.success,
       );
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !attempt.current) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(_friendlySecurityError(error, l10n))),
         tone: KubusSnackBarTone.error,
@@ -1007,7 +1020,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       builder: (dialogContext) => KubusAlertDialog(
         size: KubusDialogSize.compact,
         title: Text(title),
-        content: Text(body),
+        content: KubusFamilyBrandText(body),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -1030,12 +1043,12 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   String _friendlySecurityError(Object error, AppLocalizations l10n) {
     final raw = error.toString().trim();
     if (error is PasskeyAppException || error is BackendApiRequestException) {
-      return passkeyUserMessage(error);
+      return localizedPasskeyUserMessage(error, l10n);
     }
     if (raw.contains('InvalidStateError') ||
         raw.contains('NotAllowedError') ||
         raw.contains('SecurityError')) {
-      return passkeyUserMessage(error);
+      return localizedPasskeyUserMessage(error, l10n);
     }
     const encryptedPrefix = 'EncryptedWalletBackupException(';
     if (raw.startsWith(encryptedPrefix) && raw.endsWith(')')) {
@@ -1205,7 +1218,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
             ),
             if (_inlineError != null) ...[
               const SizedBox(height: KubusSpacing.sm),
-              Text(_inlineError!, style: TextStyle(color: scheme.error)),
+              KubusProblemLine(_inlineError!),
             ],
             const SizedBox(height: KubusSpacing.md),
             KubusButton(
@@ -1217,7 +1230,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
             ),
           ] else ...[
             if (_inlineError != null) ...[
-              Text(_inlineError!, style: TextStyle(color: scheme.error)),
+              KubusProblemLine(_inlineError!),
               const SizedBox(height: KubusSpacing.sm),
             ],
             KubusButton(
@@ -1277,7 +1290,9 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final rows = <Widget>[
       SecurityMethodRow(
         title: l10n.securityHubPinLocalLock,
-        description: l10n.securityHubPinDescription,
+        description: AppConfig.isFeatureEnabled('web3')
+            ? l10n.securityHubPinDescription
+            : l10n.securityHubPinStoreDescription,
         icon: Icons.lock_rounded,
         status:
             _hasPin ? SecurityHubStatus.secured : SecurityHubStatus.recommended,
@@ -1472,7 +1487,9 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       const SizedBox(height: KubusSpacing.sm),
       SecurityMethodRow(
         title: l10n.securityHubAccountSignInPasskey,
-        description: l10n.securityHubAccountSignInDescription,
+        description: AppConfig.isFeatureEnabled('web3')
+            ? l10n.securityHubAccountSignInDescription
+            : l10n.securityHubAccountSignInStoreDescription,
         icon: Icons.key_rounded,
         status: _accountPasskeyStatus.accountSignInReady
             ? SecurityHubStatus.secured

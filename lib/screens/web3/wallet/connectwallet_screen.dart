@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import '../../../widgets/security/recent_sign_in_sheet.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -10,7 +11,6 @@ import '../../../config/api_keys.dart';
 import '../../../services/event_bus.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../providers/wallet_provider.dart';
-import '../../../providers/themeprovider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/app_refresh_provider.dart';
 import '../../../providers/notification_provider.dart';
@@ -25,22 +25,24 @@ import '../../../services/wallet_session_sync_dependencies.dart';
 import '../../../services/wallet_session_sync_service.dart';
 import '../../../models/user.dart';
 import '../../../widgets/auth_wallet_entry_menu.dart';
-import '../../../widgets/wallet/wallet_option_tile.dart';
-import '../../../widgets/common/kubus_context_icon.dart';
 import '../../../widgets/kubus_button.dart';
 import '../../../widgets/kubus_auth_method_button.dart';
-import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/common/kubus_problem_line.dart';
+import '../../../widgets/common/kubus_family_brand.dart';
+import '../../../widgets/common/kubus_icon.dart';
+import '../../../widgets/common/kubus_flat_link.dart';
+import '../../../widgets/common/kubus_sheet.dart';
+import '../../../widgets/navigation/kubus_page.dart';
+import '../../../widgets/navigation/kubus_place.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/kubus_failure.dart';
-import '../../../utils/kubus_accent_gradients.dart';
-import '../../../utils/kubus_color_roles.dart';
+import '../../../widgets/forms/kubus_form.dart';
 import '../../../widgets/glass_components.dart';
 import '../../../widgets/wallet_mnemonic_backup_prompt.dart';
-import '../../../utils/design_tokens.dart';
 import '../../../utils/wallet_utils.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../services/browser_solana_wallet_service.dart';
+import '../../auth/two_factor_challenge_screen.dart';
 import '../../../services/external_wallet_signer_service.dart';
 
 /// Lets the page that hosts the wallet step own its one Back.
@@ -97,10 +99,21 @@ class _ConnectWalletState extends State<ConnectWallet>
   final TextEditingController _mnemonicController = TextEditingController();
 
   bool _isLoading = false;
+  bool _creating = false;
   bool _signingIn = false;
 
   /// Which sign-in attempt is running; a called-off one must do nothing more.
   int _attempt = 0;
+  AuthAttempt? _creationLogin;
+
+  void _leaveCreation() {
+    final login = _creationLogin;
+    if (login == null) return;
+    _creationLogin = null;
+    login.cancel();
+    _attempt++;
+    _isLoading = false;
+  }
 
   /// An outside wallet has been asked and has not answered yet.
   bool _connectPending = false;
@@ -174,6 +187,8 @@ class _ConnectWalletState extends State<ConnectWallet>
   bool _stale(int attempt) => !mounted || attempt != _attempt;
 
   bool _stepBack() {
+    if (_creating) return true;
+    _leaveCreation();
     final wallet = context.read<WalletProvider?>();
     if (_signingIn && (wallet?.awaitingSignInSignature ?? false)) {
       _cancelSignIn(wallet!);
@@ -257,6 +272,8 @@ class _ConnectWalletState extends State<ConnectWallet>
     _releaseBack = widget.authInline
         ? null
         : DesktopPagePresentation.maybeOf(context)?.interceptBack(() {
+            if (_creating) return true;
+            _leaveCreation();
             if (_currentStep == 0 ||
                 (context.read<WalletProvider?>()?.canTransact ?? false)) {
               return false;
@@ -268,6 +285,7 @@ class _ConnectWalletState extends State<ConnectWallet>
 
   @override
   void dispose() {
+    _leaveCreation();
     if (widget.back?._step == _stepBack) widget.back?._step = null;
     _releaseBack?.call();
     _dropPendingConnect();
@@ -275,64 +293,6 @@ class _ConnectWalletState extends State<ConnectWallet>
     _mnemonicController.dispose();
     _inlineScroll.dispose();
     super.dispose();
-  }
-
-  List<Color> _backgroundPaletteForStep(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    Color start;
-    Color end;
-    switch (_currentStep) {
-      case 1:
-        start = KubusAccentGradients.skyCyan.start;
-        end = KubusAccentGradients.skyCyan.end;
-        break;
-      case 2:
-        start = KubusAccentGradients.emerald.start;
-        end = KubusAccentGradients.emerald.end;
-        break;
-      case 3:
-        start = KubusAccentGradients.cyanBlue.start;
-        end = KubusAccentGradients.cyanBlue.end;
-        break;
-      case 0:
-      default:
-        start = KubusAccentGradients.emerald.start;
-        end = KubusAccentGradients.emerald.end;
-        break;
-    }
-
-    final bgStart = start.withValues(alpha: isDark ? 0.42 : 0.52);
-    final bgEnd = end.withValues(alpha: isDark ? 0.38 : 0.48);
-    final bgMid = (Color.lerp(bgStart, bgEnd, 0.55) ?? bgEnd)
-        .withValues(alpha: isDark ? 0.40 : 0.50);
-    return <Color>[bgStart, bgMid, bgEnd, bgStart];
-  }
-
-  Color _accentColor(BuildContext context) {
-    final themeProvider = Provider.of<ThemeProvider?>(context);
-    return themeProvider?.accentColor ?? Theme.of(context).colorScheme.primary;
-  }
-
-  double _stepHorizontalPadding(double screenWidth, bool isSmallScreen) {
-    if (!widget.embedded) return screenWidth * 0.05;
-    return isSmallScreen ? KubusSpacing.sm : KubusSpacing.md;
-  }
-
-  double _stepVerticalPadding(bool isSmallScreen) {
-    if (!widget.embedded) {
-      return isSmallScreen ? KubusSpacing.md : KubusSpacing.lg;
-    }
-    return isSmallScreen ? KubusSpacing.sm : KubusSpacing.md;
-  }
-
-  double _heroTitleFontSize(bool isSmallScreen) {
-    if (widget.embedded) {
-      return KubusHeaderMetrics.sectionTitle;
-    }
-    return isSmallScreen
-        ? KubusHeaderMetrics.screenTitle
-        : KubusHeaderMetrics.screenTitle + KubusSpacing.md;
   }
 
   void _closeFlow([Object? result]) {
@@ -408,16 +368,25 @@ class _ConnectWalletState extends State<ConnectWallet>
     final profileProvider =
         Provider.of<ProfileProvider?>(context, listen: false);
     final userId = profileProvider?.heldProfile?.accountId;
-    await const WalletSessionSyncService().bindAuthenticatedWallet(
-      providers: _walletSessionProviders(),
-      walletAddress: normalizedWallet,
-      userId: userId,
-      loadProfile: true,
-      syncBackend: true,
-      requireBackendSync: true,
+    final providers = _walletSessionProviders();
+    final attempt = AuthAttempt();
+    await runWithRecentSignIn(
+      context,
+      () => const WalletSessionSyncService().bindAuthenticatedWallet(
+        isSessionCurrent: () => attempt.current,
+        providers: providers,
+        walletAddress: normalizedWallet,
+        userId: userId,
+        loadProfile: true,
+        syncBackend: true,
+        requireBackendSync: true,
+      ),
+      offerWallet: false,
+      attempt: attempt,
     );
-    if (!mounted) return;
+    if (!mounted || !attempt.current) return;
     await profileProvider?.loadAuthenticatedProfile();
+    if (!mounted || !attempt.current) return;
     _closeFlow(<String, dynamic>{
       'walletAddress': normalizedWallet,
       if ((userId ?? '').toString().trim().isNotEmpty) 'userId': userId,
@@ -425,6 +394,7 @@ class _ConnectWalletState extends State<ConnectWallet>
   }
 
   void _closeConnectedWalletFlow() {
+    if (_creationLogin != null) return;
     final walletProvider = Provider.of<WalletProvider?>(context, listen: false);
     final walletAddress = walletProvider?.currentWalletAddress?.trim() ?? '';
     if (widget.authenticatedAccountLinkingOnly && walletAddress.isNotEmpty) {
@@ -441,11 +411,13 @@ class _ConnectWalletState extends State<ConnectWallet>
             walletProvider: walletProvider,
           );
           if (_stale(attempt)) return;
-          if (!signedIn) {
+          if (signedIn == null) {
             _showWalletAuthNoSessionError();
             return;
           }
-          _closeSuccessfulAuthFlow(walletAddress: walletAddress);
+          _closeSuccessfulAuthFlow(
+              walletAddress: walletAddress,
+              response: signedIn.isEmpty ? null : signedIn);
         } finally {
           if (attempt == _attempt) _setSigningIn(false);
         }
@@ -507,7 +479,10 @@ class _ConnectWalletState extends State<ConnectWallet>
   void _backToOptions() => _goToStep(0);
 
   void _handlePrimaryBackOrClose() {
-    if (_currentStep > 0) {
+    if (_creating) return;
+    _leaveCreation();
+    if (_currentStep > 0 &&
+        !(context.read<WalletProvider?>()?.canTransact ?? false)) {
       _backToOptions();
       return;
     }
@@ -551,7 +526,8 @@ class _ConnectWalletState extends State<ConnectWallet>
       });
       _maybeAutoStartBrowserWallet();
     } catch (error) {
-      debugPrint('connectwallet: external wallet plan failed: $error');
+      debugPrint(
+          'connectwallet: external wallet plan failed (${error.runtimeType})');
     } finally {
       if (mounted) {
         setState(() {
@@ -664,12 +640,14 @@ class _ConnectWalletState extends State<ConnectWallet>
       }
     } catch (_) {}
 
+    AuthAttempt.active?.check();
     try {
       await profileProvider.loadProfile(address);
     } catch (e) {
-      debugPrint('connectwallet: profile load failed for $address: $e');
+      debugPrint('connectwallet: profile load failed (${e.runtimeType})');
     }
 
+    AuthAttempt.active?.check();
     if (!profileExistsOnBackend && profileProvider.heldProfile == null) {
       try {
         final created = await profileProvider.createProfileFromWallet(
@@ -678,10 +656,12 @@ class _ConnectWalletState extends State<ConnectWallet>
           await profileProvider.loadProfile(address);
         }
       } catch (e) {
-        debugPrint('connectwallet: createProfileFromWallet failed: $e');
+        debugPrint(
+            'connectwallet: createProfileFromWallet failed (${e.runtimeType})');
       }
     }
 
+    AuthAttempt.active?.check();
     final needsWalletAuth =
         !backendApiService.signedActions.hasWalletSignedSessionFor(address);
 
@@ -690,18 +670,24 @@ class _ConnectWalletState extends State<ConnectWallet>
           walletProvider.canTransact &&
           WalletUtils.equals(walletProvider.currentWalletAddress, address);
       if (signerReady) {
-        await walletProvider.ensureBackendSessionForActiveSigner(
-          walletAddress: address,
+        // The person is at this screen: the auth-entry step after this one
+        // asks for the code.
+        await backendApiService.askingSecondStep(
+          () => walletProvider.ensureBackendSessionForActiveSigner(
+            walletAddress: address,
+          ),
         );
       } else {
         debugPrint(
-            'connectwallet: signer unavailable; leaving backend auth unchanged for $address');
+            'connectwallet: signer unavailable; leaving backend auth unchanged');
       }
     }
 
+    AuthAttempt.active?.check();
     try {
       await profileProvider.loadProfile(address);
     } catch (_) {}
+    AuthAttempt.active?.check();
     _emitProfileUpdate(profileProvider);
   }
 
@@ -709,35 +695,66 @@ class _ConnectWalletState extends State<ConnectWallet>
   /// when the backend issued a JWT for [address]. A connected signer or local
   /// wallet alone never counts as authentication.
   ///
-  /// Returns true when a backend session token exists. When it returns false
+  /// Returns the backend answer on success. When it returns null
   /// the caller must keep the user in the wallet flow with a retry state and
   /// must NOT close the flow as an auth success.
-  Future<bool> _ensureBackendSessionForAuthEntry({
+  Future<Map<String, dynamic>?> _ensureBackendSessionForAuthEntry({
     required String address,
     required WalletProvider? walletProvider,
   }) async {
-    if (!_isAuthEntryFlow) return true;
+    if (!_isAuthEntryFlow) return const {};
     final api = BackendApiService();
 
     bool hasSessionForWallet() {
       final token = (api.getAuthToken() ?? '').trim();
       if (token.isEmpty) return false;
       final authWallet = (api.getCurrentAuthWalletAddress() ?? '').trim();
-      return authWallet.isEmpty || WalletUtils.equals(authWallet, address);
+      final level = api.getCurrentAuthLevel();
+      return !api.hasPendingAccountSwitch &&
+          authWallet.isNotEmpty &&
+          WalletUtils.equals(authWallet, address) &&
+          (level == BackendAuthLevel.walletSigned ||
+              level == BackendAuthLevel.unknown);
     }
 
-    if (hasSessionForWallet()) return true;
+    // The page that opened the flow knows its session moved on by this
+    // credential only.
+    Map<String, dynamic> signedIn() => <String, dynamic>{
+          'data': <String, dynamic>{'token': api.getAuthToken()},
+        };
+
+    var secondStep = walletProvider?.takeSecondStepChallenge(address);
+    if (secondStep == null && hasSessionForWallet()) return signedIn();
     // A signature just called off or timed out is not asked for again.
     if (walletProvider != null && !walletProvider.signInSignatureAbandoned) {
-      try {
-        await walletProvider.ensureBackendSessionForActiveSigner(
-          walletAddress: address,
-        );
-      } catch (e) {
-        debugPrint('connectwallet: auth-entry session ensure failed: $e');
+      // An earlier attempt in this flow may already hold the question; asking
+      // again would ask the signer twice.
+      if (secondStep == null) {
+        try {
+          await api.askingSecondStep(
+            () => walletProvider.ensureBackendSessionForActiveSigner(
+              walletAddress: address,
+            ),
+          );
+        } catch (e) {
+          debugPrint(
+              'connectwallet: auth-entry session ensure failed (${e.runtimeType})');
+        }
+        secondStep = walletProvider.takeSecondStepChallenge(address);
+      }
+      if (secondStep != null && mounted) {
+        secondStep.attempt?.requireWallet(address);
+        final response = await showTwoFactorChallenge(context, secondStep);
+        if (response == null ||
+            !hasSessionForWallet() ||
+            AuthSessionPayload.fromResponse(response).token !=
+                api.getAuthToken()) {
+          return null;
+        }
+        return response;
       }
     }
-    return hasSessionForWallet();
+    return hasSessionForWallet() ? signedIn() : null;
   }
 
   void _showWalletAuthNoSessionError() {
@@ -808,119 +825,72 @@ class _ConnectWalletState extends State<ConnectWallet>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+        canPop: !_creating,
+        onPopInvokedWithResult: (popped, _) {
+          if (popped) _leaveCreation();
+        },
+        child: _buildFlow(context),
+      );
+
+  Widget _buildFlow(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     if (widget.authInline) {
       return _buildAuthInlineContainer();
     }
 
-    final hosted = DesktopPagePresentation.maybeOf(context) != null;
     final connected = context.watch<WalletProvider?>()?.canTransact ?? false;
-    final flow = connected ? _buildConnectedView() : _buildStepContent();
+    final flow =
+        connected && !_creating ? _buildConnectedView() : _buildStepContent();
+    // Inside the desktop shell the shell draws Back.
+    final hosted = DesktopPagePresentation.maybeOf(context) != null;
     if (widget.embedded) {
-      final scheme = Theme.of(context).colorScheme;
       return Material(
-        color: Colors.transparent,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: scheme.surface.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(KubusRadius.xl),
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.2),
-            ),
-          ),
-          child: Column(
-            children: [
-              // The embedded chooser has no heading in the body. Every
-              // subsequent step, including the connected view, supplies one.
-              if (!hosted || (_currentStep == 0 && !connected)) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    KubusSpacing.sm,
-                    KubusSpacing.sm,
-                    KubusSpacing.xs,
-                    KubusSpacing.xs,
-                  ),
-                  child: Row(
-                    children: [
-                      if (!hosted)
-                        IconButton(
-                          icon: Icon(
-                            _currentStep > 0 ? Icons.arrow_back : Icons.close,
-                            color: scheme.onSurface,
-                          ),
-                          onPressed: _handlePrimaryBackOrClose,
-                        ),
-                      Expanded(
-                        child: Text(
-                          l10n.connectWalletChooseTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              KubusTypography.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    color: scheme.onSurface,
-                                  ) ??
-                                  KubusTypography.inter(
-                                    fontSize: KubusHeaderMetrics.sectionTitle,
-                                    fontWeight: FontWeight.bold,
-                                    color: scheme.onSurface,
-                                  ),
-                        ),
-                      ),
-                    ],
-                  ),
+        color: KubusFamilyColors.of(context).ground,
+        child: Column(
+          children: [
+            if (!hosted)
+              Padding(
+                // The mark stands on the flow's own edge, not its target.
+                padding: EdgeInsetsDirectional.only(
+                  start: _sideInset - KubusSpace.s13,
                 ),
-                const Divider(height: 1),
-              ],
-              Expanded(
-                child: DecoratedBox(
-                  // Neutral surface: no per-step gradient on the embedded/desktop flow.
-                  decoration: const BoxDecoration(),
-                  child: SizedBox.expand(
-                    child: flow,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: IconButton(
+                    tooltip:
+                        _currentStep > 0 ? l10n.commonBack : l10n.commonClose,
+                    icon: KubusIcon(
+                      _currentStep > 0 ? KubusGlyph.back : KubusGlyph.close,
+                    ),
+                    onPressed: _handlePrimaryBackOrClose,
                   ),
                 ),
               ),
-            ],
-          ),
+            Expanded(child: SizedBox.expand(child: flow)),
+          ],
         ),
       );
     }
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: true,
-      appBar: hosted
-          ? null
-          : AppBar(
-              backgroundColor: Colors.transparent,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              scrolledUnderElevation: 0,
-              leading: IconButton(
-                icon: Icon(Icons.arrow_back,
-                    color: Theme.of(context).colorScheme.onSurface),
-                onPressed:
-                    _currentStep > 0 ? _backToOptions : () => _closeFlow(),
-              ),
-              title: Text(
-                _getStepTitle(l10n),
-                style: KubusTypography.inter(
-                  fontSize: KubusHeaderMetrics.screenTitle,
-                  fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
+    return KubusPage(
+      title: l10n.connectWalletChooseTitle,
+      place: KubusPlace.home,
+      island: false,
+      showBack: !hosted,
+      onBack: _handlePrimaryBackOrClose,
+      slivers: <Widget>[
+        SliverFillRemaining(
+          hasScrollBody: true,
+          child: Align(
+            alignment: AlignmentDirectional.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: flow,
             ),
-      body: AnimatedGradientBackground(
-        duration: const Duration(seconds: 10),
-        intensity: 0.2,
-        colors: _backgroundPaletteForStep(context),
-        child: SizedBox.expand(
-          child: flow,
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -929,7 +899,7 @@ class _ConnectWalletState extends State<ConnectWallet>
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final walletProvider = Provider.of<WalletProvider?>(context);
-    final canTransact = walletProvider?.canTransact ?? false;
+    final canTransact = !_creating && (walletProvider?.canTransact ?? false);
     final awaitingSignature =
         _signingIn && (walletProvider?.awaitingSignInSignature ?? false);
 
@@ -959,7 +929,7 @@ class _ConnectWalletState extends State<ConnectWallet>
             style: KubusFamilyType.of(context).rowTitle,
           ),
           const SizedBox(height: KubusSpace.s8),
-          Text(
+          KubusFamilyBrandText(
             _getStepSubtitle(l10n),
             style: KubusFamilyType.of(context).small,
           ),
@@ -1044,9 +1014,41 @@ class _ConnectWalletState extends State<ConnectWallet>
     );
   }
 
+  Widget _buildWalletChoiceRow({
+    required String label,
+    required String description,
+    required VoidCallback onTap,
+  }) {
+    final type = KubusFamilyType.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          KubusOptionRow(
+            label: label,
+            onTap: onTap,
+            trailing: KubusIcon(
+              KubusGlyph.chevron,
+              size: 16,
+              color: KubusFamilyColors.of(context).ink,
+              quarterTurns: 3,
+            ),
+          ),
+          KubusFamilyBrandText(_firstSentence(description), style: type.body),
+        ],
+      ),
+    );
+  }
+
+  String _firstSentence(String copy) {
+    final boundary = copy.indexOf('. ');
+    return boundary < 0 ? copy : copy.substring(0, boundary + 1);
+  }
+
   Widget _buildAuthInlineConnectWithMnemonicView() {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1057,68 +1059,25 @@ class _ConnectWalletState extends State<ConnectWallet>
           enableSuggestions: false,
           enableIMEPersonalizedLearning: false,
           maxLines: 3,
-          decoration: InputDecoration(
+          style: kubusFlatFieldTextStyle(context),
+          decoration: kubusFlatFieldDecoration(
+            context,
             hintText: l10n.connectWalletImportHint,
-            hintStyle: KubusTypography.textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.45),
-            ),
-            filled: true,
-            fillColor: scheme.surface.withValues(alpha: 0.56),
-            contentPadding: const EdgeInsets.all(KubusSpacing.md),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(KubusRadius.md),
-              borderSide: BorderSide(
-                color: scheme.outlineVariant.withValues(alpha: 0.22),
-              ),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(KubusRadius.md),
-              borderSide: BorderSide(
-                color: scheme.outlineVariant.withValues(alpha: 0.22),
-              ),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(KubusRadius.md),
-              borderSide: BorderSide(
-                color: scheme.primary.withValues(alpha: 0.75),
-                width: 1.5,
-              ),
-            ),
-          ),
-          style: KubusTypography.textTheme.bodyLarge?.copyWith(
-            color: scheme.onSurface,
           ),
         ),
-        const SizedBox(height: KubusSpacing.sm),
-        Container(
-          padding: const EdgeInsets.all(KubusSpacing.sm),
-          decoration: BoxDecoration(
-            color: scheme.tertiaryContainer.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(KubusRadius.sm),
-            border: Border.all(
-              color: scheme.tertiary.withValues(alpha: 0.28),
-            ),
-          ),
-          child: Text(
-            l10n.connectWalletImportWarning,
-            style: KubusTypography.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.76),
-                  height: 1.35,
-                ) ??
-                KubusTypography.inter(
-                  fontSize: KubusSizes.badgeCountFontSize,
-                  color: scheme.onSurface.withValues(alpha: 0.76),
-                  height: 1.35,
-                ),
-          ),
+        const SizedBox(height: KubusSpace.s13),
+        Text(
+          l10n.connectWalletImportWarning,
+          style: type.body,
         ),
-        const SizedBox(height: KubusSpacing.md),
+        const SizedBox(height: KubusSpace.s21),
         ..._problemLines(),
         KubusButton(
           onPressed: _isLoading ? null : _importWalletFromMnemonic,
           isLoading: _isLoading,
           label: l10n.connectWalletImportButton,
           isFullWidth: true,
+          form: true,
         ),
       ],
     );
@@ -1126,74 +1085,33 @@ class _ConnectWalletState extends State<ConnectWallet>
 
   Widget _buildAuthInlineCreateNewWalletView() {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.all(KubusSpacing.sm),
-          decoration: BoxDecoration(
-            color: scheme.primaryContainer.withValues(alpha: 0.52),
-            borderRadius: BorderRadius.circular(KubusRadius.sm),
-            border: Border.all(
-              color: scheme.primary.withValues(alpha: 0.24),
-            ),
-          ),
-          child: Text(
-            l10n.connectWalletCreateInfoBody,
-            style: KubusTypography.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.78),
-                  height: 1.35,
-                ) ??
-                KubusTypography.inter(
-                  fontSize: KubusSizes.badgeCountFontSize,
-                  color: scheme.onSurface.withValues(alpha: 0.78),
-                  height: 1.35,
-                ),
-          ),
+        Text(
+          l10n.connectWalletCreateInfoBody,
+          style: type.body,
         ),
-        const SizedBox(height: KubusSpacing.sm),
-        Container(
-          padding: const EdgeInsets.all(KubusSpacing.sm),
-          decoration: BoxDecoration(
-            color: scheme.tertiaryContainer.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(KubusRadius.sm),
-            border: Border.all(
-              color: scheme.tertiary.withValues(alpha: 0.28),
-            ),
-          ),
-          child: Text(
-            l10n.connectWalletCreateWarning,
-            style: KubusTypography.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.76),
-                  height: 1.35,
-                ) ??
-                KubusTypography.inter(
-                  fontSize: KubusSizes.badgeCountFontSize,
-                  color: scheme.onSurface.withValues(alpha: 0.76),
-                  height: 1.35,
-                ),
-          ),
+        const SizedBox(height: KubusSpace.s21),
+        Text(
+          l10n.connectWalletCreateWarning,
+          style: type.body,
         ),
-        const SizedBox(height: KubusSpacing.md),
+        const SizedBox(height: KubusSpace.s21),
         ..._problemLines(),
         KubusButton(
           onPressed: _isLoading ? null : _generateNewWallet,
           isLoading: _isLoading,
           label: l10n.connectWalletCreateGenerateButton,
           isFullWidth: true,
+          form: true,
         ),
-        const SizedBox(height: KubusSpacing.sm),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: () => _goToStep(1),
-            style: TextButton.styleFrom(
-              foregroundColor: scheme.onSurface.withValues(alpha: 0.82),
-            ),
-            child: Text(l10n.connectWalletCreateAlreadyHaveWalletLink),
-          ),
+        const SizedBox(height: KubusSpace.s8),
+        KubusFlatLink(
+          onPressed: _creating ? null : () => _goToStep(1),
+          label: l10n.connectWalletCreateAlreadyHaveWalletLink,
         ),
       ],
     );
@@ -1214,7 +1132,7 @@ class _ConnectWalletState extends State<ConnectWallet>
 
   Widget _buildWebExternalWalletBody() {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
     final plan = _externalWalletConnectPlan;
     final browserWallets =
         plan?.browserWallets ?? const <BrowserSolanaWalletDefinition>[];
@@ -1226,38 +1144,15 @@ class _ConnectWalletState extends State<ConnectWallet>
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildExternalWalletInfoCard(
-            color: scheme.primary,
-            icon: Icons.account_balance_wallet_outlined,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: InlineLoading(tileSize: 4, color: scheme.primary),
-                ),
-                const SizedBox(width: KubusSpacing.sm),
-                Expanded(
-                  child: Text(
-                    l10n.connectWalletBrowserWalletChooserDescription,
-                    style: KubusTypography.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.76),
-                          height: 1.35,
-                        ) ??
-                        KubusTypography.inter(
-                          fontSize: KubusSizes.badgeCountFontSize,
-                          color: scheme.onSurface.withValues(alpha: 0.76),
-                          height: 1.35,
-                        ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.md),
-          _buildExternalWalletPrimaryButton(
+          Text(l10n.connectWalletBrowserWalletChooserDescription,
+              style: type.body),
+          const SizedBox(height: KubusSpace.s13),
+          const InlineLoading(tileSize: 4),
+          const SizedBox(height: KubusSpace.s21),
+          KubusButton(
             label: l10n.connectWalletWalletConnectConnectButton,
             onPressed: null,
+            form: true,
             isFullWidth: true,
           ),
         ],
@@ -1269,34 +1164,21 @@ class _ConnectWalletState extends State<ConnectWallet>
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildExternalWalletInfoCard(
-            color: scheme.primary,
-            icon: Icons.extension_rounded,
-            child: Text(
-              reownAvailable
-                  ? l10n.connectWalletBrowserWalletAutoPrompt(
-                      preferredWallet.name,
-                    )
-                  : l10n.connectWalletBrowserWalletAutoPromptLocal(
-                      preferredWallet.name,
-                    ),
-              style: KubusTypography.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.76),
-                    height: 1.35,
-                  ) ??
-                  KubusTypography.inter(
-                    fontSize: KubusSizes.badgeCountFontSize,
-                    color: scheme.onSurface.withValues(alpha: 0.76),
-                    height: 1.35,
+          Text(
+            reownAvailable
+                ? l10n.connectWalletBrowserWalletAutoPrompt(
+                    preferredWallet.name,
+                  )
+                : l10n.connectWalletBrowserWalletAutoPromptLocal(
+                    preferredWallet.name,
                   ),
-            ),
+            style: type.body,
           ),
-          const SizedBox(height: KubusSpacing.sm),
+          const SizedBox(height: KubusSpace.s21),
           _buildExternalWalletInstructionList(),
-          const SizedBox(height: KubusSpacing.md),
-          _buildExternalWalletPrimaryButton(
+          const SizedBox(height: KubusSpace.s21),
+          KubusButton(
             label: preferredWallet.name,
-            icon: Icons.extension_rounded,
             onPressed: _isLoading
                 ? null
                 : () => _connectExternalWallet(
@@ -1304,15 +1186,23 @@ class _ConnectWalletState extends State<ConnectWallet>
                     ),
             isLoading: _isLoading,
             isFullWidth: true,
+            form: true,
           ),
           if (reownAvailable) ...[
-            const SizedBox(height: KubusSpacing.xs),
-            _buildExternalWalletSecondaryButton(
+            const SizedBox(height: KubusSpace.s8),
+            KubusOptionRow(
               label: l10n.connectWalletBrowserWalletFallbackButton,
-              onPressed: _isLoading
+              onTap: _isLoading
                   ? null
                   : () => _connectExternalWallet(preferBrowserWallet: false),
-              isFullWidth: true,
+              trailing: KubusIcon(
+                KubusGlyph.chevron,
+                size: 16,
+                color: _isLoading
+                    ? KubusFamilyColors.of(context).secondary
+                    : KubusFamilyColors.of(context).ink,
+                quarterTurns: 3,
+              ),
             ),
           ],
         ],
@@ -1323,64 +1213,42 @@ class _ConnectWalletState extends State<ConnectWallet>
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildExternalWalletInfoCard(
-            color: scheme.primary,
-            icon: Icons.account_balance_wallet_outlined,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.connectWalletBrowserWalletChooserTitle,
-                  style: KubusTypography.textTheme.titleSmall?.copyWith(
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ) ??
-                      KubusTypography.inter(
-                        fontSize: KubusHeaderMetrics.sectionSubtitle,
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                const SizedBox(height: KubusSpacing.xxs),
-                Text(
-                  reownAvailable
-                      ? l10n.connectWalletBrowserWalletChooserDescription
-                      : l10n.connectWalletBrowserWalletChooserLocalDescription,
-                  style: KubusTypography.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.72),
-                        height: 1.35,
-                      ) ??
-                      KubusTypography.inter(
-                        fontSize: KubusSizes.badgeCountFontSize,
-                        color: scheme.onSurface.withValues(alpha: 0.72),
-                        height: 1.35,
-                      ),
-                ),
-              ],
-            ),
+          Text(l10n.connectWalletBrowserWalletChooserTitle,
+              style: type.subheading),
+          const SizedBox(height: KubusSpace.s8),
+          Text(
+            reownAvailable
+                ? l10n.connectWalletBrowserWalletChooserDescription
+                : l10n.connectWalletBrowserWalletChooserLocalDescription,
+            style: type.body,
           ),
-          const SizedBox(height: KubusSpacing.sm),
+          const SizedBox(height: KubusSpace.s13),
           for (final wallet in browserWallets) ...[
-            _buildExternalWalletSecondaryButton(
+            KubusOptionRow(
               label: wallet.name,
-              icon: wallet.isPhantom
-                  ? Icons.extension_rounded
-                  : Icons.account_balance_wallet_outlined,
-              onPressed: _isLoading
+              onTap: _isLoading
                   ? null
                   : () => _connectExternalWallet(browserWalletId: wallet.id),
-              isFullWidth: true,
+              trailing: KubusIcon(
+                KubusGlyph.chevron,
+                size: 16,
+                color: _isLoading
+                    ? KubusFamilyColors.of(context).secondary
+                    : KubusFamilyColors.of(context).ink,
+                quarterTurns: 3,
+              ),
             ),
-            const SizedBox(height: KubusSpacing.xs),
+            const SizedBox(height: KubusSpace.s8),
           ],
           if (reownAvailable)
-            _buildExternalWalletPrimaryButton(
+            KubusButton(
               label: l10n.connectWalletBrowserWalletFallbackButton,
               onPressed: _isLoading
                   ? null
                   : () => _connectExternalWallet(preferBrowserWallet: false),
               isLoading: _isLoading,
               isFullWidth: true,
+              form: true,
             ),
         ],
       );
@@ -1389,61 +1257,42 @@ class _ConnectWalletState extends State<ConnectWallet>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildExternalWalletInfoCard(
-          color: scheme.tertiary,
-          icon: Icons.account_balance_wallet_outlined,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.connectWalletBrowserWalletNoWalletTitle,
-                style: KubusTypography.textTheme.titleSmall?.copyWith(
-                      color: scheme.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ) ??
-                    KubusTypography.inter(
-                      fontSize: KubusHeaderMetrics.sectionSubtitle,
-                      color: scheme.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-              const SizedBox(height: KubusSpacing.xxs),
-              Text(
-                reownAvailable
-                    ? l10n.connectWalletBrowserWalletNoWalletDescription
-                    : l10n.connectWalletBrowserWalletNoWalletLocalDescription,
-                style: KubusTypography.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.72),
-                      height: 1.35,
-                    ) ??
-                    KubusTypography.inter(
-                      fontSize: KubusSizes.badgeCountFontSize,
-                      color: scheme.onSurface.withValues(alpha: 0.72),
-                      height: 1.35,
-                    ),
-              ),
-            ],
-          ),
+        Text(l10n.connectWalletBrowserWalletNoWalletTitle,
+            style: type.subheading),
+        const SizedBox(height: KubusSpace.s8),
+        Text(
+          reownAvailable
+              ? l10n.connectWalletBrowserWalletNoWalletDescription
+              : l10n.connectWalletBrowserWalletNoWalletLocalDescription,
+          style: type.body,
         ),
         if (reownAvailable) ...[
-          const SizedBox(height: KubusSpacing.sm),
+          const SizedBox(height: KubusSpace.s21),
           _buildExternalWalletInstructionList(),
-          const SizedBox(height: KubusSpacing.md),
-          _buildExternalWalletPrimaryButton(
+          const SizedBox(height: KubusSpace.s21),
+          KubusButton(
             label: l10n.connectWalletBrowserWalletFallbackButton,
             onPressed: _isLoading
                 ? null
                 : () => _connectExternalWallet(preferBrowserWallet: false),
             isLoading: _isLoading,
             isFullWidth: true,
+            form: true,
           ),
         ],
-        const SizedBox(height: KubusSpacing.xs),
-        _buildExternalWalletSecondaryButton(
+        const SizedBox(height: KubusSpace.s8),
+        KubusOptionRow(
           label: l10n.connectWalletBrowserWalletRescanButton,
-          onPressed:
+          onTap:
               _isLoading ? null : () => _refreshExternalWalletPlan(force: true),
-          isFullWidth: true,
+          trailing: KubusIcon(
+            KubusGlyph.chevron,
+            size: 16,
+            color: _isLoading
+                ? KubusFamilyColors.of(context).secondary
+                : KubusFamilyColors.of(context).ink,
+            quarterTurns: 3,
+          ),
         ),
       ],
     );
@@ -1451,65 +1300,26 @@ class _ConnectWalletState extends State<ConnectWallet>
 
   Widget _buildNativeExternalWalletBody() {
     final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
 
     if (!ApiKeys.hasWalletConnectProjectId) {
-      return _buildExternalWalletInfoCard(
-        color: Theme.of(context).colorScheme.tertiary,
-        icon: Icons.info_outline_rounded,
-        child: Text(
-          l10n.connectWalletReownUnavailableDescription,
-          style: KubusTypography.textTheme.bodySmall?.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.76),
-                height: 1.35,
-              ) ??
-              KubusTypography.inter(
-                fontSize: KubusSizes.badgeCountFontSize,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.76),
-                height: 1.35,
-              ),
-        ),
-      );
+      return Text(l10n.connectWalletReownUnavailableDescription,
+          style: type.body);
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildExternalWalletInstructionList(),
-        const SizedBox(height: KubusSpacing.md),
-        _buildExternalWalletInfoCard(
-          color: Theme.of(context).colorScheme.primary,
-          icon: Icons.info_outline_rounded,
-          child: Text(
-            l10n.connectWalletWalletConnectSecurityNote,
-            style: KubusTypography.textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.76),
-                  height: 1.35,
-                ) ??
-                KubusTypography.inter(
-                  fontSize: KubusSizes.badgeCountFontSize,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.76),
-                  height: 1.35,
-                ),
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.md),
-        _buildExternalWalletPrimaryButton(
+        const SizedBox(height: KubusSpace.s21),
+        Text(l10n.connectWalletWalletConnectSecurityNote, style: type.body),
+        const SizedBox(height: KubusSpace.s21),
+        KubusButton(
           label: l10n.connectWalletWalletConnectConnectButton,
           onPressed: _isLoading ? null : _connectExternalWallet,
           isLoading: _isLoading,
           isFullWidth: true,
+          form: true,
         ),
       ],
     );
@@ -1517,155 +1327,51 @@ class _ConnectWalletState extends State<ConnectWallet>
 
   Widget _buildExternalWalletInstructionList() {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
 
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.sm),
-      decoration: BoxDecoration(
-        color: scheme.primaryContainer.withValues(alpha: 0.46),
-        borderRadius: BorderRadius.circular(KubusRadius.sm),
-        border: Border.all(
-          color: scheme.primary.withValues(alpha: 0.22),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l10n.connectWalletWalletConnectHowToTitle,
-            style: KubusTypography.textTheme.titleSmall?.copyWith(
-                  color: scheme.onSurface,
-                  fontWeight: FontWeight.w700,
-                ) ??
-                KubusTypography.inter(
-                  fontSize: KubusHeaderMetrics.sectionSubtitle,
-                  color: scheme.onSurface,
-                  fontWeight: FontWeight.w700,
-                ),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          _buildInstructionStep('1', l10n.connectWalletWalletConnectStep1),
-          _buildInstructionStep('2', l10n.connectWalletWalletConnectStep2),
-          _buildInstructionStep('3', l10n.connectWalletWalletConnectStep3),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildExternalWalletInfoCard({
-    required Color color,
-    required IconData icon,
-    required Widget child,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.sm),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(KubusRadius.sm),
-        border: Border.all(color: color.withValues(alpha: 0.24)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(width: KubusSpacing.sm),
-          Expanded(child: child),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildExternalWalletPrimaryButton({
-    required String label,
-    required VoidCallback? onPressed,
-    bool isLoading = false,
-    bool isFullWidth = false,
-    IconData? icon,
-  }) {
-    return KubusButton(
-      onPressed: onPressed,
-      isLoading: isLoading,
-      icon: icon,
-      label: label,
-      isFullWidth: isFullWidth,
-      backgroundColor: Theme.of(context).colorScheme.primary,
-      foregroundColor: Theme.of(context).colorScheme.onPrimary,
-    );
-  }
-
-  Widget _buildExternalWalletSecondaryButton({
-    required String label,
-    required VoidCallback? onPressed,
-    bool isFullWidth = false,
-    IconData? icon,
-  }) {
-    return KubusButton(
-      onPressed: onPressed,
-      icon: icon,
-      label: label,
-      isFullWidth: isFullWidth,
-      variant: KubusButtonVariant.secondary,
-      backgroundColor:
-          Theme.of(context).colorScheme.surface.withValues(alpha: 0.76),
-      foregroundColor: Theme.of(context).colorScheme.onSurface,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.connectWalletWalletConnectHowToTitle, style: type.subheading),
+        const SizedBox(height: KubusSpace.s13),
+        _buildInstructionStep('1', l10n.connectWalletWalletConnectStep1),
+        _buildInstructionStep('2', l10n.connectWalletWalletConnectStep2),
+        _buildInstructionStep('3', l10n.connectWalletWalletConnectStep3),
+      ],
     );
   }
 
   Widget _buildAuthInlineConnectedView() {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.all(KubusSpacing.sm),
-          decoration: BoxDecoration(
-            color: scheme.primaryContainer.withValues(alpha: 0.5),
-            borderRadius: BorderRadius.circular(KubusRadius.sm),
-            border: Border.all(
-              color: scheme.primary.withValues(alpha: 0.24),
-            ),
-          ),
-          child: Text(
-            l10n.connectWalletConnectedDescription,
-            style: KubusTypography.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.78),
-                  height: 1.35,
-                ) ??
-                KubusTypography.inter(
-                  fontSize: KubusSizes.badgeCountFontSize,
-                  color: scheme.onSurface.withValues(alpha: 0.78),
-                  height: 1.35,
-                ),
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.md),
+        KubusFamilyBrandText(l10n.connectWalletConnectedDescription,
+            style: type.body),
+        const SizedBox(height: KubusSpace.s21),
         ..._problemLines(),
         KubusButton(
-          onPressed: _signingIn ? null : _closeConnectedWalletFlow,
+          onPressed: _signingIn || _creationLogin != null
+              ? null
+              : _closeConnectedWalletFlow,
           label: l10n.connectWalletConnectedStartExploringButton,
           isFullWidth: true,
+          form: true,
         ),
-        const SizedBox(height: KubusSpacing.xs),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: _signingIn
-                ? null
-                : () {
-                    final walletProvider =
-                        Provider.of<WalletProvider?>(context, listen: false);
-                    if (walletProvider == null) {
-                      return;
-                    }
-                    unawaited(walletProvider.disconnectWallet());
-                  },
-            style: TextButton.styleFrom(
-              foregroundColor: scheme.onSurface.withValues(alpha: 0.82),
-            ),
-            child: Text(l10n.connectWalletConnectedDisconnectButton),
-          ),
+        const SizedBox(height: KubusSpace.s8),
+        KubusFlatLink(
+          onPressed: _signingIn
+              ? null
+              : () {
+                  final walletProvider =
+                      Provider.of<WalletProvider?>(context, listen: false);
+                  if (walletProvider == null) return;
+                  _leaveCreation();
+                  unawaited(walletProvider.disconnectWallet());
+                },
+          label: l10n.connectWalletConnectedDisconnectButton,
         ),
       ],
     );
@@ -1686,6 +1392,10 @@ class _ConnectWalletState extends State<ConnectWallet>
     }
   }
 
+  /// A host without a page gutter needs its own side inset; the family page
+  /// already has one, so the text stays at the column edge there.
+  double get _sideInset => widget.embedded ? KubusSpace.s21 : 0;
+
   Widget _buildStepContent() {
     switch (_currentStep) {
       case 0:
@@ -1703,11 +1413,10 @@ class _ConnectWalletState extends State<ConnectWallet>
 
   Widget _buildChooseOptionView() {
     final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
     final screenHeight = MediaQuery.of(context).size.height;
     final screenWidth = MediaQuery.of(context).size.width;
     final isSmallScreen = screenHeight < 700 || screenWidth < 360;
-    final colorScheme = Theme.of(context).colorScheme;
-    final accent = _accentColor(context);
 
     return FadeTransition(
       opacity: _fadeAnimation,
@@ -1717,102 +1426,44 @@ class _ConnectWalletState extends State<ConnectWallet>
           top: false,
           child: SingleChildScrollView(
             padding: EdgeInsets.symmetric(
-              horizontal: _stepHorizontalPadding(screenWidth, isSmallScreen),
-              vertical: _stepVerticalPadding(isSmallScreen),
+              horizontal: _sideInset,
+              vertical: KubusSpace.s21,
             ),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SizedBox(
-                  height: widget.embedded
-                      ? (isSmallScreen ? KubusSpacing.xs : KubusSpacing.sm)
-                      : (isSmallScreen ? KubusSpacing.md : KubusSpacing.xl),
+                  height: isSmallScreen ? KubusSpace.s8 : KubusSpace.s21,
                 ),
-                if (!widget.embedded)
-                  LiquidGlassPanel(
-                    padding: EdgeInsets.all(
-                      isSmallScreen
-                          ? KubusSpacing.md - KubusSpacing.xxs
-                          : KubusSpacing.md,
-                    ),
-                    borderRadius: BorderRadius.circular(KubusRadius.lg),
-                    child: Column(
-                      children: [
-                        KubusHeroIcon(Icons.account_balance_wallet_outlined),
-                        const SizedBox(
-                            height: KubusSpacing.sm + KubusSpacing.xxs),
-                        Text(
-                          l10n.connectWalletChooseTitle,
-                          style: KubusTypography.inter(
-                            fontSize: widget.embedded
-                                ? KubusHeaderMetrics.sectionTitle
-                                : KubusHeaderMetrics.screenTitle,
-                            fontWeight: FontWeight.w800,
-                            color: colorScheme.onSurface,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: KubusSpacing.sm),
-                        Text(
-                          l10n.connectWalletChooseDescription,
-                          style: KubusTypography.inter(
-                            fontSize: KubusHeaderMetrics.sectionSubtitle,
-                            color:
-                                colorScheme.onSurface.withValues(alpha: 0.85),
-                            height: 1.4,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
+                // Beside the flow on a desktop the page says it in full.
+                if (!widget.embedded) ...[
+                  Text(
+                    _firstSentence(l10n.connectWalletChooseDescription),
+                    style: type.lede,
                   ),
-                SizedBox(
-                  height: widget.embedded
-                      ? KubusSpacing.sm
-                      : (isSmallScreen ? KubusSpacing.md : KubusSpacing.lg),
-                ),
+                  const SizedBox(height: KubusSpace.s21),
+                ],
                 _buildActionButton(
-                  icon: AuthWalletEntryOption.walletConnect.icon,
-                  label: AuthWalletEntryOption.walletConnect.label(l10n),
-                  description:
-                      AuthWalletEntryOption.walletConnect.description(l10n),
-                  onTap: _openExternalWalletStep,
-                  isSmallScreen: isSmallScreen,
-                ),
-                _buildActionButton(
-                  icon: AuthWalletEntryOption.createNewWallet.icon,
                   label: AuthWalletEntryOption.createNewWallet.label(l10n),
                   description:
                       AuthWalletEntryOption.createNewWallet.description(l10n),
                   onTap: () => setState(() => _currentStep = 2),
-                  isSmallScreen: isSmallScreen,
-                  isAdvanced: true,
                 ),
                 _buildActionButton(
-                  icon: AuthWalletEntryOption.linkExistingWallet.icon,
                   label: AuthWalletEntryOption.linkExistingWallet.label(l10n),
                   description: AuthWalletEntryOption.linkExistingWallet
                       .description(l10n),
                   onTap: () => setState(() => _currentStep = 1),
-                  isSmallScreen: isSmallScreen,
-                  isAdvanced: true,
                 ),
-                SizedBox(
-                  height: widget.embedded
-                      ? KubusSpacing.sm
-                      : (isSmallScreen ? KubusSpacing.md : KubusSpacing.lg),
+                _buildActionButton(
+                  label: AuthWalletEntryOption.walletConnect.label(l10n),
+                  description:
+                      AuthWalletEntryOption.walletConnect.description(l10n),
+                  onTap: _openExternalWalletStep,
                 ),
-                GestureDetector(
-                  onTap: () => _showWeb3Guide(),
-                  child: Text(
-                    l10n.connectWalletHybridHelpLink,
-                    style: KubusTypography.inter(
-                      fontSize: 13,
-                      color: accent,
-                    ).copyWith(decoration: TextDecoration.underline),
-                  ),
-                ),
-                SizedBox(
-                  height: isSmallScreen ? KubusSpacing.md : KubusSpacing.lg,
+                KubusFlatLink(
+                  onPressed: _showWeb3Guide,
+                  label: l10n.connectWalletHybridHelpLink,
                 ),
               ],
             ),
@@ -1823,24 +1474,14 @@ class _ConnectWalletState extends State<ConnectWallet>
   }
 
   Widget _buildActionButton({
-    required IconData icon,
     required String label,
     required String description,
     required VoidCallback onTap,
-    required bool isSmallScreen,
-    bool isAdvanced = false,
   }) {
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: isSmallScreen ? KubusSpacing.sm : KubusSpacing.md,
-      ),
-      child: WalletOptionTile(
-        title: label,
-        description: description,
-        icon: icon,
-        isAdvanced: isAdvanced,
-        onTap: onTap,
-      ),
+    return _buildWalletChoiceRow(
+      label: label,
+      description: description,
+      onTap: onTap,
     );
   }
 
@@ -1849,160 +1490,49 @@ class _ConnectWalletState extends State<ConnectWallet>
     final l10n = AppLocalizations.of(context)!;
     final screenWidth = MediaQuery.of(context).size.width;
     final isSmallScreen = screenWidth < 360;
+    final type = KubusFamilyType.of(context);
 
     return FadeTransition(
       opacity: _fadeAnimation,
       child: SafeArea(
         child: SingleChildScrollView(
           padding: EdgeInsets.symmetric(
-            horizontal: _stepHorizontalPadding(screenWidth, isSmallScreen),
-            vertical: _stepVerticalPadding(isSmallScreen),
+            horizontal: _sideInset,
+            vertical: KubusSpace.s21,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                  height: isSmallScreen
-                      ? KubusSpacing.sm + KubusSpacing.xxs
-                      : KubusSpacing.md),
-              Center(
-                child: Column(
-                  children: [
-                    KubusHeroIcon(Icons.vpn_key_rounded),
-                    SizedBox(
-                        height:
-                            isSmallScreen ? KubusSpacing.md : KubusSpacing.lg),
-                    Text(
-                      l10n.connectWalletImportTitle,
-                      style: KubusTypography.inter(
-                        fontSize: _heroTitleFontSize(isSmallScreen),
-                        fontWeight: FontWeight.bold,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(
-                  height: isSmallScreen
-                      ? KubusSpacing.sm + KubusSpacing.xxs
-                      : KubusSpacing.md),
-              Text(
+              Text(l10n.connectWalletImportTitle, style: type.heading),
+              const SizedBox(height: KubusSpace.s13),
+              KubusFamilyBrandText(
                 l10n.connectWalletImportDescription,
-                style: KubusTypography.inter(
-                  fontSize: KubusHeaderMetrics.sectionSubtitle,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.6),
-                  height: 1.5,
-                ),
+                style: type.body,
               ),
-              SizedBox(
-                  height: isSmallScreen ? KubusSpacing.lg : KubusSpacing.xl),
-
-              // Mnemonic Input Field
+              const SizedBox(height: KubusSpace.s21),
               TextField(
                 controller: _mnemonicController,
                 autocorrect: false,
                 enableSuggestions: false,
                 enableIMEPersonalizedLearning: false,
                 maxLines: isSmallScreen ? 3 : 4,
-                decoration: InputDecoration(
+                style: kubusFlatFieldTextStyle(context),
+                decoration: kubusFlatFieldDecoration(
+                  context,
                   hintText: l10n.connectWalletImportHint,
-                  hintStyle: KubusTypography.textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.4),
-                  ),
-                  filled: true,
-                  fillColor: Theme.of(context).colorScheme.surface,
-                  contentPadding: EdgeInsets.all(
-                    isSmallScreen
-                        ? KubusSpacing.md - KubusSpacing.xxs
-                        : KubusSpacing.md,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: KubusRadius.circular(KubusRadius.md),
-                    borderSide: BorderSide(
-                        color: Theme.of(context).colorScheme.outline),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: KubusRadius.circular(KubusRadius.md),
-                    borderSide: BorderSide(
-                        color: Theme.of(context).colorScheme.outline),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: KubusRadius.circular(KubusRadius.md),
-                    borderSide: KubusBorders.focusSide(context),
-                  ),
-                ),
-                style: KubusTypography.textTheme.bodyLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
-              SizedBox(
-                  height: isSmallScreen
-                      ? KubusSpacing.sm + KubusSpacing.xxs
-                      : KubusSpacing.md),
-
-              // Warning Box
-              Container(
-                padding: EdgeInsets.all(
-                  isSmallScreen
-                      ? KubusSpacing.md - KubusSpacing.xxs
-                      : KubusSpacing.md,
-                ),
-                decoration: BoxDecoration(
-                  color: KubusColorRoles.of(context)
-                      .warningAction
-                      .withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(KubusRadius.sm),
-                  border: KubusBorders.accentTint(
-                      KubusColorRoles.of(context).warningAction),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.warning_amber_rounded,
-                        color: Colors.orange,
-                        size: isSmallScreen
-                            ? KubusHeaderMetrics.actionIcon
-                            : KubusHeaderMetrics.actionIcon + KubusSpacing.xxs),
-                    SizedBox(
-                        width: isSmallScreen
-                            ? KubusSpacing.sm + KubusSpacing.xxs
-                            : KubusSpacing.md),
-                    Expanded(
-                      child: Text(
-                        l10n.connectWalletImportWarning,
-                        style: KubusTypography.inter(
-                          fontSize: KubusSizes.badgeCountFontSize,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.7),
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(
-                  height: isSmallScreen ? KubusSpacing.lg : KubusSpacing.xl),
-
-              // Connect Button
+              const SizedBox(height: KubusSpace.s13),
+              Text(l10n.connectWalletImportWarning, style: type.body),
+              const SizedBox(height: KubusSpace.s21),
+              ..._problemLines(),
               KubusButton(
                 onPressed: _isLoading ? null : _importWalletFromMnemonic,
                 isLoading: _isLoading,
                 label: l10n.connectWalletImportButton,
                 isFullWidth: true,
-                backgroundColor: KubusAccentGradients.skyCyan.start,
-                foregroundColor: Colors.white,
+                form: true,
               ),
-              SizedBox(
-                  height: isSmallScreen ? KubusSpacing.md : KubusSpacing.lg),
             ],
           ),
         ),
@@ -2118,16 +1648,18 @@ class _ConnectWalletState extends State<ConnectWallet>
           walletProvider: walletProvider,
         );
         if (_stale(attempt)) return;
-        if (!signedIn) {
+        if (signedIn == null) {
           _showWalletAuthNoSessionError();
           return;
         }
         _trackWalletAuthSuccess();
-        _closeSuccessfulAuthFlow(walletAddress: address);
+        _closeSuccessfulAuthFlow(
+            walletAddress: address,
+            response: signedIn.isEmpty ? null : signedIn);
       }
     } catch (e) {
       if (attempt != _attempt) return;
-      debugPrint('connectwallet: import wallet failed: $e');
+      debugPrint('connectwallet: import wallet failed (${e.runtimeType})');
       _trackWalletAuthFailure('wallet_import_failed');
       if (mounted) {
         setState(() {
@@ -2145,208 +1677,46 @@ class _ConnectWalletState extends State<ConnectWallet>
   // Create new wallet view - generates mnemonic
   Widget _buildCreateNewWalletView() {
     final l10n = AppLocalizations.of(context)!;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final screenHeight = MediaQuery.of(context).size.height;
-    final isSmallScreen = screenWidth < 360 || screenHeight < 700;
+    final type = KubusFamilyType.of(context);
 
     return FadeTransition(
       opacity: _fadeAnimation,
       child: SafeArea(
         child: SingleChildScrollView(
           padding: EdgeInsets.symmetric(
-            horizontal: _stepHorizontalPadding(screenWidth, isSmallScreen),
-            vertical: _stepVerticalPadding(isSmallScreen),
+            horizontal: _sideInset,
+            vertical: KubusSpace.s21,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                  height: isSmallScreen
-                      ? KubusSpacing.sm + KubusSpacing.xxs
-                      : KubusSpacing.md),
-              Center(
-                child: Column(
-                  children: [
-                    KubusHeroIcon(Icons.add_circle_outline_rounded),
-                    SizedBox(
-                        height:
-                            isSmallScreen ? KubusSpacing.md : KubusSpacing.lg),
-                    Text(
-                      l10n.connectWalletCreateTitle,
-                      style: KubusTypography.inter(
-                        fontSize: _heroTitleFontSize(isSmallScreen),
-                        fontWeight: FontWeight.bold,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(
-                  height: isSmallScreen
-                      ? KubusSpacing.sm + KubusSpacing.xxs
-                      : KubusSpacing.md),
-              Text(
+              Text(l10n.connectWalletCreateTitle, style: type.heading),
+              const SizedBox(height: KubusSpace.s13),
+              KubusFamilyBrandText(
                 l10n.connectWalletCreateDescription,
-                style: KubusTypography.inter(
-                  fontSize: KubusHeaderMetrics.sectionSubtitle,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.6),
-                  height: 1.5,
-                ),
+                style: type.body,
               ),
-              SizedBox(
-                  height: isSmallScreen ? KubusSpacing.lg : KubusSpacing.xl),
-
-              // Info Box
-              Container(
-                padding: EdgeInsets.all(
-                  isSmallScreen
-                      ? KubusSpacing.md - KubusSpacing.xxs
-                      : KubusSpacing.md,
-                ),
-                decoration: BoxDecoration(
-                  color: KubusColorRoles.of(context)
-                      .positiveAction
-                      .withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(KubusRadius.sm),
-                  border: KubusBorders.accentTint(
-                      KubusColorRoles.of(context).positiveAction),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.info_outline,
-                            color: Colors.green,
-                            size: isSmallScreen
-                                ? KubusHeaderMetrics.actionIcon
-                                : KubusHeaderMetrics.actionIcon +
-                                    KubusSpacing.xxs),
-                        SizedBox(
-                            width: isSmallScreen
-                                ? KubusSpacing.sm + KubusSpacing.xxs
-                                : KubusSpacing.md),
-                        Text(
-                          l10n.connectWalletCreateInfoTitle,
-                          style: KubusTypography.inter(
-                            fontSize: KubusHeaderMetrics.sectionSubtitle,
-                            fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(
-                        height: isSmallScreen
-                            ? KubusSpacing.sm + KubusSpacing.xxs
-                            : KubusSpacing.md),
-                    Text(
-                      l10n.connectWalletCreateInfoBody,
-                      style: KubusTypography.inter(
-                        fontSize: KubusSizes.badgeCountFontSize,
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.7),
-                        height: 1.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(
-                  height: isSmallScreen ? KubusSpacing.md : KubusSpacing.lg),
-
-              // Warning Box
-              Container(
-                padding: EdgeInsets.all(
-                  isSmallScreen
-                      ? KubusSpacing.md - KubusSpacing.xxs
-                      : KubusSpacing.md,
-                ),
-                decoration: BoxDecoration(
-                  color: KubusColorRoles.of(context)
-                      .warningAction
-                      .withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(KubusRadius.sm),
-                  border: KubusBorders.accentTint(
-                      KubusColorRoles.of(context).warningAction),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.warning_amber_rounded,
-                        color: Colors.orange,
-                        size: isSmallScreen
-                            ? KubusHeaderMetrics.actionIcon
-                            : KubusHeaderMetrics.actionIcon + KubusSpacing.xxs),
-                    SizedBox(
-                        width: isSmallScreen
-                            ? KubusSpacing.sm + KubusSpacing.xxs
-                            : KubusSpacing.md),
-                    Expanded(
-                      child: Text(
-                        l10n.connectWalletCreateWarning,
-                        style: KubusTypography.inter(
-                          fontSize: KubusSizes.badgeCountFontSize,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.7),
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(
-                  height: isSmallScreen ? KubusSpacing.lg : KubusSpacing.xl),
-
-              // Generate Button
+              const SizedBox(height: KubusSpace.s21),
+              Text(l10n.connectWalletCreateInfoTitle, style: type.section),
+              const SizedBox(height: KubusSpace.s8),
+              Text(l10n.connectWalletCreateInfoBody, style: type.body),
+              const SizedBox(height: KubusSpace.s21),
+              Text(l10n.connectWalletCreateWarning, style: type.body),
+              const SizedBox(height: KubusSpace.s34),
+              ..._problemLines(),
               KubusButton(
                 onPressed: _isLoading ? null : _generateNewWallet,
                 isLoading: _isLoading,
                 label: l10n.connectWalletCreateGenerateButton,
                 isFullWidth: true,
-                backgroundColor: KubusAccentGradients.emerald.start,
-                foregroundColor: Colors.white,
+                form: true,
               ),
-              SizedBox(
-                  height: isSmallScreen ? KubusSpacing.md : KubusSpacing.lg),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Flexible(
-                    child: Text(
-                      l10n.connectWalletCreateAlreadyHaveWalletPrefix,
-                      style: KubusTypography.textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.6),
-                      ),
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () => setState(() => _currentStep = 1),
-                    child: Text(
-                      l10n.connectWalletCreateAlreadyHaveWalletLink,
-                      style: KubusTypography.textTheme.bodySmall?.copyWith(
-                        color: Colors.blue,
-                        decoration: TextDecoration.underline,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
+              const SizedBox(height: KubusSpace.s13),
+              KubusFlatLink(
+                onPressed: _creating ? null : () => _goToStep(1),
+                label: '${l10n.connectWalletCreateAlreadyHaveWalletPrefix} '
+                    '${l10n.connectWalletCreateAlreadyHaveWalletLink}',
               ),
-              SizedBox(
-                  height: isSmallScreen ? KubusSpacing.md : KubusSpacing.lg),
             ],
           ),
         ),
@@ -2356,124 +1726,32 @@ class _ConnectWalletState extends State<ConnectWallet>
 
   Widget _buildWalletConnectView() {
     final l10n = AppLocalizations.of(context)!;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final screenHeight = MediaQuery.of(context).size.height;
-    final isSmallScreen = screenWidth < 360 || screenHeight < 700;
+    final type = KubusFamilyType.of(context);
 
     return FadeTransition(
       opacity: _fadeAnimation,
       child: SafeArea(
         child: SingleChildScrollView(
           padding: EdgeInsets.symmetric(
-            horizontal: _stepHorizontalPadding(screenWidth, isSmallScreen),
-            vertical: _stepVerticalPadding(isSmallScreen),
+            horizontal: _sideInset,
+            vertical: KubusSpace.s21,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                  height: isSmallScreen
-                      ? KubusSpacing.sm + KubusSpacing.xxs
-                      : KubusSpacing.md),
-              Center(
-                child: Column(
-                  children: [
-                    KubusHeroIcon(Icons.qr_code_scanner_rounded),
-                    SizedBox(
-                        height:
-                            isSmallScreen ? KubusSpacing.md : KubusSpacing.lg),
-                    Text(
-                      l10n.connectWalletWalletConnectTitle,
-                      style: (widget.embedded
-                                  ? KubusTypography.textTheme.titleLarge
-                                  : KubusTypography.textTheme.headlineMedium)
-                              ?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ) ??
-                          KubusTypography.inter(
-                            fontSize: _heroTitleFontSize(isSmallScreen),
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(
-                  height: isSmallScreen ? KubusSpacing.sm : KubusSpacing.md),
-              Text(
-                l10n.connectWalletWalletConnectDescription,
-                style: KubusTypography.textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.6),
-                ),
-              ),
-              SizedBox(
-                  height: isSmallScreen ? KubusSpacing.lg : KubusSpacing.xl),
-              if (!kIsWeb)
-                Container(
-                  padding: EdgeInsets.all(
-                    isSmallScreen ? KubusSpacing.sm : KubusSpacing.md,
-                  ),
-                  decoration: BoxDecoration(
-                    color: KubusColorRoles.of(context)
-                        .statBlue
-                        .withValues(alpha: 0.1),
-                    borderRadius: KubusRadius.circular(KubusRadius.sm),
-                    border: KubusBorders.accentTint(
-                        KubusColorRoles.of(context).statBlue),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.check_circle,
-                            color: Colors.blue,
-                            size: isSmallScreen
-                                ? KubusHeaderMetrics.actionIcon
-                                : KubusHeaderMetrics.actionIcon +
-                                    KubusSpacing.xxs,
-                          ),
-                          SizedBox(
-                            width: isSmallScreen
-                                ? KubusSpacing.xs
-                                : KubusSpacing.sm,
-                          ),
-                          Text(
-                            l10n.connectWalletWalletConnectSupportedTitle,
-                            style:
-                                KubusTypography.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
-                        ],
-                      ),
-                      SizedBox(
-                        height:
-                            isSmallScreen ? KubusSpacing.xs : KubusSpacing.sm,
-                      ),
-                      Text(
-                        l10n.connectWalletWalletConnectSupportedList,
-                        style: KubusTypography.textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.7),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (!kIsWeb)
-                SizedBox(
-                  height: isSmallScreen ? KubusSpacing.md : KubusSpacing.lg,
-                ),
+              Text(l10n.connectWalletWalletConnectTitle, style: type.heading),
+              const SizedBox(height: KubusSpace.s13),
+              Text(l10n.connectWalletWalletConnectDescription,
+                  style: type.body),
+              if (!kIsWeb) ...[
+                const SizedBox(height: KubusSpace.s21),
+                Text(l10n.connectWalletWalletConnectSupportedTitle,
+                    style: type.subheading),
+                const SizedBox(height: KubusSpace.s8),
+                Text(l10n.connectWalletWalletConnectSupportedList,
+                    style: type.body),
+              ],
+              const SizedBox(height: KubusSpace.s34),
               kIsWeb
                   ? _buildWebExternalWalletBody()
                   : _buildNativeExternalWalletBody(),
@@ -2485,41 +1763,17 @@ class _ConnectWalletState extends State<ConnectWallet>
   }
 
   Widget _buildInstructionStep(String number, String text) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isSmallScreen = screenWidth < 360;
+    final type = KubusFamilyType.of(context);
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: KubusSpace.s13),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: isSmallScreen ? 20 : 22,
-            height: isSmallScreen ? 20 : 22,
-            decoration: BoxDecoration(
-              color: Colors.blue.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(isSmallScreen ? 10 : 11),
-            ),
-            child: Center(
-              child: Text(
-                number,
-                style: KubusTypography.textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.blue,
-                ),
-              ),
-            ),
-          ),
-          SizedBox(width: isSmallScreen ? 10 : 12),
+          Text('$number.', style: type.smallStrong),
+          const SizedBox(width: KubusSpace.s13),
           Expanded(
-            child: Text(
-              text,
-              style: KubusTypography.textTheme.bodySmall?.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.8),
-              ),
-            ),
+            child: KubusFamilyBrandText(text, style: type.body),
           ),
         ],
       ),
@@ -2583,9 +1837,9 @@ class _ConnectWalletState extends State<ConnectWallet>
             walletProvider: walletProvider,
           );
           if (_stale(attempt)) return;
-        } catch (e, st) {
+        } catch (e) {
           debugPrint(
-              'connectwallet: profile load/create failed after external wallet: $e\n$st');
+              'connectwallet: profile load/create failed (${e.runtimeType})');
         }
       }
 
@@ -2626,15 +1880,16 @@ class _ConnectWalletState extends State<ConnectWallet>
         walletProvider: walletProvider,
       );
       if (_stale(attempt)) return;
-      if (!signedIn) {
+      if (signedIn == null) {
         _showWalletAuthNoSessionError();
         return;
       }
       _trackWalletAuthSuccess();
-      _closeSuccessfulAuthFlow(walletAddress: address);
+      _closeSuccessfulAuthFlow(
+          walletAddress: address, response: signedIn.isEmpty ? null : signedIn);
     } catch (e) {
       if (attempt != _attempt) return;
-      debugPrint('connectwallet: external wallet failed: $e');
+      debugPrint('connectwallet: external wallet failed (${e.runtimeType})');
       _trackWalletAuthFailure('external_wallet_failed');
       if (mounted) {
         setState(() {
@@ -2658,6 +1913,8 @@ class _ConnectWalletState extends State<ConnectWallet>
   }
 
   Future<void> _generateNewWallet() async {
+    if (_creating || _isLoading) return;
+    _creating = true;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
@@ -2667,6 +1924,9 @@ class _ConnectWalletState extends State<ConnectWallet>
     });
 
     final attempt = _startAttempt();
+    final route = ModalRoute.of(context);
+    final login = AuthAttempt(
+        accountHeld: () => !_stale(attempt) && (route?.isActive ?? true));
     try {
       final l10n = AppLocalizations.of(context)!;
       final walletProvider =
@@ -2684,7 +1944,7 @@ class _ConnectWalletState extends State<ConnectWallet>
       }
 
       _setSigningIn(true);
-      final result = await walletProvider.createWallet();
+      final result = await walletProvider.createWallet(syncBackend: false);
       final mnemonic = (result['mnemonic'] ?? '').trim();
       final address = (result['address'] ?? '').trim();
 
@@ -2693,13 +1953,17 @@ class _ConnectWalletState extends State<ConnectWallet>
       }
 
       // Show the mnemonic to the user
-      if (mounted) {
+      if (mounted &&
+          login.current &&
+          walletProvider.currentWalletAddress == address) {
         final didConfirmMnemonic = await showWalletMnemonicBackupPrompt(
           context: context,
           mnemonic: mnemonic,
           address: address,
         );
         if (!mounted) return;
+        setState(() => _creating = false);
+        _setSigningIn(false);
         if (!didConfirmMnemonic) {
           setState(() {
             _isLoading = false;
@@ -2712,63 +1976,76 @@ class _ConnectWalletState extends State<ConnectWallet>
           return;
         }
 
-        await const WalletSessionSyncService().bindAuthenticatedWallet(
-          providers: _walletSessionProviders(),
-          walletAddress: address,
-          loadProfile: false,
-        );
-
-        if (mounted) {
-          await _ensureWalletAccountAndProfile(
-            address: address,
-            profileProvider: profileProvider,
-            walletProvider: walletProvider,
-          );
-          if (_stale(attempt)) return;
+        if (!login.current || walletProvider.currentWalletAddress != address) {
+          return;
         }
+        _creationLogin = login..requireWallet(address);
+        bool active() =>
+            login.current && walletProvider.currentWalletAddress == address;
+        await login.run(() async {
+          await const WalletSessionSyncService().bindAuthenticatedWallet(
+            isSessionCurrent: active,
+            providers: _walletSessionProviders(),
+            walletAddress: address,
+            loadProfile: false,
+          );
 
-        if (mounted) {
-          try {
-            await _runPostWalletConnectRefresh(address);
-          } catch (_) {}
-          final hasAuth =
-              (BackendApiService().getAuthToken() ?? '').trim().isNotEmpty;
-          if (hasAuth) {
-            final ok = await const PostAuthSecuritySetupService()
-                .ensurePostAuthSecuritySetup(
-              navigator: navigator,
+          if (mounted && active()) {
+            await _ensureWalletAccountAndProfile(
+              address: address,
+              profileProvider: profileProvider,
               walletProvider: walletProvider,
-              securityGateProvider: gate,
             );
-            if (!mounted) return;
-            if (!ok) return;
+            if (!active()) return;
           }
-          messenger.clearSnackBars();
-          if (!_isAuthEntryFlow) {
-            messenger.showKubusSnackBar(
-              SnackBar(
-                content: Text(l10n.connectWalletCreateSuccessToast),
-                backgroundColor: Colors.green,
-                behavior: SnackBarBehavior.floating,
-              ),
+
+          if (mounted && active()) {
+            try {
+              await AuthAttempt.announce(
+                  () => _runPostWalletConnectRefresh(address));
+            } catch (_) {}
+            if (!mounted || !active()) return;
+            final hasAuth =
+                (BackendApiService().getAuthToken() ?? '').trim().isNotEmpty;
+            if (hasAuth) {
+              final ok = await const PostAuthSecuritySetupService()
+                  .ensurePostAuthSecuritySetup(
+                navigator: navigator,
+                walletProvider: walletProvider,
+                securityGateProvider: gate,
+              );
+              if (!mounted || !active()) return;
+              if (!ok) return;
+            }
+            messenger.clearSnackBars();
+            if (!_isAuthEntryFlow) {
+              messenger.showKubusSnackBar(
+                SnackBar(
+                  content: Text(l10n.connectWalletCreateSuccessToast),
+                  backgroundColor: Colors.green,
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            }
+            final signedIn = await _ensureBackendSessionForAuthEntry(
+              address: address,
+              walletProvider: walletProvider,
             );
+            if (!active()) return;
+            if (signedIn == null) {
+              _showWalletAuthNoSessionError();
+              return;
+            }
+            _trackWalletAuthSuccess();
+            AuthAttempt.announce(() => _closeSuccessfulAuthFlow(
+                walletAddress: address,
+                response: signedIn.isEmpty ? null : signedIn));
           }
-          final signedIn = await _ensureBackendSessionForAuthEntry(
-            address: address,
-            walletProvider: walletProvider,
-          );
-          if (_stale(attempt)) return;
-          if (!signedIn) {
-            _showWalletAuthNoSessionError();
-            return;
-          }
-          _trackWalletAuthSuccess();
-          _closeSuccessfulAuthFlow(walletAddress: address);
-        }
+        }, open: () => walletProvider.currentWalletAddress == address);
       }
     } catch (e) {
-      if (attempt != _attempt) return;
-      debugPrint('connectwallet: create wallet failed: $e');
+      if (_stale(attempt) || !login.current) return;
+      debugPrint('connectwallet: create wallet failed (${e.runtimeType})');
       _trackWalletAuthFailure('wallet_create_failed');
       if (mounted) {
         setState(() {
@@ -2779,108 +2056,56 @@ class _ConnectWalletState extends State<ConnectWallet>
         }
       }
     } finally {
+      login.cancel();
+      if (identical(login, _creationLogin)) _creationLogin = null;
+      if (mounted && attempt == _attempt) {
+        setState(() {
+          _creating = false;
+          _isLoading = false;
+        });
+      }
       if (attempt == _attempt) _setSigningIn(false);
     }
   }
 
   Widget _buildConnectedView() {
     final l10n = AppLocalizations.of(context)!;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isSmallScreen = screenWidth < 360;
+    final type = KubusFamilyType.of(context);
 
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: screenWidth * 0.06,
-          vertical: isSmallScreen ? KubusSpacing.md : KubusSpacing.lg,
+          horizontal: _sideInset,
+          vertical: KubusSpace.s21,
         ),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            KubusHeroIcon(Icons.check_circle_rounded),
-            SizedBox(height: isSmallScreen ? KubusSpacing.lg : KubusSpacing.xl),
             Text(
               l10n.connectWalletConnectedTitle,
-              style: KubusTypography.inter(
-                fontSize: isSmallScreen
-                    ? KubusHeaderMetrics.screenTitle + KubusSpacing.md
-                    : KubusHeaderMetrics.screenTitle + KubusSpacing.lg,
-                fontWeight: FontWeight.bold,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-              textAlign: TextAlign.center,
+              style: type.heading,
             ),
-            SizedBox(
-                height: isSmallScreen
-                    ? KubusSpacing.sm + KubusSpacing.xxs
-                    : KubusSpacing.md),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.sm),
-              child: Text(
-                l10n.connectWalletConnectedDescription,
-                style: KubusTypography.inter(
-                  fontSize: KubusHeaderMetrics.sectionSubtitle,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.6),
-                  height: 1.5,
-                ),
-                textAlign: TextAlign.center,
-              ),
+            const SizedBox(height: KubusSpace.s13),
+            KubusFamilyBrandText(l10n.connectWalletConnectedDescription,
+                style: type.body),
+            const SizedBox(height: KubusSpace.s34),
+            KubusButton(
+              onPressed:
+                  _creationLogin == null ? _closeConnectedWalletFlow : null,
+              label: l10n.connectWalletConnectedStartExploringButton,
+              isFullWidth: true,
+              form: true,
             ),
-            SizedBox(
-                height: isSmallScreen
-                    ? KubusSpacing.xl
-                    : KubusSpacing.xl + KubusSpacing.sm),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _closeConnectedWalletFlow,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: KubusAccentGradients.emerald.start,
-                  padding: EdgeInsets.symmetric(
-                    vertical: isSmallScreen
-                        ? KubusSpacing.md
-                        : KubusSpacing.md + KubusSpacing.xxs,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(KubusRadius.md),
-                  ),
-                ),
-                child: Text(
-                  l10n.connectWalletConnectedStartExploringButton,
-                  style: KubusTypography.inter(
-                    fontSize: KubusHeaderMetrics.sectionTitle,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(
-                height: isSmallScreen
-                    ? KubusSpacing.sm + KubusSpacing.xxs
-                    : KubusSpacing.md),
-            TextButton(
+            const SizedBox(height: KubusSpace.s8),
+            KubusFlatLink(
               onPressed: () {
                 final walletProvider =
                     Provider.of<WalletProvider?>(context, listen: false);
-                if (walletProvider == null) {
-                  return;
-                }
+                if (walletProvider == null) return;
+                _leaveCreation();
                 unawaited(walletProvider.disconnectWallet());
               },
-              child: Text(
-                l10n.connectWalletConnectedDisconnectButton,
-                style: KubusTypography.inter(
-                  fontSize: KubusHeaderMetrics.sectionSubtitle,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.6),
-                ),
-              ),
+              label: l10n.connectWalletConnectedDisconnectButton,
             ),
           ],
         ),
@@ -2892,17 +2117,13 @@ class _ConnectWalletState extends State<ConnectWallet>
     final l10n = AppLocalizations.of(context)!;
     showKubusDialog(
       context: context,
-      builder: (context) => KubusAlertDialog(
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(KubusRadius.lg),
-        ),
+      builder: (dialogContext) => KubusAlertDialog(
+        backgroundColor: KubusFamilyColors.of(dialogContext).ground,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+        opaque: true,
         title: Text(
           l10n.connectWalletWeb3GuideTitle,
-          style: KubusTypography.inter(
-            color: Theme.of(context).colorScheme.onSurface,
-            fontWeight: FontWeight.bold,
-          ),
+          style: KubusFamilyType.of(dialogContext).heading,
         ),
         content: SingleChildScrollView(
           child: Column(
@@ -2911,78 +2132,42 @@ class _ConnectWalletState extends State<ConnectWallet>
             children: [
               Text(
                 l10n.connectWalletWeb3GuideDescription,
-                style: KubusTypography.inter(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.6)),
+                style: KubusFamilyType.of(dialogContext).body,
               ),
-              const SizedBox(height: KubusSpacing.md),
-              _buildFeaturePoint(
-                  Icons.lock,
-                  l10n.connectWalletWeb3GuideFeatureSecureTitle,
+              const SizedBox(height: KubusSpace.s21),
+              _buildFeaturePoint(l10n.connectWalletWeb3GuideFeatureSecureTitle,
                   l10n.connectWalletWeb3GuideFeatureSecureDescription),
-              _buildFeaturePoint(
-                  Icons.palette,
-                  l10n.connectWalletWeb3GuideFeatureNftsTitle,
+              _buildFeaturePoint(l10n.connectWalletWeb3GuideFeatureNftsTitle,
                   l10n.connectWalletWeb3GuideFeatureNftsDescription),
               _buildFeaturePoint(
-                  Icons.how_to_vote,
                   l10n.connectWalletWeb3GuideFeatureGovernanceTitle,
                   l10n.connectWalletWeb3GuideFeatureGovernanceDescription),
-              _buildFeaturePoint(
-                  Icons.account_balance_wallet,
-                  l10n.connectWalletWeb3GuideFeatureDefiTitle,
+              _buildFeaturePoint(l10n.connectWalletWeb3GuideFeatureDefiTitle,
                   l10n.connectWalletWeb3GuideFeatureDefiDescription),
             ],
           ),
         ),
         actions: [
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l10n.connectWalletWeb3GuideGotItButton),
+          KubusButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            label: l10n.connectWalletWeb3GuideGotItButton,
+            form: true,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildFeaturePoint(IconData icon, String title, String description) {
+  Widget _buildFeaturePoint(String title, String description) {
+    final type = KubusFamilyType.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            size: 24,
-            color: _accentColor(context),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: KubusTypography.inter(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-                Text(
-                  description,
-                  style: KubusTypography.inter(
-                    fontSize: 14,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.6),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          Text(title, style: type.rowTitle),
+          const SizedBox(height: KubusSpace.s8),
+          KubusFamilyBrandText(description, style: type.body),
         ],
       ),
     );

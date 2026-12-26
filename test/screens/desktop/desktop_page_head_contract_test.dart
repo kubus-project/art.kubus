@@ -2,6 +2,7 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
+import 'package:art_kubus/screens/desktop/web3/desktop_wallet_screen.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/screens/moderation/my_reports_screen.dart';
 import 'package:art_kubus/screens/node/add_node_screen.dart';
@@ -203,6 +204,13 @@ class _SavedInstitutionItems extends _NoStorageSavedItems {
 
   @override
   int get totalSavedCount => count;
+
+  // The desktop wall reads the whole library through this one call.
+  @override
+  List<SavedItemRecord> getSavedItems({SavedItemType? type}) =>
+      type == null || type == SavedItemType.institution
+          ? savedInstitutionItems
+          : const <SavedItemRecord>[];
 
   void clear() {
     count = 0;
@@ -474,7 +482,7 @@ List<_Case> _cases() => [
           label: 'Details'),
       _Case(
           'web3',
-          'Details',
+          'Wallet and archive tools',
           Builder(
               builder: (context) => ActivityNavigation.screenFor(
                   context, ResolvedDestination(AppDestination.web3))!),
@@ -900,6 +908,10 @@ Future<void> _capture(WidgetTester tester, String name) async {
     file.writeAsBytesSync(data!.buffer.asUint8List());
   });
 }
+
+/// The first wallet step alone offers the choices; the title stays on every step.
+Finder _walletChoice() =>
+    find.text('Connect external wallet', findRichText: true);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -2358,11 +2370,11 @@ void main() {
             names.where((node) => node.flagsCollection.isButton), hasLength(1));
         expect(names.where((node) => !node.flagsCollection.isButton),
             hasLength(1));
-        expect(find.text('Connect wallet'), findsNothing);
+        expect(_walletChoice(), findsNothing);
         await tester.tap(find.byTooltip('Back'));
         await _settle(tester);
         expect(find.byWidget(page), findsOneWidget);
-        expect(find.text('Connect wallet'), findsOneWidget);
+        expect(_walletChoice(), findsOneWidget);
         await tester.tap(find.byTooltip('Back'));
         await _settle(tester);
         expect(find.byWidget(page), findsNothing);
@@ -2379,17 +2391,34 @@ void main() {
     try {
       await _openImportWalletFromActivity(tester);
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
+      _oneTitle(tester, 'Connect wallet');
 
       await _systemBack(tester);
       await tester.pump();
 
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      expect(find.text('Connect wallet'), findsOneWidget);
+      expect(_walletChoice(), findsOneWidget);
       await _systemBack(tester);
       await tester.pump();
 
       expect(find.byType(DesktopConnectWalletScreen), findsNothing);
       expect(find.byType(DesktopSubScreen), findsNothing);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('the Web3 activity host uses the Web3 page title',
+      (tester) async {
+    await _pumpDesktopShell(tester);
+    try {
+      final opened = await ActivityNavigation.openDestination(
+        _desktopShellContext(tester),
+        ResolvedDestination(AppDestination.web3),
+      );
+      expect(opened, isTrue);
+      await tester.pump();
+      _oneTitle(tester, 'Wallet and archive tools');
     } finally {
       await _dispose(tester);
     }
@@ -2415,7 +2444,7 @@ void main() {
       await tester.pump();
 
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      expect(find.text('Connect wallet'), findsOneWidget);
+      expect(_walletChoice(), findsOneWidget);
       await _systemBack(tester);
       await tester.pump();
       expect(find.byType(DesktopConnectWalletScreen), findsNothing);
@@ -2625,10 +2654,10 @@ void main() {
       expect(find.text('Viewport fixture institution'), findsOneWidget);
       final savedState = tester.state(savedPage);
 
-      // A heading is only the kind (lead's closing point 2).
+      // The desktop wall has one row of filters: the choice is the state.
       Finder heading(String text) =>
           find.descendant(of: savedPage, matching: find.text(text));
-      await tester.tap(heading('Institutions'));
+      await tester.tap(find.byKey(const ValueKey<String>('saved-filter-3')));
       await tester.pumpAndSettle();
       expect(find.text('Viewport fixture institution'), findsNothing);
 
@@ -2656,7 +2685,8 @@ void main() {
 
       locale.value = const Locale('sl');
       await tester.pumpAndSettle();
-      expect(heading('Institucije'), findsOneWidget);
+      expect(heading('Dogodki 0'), findsOneWidget);
+      expect(find.text('Viewport fixture institution'), findsNothing);
       expect(tester.state(savedPage), same(savedState));
 
       savedItems.clear();
@@ -2679,22 +2709,50 @@ void main() {
       await _systemBack(tester);
       await tester.pump();
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      expect(find.text('Connect wallet'), findsOneWidget);
+      expect(_walletChoice(), findsOneWidget);
 
       await _systemBack(tester);
       await tester.pump();
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      expect(find.text('Connect wallet'), findsNothing);
+      expect(_walletChoice(), findsNothing);
       expect(find.text('Import wallet', findRichText: true), findsNWidgets(2));
 
       await _systemBack(tester);
       await tester.pump();
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      expect(find.text('Connect wallet'), findsOneWidget);
+      expect(_walletChoice(), findsOneWidget);
 
       await _systemBack(tester);
       await tester.pump();
       expect(find.byType(DesktopConnectWalletScreen), findsNothing);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('the wallet lights only its own place and has the rail Back',
+      (tester) async {
+    await _pumpDesktopShell(tester);
+    try {
+      tester
+          .widget<DesktopShellScope>(find.byType(DesktopShellScope))
+          .navigateToRoute('/wallet');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.byType(DesktopWalletScreen), findsOneWidget);
+      expect(
+          tester
+              .widget<KubusUprightIslands>(find.byType(KubusUprightIslands))
+              .selected,
+          {KubusPlace.wallet});
+      _oneRailBack(tester);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(DesktopWalletScreen), findsNothing);
+      expect(find.byTooltip('Back'), findsNothing);
     } finally {
       await _dispose(tester);
     }

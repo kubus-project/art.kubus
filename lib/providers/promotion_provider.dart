@@ -8,6 +8,8 @@ import '../config/config.dart';
 import '../models/promotion.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../services/solana_wallet_service.dart'
+    show SolanaSubmissionUnknown, SolanaWalletService;
 
 /// How a KUB8 promotion payment is progressing, for UI feedback.
 enum Kub8PaymentStage {
@@ -59,6 +61,14 @@ typedef Kub8TransferSigner = Future<String> Function({
   required int decimals,
 });
 
+typedef _Payment = ({
+  String requestId,
+  String signature,
+  String? account,
+  String? wallet,
+  String? network,
+});
+
 class PromotionProvider extends ChangeNotifier {
   final BackendApiService _api;
 
@@ -94,12 +104,24 @@ class PromotionProvider extends ChangeNotifier {
   Future<void>? _configLoad;
 
   Kub8PaymentStage _kub8Stage = Kub8PaymentStage.idle;
-  String? _pendingKub8Signature;
-  String? _pendingKub8RequestId;
+  final _payments = <String, _Payment>{};
+  final _signing = <(String, String?, String)>{};
+  bool _restored = false;
 
-  /// The account that pays. Signing and finalising take time; whoever is
-  /// signed in when the answer comes may be someone else.
-  String? _pendingKub8AccountKey;
+  bool signingKub8For(String? wallet, String network) =>
+      _signing.contains((AccountIdentity.accountKey, wallet, network));
+
+  ({String requestId, String signature})? pendingKub8For(
+      String? wallet, String network) {
+    for (final p in _payments.values) {
+      if ((p.account == null || p.account == AccountIdentity.accountKey) &&
+          (p.wallet == null || p.wallet == wallet) &&
+          (p.network == null || p.network == network)) {
+        return (requestId: p.requestId, signature: p.signature);
+      }
+    }
+    return null;
+  }
 
   /// Where an unverified transfer is recorded across a restart.
   static const String _pendingKub8Key = 'promotion_pending_kub8_payment_v1';
@@ -134,9 +156,13 @@ class PromotionProvider extends ChangeNotifier {
 
   Kub8PaymentStage get kub8Stage => _kub8Stage;
 
-  /// A signature that was submitted on chain but is not yet verified by the backend.
-  String? get pendingKub8Signature => _pendingKub8Signature;
-  String? get pendingKub8RequestId => _pendingKub8RequestId;
+  // Legacy records predate per-wallet indexing. The sheet always uses
+  // pendingKub8For so it can also match the active network and signer.
+  _Payment? get _pending => _payments.values
+      .where((p) => p.wallet == null || p.account == AccountIdentity.accountKey)
+      .firstOrNull;
+  String? get pendingKub8Signature => _pending?.signature;
+  String? get pendingKub8RequestId => _pending?.requestId;
 
   List<PromotionRateCard> rateCardsFor(PromotionEntityType entityType) =>
       List.unmodifiable(
@@ -165,21 +191,28 @@ class PromotionProvider extends ChangeNotifier {
   /// was one to resume.
   Future<String?> restorePendingKub8Payment() async {
     if (!AppConfig.web3Enabled) return null;
-    if (_pendingKub8RequestId != null) return _pendingKub8RequestId;
+    if (_restored) return pendingKub8RequestId;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_pendingKub8Key);
-      if (raw == null || raw.isEmpty) return null;
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map<String, dynamic>) return null;
-      final requestId = (decoded['requestId'] ?? '').toString();
-      final signature = (decoded['signature'] ?? '').toString();
-      if (requestId.isEmpty || signature.isEmpty) return null;
-      _pendingKub8RequestId = requestId;
-      _pendingKub8Signature = signature;
-      _pendingKub8AccountKey = decoded['account'] as String?;
-      _setKub8Stage(Kub8PaymentStage.submitted);
-      return requestId;
+      if (_restored) return pendingKub8RequestId;
+      for (final key in prefs.getKeys().where(
+          (k) => k == _pendingKub8Key || k.startsWith('$_pendingKub8Key.'))) {
+        final data = jsonDecode(prefs.getString(key)!);
+        if (data is! Map<String, dynamic>) continue;
+        final id = data['requestId'];
+        final signature = data['signature'];
+        if (id is! String || id.isEmpty || signature is! String) continue;
+        _payments[id] ??= (
+          requestId: id,
+          signature: signature,
+          account: data['account'] as String?,
+          wallet: data['wallet'] as String?,
+          network: data['network'] as String?,
+        );
+      }
+      _restored = true;
+      if (_payments.isNotEmpty) _setKub8Stage(Kub8PaymentStage.submitted);
+      return pendingKub8RequestId;
     } catch (e) {
       AppConfig.debugPrint(
           'PromotionProvider.restorePendingKub8Payment failed: $e');
@@ -187,22 +220,27 @@ class PromotionProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _rememberPendingKub8Payment(
-    String requestId,
-    String signature,
-  ) async {
+  String _storageKey(_Payment p) =>
+      p.wallet == null ? _pendingKub8Key : '$_pendingKub8Key.${p.requestId}';
+
+  Future<void> _rememberPendingKub8Payment(_Payment p,
+      {bool beforeSend = false}) async {
     if (!AppConfig.web3Enabled) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _pendingKub8Key,
+      final saved = await prefs.setString(
+        _storageKey(p),
         jsonEncode(<String, String>{
-          'requestId': requestId,
-          'signature': signature,
-          if (_pendingKub8AccountKey case final account?) 'account': account,
+          'requestId': p.requestId,
+          'signature': p.signature,
+          if (p.account case final account?) 'account': account,
+          if (p.wallet case final wallet?) 'wallet': wallet,
+          if (p.network case final network?) 'network': network,
         }),
       );
+      if (!saved) throw StateError('Could not retain payment status.');
     } catch (e) {
+      if (beforeSend) rethrow;
       // Best effort. Failing to write must not stop a transfer that has already
       // happened from being verified now, while this process is still alive.
       AppConfig.debugPrint(
@@ -210,11 +248,11 @@ class PromotionProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _forgetPendingKub8Payment() async {
+  Future<void> _forgetPendingKub8Payment(_Payment p) async {
     if (!AppConfig.web3Enabled) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_pendingKub8Key);
+      await prefs.remove(_storageKey(p));
     } catch (e) {
       AppConfig.debugPrint(
           'PromotionProvider could not clear the pending payment: $e');
@@ -563,37 +601,73 @@ class PromotionProvider extends ChangeNotifier {
     }
 
     final requestId = submission.request.id;
-    _pendingKub8RequestId = requestId;
-    _pendingKub8AccountKey = AccountIdentity.accountKey;
+    final account = AccountIdentity.accountKey;
+    final network = payment.cluster.trim().toLowerCase();
+    final payer = (account, walletAddress, network);
+    if (walletAddress != null && !_restored) {
+      await restorePendingKub8Payment();
+      if (!_restored || account != AccountIdentity.accountKey) {
+        return const Kub8PaymentOutcome(stage: Kub8PaymentStage.failed);
+      }
+    }
+    final pending = pendingKub8For(walletAddress, network);
+    if (pending != null) {
+      return Kub8PaymentOutcome(
+          stage: Kub8PaymentStage.submitted, signature: pending.signature);
+    }
+    if (_payments.containsKey(requestId) || !_signing.add(payer)) {
+      return const Kub8PaymentOutcome(stage: Kub8PaymentStage.failed);
+    }
     _setKub8Stage(Kub8PaymentStage.awaitingWalletApproval);
 
+    _Payment recordFor(String id) => (
+          requestId: requestId,
+          signature: id,
+          account: account,
+          wallet: walletAddress,
+          network: network,
+        );
+    _Payment? prepared;
+    var uncertain = false;
     String signature;
     try {
-      signature = await signer(
-        mintAddress: payment.mintAddress,
-        destinationOwner: payment.destinationOwner,
-        rawAmount: payment.amountRaw,
-        decimals: payment.decimals,
+      signature = await SolanaWalletService.trackSignedPayment(
+        () => signer(
+          mintAddress: payment.mintAddress,
+          destinationOwner: payment.destinationOwner,
+          rawAmount: payment.amountRaw,
+          decimals: payment.decimals,
+        ),
+        (id) async {
+          final record = recordFor(id);
+          prepared = record;
+          await _rememberPendingKub8Payment(record, beforeSend: true);
+        },
       );
+    } on SolanaSubmissionUnknown catch (unknown) {
+      uncertain = true;
+      signature = unknown.signature ?? '';
     } catch (e) {
+      if (prepared case final record?) await _forgetPendingKub8Payment(record);
       _setKub8Stage(Kub8PaymentStage.failed);
       return Kub8PaymentOutcome(
         stage: Kub8PaymentStage.failed,
         message: e.toString(),
       );
+    } finally {
+      _signing.remove(payer);
     }
 
-    // The transfer is on chain from here on. Never sign again for this request.
-    //
-    // Recorded durably before verification is attempted, not after it succeeds.
-    // Verification waits on finalization, so the window is a real one, and for
-    // its whole length the only thing that knows which request this transfer
-    // paid for is this process. If the app stops here the user's KUB8 is
-    // already gone, the request still reads as `awaiting_payment` on restart,
-    // and the UI would offer to pay again — for a promotion that has been paid.
-    _pendingKub8Signature = signature;
-    await _rememberPendingKub8Payment(requestId, signature);
+    // Keep an ambiguous response on the same verification-only path.
+    final record = recordFor(signature);
+    _payments[requestId] = record;
+    if (prepared != record) await _rememberPendingKub8Payment(record);
     _setKub8Stage(Kub8PaymentStage.submitted);
+    if (uncertain ||
+        (walletAddress != null && account != AccountIdentity.accountKey)) {
+      return Kub8PaymentOutcome(
+          stage: Kub8PaymentStage.submitted, signature: signature);
+    }
 
     return verifyPendingKub8Payment(
       requestId: requestId,
@@ -608,12 +682,19 @@ class PromotionProvider extends ChangeNotifier {
     required String signature,
     String? walletAddress,
   }) async {
-    final accountKey = requestId == _pendingKub8RequestId
-        ? _pendingKub8AccountKey ?? AccountIdentity.accountKey
-        : AccountIdentity.accountKey;
-    _pendingKub8RequestId = requestId;
-    _pendingKub8Signature = signature;
-    _pendingKub8AccountKey = accountKey;
+    // A record from an earlier run is found first, so that a confirmed payment
+    // also clears it.
+    if (!_restored) await restorePendingKub8Payment();
+    final pending = _payments[requestId];
+    if (signature.isEmpty ||
+        (pending != null && pending.signature != signature) ||
+        (pending != null &&
+            pending.wallet != null &&
+            (pending.wallet != walletAddress ||
+                pending.account != AccountIdentity.accountKey))) {
+      return const Kub8PaymentOutcome(stage: Kub8PaymentStage.submitted);
+    }
+    final accountKey = pending?.account ?? AccountIdentity.accountKey;
     _setKub8Stage(Kub8PaymentStage.verifying);
     try {
       final request = await _api.attachPromotionKub8Payment(
@@ -622,12 +703,10 @@ class PromotionProvider extends ChangeNotifier {
         walletAddress: walletAddress,
       );
       _keepRequest(request, accountKey);
-      _pendingKub8Signature = null;
-      _pendingKub8RequestId = null;
-      _pendingKub8AccountKey = null;
-      // Confirmed by the backend, so the record has done its job. Anything
-      // short of confirmed keeps it, including the pending path below.
-      unawaited(_forgetPendingKub8Payment());
+      if (pending != null && _payments[requestId] == pending) {
+        _payments.remove(requestId);
+        unawaited(_forgetPendingKub8Payment(pending));
+      }
       _setKub8Stage(Kub8PaymentStage.confirmed);
       return Kub8PaymentOutcome(
         stage: Kub8PaymentStage.confirmed,

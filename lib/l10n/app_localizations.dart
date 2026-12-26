@@ -252,6 +252,18 @@ abstract class AppLocalizations {
   /// **'This week'**
   String get homeBoardWeek;
 
+  /// No description provided for @homeDesktopWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Week'**
+  String get homeDesktopWeek;
+
+  /// No description provided for @homeBoardTakeALook.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a look'**
+  String get homeBoardTakeALook;
+
   /// No description provided for @homeBoardToday.
   ///
   /// In en, this message translates to:
@@ -4434,7 +4446,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingFlowVerifyContinue.
   ///
   /// In en, this message translates to:
-  /// **'I verified / Continue'**
+  /// **'I opened the link'**
   String get onboardingFlowVerifyContinue;
 
   /// No description provided for @onboardingFlowVerifySignInPrompt.
@@ -5800,6 +5812,12 @@ abstract class AppLocalizations {
   /// **'Lock app after inactivity'**
   String get settingsAutoLockTileSubtitle;
 
+  /// No description provided for @settingsAutoLockNotSignOutHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This locks the app. It does not sign you out.'**
+  String get settingsAutoLockNotSignOutHint;
+
   /// No description provided for @settingsDataAnalyticsSectionTitle.
   ///
   /// In en, this message translates to:
@@ -5839,7 +5857,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsDataExportTileSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Contact support to request a copy'**
+  /// **'One file with the data your account holds'**
   String get settingsDataExportTileSubtitle;
 
   /// No description provided for @settingsAboutSectionTitle.
@@ -8113,7 +8131,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapLocationUnavailableToast.
   ///
   /// In en, this message translates to:
-  /// **'Unable to determine your location.'**
+  /// **'Unable to determine your location. Turn on location or search for a place.'**
   String get mapLocationUnavailableToast;
 
   /// No description provided for @mapTargetMarkerUnavailableToast.
@@ -9867,6 +9885,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'institutions'**
   String get savedItemsInstitutionLabel;
+
+  /// No description provided for @savedItemsFilterPlaces.
+  ///
+  /// In en, this message translates to:
+  /// **'Places'**
+  String get savedItemsFilterPlaces;
 
   /// No description provided for @savedItemsGroupLabel.
   ///
@@ -12388,6 +12412,72 @@ abstract class AppLocalizations {
   /// **'Wallet'**
   String get walletHomeTitle;
 
+  /// No description provided for @walletHomeEditionsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Editions'**
+  String get walletHomeEditionsAction;
+
+  /// No description provided for @walletHomeDigitalEditionsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital editions'**
+  String get walletHomeDigitalEditionsLabel;
+
+  /// No description provided for @walletHomeSafetyHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Is it safe?'**
+  String get walletHomeSafetyHeading;
+
+  /// No description provided for @walletHomeSafetySignLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'This device can sign'**
+  String get walletHomeSafetySignLabel;
+
+  /// No description provided for @walletHomeSafetyBackupLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup copy'**
+  String get walletHomeSafetyBackupLabel;
+
+  /// No description provided for @walletHomeLatelyHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Lately'**
+  String get walletHomeLatelyHeading;
+
+  /// No description provided for @walletHomeAllActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'All activity'**
+  String get walletHomeAllActivity;
+
+  /// No description provided for @walletHomeTestNetworkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Test network'**
+  String get walletHomeTestNetworkLabel;
+
+  /// No description provided for @walletHomeHideBalancesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide balances'**
+  String get walletHomeHideBalancesAction;
+
+  /// No description provided for @walletHomeShowBalancesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Show balances'**
+  String get walletHomeShowBalancesAction;
+
+  /// No description provided for @walletHomeConnectAnotherAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect another wallet'**
+  String get walletHomeConnectAnotherAction;
+
   /// No description provided for @walletHomeLoadingLabel.
   ///
   /// In en, this message translates to:
@@ -14279,6 +14369,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect or create a wallet to select tokens for sending.'**
   String get sendTokenNoTokensMessage;
+
+  /// No description provided for @walletTokenMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'This token is not in your wallet. Choose another token.'**
+  String get walletTokenMissing;
+
+  /// No description provided for @walletFeeIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'The transaction was submitted, but part of the fee failed. Do not send it again.'**
+  String get walletFeeIncomplete;
+
+  /// No description provided for @walletAmountPrecision.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an amount this token can represent exactly.'**
+  String get walletAmountPrecision;
+
+  /// No description provided for @walletSubmissionUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'The transaction may have gone through. Check your wallet activity before sending again.'**
+  String get walletSubmissionUnknown;
+
+  /// No description provided for @walletSplitBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Your balance is split across accounts. Enter a smaller amount or use MAX.'**
+  String get walletSplitBalance;
+
+  /// No description provided for @walletEarlierPaymentArrived.
+  ///
+  /// In en, this message translates to:
+  /// **'The earlier transaction did go through, so nothing was sent now. To send the same amount once more, enter it again.'**
+  String get walletEarlierPaymentArrived;
+
+  /// No description provided for @walletFeeUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Your transfer was submitted. Part of the fee may also have gone through. Check your activity and do not send the transfer again.'**
+  String get walletFeeUnknown;
 
   /// No description provided for @sendTokenButtonLabel.
   ///
@@ -16576,7 +16708,7 @@ abstract class AppLocalizations {
   /// No description provided for @commonNotAvailableShort.
   ///
   /// In en, this message translates to:
-  /// **'N/A'**
+  /// **'–'**
   String get commonNotAvailableShort;
 
   /// No description provided for @eventManagerWord.
@@ -18624,7 +18756,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityLocationUnableToDetermineToast.
   ///
   /// In en, this message translates to:
-  /// **'Unable to determine your location.'**
+  /// **'Unable to determine your location. Turn on location and try again.'**
   String get communityLocationUnableToDetermineToast;
 
   /// No description provided for @communityLocationUnableToAccessToast.
@@ -20703,6 +20835,12 @@ abstract class AppLocalizations {
   /// **'On-chain features available on dev-net for now'**
   String get season0OnChainNote;
 
+  /// No description provided for @mnemonicRevealPageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your words'**
+  String get mnemonicRevealPageTitle;
+
   /// No description provided for @mnemonicRevealTitle.
   ///
   /// In en, this message translates to:
@@ -21375,6 +21513,306 @@ abstract class AppLocalizations {
   /// **'PIN / local lock'**
   String get securityHubPinLocalLock;
 
+  /// No description provided for @securityHubAccountSignInGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Account sign-in'**
+  String get securityHubAccountSignInGroup;
+
+  /// No description provided for @securityHubSignInLengthTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in again after'**
+  String get securityHubSignInLengthTitle;
+
+  /// No description provided for @securityHubSignInLengthDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'After this time, every device asks you to sign in again. This is not the app lock.'**
+  String get securityHubSignInLengthDescription;
+
+  /// No description provided for @securityHubSignInLengthStandard.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get securityHubSignInLengthStandard;
+
+  /// No description provided for @securityHubSignInLengthStandardHint.
+  ///
+  /// In en, this message translates to:
+  /// **'7 days in the app. In a browser: 7 days without use, 30 days at most.'**
+  String get securityHubSignInLengthStandardHint;
+
+  /// No description provided for @securityHubSignInLengthStandardChangeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching back takes 24 hours. Until then, the 1-day limit applies.'**
+  String get securityHubSignInLengthStandardChangeHint;
+
+  /// No description provided for @securityHubSignInLength1Day.
+  ///
+  /// In en, this message translates to:
+  /// **'1 day'**
+  String get securityHubSignInLength1Day;
+
+  /// No description provided for @securityHubSignInLength1DayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A sign-in lasts up to 24 hours.'**
+  String get securityHubSignInLength1DayHint;
+
+  /// No description provided for @securityHubSignInLengthShortenTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a 1-day sign-in?'**
+  String get securityHubSignInLengthShortenTitle;
+
+  /// No description provided for @securityHubSignInLengthShortenConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices that signed in more than a day ago, this one included, will ask you to sign in again.'**
+  String get securityHubSignInLengthShortenConfirm;
+
+  /// No description provided for @securityHubSignInEmailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New sign-in emails'**
+  String get securityHubSignInEmailsTitle;
+
+  /// No description provided for @securityHubSignInEmailsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'We email you when your account is used on a device we haven\'t seen before.'**
+  String get securityHubSignInEmailsDescription;
+
+  /// No description provided for @securityHubSignInEmailsStopsAt.
+  ///
+  /// In en, this message translates to:
+  /// **'These emails stop on {date}.'**
+  String securityHubSignInEmailsStopsAt(String date);
+
+  /// No description provided for @securityHubSignInEmailsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Add and confirm an email to get these.'**
+  String get securityHubSignInEmailsUnavailable;
+
+  /// No description provided for @settingsActivityHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity history'**
+  String get settingsActivityHistoryTitle;
+
+  /// No description provided for @settingsActivityHistorySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how long we keep what you opened and the notifications you have read.'**
+  String get settingsActivityHistorySubtitle;
+
+  /// No description provided for @settingsActivityHistoryKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Until I delete my account'**
+  String get settingsActivityHistoryKeep;
+
+  /// No description provided for @settingsActivityHistory2Years.
+  ///
+  /// In en, this message translates to:
+  /// **'2 years'**
+  String get settingsActivityHistory2Years;
+
+  /// No description provided for @settingsActivityHistory1Year.
+  ///
+  /// In en, this message translates to:
+  /// **'1 year'**
+  String get settingsActivityHistory1Year;
+
+  /// No description provided for @settingsActivityHistory6Months.
+  ///
+  /// In en, this message translates to:
+  /// **'6 months'**
+  String get settingsActivityHistory6Months;
+
+  /// No description provided for @settingsActivityHistory3Months.
+  ///
+  /// In en, this message translates to:
+  /// **'3 months'**
+  String get settingsActivityHistory3Months;
+
+  /// No description provided for @settingsActivityHistoryCovers.
+  ///
+  /// In en, this message translates to:
+  /// **'We remove the artworks and posts you opened and the notifications you have read. We disconnect activity records from your account. On our server and on this device.'**
+  String get settingsActivityHistoryCovers;
+
+  /// No description provided for @settingsActivityHistoryNotCovers.
+  ///
+  /// In en, this message translates to:
+  /// **'This does not touch what you published, messages, your discoveries and saved items, unread and moderation notices, or the records we keep to protect accounts.'**
+  String get settingsActivityHistoryNotCovers;
+
+  /// No description provided for @settingsActivityHistoryCountsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The numbers on your profile stay the same.'**
+  String get settingsActivityHistoryCountsNote;
+
+  /// No description provided for @settingsActivityHistoryBackups.
+  ///
+  /// In en, this message translates to:
+  /// **'Copies in our backups disappear when those backups are replaced.'**
+  String get settingsActivityHistoryBackups;
+
+  /// No description provided for @settingsActivityHistoryDelayNote.
+  ///
+  /// In en, this message translates to:
+  /// **'A shorter time starts after 24 hours, so you can still change your mind.'**
+  String get settingsActivityHistoryDelayNote;
+
+  /// No description provided for @settingsActivityHistoryMailNote.
+  ///
+  /// In en, this message translates to:
+  /// **'We email you when you choose one.'**
+  String get settingsActivityHistoryMailNote;
+
+  /// No description provided for @settingsActivityHistoryStartsAt.
+  ///
+  /// In en, this message translates to:
+  /// **'From {date} we remove older activity.'**
+  String settingsActivityHistoryStartsAt(String date);
+
+  /// No description provided for @settingsActivityHistoryConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove activity older than {period, select, m3{3 months} m6{6 months} y1{1 year} other{2 years}}?'**
+  String settingsActivityHistoryConfirmTitle(String period);
+
+  /// No description provided for @settingsActivityHistoryConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be undone.'**
+  String get settingsActivityHistoryConfirmBody;
+
+  /// No description provided for @settingsActivityHistoryLastCleaned.
+  ///
+  /// In en, this message translates to:
+  /// **'Last cleaned {date}'**
+  String settingsActivityHistoryLastCleaned(String date);
+
+  /// No description provided for @settingsActivityHistoryTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'You changed this several times. Try again in an hour.'**
+  String get settingsActivityHistoryTooMany;
+
+  /// No description provided for @viewHistoryClearOnDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear history on this device'**
+  String get viewHistoryClearOnDevice;
+
+  /// No description provided for @viewHistoryClearOnDeviceConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the history on this device?'**
+  String get viewHistoryClearOnDeviceConfirmTitle;
+
+  /// No description provided for @settingsActivityHistoryConfirmDelayBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It starts in 24 hours. Until then you can change your mind; after that it cannot be undone.'**
+  String get settingsActivityHistoryConfirmDelayBody;
+
+  /// No description provided for @settingsActivityHistoryConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove older'**
+  String get settingsActivityHistoryConfirmAction;
+
+  /// No description provided for @settingsActivityHistoryGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Your history'**
+  String get settingsActivityHistoryGroup;
+
+  /// No description provided for @securityHubSignInLengthPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard starts on {date}. Until then the 1-day limit applies.'**
+  String securityHubSignInLengthPending(Object date);
+
+  /// No description provided for @securityHubAccountSecurityLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load sign-in security settings.'**
+  String get securityHubAccountSecurityLoadFailed;
+
+  /// No description provided for @securityHubAccountSecurityChangeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update sign-in settings. The last confirmed setting is shown.'**
+  String get securityHubAccountSecurityChangeFailed;
+
+  /// No description provided for @securityHubSignOutEverywhereAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out everywhere'**
+  String get securityHubSignOutEverywhereAction;
+
+  /// No description provided for @securityHubSignOutEverywhereConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out on every device?'**
+  String get securityHubSignOutEverywhereConfirmTitle;
+
+  /// No description provided for @securityHubSignOutEverywhereConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We sign you out here and on every other phone, computer and browser. You can sign in again right away.'**
+  String get securityHubSignOutEverywhereConfirmBody;
+
+  /// No description provided for @securityHubSignOutEverywherePasskeysNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Your passkeys stay. Remove any you don\'t recognise.'**
+  String get securityHubSignOutEverywherePasskeysNote;
+
+  /// No description provided for @securityHubSignOutEverywherePasskeysUnknownNote.
+  ///
+  /// In en, this message translates to:
+  /// **'If you have passkeys, they stay. Remove any you don\'t recognise.'**
+  String get securityHubSignOutEverywherePasskeysUnknownNote;
+
+  /// No description provided for @securityHubSignOutEverywhereFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not sign out everywhere. This device is still signed in.'**
+  String get securityHubSignOutEverywhereFailed;
+
+  /// No description provided for @securityHubSigningOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing out'**
+  String get securityHubSigningOut;
+
+  /// No description provided for @securityHubSignedOutHereUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed out on this device. We could not confirm the other devices.'**
+  String get securityHubSignedOutHereUnconfirmed;
+
+  /// No description provided for @securityHubSignOutEverywherePasskeysNoteElsewhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Your passkeys stay. Remove any you don\'t recognise at app.kubus.site, in a browser that supports passkeys.'**
+  String get securityHubSignOutEverywherePasskeysNoteElsewhere;
+
+  /// No description provided for @securityHubSignOutEverywherePasskeysUnknownNoteElsewhere.
+  ///
+  /// In en, this message translates to:
+  /// **'If you have passkeys, they stay. Remove any you don\'t recognise at app.kubus.site, in a browser that supports passkeys.'**
+  String get securityHubSignOutEverywherePasskeysUnknownNoteElsewhere;
+
   /// No description provided for @securityHubAccountSignInPasskey.
   ///
   /// In en, this message translates to:
@@ -21440,6 +21878,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Browser prompt cancelled or timed out.'**
   String get securityHubBrowserPromptCancelledOrTimedOut;
+
+  /// No description provided for @securityHubPasskeyOriginNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'This app address is not allowed for passkeys. Open the official app and try again.'**
+  String get securityHubPasskeyOriginNotAllowed;
+
+  /// No description provided for @securityHubPasskeySetupIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Passkey setup details are incomplete. Try again.'**
+  String get securityHubPasskeySetupIncomplete;
+
+  /// No description provided for @securityHubPasskeyRequestExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'The passkey request expired. Start again.'**
+  String get securityHubPasskeyRequestExpired;
+
+  /// No description provided for @securityHubPasskeyCredentialNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'This passkey is no longer registered for the account.'**
+  String get securityHubPasskeyCredentialNotFound;
+
+  /// No description provided for @securityHubPasskeyVerificationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The passkey could not be verified. Try again.'**
+  String get securityHubPasskeyVerificationFailed;
+
+  /// No description provided for @securityHubPasskeyTemporarilyUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Passkey service is temporarily unavailable. Try again shortly.'**
+  String get securityHubPasskeyTemporarilyUnavailable;
 
   /// No description provided for @securityHubStatusSecured.
   ///
@@ -21744,14 +22218,26 @@ abstract class AppLocalizations {
   /// No description provided for @securityHubAccountSignInDescription.
   ///
   /// In en, this message translates to:
-  /// **'Used to sign into art.kubus without email, Google, or wallet signature.'**
+  /// **'Use it to sign in without email, Google, or a wallet signature.'**
   String get securityHubAccountSignInDescription;
+
+  /// No description provided for @securityHubAccountSignInStoreDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Use it to sign in without email or Google.'**
+  String get securityHubAccountSignInStoreDescription;
 
   /// No description provided for @securityHubPinDescription.
   ///
   /// In en, this message translates to:
   /// **'Protects sensitive account and wallet actions on this device.'**
   String get securityHubPinDescription;
+
+  /// No description provided for @securityHubPinStoreDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Protects sensitive account actions on this device.'**
+  String get securityHubPinStoreDescription;
 
   /// No description provided for @securityHubCreateBackupDescription.
   ///
@@ -22465,7 +22951,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletSwapSubmittedToastWithSignature.
   ///
   /// In en, this message translates to:
-  /// **'Swap submitted: {fromToken} ? {toToken}. Tx: {signature}'**
+  /// **'Swap submitted: {fromToken} → {toToken}. Tx: {signature}'**
   String walletSwapSubmittedToastWithSignature(
       Object fromToken, Object toToken, Object signature);
 
@@ -22859,11 +23345,47 @@ abstract class AppLocalizations {
   /// **'No results'**
   String get manageMarkersSearchNoResults;
 
-  /// No description provided for @manageMarkersPickSubjectTitle.
+  /// No description provided for @manageMarkersPickArtworkSentence.
   ///
   /// In en, this message translates to:
-  /// **'Pick {subjectType}'**
-  String manageMarkersPickSubjectTitle(Object subjectType);
+  /// **'Choose an artwork.'**
+  String get manageMarkersPickArtworkSentence;
+
+  /// No description provided for @manageMarkersPickStreetArtSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a street artwork.'**
+  String get manageMarkersPickStreetArtSentence;
+
+  /// No description provided for @manageMarkersPickExhibitionSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an exhibition.'**
+  String get manageMarkersPickExhibitionSentence;
+
+  /// No description provided for @manageMarkersPickInstitutionSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an institution.'**
+  String get manageMarkersPickInstitutionSentence;
+
+  /// No description provided for @manageMarkersPickEventSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an event.'**
+  String get manageMarkersPickEventSentence;
+
+  /// No description provided for @manageMarkersPickGroupSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a group.'**
+  String get manageMarkersPickGroupSentence;
+
+  /// No description provided for @manageMarkersPickMiscSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another place.'**
+  String get manageMarkersPickMiscSentence;
 
   /// No description provided for @manageMarkersSearchSubjectsHint.
   ///
@@ -22918,6 +23440,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Comment added successfully!'**
   String get artworkCommentAddedToast;
+
+  /// No description provided for @profilePostsEmptySentence.
+  ///
+  /// In en, this message translates to:
+  /// **'No posts yet.'**
+  String get profilePostsEmptySentence;
 
   /// No description provided for @profileFieldOfWorkLabel.
   ///
@@ -24824,7 +25352,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopCommunityGroupsSearchHint.
   ///
   /// In en, this message translates to:
-  /// **'Search groups...'**
+  /// **'Search community groups'**
   String get desktopCommunityGroupsSearchHint;
 
   /// No description provided for @desktopCommunityGroupMembersLabel.
@@ -25418,7 +25946,7 @@ abstract class AppLocalizations {
   /// No description provided for @savedItemsSummarySubtitleEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Save artworks, institutions and other items to find them here later.'**
+  /// **'Nothing saved yet.'**
   String get savedItemsSummarySubtitleEmpty;
 
   /// No description provided for @savedKiwiLine.
@@ -28207,6 +28735,12 @@ abstract class AppLocalizations {
   /// **'Wallet linked to this account.'**
   String get walletSetupPhaseLinked;
 
+  /// No description provided for @walletSetupDifferentWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'A different wallet is linked to this account.'**
+  String get walletSetupDifferentWallet;
+
   /// No description provided for @walletSetupPhaseFailed.
   ///
   /// In en, this message translates to:
@@ -28812,6 +29346,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open Settings'**
   String get analyticsBlockedOpenSettings;
+
+  /// No description provided for @analyticsProfileDisabledMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your figures are switched off. Switch them on to see how often your work is opened.'**
+  String get analyticsProfileDisabledMessage;
 
   /// No description provided for @analyticsBlockedUnavailableTitle.
   ///
@@ -32087,8 +32627,14 @@ abstract class AppLocalizations {
   /// No description provided for @collabEmptyTitle.
   ///
   /// In en, this message translates to:
-  /// **'No invitations right now.'**
+  /// **'No invitations right now. When somebody wants to work with you, it will stand here.'**
   String get collabEmptyTitle;
+
+  /// No description provided for @collabEmptyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Community'**
+  String get collabEmptyAction;
 
   /// No description provided for @collabInviteSemantic.
   ///
@@ -33692,6 +34238,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your data could not be prepared. Try again or contact support@kubus.site.'**
   String get settingsExportFailed;
+
+  /// No description provided for @settingsExportTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is too large to prepare here. Write to support@kubus.site and we will send it to you.'**
+  String get settingsExportTooLarge;
 
   /// No description provided for @messagesAttachmentUnavailable.
   ///
@@ -36519,6 +37071,12 @@ abstract class AppLocalizations {
   /// **'Search art, artists, places and events'**
   String get mapSearchFieldLabel;
 
+  /// No description provided for @mapComingBack.
+  ///
+  /// In en, this message translates to:
+  /// **'The map is coming back.'**
+  String get mapComingBack;
+
   /// Phone and desktop credits on the map.
   ///
   /// In en, this message translates to:
@@ -37335,6 +37893,12 @@ abstract class AppLocalizations {
   /// **'Sign-in and security'**
   String get settingsPageSecurity;
 
+  /// No description provided for @settingsPagePasskeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Passkeys'**
+  String get settingsPagePasskeys;
+
   /// Settings page.
   ///
   /// In en, this message translates to:
@@ -37575,11 +38139,527 @@ abstract class AppLocalizations {
   /// **'Indigo'**
   String get settingsPageIndigo;
 
+  /// No description provided for @twoStepChallengeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'One more step: the 6-⁠digit code from your authenticator app.'**
+  String get twoStepChallengeBody;
+
+  /// No description provided for @twoStepChallengeRecoveryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'One more step: one of your recovery codes.'**
+  String get twoStepChallengeRecoveryBody;
+
+  /// No description provided for @twoStepChallengeUseRecoveryCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a recovery code'**
+  String get twoStepChallengeUseRecoveryCode;
+
+  /// No description provided for @twoStepChallengeUseApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the code from the app'**
+  String get twoStepChallengeUseApp;
+
+  /// No description provided for @twoStepAuthenticatorUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Authenticator codes aren\'t working right now. Use a recovery code.'**
+  String get twoStepAuthenticatorUnavailable;
+
+  /// No description provided for @twoStepCodeInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'That code didn\'t match. {count, plural, one{1 try left} other{{count} tries left}}.'**
+  String twoStepCodeInvalid(int count);
+
+  /// No description provided for @twoStepLockedMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Try again in {minutes, plural, one{1 minute} other{{minutes} minutes}}.'**
+  String twoStepLockedMinutes(int minutes);
+
+  /// No description provided for @twoStepLockedHours.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Try again in {hours, plural, one{1 hour} other{{hours} hours}}.'**
+  String twoStepLockedHours(int hours);
+
+  /// No description provided for @twoStepLockedUseRecoveryCode.
+  ///
+  /// In en, this message translates to:
+  /// **'On this device you can still use a recovery code.'**
+  String get twoStepLockedUseRecoveryCode;
+
+  /// No description provided for @twoStepPendingExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'That took too long. Please sign in again.'**
+  String get twoStepPendingExpired;
+
+  /// No description provided for @twoStepUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step sign-in isn\'t available right now. Please try again later.'**
+  String get twoStepUnavailable;
+
+  /// No description provided for @twoStepChallengeHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get twoStepChallengeHeading;
+
+  /// No description provided for @securityHubTwoStepTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step sign-in'**
+  String get securityHubTwoStepTitle;
+
+  /// No description provided for @securityHubTwoStepDescriptionOff.
+  ///
+  /// In en, this message translates to:
+  /// **'After you sign in, we also ask for a 6-⁠digit code from an authenticator app.'**
+  String get securityHubTwoStepDescriptionOff;
+
+  /// No description provided for @securityHubTwoStepDescriptionOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On since {date}. Recovery codes left: {count}.'**
+  String securityHubTwoStepDescriptionOn(int count, String date);
+
+  /// No description provided for @securityHubTwoStepOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On.'**
+  String get securityHubTwoStepOn;
+
+  /// No description provided for @securityHubTwoStepOnSince.
+  ///
+  /// In en, this message translates to:
+  /// **'On since {date}.'**
+  String securityHubTwoStepOnSince(String date);
+
+  /// No description provided for @securityHubTwoStepCodesLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery codes left: {count}.'**
+  String securityHubTwoStepCodesLeft(int count);
+
+  /// No description provided for @securityHubTwoStepNeedsEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Add and confirm an email first.'**
+  String get securityHubTwoStepNeedsEmail;
+
+  /// No description provided for @securityHubTwoStepNeedsPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a password first.'**
+  String get securityHubTwoStepNeedsPassword;
+
+  /// No description provided for @securityHubTwoStepPasswordTooNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password is new. You can turn this on after {date}.'**
+  String securityHubTwoStepPasswordTooNew(String date);
+
+  /// No description provided for @securityHubTwoStepPasswordCooldown.
+  ///
+  /// In en, this message translates to:
+  /// **'A recent password reset prevents this change until {date}.'**
+  String securityHubTwoStepPasswordCooldown(String date);
+
+  /// No description provided for @securityHubTwoStepRecoveryResetDelay.
+  ///
+  /// In en, this message translates to:
+  /// **'If you cannot use your authenticator or recovery codes, email recovery takes at least {hours, plural, one{1 hour} other{{hours} hours}}.'**
+  String securityHubTwoStepRecoveryResetDelay(int hours);
+
+  /// No description provided for @securityHubTwoStepSetUpAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get securityHubTwoStepSetUpAction;
+
+  /// No description provided for @securityHubTwoStepRecoveryCodesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery codes'**
+  String get securityHubTwoStepRecoveryCodesAction;
+
+  /// No description provided for @securityHubTwoStepTurnOffAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get securityHubTwoStepTurnOffAction;
+
+  /// No description provided for @twoStepProtectsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'This protects you if someone learns your password. It does not help if someone gets into your email.'**
+  String get twoStepProtectsNote;
+
+  /// No description provided for @twoStepSetupOldAppsWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Older versions of the app can\'t sign in once this is on. Update the app on your other devices first.'**
+  String get twoStepSetupOldAppsWarning;
+
+  /// No description provided for @twoStepSetupSessionsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning this on signs out your other devices. This one stays signed in.'**
+  String get twoStepSetupSessionsNote;
+
+  /// No description provided for @twoStepSetupScanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add art.kubus to your authenticator app'**
+  String get twoStepSetupScanTitle;
+
+  /// No description provided for @twoStepSetupScanBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the QR code, or copy the key and add it by hand.'**
+  String get twoStepSetupScanBody;
+
+  /// No description provided for @twoStepSetupKeyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the key and add it to your authenticator app by hand.'**
+  String get twoStepSetupKeyBody;
+
+  /// No description provided for @twoStepSetupCopyKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy key'**
+  String get twoStepSetupCopyKey;
+
+  /// No description provided for @twoStepSetupOpenApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Open authenticator app'**
+  String get twoStepSetupOpenApp;
+
+  /// No description provided for @twoStepSetupNoAppFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No authenticator app opened. Copy the key and add it by hand.'**
+  String get twoStepSetupNoAppFound;
+
+  /// No description provided for @twoStepSetupShowQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Show QR code'**
+  String get twoStepSetupShowQr;
+
+  /// No description provided for @twoStepSetupConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-⁠digit code'**
+  String get twoStepSetupConfirmTitle;
+
+  /// No description provided for @twoStepSetupTurnOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get twoStepSetupTurnOn;
+
+  /// No description provided for @twoStepRecoveryCodesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save your recovery codes'**
+  String get twoStepRecoveryCodesTitle;
+
+  /// No description provided for @twoStepRecoveryCodesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Each code works once when you can\'t use your phone. Keep them somewhere safe. We can\'t show them again.'**
+  String get twoStepRecoveryCodesBody;
+
+  /// No description provided for @twoStepRecoveryCodesCopyAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy all'**
+  String get twoStepRecoveryCodesCopyAll;
+
+  /// No description provided for @twoStepRecoveryCodesShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Save or share'**
+  String get twoStepRecoveryCodesShare;
+
+  /// No description provided for @twoStepRecoveryCodesSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'The codes are saved'**
+  String get twoStepRecoveryCodesSaved;
+
+  /// No description provided for @twoStepRecoveryCodesLeaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without saving?'**
+  String get twoStepRecoveryCodesLeaveTitle;
+
+  /// No description provided for @twoStepRecoveryCodesLeaveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'These codes will not be shown again.'**
+  String get twoStepRecoveryCodesLeaveBody;
+
+  /// No description provided for @twoStepChallengeNoPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'I can\'t use my phone'**
+  String get twoStepChallengeNoPhone;
+
+  /// No description provided for @twoStepRecoveryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No phone and no codes?'**
+  String get twoStepRecoveryTitle;
+
+  /// No description provided for @twoStepRecoveryBodyDays.
+  ///
+  /// In en, this message translates to:
+  /// **'We can turn two-step sign-in off for you. To keep you safe this takes a few days, and we email you now. If you find your phone, sign in with a code and the request is cancelled.'**
+  String get twoStepRecoveryBodyDays;
+
+  /// No description provided for @twoStepRecoveryLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many reset requests. Try again later, or use a recovery code.'**
+  String get twoStepRecoveryLimit;
+
+  /// No description provided for @twoStepRecoveryLimitUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many reset requests. You can try again after {date}, or use a recovery code.'**
+  String twoStepRecoveryLimitUntil(String date);
+
+  /// No description provided for @twoStepRecoveryBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'That didn\'t go through. Try again in a moment.'**
+  String get twoStepRecoveryBusy;
+
+  /// No description provided for @twoStepRecoveryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We can turn two-step sign-in off for you. To keep you safe this takes {hours, plural, one{1 hour} other{{hours} hours}}, and we email you now. If you find your phone, sign in with a code and the request is cancelled.'**
+  String twoStepRecoveryBody(int hours);
+
+  /// No description provided for @twoStepRecoveryStartAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Start the reset'**
+  String get twoStepRecoveryStartAction;
+
+  /// No description provided for @twoStepRecoveryPending.
+  ///
+  /// In en, this message translates to:
+  /// **'You can finish the reset from {from} until {until}.'**
+  String twoStepRecoveryPending(String from, String until);
+
+  /// No description provided for @twoStepRecoveryCompleteAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish and sign in'**
+  String get twoStepRecoveryCompleteAction;
+
+  /// No description provided for @twoStepRecoveryBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone asked to turn off two-step sign-in. It can be finished from {date}.'**
+  String twoStepRecoveryBanner(String date);
+
+  /// No description provided for @twoStepRecoveryCancelAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the request'**
+  String get twoStepRecoveryCancelAction;
+
+  /// No description provided for @twoStepTurnOffTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off two-step sign-in?'**
+  String get twoStepTurnOffTitle;
+
+  /// No description provided for @twoStepTurnOffBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password and a current code.'**
+  String get twoStepTurnOffBody;
+
+  /// No description provided for @twoStepCodesHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Codes'**
+  String get twoStepCodesHeading;
+
+  /// No description provided for @twoStepRecoveryHowToCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'To stop it, sign in with a code or change your password.'**
+  String get twoStepRecoveryHowToCancel;
+
+  /// No description provided for @twoStepRecoveryCodesLeaveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get twoStepRecoveryCodesLeaveAction;
+
+  /// No description provided for @twoStepWrongPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'That password didn\'t match.'**
+  String get twoStepWrongPassword;
+
+  /// No description provided for @twoStepSetupExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'That took too long. Enter your password again.'**
+  String get twoStepSetupExpired;
+
+  /// No description provided for @twoStepSetupKeyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Key'**
+  String get twoStepSetupKeyLabel;
+
+  /// No description provided for @twoStepKeyCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get twoStepKeyCopied;
+
+  /// No description provided for @twoStepRecoveryCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery code'**
+  String get twoStepRecoveryCodeLabel;
+
+  /// No description provided for @twoStepNewCodesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a current code. The new codes replace the old ones.'**
+  String get twoStepNewCodesBody;
+
+  /// No description provided for @twoStepAddPasswordAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a password'**
+  String get twoStepAddPasswordAction;
+
+  /// No description provided for @reauthSheetBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This needs a sign-in from the last 10 minutes.'**
+  String get reauthSheetBody;
+
+  /// No description provided for @reauthSheetPasswordAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm with password'**
+  String get reauthSheetPasswordAction;
+
+  /// No description provided for @reauthSheetWalletAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign with your wallet'**
+  String get reauthSheetWalletAction;
+
+  /// No description provided for @reauthSheetOtherAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in another way'**
+  String get reauthSheetOtherAction;
+
+  /// No description provided for @reauthSheetWrongAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'That is a different account. Sign in with the one you are using now.'**
+  String get reauthSheetWrongAccount;
+
+  /// No description provided for @reauthSheetNoPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'This account has no password. Choose “Sign in another way”.'**
+  String get reauthSheetNoPassword;
+
+  /// No description provided for @twoStepResetGone.
+  ///
+  /// In en, this message translates to:
+  /// **'This reset is no longer waiting. You can start a new one.'**
+  String get twoStepResetGone;
+
+  /// No description provided for @reauthSheetFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t confirm it\'s you. Try again.'**
+  String get reauthSheetFailed;
+
+  /// No description provided for @authSignInFirstForEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'This account already exists. Sign in first, then add your email and password in Settings.'**
+  String get authSignInFirstForEmail;
+
+  /// No description provided for @twoStepNewCodeAfterSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re signed in again. Enter a new code from your app. If you just used one, wait for the next.'**
+  String get twoStepNewCodeAfterSignIn;
+
+  /// No description provided for @twoStepRecoveryNotReady.
+  ///
+  /// In en, this message translates to:
+  /// **'You can finish this from {date}.'**
+  String twoStepRecoveryNotReady(String date);
+
+  /// No description provided for @twoStepClipboardNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The clipboard is cleared after 60 seconds.'**
+  String get twoStepClipboardNote;
+
+  /// No description provided for @twoStepClipboardNoteWhileOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'While you stay in the app, we clear the clipboard after 60 seconds.'**
+  String get twoStepClipboardNoteWhileOpen;
+
+  /// No description provided for @twoStepClipboardNoteWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear your clipboard after you paste it.'**
+  String get twoStepClipboardNoteWeb;
+
+  /// No description provided for @twoStepClipboardUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not copied. This iPhone cannot protect it on the clipboard. Write it down or type it in by hand.'**
+  String get twoStepClipboardUnavailable;
+
+  /// No description provided for @twoStepTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Wait a little, then try again.'**
+  String get twoStepTooMany;
+
   /// No description provided for @viewHistoryHeading.
   ///
   /// In en, this message translates to:
   /// **'History'**
   String get viewHistoryHeading;
+
+  /// No description provided for @searchRecentHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'You looked at these'**
+  String get searchRecentHeading;
 
   /// No description provided for @viewHistoryEmptyBody.
   ///
@@ -40586,6 +41666,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The door is open. Billy, act employed.'**
   String get gangTipBothJustOpened;
+
+  /// No description provided for @savedItemsFactUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Until {date}'**
+  String savedItemsFactUntil(String date);
 }
 
 class _AppLocalizationsDelegate

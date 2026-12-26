@@ -12,6 +12,7 @@ import 'browser_session/browser_session_api.dart';
 import 'browser_session/browser_session_controller.dart';
 import 'browser_session/browser_session_http_client.dart';
 import 'browser_session/browser_session_logout_intent_store.dart';
+import '../models/account_security.dart';
 import '../models/art_marker.dart';
 import '../models/map_marker_overview.dart';
 import '../models/promotion.dart';
@@ -50,7 +51,9 @@ import 'public_fallback_service.dart';
 import 'account_cache_store.dart';
 import 'user_action_logger.dart';
 import 'auth_gating_service.dart';
+import 'auth/two_factor_required.dart';
 import 'auth_credential_store.dart';
+import 'device_identity_service.dart';
 import '../models/account_closure.dart';
 import 'public_entity_load_outcome.dart';
 import 'account_closure_coordinator.dart';
@@ -86,6 +89,8 @@ part 'backend_api_service_profile_helpers.dart';
 part 'backend_api_service_parsers.dart';
 part 'backend_api_service_upload_helpers.dart';
 part 'backend_api_service_browser_session.dart';
+part 'backend_api_service_account_security.dart';
+part 'backend_api_service_two_factor.dart';
 
 /// Backend API Service
 ///
@@ -172,6 +177,11 @@ class BackendApiRequestException implements Exception {
       return 'Server is temporarily unavailable.';
     }
     final trimmedBody = (body ?? '').trim();
+    if (path.startsWith('/api/auth/') ||
+        path.startsWith('/api/wallet-backup') ||
+        path.startsWith('/api/wallet/backup/')) {
+      return 'Request failed: $statusCode';
+    }
     if (trimmedBody.isNotEmpty) return trimmedBody;
     return 'Request failed: $statusCode';
   }
@@ -595,6 +605,11 @@ class BackendApiService
         AccountClosureApi {
   static final BackendApiService _instance = BackendApiService._internal();
   factory BackendApiService() => _instance;
+
+  @visibleForTesting
+  factory BackendApiService.forBrowserTabTest() =>
+      BackendApiService._internal();
+
   Future<Map<String, dynamic>?> _galleryRequest(
     GalleryHost host,
     String method,
@@ -726,6 +741,19 @@ class BackendApiService
   Duration Function()? _restrictionReadRetryElapsedForTesting;
   Future<void> Function(Duration)? _restrictionReadRetryDelayForTesting;
   AuthSessionCoordinator? _authCoordinator;
+  TwoFactorRequiredException? _heldSecondStep;
+  String? _heldSecondStepWallet;
+  bool _askingSecondStep = false;
+  bool _heldSecondStepLapsed = false;
+
+  AuthAttempt _signInAttempt() => AuthAttempt._active ?? AuthAttempt();
+
+  // An ordinary login, even to the same account, starts a new session.
+  // Restoring a verified browser family only advances the credential epoch.
+  int _sessionStartEpoch = 0;
+
+  final _epochChanges = ValueNotifier<int>(0);
+  Listenable get authSessionChanges => _epochChanges;
 
   // Web browser-session state (backend_api_service_browser_session.dart). Native
   // never sets these, and the session endpoints are never called there.
@@ -737,6 +765,11 @@ class BackendApiService
   DateTime? _browserRestoreRetryAt;
   // Set when the server refused the session or the user signed out; a sign-in clears it.
   bool _browserRestoreBlocked = false;
+
+  /// Set when this tab cleared itself because the cookie restored another
+  /// session; a cookie logout from here would end that one.
+  bool _browserCookieBelongsElsewhere = false;
+  bool get browserCookieBelongsElsewhere => _browserCookieBelongsElsewhere;
   bool _browserSessionRestoreUnavailable = false;
   // Waits bound only how long a caller stops waiting. The browser request keeps
   // its cross-tab lock until it settles, and a late result never adopts.
@@ -749,6 +782,8 @@ class BackendApiService
   // Generation of the newest logout intent. Only that generation may clear the
   // markers, so a late confirmation of an older intent cannot erase a newer one.
   int _browserLogoutIntentSeq = 0;
+  // A timed-out platform write can still land against a later cookie.
+  final _browserMarkerWrites = <Object>{};
   // A logout is owed to the server and not yet confirmed. Cleared only by a
   // confirmed revocation of the newest intent.
   bool _browserLogoutUnconfirmed = false;
@@ -1053,14 +1088,17 @@ class BackendApiService
     if (epoch == _authSessionEpoch) _signInMethod = method;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (epoch != _authSessionEpoch) return;
+      if (epoch != _authSessionEpoch || AuthAttempt._active?.current == false) {
+        return;
+      }
       if (value.isEmpty) {
         await prefs.remove(PreferenceKeys.authLastSignInMethodV1);
       } else {
         await prefs.setString(PreferenceKeys.authLastSignInMethodV1, value);
       }
     } catch (e) {
-      AppConfig.debugPrint('BackendApiService.setLastSignInMethod failed: $e');
+      AppConfig.debugPrint(
+          'BackendApiService.setLastSignInMethod failed (${e.runtimeType})');
     }
   }
 
@@ -1076,7 +1114,8 @@ class BackendApiService
       }
       return stored;
     } catch (e) {
-      AppConfig.debugPrint('BackendApiService.getLastSignInMethod failed: $e');
+      AppConfig.debugPrint(
+          'BackendApiService.getLastSignInMethod failed (${e.runtimeType})');
       return AuthSignInMethod.unknown;
     }
   }
@@ -1131,11 +1170,16 @@ class BackendApiService
     _authInitFuture = null;
     _closureReceiptLoaded = false;
     _closureReceiptRaw = null;
+    // A lock taken under one test's fake clock never opens for the next.
+    _authSessionMutationTail = Future<void>.value();
+    _heldSecondStep = null;
+    _askingSecondStep = false;
   }
 
   @visibleForTesting
   void setAuthTokenForTesting(String? token) {
     if ((token ?? '').isEmpty) _signInMethod = AuthSignInMethod.unknown;
+    _liveSecurityEmail = null;
     _authToken = token;
     _credentialTargetToken = token;
     _authWalletCanonical = _tryExtractWalletFromToken(token);
@@ -1145,7 +1189,11 @@ class BackendApiService
   @visibleForTesting
   void refreshAuthSessionForTesting(String token) {
     _authSessionEpoch += 1;
+    if (authAccountKey.isEmpty || authAccountKey != _accountKeyOf(token)) {
+      _sessionStartEpoch = _authSessionEpoch;
+    }
     setAuthTokenForTesting(token);
+    _epochChanges.value = _authSessionEpoch;
   }
 
   @visibleForTesting
@@ -1383,6 +1431,14 @@ class BackendApiService
     // 401/403 without a session is an expected guest outcome, not a defect;
     // reporting each one doubles guest request volume for no signal.
     if ((status == 401 || status == 403) && !hasAuthSession) return;
+    // Nor is the server asking for a fresh sign-in or the second step.
+    if ((status == 401 || status == 403) &&
+        const {'REAUTH_REQUIRED', 'TWO_FACTOR_REQUIRED'}.contains(
+            BackendApiRequestException(
+                    statusCode: status, path: '', body: response.body)
+                .apiCode)) {
+      return;
+    }
     // Dedupe repeats: one report per method+normalized path+status per window.
     final path = _diagnosticsPathWithoutQuery(_loggablePath(uri.path));
     final dedupeKey = '$method ${_diagnosticsDedupePath(path)} $status';
@@ -1398,7 +1454,7 @@ class BackendApiService
       );
     }
 
-    unawaited(() async {
+    unawaited(AuthAttempt.announce(() async {
       try {
         final context = KubusClientContext.instance.snapshot;
         final payload = <String, dynamic>{
@@ -1424,7 +1480,7 @@ class BackendApiService
         if (utf8.encode(jsonBody).length > 16 * 1024) return;
         await postClientDiagnostics(jsonBody);
       } catch (_) {}
-    }());
+    }));
   }
 
   /// Ensure an existing backend account session is loaded.
@@ -1446,7 +1502,7 @@ class BackendApiService
     // Run initialization (allowed to retry when token still missing).
     // Deliberately session-only: signer-backed login is handled by
     // ensureSessionForActiveSigner in the auth transport part.
-    _authInitFuture = _doAuthInit(walletAddress);
+    _authInitFuture = AuthAttempt.announce(() => _doAuthInit(walletAddress));
     await _authInitFuture;
   }
 
@@ -1569,6 +1625,23 @@ class BackendApiService
     return '$wallet|$userId';
   }
 
+  // A wallet address is not proof of an account. Reject conflicting claims.
+  String? _tokenAccountId(String? token) {
+    final claims = _tryDecodeJwtPayload(token ?? '');
+    String? id;
+    for (final name in const ['id', 'user_id', 'sub']) {
+      final value = claims?[name];
+      if (value == null) continue;
+      if (value is! String ||
+          value.trim().isEmpty ||
+          (id != null && id != value)) {
+        return null;
+      }
+      id = value;
+    }
+    return id;
+  }
+
   /// The stable id of the account a token belongs to, for the device records
   /// kept per account. Empty when the token cannot be read (a guest).
   String _accountKeyOf(String? token) {
@@ -1666,6 +1739,10 @@ class BackendApiService
         .toString()
         .trim();
     final current = authAccountKey;
+    final returned = _accountKeyOf(_browserSessionTokenOf(response));
+    if (account.isEmpty && returned.isNotEmpty) {
+      return current.isNotEmpty && current != returned;
+    }
     // An older token names its account by the wallet only.
     final wallet = (user['walletAddress'] ?? user['wallet_address'] ?? '')
         .toString()
@@ -1721,11 +1798,21 @@ class BackendApiService
     String token, {
     String? refreshToken,
     int? expectedEpoch,
+    AuthAttempt? attempt,
+    bool renewal = false,
   }) async {
+    attempt?.check();
     if (expectedEpoch != null && expectedEpoch != _authSessionEpoch) {
       throw StateError('Authentication request belongs to an ended session');
     }
     final epoch = ++_authSessionEpoch;
+    if (!renewal) {
+      _sessionStartEpoch = epoch;
+      _liveSecurityEmail = null;
+    }
+    // A sign-in happened: the held question is answered.
+    _heldSecondStep = null;
+    _browserCookieBelongsElsewhere = false;
     final liveAccount = _accountKeyOf(_authToken);
     // Whether a switch to another account was already pending before this
     // commit. A commit that names the live account again ends that switch, and
@@ -1735,6 +1822,11 @@ class BackendApiService
     // change back.
     final switchWasPending = pendingAuthAccountKey != liveAccount;
     _credentialTargetToken = token;
+    if (attempt != null) {
+      attempt._epoch = epoch;
+      attempt._committedAccount = pendingAuthAccountKey;
+    }
+    AuthAttempt.announce(() => _epochChanges.value = epoch);
     // Another account's credential is now the target, while the live token still
     // belongs to the previous account until the new one is stored. The screens
     // of that account already refuse their content (isSessionOfAccount judges
@@ -1746,32 +1838,42 @@ class BackendApiService
     // announces nothing here; its session start is announced when it is stored.
     if (liveAccount.isNotEmpty &&
         (switchWasPending || pendingAuthAccountKey != liveAccount)) {
-      AccountIdentity.notifyListenersChanged();
+      AuthAttempt.announce(AccountIdentity.notifyListenersChanged);
     }
-    return _withAuthSessionMutationLock(
+    final committed = await _withAuthSessionMutationLock(
       () => _commitAuthSessionLocked(
         token,
         epoch: epoch,
+        attempt: attempt,
         refreshToken: refreshToken,
       ),
     );
+    if (_hasInitializedBinding) unawaited(_rememberOnboarding(committed));
+    return committed;
   }
 
   Future<int> _commitAuthSessionLocked(
     String token, {
     required int epoch,
+    AuthAttempt? attempt,
     String? refreshToken,
   }) async {
     if (epoch != _authSessionEpoch) {
       throw StateError('Authentication session changed');
     }
     final previousIdentity = _authIdentityOf(_authToken);
+    final previousAccount = _accountKeyOf(_authToken);
     try {
       // Checked before any secret is written, so a refused or account-switched
       // session never reaches storage.
       if (_hasInitializedBinding) {
-        await _reconcileClosureReceiptFor(_accountKeyOf(token));
+        await _reconcileClosureReceiptFor(_accountKeyOf(token))
+            .timeout(const Duration(seconds: 3));
+        if (epoch != _authSessionEpoch) {
+          throw StateError('Authentication session changed');
+        }
       }
+      attempt?.check();
       final stored = !_hasInitializedBinding ||
           await _credentialStore
               .saveSession(token, refreshToken)
@@ -1779,26 +1881,58 @@ class BackendApiService
       if (!stored || epoch != _authSessionEpoch) {
         throw StateError('Authentication session changed');
       }
-      _authToken = token;
-      _authWalletCanonical = _tryExtractWalletFromToken(token);
-      AccountIdentity.setAccountKey(_accountKeyOf(token));
-      if (previousIdentity.isNotEmpty &&
-          previousIdentity != _authIdentityOf(token)) {
-        await AccountIdentity.notifyChanged();
-      }
-      if (epoch != _authSessionEpoch) {
-        throw StateError('Authentication session changed');
-      }
-      if (_hasInitializedBinding) {
-        final prefs = await SharedPreferences.getInstance();
-        if (epoch == _authSessionEpoch) {
-          await prefs.setBool(PreferenceKeys.hasCompletedAuthOnboarding, true);
+      attempt?.check();
+      if (attempt != null && attempt._issuedGeneration != null) {
+        if (attempt._issuedGeneration != _browserLogoutIntentSeq) {
+          throw StateError('Browser session changed');
         }
+        _browserBoundToken = token;
       }
-      return epoch;
     } catch (_) {
-      if (epoch == _authSessionEpoch) await _clearAuthLocked();
+      if (epoch == _authSessionEpoch) {
+        // Invalidate synchronously. The store serializes late writes with
+        // deletion, but neither a failed save nor its cleanup owns the cookie.
+        unawaited(_finishClearAuth(_invalidateAuthSession()));
+      }
       rethrow;
+    }
+
+    // The last check and installation are one synchronous decision. Nothing
+    // below can turn it back into a failed sign-in, even a leaving route.
+    _authToken = token;
+    _authWalletCanonical = _tryExtractWalletFromToken(token);
+    attempt?._keepIssue?.complete(true);
+    attempt?._keepIssue = null;
+    attempt?._issuedGeneration = null;
+    AuthAttempt.announce(() {
+      AccountIdentity.setAccountKey(_accountKeyOf(token));
+      final identity = _authIdentityOf(token);
+      if (previousIdentity.isEmpty || previousIdentity == identity) return;
+      if (previousIdentity.startsWith('|') &&
+          previousIdentity.length > 1 &&
+          identity.endsWith(previousIdentity)) {
+        // The same account got its first wallet. Its own stored records stay:
+        // clearing them here would race with the link that is saving them.
+        AccountIdentity.notifyListenersChanged();
+        return;
+      }
+      AccountIdentity.notifyChanged(
+              accountSwitch: previousAccount.isNotEmpty &&
+                  authAccountKey.isNotEmpty &&
+                  previousAccount != authAccountKey)
+          .ignore();
+    });
+    return epoch;
+  }
+
+  Future<void> _rememberOnboarding(int epoch) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (epoch == _authSessionEpoch) {
+        await prefs.setBool(PreferenceKeys.hasCompletedAuthOnboarding, true);
+      }
+    } catch (_) {
+      // A hint only.
     }
   }
 
@@ -1840,7 +1974,14 @@ class BackendApiService
       if (token != null &&
           token.isNotEmpty &&
           AuthGatingService.isAccessTokenValid(token)) {
-        if (_hasInitializedBinding && await _isClosurePendingFor(token)) {
+        final pending =
+            _hasInitializedBinding && await _isClosurePendingFor(token);
+        if (epoch != _authSessionEpoch ||
+            (_authToken ?? '').isNotEmpty ||
+            AuthAttempt._active?.current == false) {
+          return;
+        }
+        if (pending) {
           // A session whose closure is pending is never restored. Ending it
           // here leaves the account with the status receipt only.
           await clearAuth();
@@ -1848,7 +1989,8 @@ class BackendApiService
         }
         _authToken = token;
         _authWalletCanonical = _tryExtractWalletFromToken(token);
-        AccountIdentity.setAccountKey(_accountKeyOf(token));
+        AuthAttempt.announce(
+            () => AccountIdentity.setAccountKey(_accountKeyOf(token)));
         await resolveLastSignInMethod();
       }
     } catch (_) {
@@ -1870,41 +2012,41 @@ class BackendApiService
     return _withAuthSessionMutationLock(() => _finishClearAuth(epoch));
   }
 
-  Future<void> _clearAuthLocked() async {
-    final epoch = _invalidateAuthSession();
-    await _finishClearAuth(epoch);
-  }
-
   int _invalidateAuthSession() {
     _authSessionEpoch += 1;
+    _sessionStartEpoch = _authSessionEpoch;
+    _liveSecurityEmail = null;
     _authToken = null;
     _credentialTargetToken = null;
     _authWalletCanonical = null;
     _signInMethod = AuthSignInMethod.unknown;
+    _heldSecondStep = null;
+    _heldSecondStepWallet = null;
+    AuthAttempt.announce(() => _epochChanges.value = _authSessionEpoch);
     _authCoordinator?.reset();
-    AccountIdentity.setAccountKey('');
-    AccountIdentity.notifyListenersChanged();
+    AuthAttempt.announce(() {
+      AccountIdentity.setAccountKey('');
+      AccountIdentity.notifyListenersChanged();
+    });
     return _authSessionEpoch;
   }
 
   Future<void> _finishClearAuth(int epoch) async {
-    final cleanup = _credentialStore.clear();
+    final cleanup = Future.sync(_credentialStore.clear)
+        .timeout(const Duration(seconds: 3))
+        .onError((Object _, StackTrace __) => const CredentialCleanupResult(
+            complete: false, restartBlocked: false));
     try {
       await AccountIdentity.purgeChangedAccount().timeout(
         const Duration(seconds: 1),
       );
     } catch (_) {}
-    try {
-      final result = await cleanup.timeout(const Duration(seconds: 3));
-      if (!result.complete || !result.restartBlocked) {
-        AppConfig.debugPrint(
-          'BackendApiService: credential cleanup incomplete; restoration blocked where marker persisted',
-        );
-      }
-    } catch (_) {
-      // The serialized cleanup continues: timing out must not allow a late
-      // write to overtake deletion or a new account's persistence.
-      AppConfig.debugPrint('BackendApiService: credential cleanup pending');
+    final result = await cleanup;
+    if (!result.complete || !result.restartBlocked) {
+      // The serialized cleanup continues behind its deadline.
+      AppConfig.debugPrint(
+        'BackendApiService: credential cleanup incomplete; restoration blocked where marker persisted',
+      );
     }
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -1944,7 +2086,7 @@ class BackendApiService
       );
     } catch (e) {
       AppConfig.debugPrint(
-        'BackendApiService.restoreExistingSession failed: $e',
+        'BackendApiService.restoreExistingSession failed (${e.runtimeType})',
       );
       return false;
     }
@@ -2025,7 +2167,14 @@ class BackendApiService
     required int statusCode,
     required String? responseBody,
   }) {
-    if (statusCode == 401) return true;
+    if (statusCode == 401) {
+      // A wrong password, or a sign-in that is too old for this one action:
+      // the session itself is fine, and repeating the request would not help.
+      final code = BackendApiRequestException(
+              statusCode: statusCode, path: '', body: responseBody)
+          .apiCode;
+      return !(code?.startsWith('REAUTH_') ?? false);
+    }
     if (statusCode != 403) return false;
 
     final body = (responseBody ?? '').trim();
@@ -2080,6 +2229,8 @@ class BackendApiService
     Duration timeout = AppConfig.requestTimeout,
     bool retriedAfterReauth = false,
     _BoundedBodyRequest? boundedBody,
+    AccountClosureReceipt? closureReceipt,
+    void Function(http.Response?)? onBindResponse,
     bool allowRestrictionReadRetry = true,
     int? expectedSessionEpoch,
     Completer<void>? abort,
@@ -2087,6 +2238,8 @@ class BackendApiService
     String? writerToken,
   }) async {
     assert(boundedBody == null || method.toUpperCase() == 'GET');
+    final owner = AuthAttempt._active;
+    owner?.check();
     final startedWith = writerToken ?? _authToken;
 
     void throwIfAborted() {
@@ -2111,6 +2264,7 @@ class BackendApiService
       throwIfAborted();
     }
 
+    owner?.check();
     if (includeAuth) {
       final token = (_authToken ?? '').trim();
       final needsSessionRestore =
@@ -2127,6 +2281,7 @@ class BackendApiService
       }
     }
 
+    owner?.check();
     if (includeAuth) {
       final token = (_authToken ?? '').trim();
       await _checkClosureForCurrentCredential(token);
@@ -2142,12 +2297,17 @@ class BackendApiService
       _throwIfWriterChanged(startedWith);
     }
 
+    owner?.check();
     final resolvedHeaders = _applyAuthHeader(
       Map<String, String>.from(
         headers ?? _getHeaders(includeAuth: includeAuth),
       ),
       includeAuth: includeAuth,
     );
+    final route = '${method.toUpperCase()} ${uri.path}';
+    final eligible = _proofRoutes.contains(route) && _isConfiguredApiUri(uri);
+    final proof = eligible ? owner?._takeProof(route) : null;
+    if (proof != null) resolvedHeaders['Authorization'] = 'Bearer $proof';
     final requestSessionEpoch = _authSessionEpoch;
     onDispatch?.call();
 
@@ -2222,12 +2382,18 @@ class BackendApiService
       case 'POST':
         receivedResponse = await _client
             .post(
-              uri,
-              headers: resolvedHeaders,
-              body: body,
-              encoding: encoding,
-            )
-            .timeout(timeout);
+          uri,
+          headers: resolvedHeaders,
+          body: body,
+          encoding: encoding,
+        )
+            .then((response) {
+          onBindResponse?.call(response);
+          return response;
+        }, onError: (Object error, StackTrace stack) {
+          onBindResponse?.call(null);
+          Error.throwWithStackTrace(error, stack);
+        }).timeout(timeout);
         break;
       case 'PUT':
         receivedResponse = await _client
@@ -2252,19 +2418,40 @@ class BackendApiService
       case 'DELETE':
         receivedResponse = await _client
             .delete(
-              uri,
-              headers: resolvedHeaders,
-              body: body,
-              encoding: encoding,
-            )
-            .timeout(timeout);
+          uri,
+          headers: resolvedHeaders,
+          body: body,
+          encoding: encoding,
+        )
+            .then((response) async {
+          // Settlement belongs to the receipt, even after the caller
+          // times out, signs out or leaves the confirmation page.
+          if (closureReceipt != null &&
+              _refusedDelete(BackendApiRequestException(
+                statusCode: response.statusCode,
+                path: uri.path,
+                body: response.body,
+              ))) {
+            await _discardClosureReceipt(closureReceipt);
+          }
+          return response;
+        }).timeout(timeout);
         break;
       default:
         throw ArgumentError('Unsupported method: $method');
     }
     throwIfAborted();
 
-    final isRetryablePublicRead = allowRestrictionReadRetry &&
+    owner?.check();
+    if (owner != null &&
+        eligible &&
+        receivedResponse.statusCode == 401 &&
+        !owner._retrying &&
+        !owner._confirming) {
+      owner._requested = route;
+    }
+    final isRetryablePublicRead = proof == null &&
+        allowRestrictionReadRetry &&
         method.toUpperCase() == 'GET' &&
         Zone.current[_publicReadRetryZoneKey] == true &&
         _isConfiguredApiUri(uri) &&
@@ -2307,12 +2494,21 @@ class BackendApiService
 
     // Web browser session: a 401 for the bearer this request sent. One restore,
     // then one retry. A failed restore falls through to the re-auth path below.
+    // An answer that asks for a fresh sign-in does not reject the bearer: a
+    // restore cannot satisfy it, so it goes back to the caller as it is.
     // The retry keeps this request's bounds, so a bounded
     // private read stays bounded after a restore.
+    // A refusal of the action proof says nothing about the live session.
+    if (proof != null) return response;
+
     if (response.statusCode == 401 &&
         includeAuth &&
         isIdempotent &&
         !retriedAfterReauth &&
+        _isAuthFailureStatus(
+          statusCode: response.statusCode,
+          responseBody: response.body,
+        ) &&
         requestSessionEpoch == _authSessionEpoch &&
         await _browserSessionRecoverRejectedBearer(
           this,
@@ -2332,6 +2528,7 @@ class BackendApiService
         allowRestrictionReadRetry: allowRestrictionReadRetry,
         expectedSessionEpoch: expectedSessionEpoch,
         abort: abort,
+        onBindResponse: onBindResponse,
         onDispatch: onDispatch,
         writerToken: startedWith,
       );
@@ -2344,7 +2541,9 @@ class BackendApiService
     // Only a 403 can be an account-inactive or token-error answer, so the body
     // is decoded for that status alone. Decoding every authenticated body,
     // including a 50 MB private image, would cost memory for no effect.
-    final failureBody = response.statusCode == 403 ? response.body : null;
+    final failureBody = response.statusCode == 403 || response.statusCode == 401
+        ? response.body
+        : null;
     final accountInactive = includeAuth &&
         coordinator != null &&
         AccountInactiveSignal.isRestResponse(
@@ -2364,7 +2563,7 @@ class BackendApiService
       // Only an answer from the configured API counts towards leaving the
       // snapshot mode: `verifyImageUrl` sends this request to media hosts too.
       if (_isSuccessStatus(response.statusCode) && _isConfiguredApiUri(uri)) {
-        _publicFallbackService.recordBackendSuccess();
+        AuthAttempt.announce(_publicFallbackService.recordBackendSuccess);
       }
 
       if (_isNodeNotWritableResponse(response) &&
@@ -2385,19 +2584,21 @@ class BackendApiService
 
     // A suspended account is ended by the coordinator and never retried: the
     // result is never a success, so the request below is not replayed.
-    final result = await coordinator.handleAuthFailure(
-      AuthFailureContext(
-        statusCode: response.statusCode,
-        method: method.toUpperCase(),
-        path: _loggablePath(uri.path),
-        body: response.body,
-      ),
-    );
+    final result =
+        await AuthAttempt.announce(() => coordinator.handleAuthFailure(
+              AuthFailureContext(
+                statusCode: response.statusCode,
+                method: method.toUpperCase(),
+                path: _loggablePath(uri.path),
+                body: response.body,
+              ),
+            ));
 
     // Treat 401/403 as safe-to-retry once: servers must not perform side effects
     // when rejecting a request for auth reasons.
     final canRetry = true;
     if (result.isSuccess && canRetry) {
+      owner?.check();
       if ((_authToken ?? '').isEmpty) {
         await loadAuthToken();
       }
@@ -2415,12 +2616,80 @@ class BackendApiService
         allowRestrictionReadRetry: allowRestrictionReadRetry,
         expectedSessionEpoch: expectedSessionEpoch,
         abort: abort,
+        onBindResponse: onBindResponse,
         onDispatch: onDispatch,
         writerToken: _writerAfterReauth(startedWith),
       );
     }
 
     return response;
+  }
+
+  ({String token, int epoch, Future<bool> answer})? _sessionCheck;
+
+  /// The bearer whose browser session a restore found ended.
+  String? _browserEndedToken;
+
+  /// Whether the server refuses the session itself, although its token has not
+  /// run out: it was signed out from another device, or the password was reset.
+  ///
+  /// One request can be refused for a reason of its own, so the server is asked
+  /// who is signed in. Only its plain refusal of the same token counts; a
+  /// missing profile, an outage or another account's sign-in meanwhile do not.
+  /// Requests of one session share one question; another session asks its own.
+  ///
+  /// The question can end a browser session itself. Then the answer is yes and
+  /// this tab holds no session any more.
+  Future<bool> isSessionRefused() async {
+    final token = (_authToken ?? '').trim();
+    final epoch = _authSessionEpoch;
+    if (token.isEmpty || signInIsUnderWay) return false;
+    final asked = _sessionCheck;
+    if (asked != null && asked.token == token && asked.epoch == epoch) {
+      return asked.answer;
+    }
+    final question = (
+      token: token,
+      epoch: epoch,
+      answer: _askWhetherSessionIsRefused(token, epoch),
+    );
+    _sessionCheck = question;
+    try {
+      return await question.answer;
+    } finally {
+      if (identical(_sessionCheck, question)) _sessionCheck = null;
+    }
+  }
+
+  /// Somebody signs in while the old token is still the live one: the answer is
+  /// awaited, the second step is open, or the new credential is being stored.
+  /// Ending the old session now would end the new one.
+  bool get signInIsUnderWay =>
+      AuthAttempt._running > 0 ||
+      _heldSecondStep != null ||
+      (_credentialTargetToken != null && _credentialTargetToken != _authToken);
+
+  Future<bool> _askWhetherSessionIsRefused(String token, int epoch) async {
+    try {
+      // Without the coordinator: this answer decides, it does not ask again.
+      final response = await AuthAttempt.announce(() => runZoned(
+            () => _get(Uri.parse('$baseUrl/api/profiles/me')),
+            zoneValues: <Object, Object>{_optionalSessionZoneKey: true},
+          ));
+      if (signInIsUnderWay) return false;
+      if ((_authToken ?? '').isEmpty) return _browserEndedToken == token;
+      return response.statusCode == 401 &&
+          epoch == _authSessionEpoch &&
+          token == (_authToken ?? '').trim() &&
+          BackendApiRequestException(
+                statusCode: response.statusCode,
+                path: '',
+                body: response.body,
+              ).apiCode ==
+              'AUTH_REQUIRED';
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Streams a GET over the same [_client] and collects its body as it arrives.
@@ -2674,6 +2943,7 @@ class BackendApiService
       await _checkClosureForCurrentCredential(token);
       _throwIfWriterChanged(startedWith);
     }
+    AuthAttempt.active?.check();
     final request = requestFactory();
     final baseHeaders = <String, String>{
       'Accept': 'application/json',
@@ -2685,6 +2955,7 @@ class BackendApiService
 
     final streamed = await _client.send(request).timeout(timeout);
     final response = await http.Response.fromStream(streamed).timeout(timeout);
+    AuthAttempt.active?.check();
 
     if (_isSuccessStatus(response.statusCode)) {
       _publicFallbackService.recordBackendSuccess();
@@ -2744,11 +3015,13 @@ class BackendApiService
   Future<int> _persistTokenFromResponse(
     Map<String, dynamic> body, {
     required int expectedEpoch,
+    AuthAttempt? attempt,
   }) =>
       _backendApiPersistTokenFromResponse(
         this,
         body,
         expectedEpoch: expectedEpoch,
+        attempt: attempt ?? AuthAttempt._active,
       );
 
   /// Persists the backend JWT (and refresh token) returned inside an auth
@@ -2781,6 +3054,7 @@ class BackendApiService
         this,
         body,
         expectedEpoch: sessionEpoch,
+        attempt: AuthAttempt.active,
       );
 
   Map<String, dynamic> _responsePayload(Map<String, dynamic> body) {
@@ -2811,6 +3085,33 @@ class BackendApiService
 
   Map<String, dynamic> _normalizeSecurityStatusMap(Map<String, dynamic> data) {
     return _backendApiNormalizeSecurityStatusMap(data);
+  }
+
+  ({String account, String? email})? _liveSecurityEmail;
+
+  /// Account id and address must come from the same record.
+  Future<String?> keptAccountEmail() async {
+    final account = _tokenAccountId(_authToken);
+    if (account == null || account != pendingAuthAccountKey) return null;
+    final live = _liveSecurityEmail;
+    if (live != null && live.account == account) return live.email;
+    try {
+      final status = await getCachedSecureAccountStatus();
+      if (account != _tokenAccountId(_authToken) ||
+          account != pendingAuthAccountKey) {
+        return null;
+      }
+      final latest = _liveSecurityEmail;
+      if (latest != null && latest.account == account) return latest.email;
+      return _confirmationEmail(status);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String? _confirmationEmail(Map<String, dynamic> status) {
+    final email = status['email'];
+    return email is String && email.trim().contains('@') ? email.trim() : null;
   }
 
   Future<Map<String, dynamic>> getCachedSecureAccountStatus() async {
@@ -3347,9 +3648,22 @@ class BackendApiService
         .toList(growable: false);
   }
 
+  static const _proofRoutes = {
+    'POST /api/auth/register/email',
+    'POST /api/auth/account-security/password',
+    'POST /api/auth/passkey/register/options',
+    'POST /api/auth/passkey/register/verify',
+    'POST /api/auth/bind-wallet',
+    'POST /api/auth/two-factor/recovery-codes',
+    'GET /api/account/data-export',
+    'DELETE /api/auth/me',
+  };
+
   Future<http.Response> _sendAuthRequest(
     String method,
     String path, {
+    void Function(http.Response?)? onBindResponse,
+    void Function()? onDispatch,
     Map<String, String>? queryParameters,
     bool includeAuth = false,
     Map<String, String>? headers,
@@ -3357,9 +3671,30 @@ class BackendApiService
     Encoding? encoding,
     bool isIdempotent = false,
     Duration timeout = AppConfig.requestTimeout,
+    AuthAttempt? attempt,
   }) {
     final normalizedPath = path.startsWith('/') ? path : '/$path';
     final normalizedMethod = method.toUpperCase();
+    attempt?.check();
+    final expected = attempt != null &&
+            attempt._confirming &&
+            _confirmingSignInPaths.contains(normalizedPath)
+        ? attempt.account
+        : null;
+    var sentHeaders = headers;
+    var sentBody = body;
+    if (expected != null && body is String) {
+      // The server checks it before it writes anything (409 when it differs).
+      sentBody = jsonEncode(<String, dynamic>{
+        ...jsonDecode(body) as Map<String, dynamic>,
+        'confirmAccountId': expected,
+      });
+      final bearer = (_authToken ?? '').trim();
+      sentHeaders = <String, String>{
+        ...headers ?? _getHeaders(includeAuth: false),
+        if (bearer.isNotEmpty) 'Authorization': 'Bearer $bearer',
+      };
+    }
     return _request(
       normalizedMethod,
       _buildApiUri(
@@ -3368,12 +3703,69 @@ class BackendApiService
         queryParameters: queryParameters,
       ),
       includeAuth: includeAuth,
-      headers: headers,
-      body: body,
+      headers: sentHeaders,
+      body: sentBody,
       encoding: encoding,
       isIdempotent: isIdempotent || normalizedMethod == 'GET',
+      onBindResponse: onBindResponse,
+      onDispatch: onDispatch,
       timeout: timeout,
-    );
+    ).then((response) {
+      // Preserve the credential writer's stale success contract.
+      if (attempt != null &&
+          !attempt._confirming &&
+          response.statusCode ~/ 100 == 2 &&
+          !attempt.current) {
+        throw StateError('Authentication session ended');
+      }
+      attempt?.check();
+      if (attempt != null) {
+        _throwIfSecondStepAsked(normalizedPath, response, attempt);
+      }
+      return _refuseOtherAccount(
+          response, expected, attempt, sentHeaders?['Authorization']);
+    });
+  }
+
+  static const Set<String> _confirmingSignInPaths = <String>{
+    '/api/auth/login',
+    '/api/auth/login/email',
+    '/api/auth/login/google',
+    '/api/auth/login/google/code',
+    '/api/auth/passkey/login/verify',
+    '/api/auth/register',
+    '/api/auth/register/email',
+    '/api/auth/two-factor/sign-in',
+    '/api/auth/two-factor/recovery/start',
+    '/api/auth/two-factor/recovery/complete',
+  };
+
+  http.Response _refuseOtherAccount(http.Response response, String? expected,
+      AuthAttempt? attempt, String? sentAuthorization) {
+    final code = response.statusCode == 401 || response.statusCode == 409
+        ? BackendApiRequestException(
+                statusCode: response.statusCode, path: '', body: response.body)
+            .apiCode
+        : null;
+    if (expected != null &&
+        response.statusCode == 401 &&
+        const {'SIGN_IN_CONFIRMATION_EXPIRED', 'AUTH_REQUIRED'}
+            .contains(code)) {
+      if (sentAuthorization != 'Bearer $_authToken') {
+        throw const ConfirmationExpiredException();
+      }
+      attempt!._expired();
+    }
+    if (response.statusCode == 409 && code == 'SIGN_IN_ACCOUNT_MISMATCH') {
+      throw const DifferentAccountException();
+    }
+    // An older server ignores the field; its answer is still checked here.
+    if (expected == null || response.statusCode ~/ 100 != 2) return response;
+    final token = _browserSessionTokenOf(_authMap(response));
+    if (token != null && _tokenAccountId(token) != expected) {
+      throw const DifferentAccountException();
+    }
+    return response;
   }
 
   void _throwIfIpfsFallbackUnavailable(String featureLabel) =>
@@ -3685,6 +4077,74 @@ class BackendApiService
   }) =>
       _backendApiLoginWithEmail(this, email: email, password: password);
 
+  /// The second step of a sign-in: a code or a recovery code.
+  /// POST /api/auth/two-factor/sign-in
+  Future<Map<String, dynamic>> completeTwoFactorSignIn({
+    required TwoFactorRequiredException challenge,
+    String? code,
+    String? recoveryCode,
+  }) =>
+      _backendApiCompleteTwoFactorSignIn(
+        this,
+        challenge: challenge,
+        code: code,
+        recoveryCode: recoveryCode,
+      );
+
+  /// Finishes a reset by email that has waited long enough.
+  /// POST /api/auth/two-factor/recovery/complete
+  Future<Map<String, dynamic>> completeTwoFactorRecovery(
+          TwoFactorRequiredException challenge) =>
+      _backendApiCompleteTwoFactorSignIn(this,
+          challenge: challenge, byEmailReset: true);
+
+  /// POST /api/auth/two-factor/recovery/start
+  Future<TwoFactorRecovery> startTwoFactorRecovery(
+          TwoFactorRequiredException challenge) =>
+      _backendApiStartTwoFactorRecovery(this, challenge);
+
+  /// POST /api/auth/two-factor/recovery/cancel
+  Future<void> cancelTwoFactorRecovery() => _backendApiAccountSecurityRequest(
+      this, 'POST', '/api/auth/two-factor/recovery/cancel',
+      body: const <String, dynamic>{});
+
+  /// The secret and the `otpauth` link of a new authenticator.
+  /// POST /api/auth/two-factor/setup
+  Future<Map<String, dynamic>> setupTwoFactor(
+      {required String password}) async {
+    final response = await _backendApiAccountSecurityRequest(
+        this, 'POST', '/api/auth/two-factor/setup',
+        body: {'password': password});
+    final data = response['data'];
+    if (data is! Map) throw const FormatException('No setup in the answer');
+    return Map<String, dynamic>.from(data);
+  }
+
+  /// Returns the recovery codes. POST /api/auth/two-factor/enable
+  Future<List<String>> enableTwoFactor({required String code}) =>
+      _backendApiEnableTwoFactor(this, code);
+
+  /// POST /api/auth/two-factor/recovery-codes
+  Future<List<String>> regenerateTwoFactorRecoveryCodes(
+          {required String code}) async =>
+      _backendApiTwoFactorRecoveryCodes(await _backendApiAccountSecurityRequest(
+          this, 'POST', '/api/auth/two-factor/recovery-codes',
+          body: {'code': code}));
+
+  /// POST /api/auth/two-factor/disable
+  Future<void> disableTwoFactor({
+    required String password,
+    String? code,
+    String? recoveryCode,
+  }) =>
+      _backendApiAccountSecurityRequest(
+          this, 'POST', '/api/auth/two-factor/disable',
+          body: {
+            'password': password,
+            if (code != null) 'code': code,
+            if (recoveryCode != null) 'recoveryCode': recoveryCode,
+          });
+
   Future<Map<String, dynamic>> getPasskeyLoginOptions({String? email}) =>
       _backendApiGetPasskeyLoginOptions(this, email: email);
 
@@ -3767,6 +4227,50 @@ class BackendApiService
   Future<Map<String, dynamic>> getAccountSecurityStatus() =>
       _backendApiGetAccountSecurityStatus(this);
 
+  /// Read and change the session controls owned by the signed-in account.
+  /// `AccountSecurityProvider` is the only caller of the GET method.
+  Future<Map<String, dynamic>> getAccountSecurity() =>
+      _backendApiAccountSecurityRequest(this, 'GET', '/api/account/security');
+
+  Future<Map<String, dynamic>> updateAccountSessionLifetime({
+    required String lifetime,
+  }) =>
+      _backendApiAccountSecurityRequest(
+        this,
+        'PUT',
+        '/api/account/security/session-lifetime',
+        body: <String, dynamic>{'lifetime': lifetime},
+      );
+
+  Future<Map<String, dynamic>> updateAccountSignInNotices({
+    required bool enabled,
+  }) =>
+      _backendApiAccountSecurityRequest(
+        this,
+        'PUT',
+        '/api/account/security/sign-in-notices',
+        body: <String, dynamic>{'enabled': enabled},
+      );
+
+  /// [days] null keeps activity history until the account is deleted.
+  Future<Map<String, dynamic>> updateAccountActivityRetention({
+    required int? days,
+  }) =>
+      _backendApiAccountSecurityRequest(
+        this,
+        'PUT',
+        '/api/account/security/activity-retention',
+        body: <String, dynamic>{'days': days},
+      );
+
+  Future<Map<String, dynamic>> signOutEverywhere() =>
+      _backendApiAccountSecurityRequest(
+        this,
+        'POST',
+        '/api/account/security/sign-out-everywhere',
+        body: const <String, dynamic>{},
+      );
+
   Future<void> syncSecureAccountStatusToPrefs() =>
       _backendApiSyncSecureAccountStatusToPrefs(this);
 
@@ -3830,11 +4334,17 @@ class BackendApiService
   Future<Map<String, dynamic>> bindAuthenticatedWallet(
     String walletAddress, {
     String? signature,
+    void Function(String account)? onAccepted,
+    void Function(bool open)? onWire,
+    Duration timeout = AppConfig.requestTimeout,
   }) =>
       _backendApiBindAuthenticatedWallet(
         this,
         walletAddress,
+        onAccepted: onAccepted,
+        onWire: onWire,
         signature: signature,
+        timeout: timeout,
       );
 
   Future<EncryptedWalletBackupDefinition?> getEncryptedWalletBackup({
@@ -4174,7 +4684,8 @@ class BackendApiService
       }
       return {'success': false, 'status': response.statusCode};
     } catch (e) {
-      AppConfig.debugPrint('BackendApiService.getMyProfile failed: $e');
+      AppConfig.debugPrint(
+          'BackendApiService.getMyProfile failed (${e.runtimeType})');
       return {'success': false, 'error': e.toString()};
     }
   }
@@ -9255,6 +9766,7 @@ class BackendApiService
     throw BackendApiRequestException(
       statusCode: response.statusCode,
       path: uri.path,
+      body: response.body,
       retryAfter: parseHttpRetryAfter(response.headers['retry-after']),
     );
   }
@@ -12846,6 +13358,7 @@ class BackendApiService
   /// account is refused while the receipt remains unresolved. Another
   /// account can sign in without destroying the originating receipt.
   Future<void> _reconcileClosureReceiptFor(String accountKey) async {
+    if (_credentialStore.receiptCleanupPending) _closureReceiptLoaded = false;
     final stored = await _storedClosureReceipt();
     if (stored == null) return;
     if (accountKey.isNotEmpty && stored.accountId == accountKey) {
@@ -12869,11 +13382,16 @@ class BackendApiService
 
   /// Stores a receipt. While signed in, it must belong to that account.
   Future<void> saveAccountClosureReceipt(AccountClosureReceipt receipt) async {
+    final epoch = _authSessionEpoch;
     final session = (_authToken ?? '').trim();
     if (session.isNotEmpty && _accountKeyOf(session) != receipt.accountId) {
       throw StateError('Closure receipt belongs to another account');
     }
     final previous = await _storedClosureReceipt();
+    if (epoch != _authSessionEpoch) {
+      throw StateError('Account closure session changed');
+    }
+    AuthAttempt.active?.check();
     if (previous != null && previous.accountId != receipt.accountId) {
       throw StateError('Another account has an unresolved closure receipt');
     }
@@ -12890,10 +13408,36 @@ class BackendApiService
     }
   }
 
+  /// Removes exactly [receipt], of a closure that certainly did not happen.
+  Future<void> _discardClosureReceipt(AccountClosureReceipt receipt) async {
+    _closureReceiptLoaded = false;
+    await _credentialStore.discardClosureReceipt(receipt.encode());
+    _closureReceiptLoaded = false;
+  }
+
   /// A client error the server answered definitively, which cannot be the
   /// result of an earlier committed attempt. 401 and 404 can mean the account
   /// is already gone, and 408 and 409 can mean an earlier attempt is still
   /// running. Those stay ambiguous, so they are not refusals.
+  static bool _refusedDelete(BackendApiRequestException refusal) {
+    if (refusal.statusCode == 401) return isRecentSignInRequired(refusal);
+    if (refusal.statusCode == 503) {
+      // Only the explicit pre-handler failure envelopes prove refusal.
+      // A bare code or an unrecognised database failure is ambiguous.
+      try {
+        final body = jsonDecode(refusal.body ?? '');
+        return body is Map &&
+            body['success'] == false &&
+            (body['errorCode'] == 'AUTH_UNAVAILABLE' ||
+                body['code'] == 'NODE_NOT_WRITABLE' ||
+                body['code'] == 'NODE_WRITABLE_CHECK_FAILED');
+      } on FormatException {
+        return false;
+      }
+    }
+    return _isDefinitiveClosureRefusal(refusal.statusCode);
+  }
+
   static bool _isDefinitiveClosureRefusal(int statusCode) =>
       statusCode >= 400 &&
       statusCode < 500 &&
@@ -12948,9 +13492,16 @@ class BackendApiService
     if (!_credentialStore.closureReceiptPersistenceAvailable) {
       throw StateError('Secure closure receipt storage unavailable');
     }
+    final owner = AuthAttempt.active;
+    owner?.check();
+    final initialEpoch = _authSessionEpoch;
     final token = (_authToken ?? '').trim();
     if (token.isEmpty) {
       await loadAuthToken();
+      owner?.check();
+      if (initialEpoch != _authSessionEpoch) {
+        throw StateError('Account closure session changed');
+      }
     }
     if ((_authToken ?? '').trim().isEmpty) {
       throw Exception(
@@ -12966,6 +13517,7 @@ class BackendApiService
       throw StateError('Account closure needs an account-scoped session');
     }
     void requireSameSession() {
+      owner?.check();
       if (_authSessionEpoch != closureEpoch || _authToken != closureToken) {
         throw StateError('Account closure session changed');
       }
@@ -12981,6 +13533,7 @@ class BackendApiService
       'Authorization': 'Bearer $closureToken',
     };
     onStage?.call(AccountClosureStage.preparing, closureEpoch);
+    requireSameSession();
     try {
       // Obtain and verify storage of a status-only receipt before revoking login.
       // If DELETE commits but the response is lost, this capability still works.
@@ -13004,31 +13557,39 @@ class BackendApiService
         Map<String, dynamic>.from(preparedBody['closure'] as Map),
         accountId: closureAccountId,
       );
-      await saveAccountClosureReceipt(receipt);
-      requireSameSession();
-      onStage?.call(AccountClosureStage.deleting, _authSessionEpoch);
-      final response = await _delete(
-        Uri.parse('$baseUrl/api/auth/me'),
-        includeAuth: false,
-        headers: closureHeaders,
-        isIdempotent: false,
-      );
-      if (response.statusCode != 200 && response.statusCode != 204) {
-        if (_isDefinitiveClosureRefusal(response.statusCode)) {
-          // The server declined this DELETE, so the receipt describes a closure
-          // that did not happen. Discard it, or it would quarantine a live
-          // account. If it cannot be removed, keep it: quarantine is safer.
-          try {
-            _closureReceiptLoaded = false;
-            await _credentialStore.clearClosureReceipt();
-          } catch (_) {}
-          onStage?.call(AccountClosureStage.refused, _authSessionEpoch);
-        }
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: '/api/auth/me',
-          body: response.body,
+      try {
+        await saveAccountClosureReceipt(receipt);
+        requireSameSession();
+        onStage?.call(AccountClosureStage.deleting, closureEpoch);
+        requireSameSession();
+      } catch (_) {
+        // No DELETE left: this receipt closes nothing and must not keep the
+        // account out.
+        await _discardClosureReceipt(receipt);
+        rethrow;
+      }
+      try {
+        final response = await _request(
+          'DELETE',
+          Uri.parse('$baseUrl/api/auth/me'),
+          closureReceipt: receipt,
+          includeAuth: false,
+          headers: closureHeaders,
+          isIdempotent: false,
         );
+        if (response.statusCode != 200 && response.statusCode != 204) {
+          throw BackendApiRequestException(
+            statusCode: response.statusCode,
+            path: '/api/auth/me',
+            body: response.body,
+          );
+        }
+      } on BackendApiRequestException catch (refusal) {
+        if (_refusedDelete(refusal)) {
+          requireSameSession();
+          onStage?.call(AccountClosureStage.refused, closureEpoch);
+        }
+        rethrow;
       }
       requireSameSession();
       // clearAuth bumps the epoch synchronously; read it before any await so

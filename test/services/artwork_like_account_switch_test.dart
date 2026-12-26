@@ -25,6 +25,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 const MethodChannel _secureStorageChannel =
     MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
 
+class _HeldHistory extends ArtworkProvider {
+  _HeldHistory(_ServerApi api) : super(backendApi: api);
+
+  final started = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<void> ensureHistoryLoaded() async {
+    if (!started.isCompleted) started.complete();
+    await release.future;
+    await super.ensureHistoryLoaded();
+  }
+}
+
 /// A backend that remembers what the server holds. A like the outbox queues
 /// never reaches it. A public read carries no viewer state, as the backend
 /// only reports the viewer's like and bookmark for an authenticated request.
@@ -143,8 +157,13 @@ class _ServerApi implements ArtworkBackendApi {
     return List<ArtworkComment>.of(comments);
   }
 
+  int recordedViews = 0;
+
   @override
-  Future<int?> recordArtworkView(String artworkId) async => null;
+  Future<int?> recordArtworkView(String artworkId) async {
+    recordedViews++;
+    return null;
+  }
 
   @override
   Future<Artwork?> updateArtwork(
@@ -522,22 +541,38 @@ void main() {
 
   group('view history of the ending account', () {
     test('is removed on logout and does not come back', () async {
+      final api = BackendApiService();
+      addTearDown(() => api.setAuthTokenForTesting(null));
+      final token = _token({'user_id': 'history-a'});
+      await api.setAuthToken(token);
+      final accountHistory = AccountIdentity.viewHistoryKey;
       SharedPreferences.setMockInitialValues(<String, Object>{
         'artwork_view_history_v1': <String>[
+          '{"artworkId":"legacy","viewedAt":"2026-01-01T00:00:00.000Z"}',
+        ],
+        'artwork_view_history_v1.guest.local': <String>[
+          '{"artworkId":"guest","viewedAt":"2026-01-01T00:00:00.000Z"}',
+        ],
+        accountHistory: <String>[
           '{"artworkId":"art-1","viewedAt":"2026-01-01T00:00:00.000Z"}',
         ],
       });
       final artworks = ArtworkProvider(backendApi: _server());
       await artworks.ensureHistoryLoaded();
       expect(artworks.viewHistoryEntries, hasLength(1));
+      expect(artworks.viewHistoryEntries.single.artworkId, 'art-1');
 
       await _logout(artworks);
 
       expect(artworks.viewHistoryEntries, isEmpty);
+      await api.setAuthToken(token);
       await artworks.ensureHistoryLoaded();
       expect(artworks.viewHistoryEntries, isEmpty);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getStringList('artwork_view_history_v1'), isNull);
+      expect(prefs.getStringList(accountHistory), isNull);
+      expect(prefs.getStringList('artwork_view_history_v1.guest.local')!.single,
+          contains('"guest"'));
     });
   });
 
@@ -877,16 +912,29 @@ void main() {
     });
 
     test('a view recorded before the switch is not written after it', () async {
-      final artworks = ArtworkProvider(backendApi: _server());
+      final api = BackendApiService();
+      addTearDown(() => api.setAuthTokenForTesting(null));
+      await api.setAuthToken(_token({'user_id': 'history-a'}));
+      final keyA = AccountIdentity.viewHistoryKey;
+      final server = _server();
+      final artworks = _HeldHistory(server);
       artworks.seedArtworksForTesting(<Artwork>[_artwork()]);
 
       final pending = artworks.incrementViewCount('art-1');
+      await artworks.started.future;
       await _logout(artworks);
+      await api.setAuthToken(_token({'user_id': 'history-b'}));
+      final keyB = AccountIdentity.viewHistoryKey;
+      expect(keyB, isNot(keyA));
+      artworks.release.complete();
       await pending;
 
       expect(artworks.viewHistoryEntries, isEmpty);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getStringList('artwork_view_history_v1'), isNull);
+      expect(prefs.getStringList(keyA), isNull);
+      expect(prefs.getStringList(keyB), isNull);
+      expect(server.recordedViews, 0);
     });
 
     test('a run that finishes after a switch does not clear a newer run flag',

@@ -151,7 +151,7 @@
   # Generated from web/web_interactive_routes.json. Do not edit this rule by hand.
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
-  RewriteRule ^(?:analytics|ar|artwork|community|connect_wallet|connect-wallet|exhibition|explore|forgot-password|home|import-wallet|main|map|marketplace|messages|notifications|onboarding|post-auth-loading|promotions|register|reset-password|secure-account|settings|settings/availability-node|sign-in|support|verify-email|verify-email/success|wallet|wallet_connect|wallet/availability-node|web3)/?$ index.html [L]
+  RewriteRule ^(?:analytics|ar|artwork|community|connect_wallet|connect-wallet|exhibition|explore|forgot-password|home|import-wallet|main|map|marketplace|messages|notifications|onboarding|post-auth-loading|promotions|register|reset-password|secure-account|settings|settings/availability-node|settings/security|sign-in|support|verify-email|verify-email/success|wallet|wallet_connect|wallet/availability-node|web3)/?$ index.html [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule ^(?:prepared-scan)/[^/]+/?$ index.html [L]

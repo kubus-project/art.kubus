@@ -396,7 +396,8 @@ class _HomeProgrammeState extends State<HomeProgramme> {
                 ? () => setState(() => all = !all)
                 : widget.more!,
             start: true),
-      if (widget.hasMore && widget.more != null)
+      // With six or fewer the line above already leads to all of them.
+      if (matches.length > 6 && widget.hasMore && widget.more != null)
         HomeLink(l.mapFilterAll, widget.more!, start: true)
     ]);
   }

@@ -380,6 +380,16 @@ class ProfilePackageController extends ChangeNotifier {
     return AchievementPreviewDataState.fallback;
   }
 
+  Future<PublicEntityLoadOutcome<ProfileCriticalPackage>> _askForCritical({
+    required bool forceRefresh,
+  }) =>
+      ProfilePackageService.loadPublicProfileCriticalOutcome(
+        _walletAddress,
+        forceRefresh: forceRefresh,
+        username: _username,
+        includeFollowState: _readsFollowState,
+      );
+
   Future<void> load({
     bool forceRefresh = false,
     bool includeExtended = true,
@@ -415,15 +425,15 @@ class ProfilePackageController extends ChangeNotifier {
     }
 
     try {
-      final outcome = !forceRefresh && _initialCriticalPackageFuture != null
+      var outcome = !forceRefresh && _initialCriticalPackageFuture != null
           ? await _initialCriticalPackageFuture
-          : await ProfilePackageService.loadPublicProfileCriticalOutcome(
-              _walletAddress,
-              forceRefresh: forceRefresh,
-              username: _username,
-              includeFollowState: _readsFollowState,
-            );
-      if (epoch != _loadEpoch) return;
+          : await _askForCritical(forceRefresh: forceRefresh);
+      if (epoch != _loadEpoch || _disposed) return;
+      if (identical(outcome, ProfilePackageService.overtaken)) {
+        // The page is still open: ask for the session that is here now.
+        outcome = await _askForCritical(forceRefresh: true);
+        if (epoch != _loadEpoch) return;
+      }
       final critical = outcome.valueOrNull;
       if (critical == null || !critical.isComplete) {
         _package = null;

@@ -1,8 +1,10 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:art_kubus/features/map/capabilities/kubus_map_capabilities.dart';
 import 'package:art_kubus/features/map/shared/map_spatial_framing.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 
 void main() {
   group('framing levels', () {
@@ -133,6 +135,62 @@ void main() {
       KubusMapCapabilities.debugOverride(null);
       // Host test runs are not web.
       expect(KubusMapCapabilities.current.supportsGlobe, isFalse);
+    });
+  });
+
+  group('a target beside the middle of a pitched map', () {
+    const fountain = LatLng(46.05004, 14.50699);
+
+    // Where MapLibre draws [point] below the middle, with the camera 1.5
+    // screen heights away from [center].
+    double drawnBelow(LatLng point, LatLng center,
+        {required double zoom,
+        required double bearing,
+        required double pitch,
+        required double height}) {
+      final world = 512 * math.pow(2, zoom);
+      double north(LatLng at) =>
+          math.log(math.tan(math.pi / 4 + at.latitude * math.pi / 360)) /
+          (2 * math.pi) *
+          world;
+      final east = (point.longitude - center.longitude) / 360 * world;
+      final up = north(point) - north(center);
+      final turn = bearing * math.pi / 180, tilt = pitch * math.pi / 180;
+      final ahead = east * math.sin(turn) + up * math.cos(turn);
+      return -1.5 *
+          height *
+          ahead *
+          math.cos(tilt) /
+          (1.5 * height + ahead * math.sin(tilt));
+    }
+
+    for (final (height, below, bearing) in const [
+      (641.0, -172.0, 0.0), // the short phone that came to rest too low
+      (915.0, -137.0, 45.0),
+      (900.0, 210.0, -30.0),
+    ]) {
+      test('lands $below px from the middle of $height px', () {
+        final center = MapSpatialFraming.cameraCenterFor(fountain,
+            below: below,
+            viewportHeight: height,
+            zoom: 17.2,
+            bearing: bearing,
+            pitch: 54.736);
+        expect(
+            drawnBelow(fountain, center,
+                zoom: 17.2, bearing: bearing, pitch: 54.736, height: height),
+            closeTo(below, 0.5));
+      });
+    }
+
+    test('a flat map moves by the same number of pixels', () {
+      final center = MapSpatialFraming.cameraCenterFor(fountain,
+          below: -120, viewportHeight: 800, zoom: 15, bearing: 0, pitch: 0);
+      expect(
+          drawnBelow(fountain, center,
+              zoom: 15, bearing: 0, pitch: 0, height: 800),
+          closeTo(-120, 0.1));
+      expect(center.longitude, closeTo(fountain.longitude, 1e-9));
     });
   });
 }

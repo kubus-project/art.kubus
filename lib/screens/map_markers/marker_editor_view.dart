@@ -1330,6 +1330,25 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     );
   }
 
+  String _pickSubjectSentence(AppLocalizations l10n, MarkerSubjectType type) {
+    switch (type) {
+      case MarkerSubjectType.artwork:
+        return l10n.manageMarkersPickArtworkSentence;
+      case MarkerSubjectType.streetArt:
+        return l10n.manageMarkersPickStreetArtSentence;
+      case MarkerSubjectType.exhibition:
+        return l10n.manageMarkersPickExhibitionSentence;
+      case MarkerSubjectType.institution:
+        return l10n.manageMarkersPickInstitutionSentence;
+      case MarkerSubjectType.event:
+        return l10n.manageMarkersPickEventSentence;
+      case MarkerSubjectType.group:
+        return l10n.manageMarkersPickGroupSentence;
+      case MarkerSubjectType.misc:
+        return l10n.manageMarkersPickMiscSentence;
+    }
+  }
+
   Widget _subjectLink(AppLocalizations l10n, String typeLabel) {
     final subjectOptions =
         _subjectOptionsByType[_subjectType] ?? const <MarkerSubjectOption>[];
@@ -1412,7 +1431,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
               onPick: () async {
                 final picked = await _pickOption(
                   l10n: l10n,
-                  title: l10n.manageMarkersPickSubjectTitle(typeLabel),
+                  title: _pickSubjectSentence(l10n, _subjectType),
                   hintText: l10n.manageMarkersSearchSubjectsHint,
                   options: subjectOptions,
                   selected: _subject,
@@ -1550,6 +1569,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
                             _existingCoverImageUrl == null
                         ? l10n.mapMarkerDialogUploadCover
                         : l10n.commonChange,
+                    isInkAction: true,
                     onPressed: _pickCoverImage,
                     icon: KubusGlyph.camera,
                   ),
@@ -1559,6 +1579,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
                   if (_coverImageBytes != null)
                     CreatorLink(
                       label: l10n.commonRemove,
+                      isInkAction: true,
                       onPressed: _clearCoverImageSelection,
                       icon: KubusGlyph.close,
                     ),

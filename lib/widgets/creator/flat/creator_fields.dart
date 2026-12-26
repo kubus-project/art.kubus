@@ -567,7 +567,8 @@ class CreatorButton extends StatelessWidget {
   }
 }
 
-/// An underlined action with its own words: "Cover", "More photos", "Back".
+/// A text action in a creator. Most links use the family's blue link role;
+/// [isInkAction] is reserved for the approved picture-adjacent and Back actions.
 class CreatorLink extends StatelessWidget {
   const CreatorLink({
     super.key,
@@ -575,17 +576,24 @@ class CreatorLink extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.semanticLabel,
+    this.isInkAction = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final KubusGlyph? icon;
   final String? semanticLabel;
+  final bool isInkAction;
 
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
-    final color = onPressed == null ? colors.secondary : colors.ink;
+    final enabled = onPressed != null;
+    final color = !enabled
+        ? colors.secondary
+        : isInkAction
+            ? colors.ink
+            : colors.active;
     return Semantics(
       button: true,
       enabled: onPressed != null,
@@ -608,8 +616,10 @@ class CreatorLink extends StatelessWidget {
                   label,
                   style: KubusFamilyType.of(context).control.copyWith(
                         color: color,
-                        decoration: TextDecoration.underline,
-                        decorationColor: color,
+                        decoration: enabled
+                            ? TextDecoration.underline
+                            : TextDecoration.none,
+                        decorationColor: enabled ? color : null,
                       ),
                 ),
               ),

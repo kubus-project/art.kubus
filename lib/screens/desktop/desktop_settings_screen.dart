@@ -6,7 +6,9 @@ import '../settings_screen.dart';
 class DesktopSettingsScreen extends StatelessWidget
     with DesktopPageHead
     implements KubusIslandAware {
-  const DesktopSettingsScreen({super.key, this.embeddedInShell = false});
+  const DesktopSettingsScreen(
+      {super.key, this.embeddedInShell = false, this.initialPage});
+  final String? initialPage;
   final bool embeddedInShell;
 
   /// The page clears the rail with its own columns, so the shell hosts it
@@ -15,6 +17,8 @@ class DesktopSettingsScreen extends StatelessWidget
   bool get ownsDesktopBack => true;
 
   @override
-  Widget build(BuildContext context) =>
-      SettingsScreen(desktop: true, embeddedInShell: embeddedInShell);
+  Widget build(BuildContext context) => SettingsScreen(
+      desktop: true,
+      embeddedInShell: embeddedInShell,
+      initialPage: initialPage);
 }

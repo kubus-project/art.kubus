@@ -130,10 +130,28 @@ void main() {
             contains(
                 '_requestComposer(intent:CommunityComposeIntent.$intent,open:$opener'));
       }
-      expect(controls, contains('_requestCreateGroup('));
       expect(controls, isNot(contains('_showComposeDialog=true')));
       expect(controls, isNot(contains('_openComposeDialog()')));
       expect(controls, isNot(contains('_openArtDropComposer()')));
+    });
+
+    test('New group in the rail goes through the gate', () {
+      final rail = memberBody(read(desktopBoard), 'Widget _rail(')
+          .replaceAll(RegExp(r'\s+'), '');
+      expect(rail,
+          contains('l.desktopCommunityNewGroup,()=>_requestCreateGroup()'));
+
+      // The form is opened from the gated helper only, after its refusal.
+      expect(RegExp(r'CommunityGroupCreation\.open\(').allMatches(parts),
+          hasLength(1));
+      expect(parts, isNot(contains('CommunityGroupForm(')));
+      final gate =
+          memberBody(read(desktopFeedP2), 'Future<void> _requestCreateGroup()');
+      expect(gate, contains('ensureAuthenticated('));
+      expect(gate,
+          contains('if (!allowed || !mounted || !fence.isCurrent) return;'));
+      expect(gate.indexOf('if (!allowed'),
+          lessThan(gate.indexOf('CommunityGroupCreation.open(')));
     });
 
     test('the inline composer expands only through the gate', () {

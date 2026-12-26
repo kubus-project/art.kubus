@@ -14,6 +14,7 @@ import '../../widgets/kubus_snackbar.dart';
 import '../../services/backend_api_service.dart';
 import 'email_verification_success_screen.dart';
 import '../../services/telemetry/telemetry_service.dart';
+import 'two_factor_challenge_screen.dart';
 
 class VerifyEmailScreen extends StatefulWidget {
   const VerifyEmailScreen({
@@ -91,31 +92,56 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       _checkFailed = false;
       _inlineError = null;
     });
+    final sessionEpoch = BackendApiService().authSessionEpoch;
     try {
       // A link opened on a cold start must know who is signed in already.
-      // Read first: loading it opens a new session epoch.
+      // A cold read may supply the identity. A competing login ends this link flow.
       await BackendApiService().loadAuthToken();
-      final sessionEpoch = BackendApiService().authSessionEpoch;
-      // A credential that names nobody cannot be shown to be this account's.
-      final unknownSession = BackendApiService().isSessionUnnamed;
-      final response = await BackendApiService().verifyEmail(token: token);
-      // Another account's link confirms that account and switches nothing.
-      if (unknownSession ||
-          BackendApiService().isResponseForAnotherAccount(response)) {
-        unawaited(TelemetryService().trackEmailVerified());
-        if (mounted) _showOtherAccount(response);
+      if (!mounted || sessionEpoch != BackendApiService().authSessionEpoch) {
         return;
       }
-      await BackendApiService().syncSecureAccountStatusFromResponse(
-        response,
-        sessionEpoch: sessionEpoch,
-      );
+      // A credential that names nobody cannot be shown to be this account's.
+      final unknownSession = BackendApiService().isSessionUnnamed;
+      if (!mounted) return;
+      // Null: the address is confirmed, but the second step was left, so
+      // there is no session.
+      final response = await signInThroughSecondStep(
+          context, () => BackendApiService().verifyEmail(token: token));
+      if (!mounted || sessionEpoch != BackendApiService().authSessionEpoch) {
+        return;
+      }
+      if (response != null) {
+        // Another account's link confirms that account and switches nothing.
+        if (unknownSession ||
+            BackendApiService().isResponseForAnotherAccount(response)) {
+          unawaited(TelemetryService().trackEmailVerified());
+          if (mounted) _showOtherAccount(response);
+          return;
+        }
+      }
+      if (!mounted || sessionEpoch != BackendApiService().authSessionEpoch) {
+        return;
+      }
       // Verification is an auth-continuation event: the backend returns a fresh
       // session token for the same user. Persist it before showing the success
       // screen so a link opened in a clean browser/tab can return to a
       // logged-in app instance instead of falling back to /sign-in.
-      final sessionEstablished = await BackendApiService()
-          .persistAuthTokensFromResponse(response, sessionEpoch: sessionEpoch);
+      final api = BackendApiService();
+      final committed = response == null
+          ? sessionEpoch
+          : await api.persistAuthTokensFromResponseCommitted(response,
+              sessionEpoch: sessionEpoch);
+      if (!mounted || committed != api.authSessionEpoch) return;
+      // After the credential: the details are kept under its account.
+      if (response != null) {
+        await api.syncSecureAccountStatusFromResponse(response,
+            sessionEpoch: committed);
+        if (!mounted || committed != api.authSessionEpoch) return;
+      }
+      // Only the link's own answer can say that it signed somebody in.
+      final data = response?['data'];
+      final sessionEstablished =
+          data is Map && (data['token'] ?? '').toString().trim().isNotEmpty;
       unawaited(TelemetryService().trackEmailVerified());
       if (!mounted) return;
       setState(() => _verified = true);
@@ -126,21 +152,28 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
             email: _emailController.text.trim().isEmpty
                 ? widget.email
                 : _emailController.text.trim(),
-            autoContinue: true,
+            autoContinue: sessionEstablished,
             sessionEstablished: sessionEstablished,
+            signInUnfinished: !sessionEstablished,
           ),
           settings: const RouteSettings(name: '/verify-email/success'),
         ),
       );
     } catch (e) {
+      if (!mounted || sessionEpoch != BackendApiService().authSessionEpoch) {
+        return;
+      }
       // Only the server's refusal of the token says anything about the link.
       final refused = e is BackendApiRequestException &&
           (e.statusCode == 400 || e.statusCode == 410);
-      if (refused && await _alreadyVerified()) {
-        if (mounted) _showVerified();
+      final verified = refused && await _alreadyVerified();
+      if (!mounted || sessionEpoch != BackendApiService().authSessionEpoch) {
         return;
       }
-      if (!mounted) return;
+      if (verified) {
+        _showVerified();
+        return;
+      }
       setState(() {
         if (refused) {
           _linkDead = true;
