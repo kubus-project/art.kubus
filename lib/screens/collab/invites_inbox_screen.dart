@@ -14,6 +14,7 @@ import '../../utils/profile_handle.dart';
 import '../art/collection_detail_screen.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_personal_page.dart';
+import '../../widgets/common/kubus_empty_state.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../desktop/desktop_shell_scope.dart';
@@ -107,7 +108,11 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
         failure(compact: false)
       else if (invites.isEmpty)
         // Pull-to-refresh remains available on the empty state.
-        HomeMessage(l10n.collabEmptyTitle)
+        KubusEmptyState(
+          message: l10n.collabEmptyTitle,
+          actionLabel: l10n.collabEmptyAction,
+          onAction: () => openCommunityDiscovery(context),
+        )
       else
         for (final (i, invite) in invites.indexed) ...[
           if (i > 0) const SizedBox(height: KubusSpace.s34),
@@ -127,6 +132,16 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
       embedded: widget.embedded,
       onRefresh: _refresh,
       children: children,
+      desktopContent: invites.isEmpty && !provider.isLoading && !hasError
+          ? KubusEmptyState(
+              message: l10n.collabEmptyTitle,
+              actionLabel: l10n.collabEmptyAction,
+              onAction: () => openCommunityDiscovery(context),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
     );
   }
 

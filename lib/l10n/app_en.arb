@@ -2424,6 +2424,7 @@
   "savedItemsPostLabel": "posts",
   "savedItemsArtistLabel": "artists",
   "savedItemsInstitutionLabel": "institutions",
+  "savedItemsFilterPlaces": "Places",
   "savedItemsGroupLabel": "groups",
   "savedItemsMarkerLabel": "markers",
   "savedItemsLoadMoreButton": "Load more",
@@ -6316,7 +6317,7 @@
   "profilePerformanceFollowersFollowingTitle": "Followers / following",
   "profilePerformancePublicStreetArtAddedTitle": "Public art documented",
   "profileMenuSavedItemsTitle": "Saved items",
-  "savedItemsSummarySubtitleEmpty": "Save artworks, institutions and other items to find them here later.",
+  "savedItemsSummarySubtitleEmpty": "Nothing saved yet.",
   "savedKiwiLine": "Kiwi is keeping the place warm.",
   "savedItemsEmptyLibraryTitle": "Nothing saved yet",
   "savedItemsLibraryNotion": "Your library",
@@ -7147,6 +7148,7 @@
   "analyticsBlockedDisabledTitle": "Analytics disabled",
   "analyticsBlockedDisabledDescription": "Enable analytics in Settings to view charts and insights.",
   "analyticsBlockedOpenSettings": "Open Settings",
+  "analyticsProfileDisabledMessage": "Your figures are switched off. Switch them on to see how often your work is opened.",
   "analyticsBlockedUnavailableTitle": "Analytics unavailable",
   "analyticsBlockedUnavailableDescription": "Analytics are not available in this app build.",
   "analyticsBlockedAdminRequiredTitle": "Admin analytics",
@@ -8032,7 +8034,8 @@
   "collabAcceptFailedToast": "Couldn't accept the invitation. Try again.",
   "collabDeclineFailedToast": "Couldn't decline the invitation. Try again.",
   "collabCannotOpenItemToast": "This invitation doesn't point to an item that can be opened here.",
-  "collabEmptyTitle": "No invitations right now.",
+  "collabEmptyTitle": "No invitations right now. When somebody wants to work with you, it will stand here.",
+  "collabEmptyAction": "Invite somebody",
   "collabInviteSemantic": "Invitation to {entity} as {role}, from {name}",
   "@collabInviteSemantic": {
     "placeholders": {
@@ -10198,6 +10201,7 @@
     "description": "Settings page."
   },
   "viewHistoryHeading": "History",
+  "searchRecentHeading": "You looked at these",
   "viewHistoryEmptyBody": "Artworks you open on this device appear here.",
   "viewHistoryElapsed": "Viewed {elapsed}",
   "@viewHistoryElapsed": {

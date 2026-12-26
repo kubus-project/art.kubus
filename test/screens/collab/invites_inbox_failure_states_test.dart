@@ -6,6 +6,7 @@ import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:art_kubus/services/collab_api.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -189,6 +190,8 @@ void main() {
       final l10n = _l10n(tester);
       expect(provider.invitesError, isNull);
       expect(find.text(l10n.collabEmptyTitle), findsOneWidget);
+      expect(find.byType(KubusEmptyState), findsOneWidget);
+      expect(find.text(l10n.collabEmptyAction), findsOneWidget);
       expect(find.text(l10n.stateNetworkTitle), findsNothing);
     });
 

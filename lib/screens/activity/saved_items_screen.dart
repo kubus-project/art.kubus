@@ -31,6 +31,8 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/artwork_cover_fallback.dart';
 import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/artwork_wall.dart';
+import '../../widgets/common/kubus_empty_state.dart';
 import '../../widgets/common/kubus_personal_page.dart';
 import '../../widgets/common/kubus_pressable.dart';
 import '../../widgets/common/programme_cover_fallback.dart';
@@ -87,6 +89,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
   int _accountGeneration = 0;
   bool _showAnimalsReady = false;
   bool _kiwiBlinked = false;
+  int _desktopFilter = 0;
 
   @override
   void initState() {
@@ -377,6 +380,19 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             _startFailed ||
             (totalCount > 0 && _readFailed(savedProvider)));
     final lastSaved = savedProvider.mostRecentSave;
+    final desktopContent = _buildDesktopContent(
+      context: context,
+      l10n: l10n,
+      savedProvider: savedProvider,
+      artworkProvider: artworkProvider,
+      eventsProvider: eventsProvider,
+      collectionsProvider: collectionsProvider,
+      exhibitionsProvider: exhibitionsProvider,
+      institutionProvider: institutionProvider,
+      totalCount: totalCount,
+      reading: reading,
+      failed: failed,
+    );
 
     _SavedItemsSection section(
             SavedItemType type, String title, int count, Widget child) =>
@@ -401,29 +417,13 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       place: KubusPlace.saved,
       embedded: widget.embedded,
       onRefresh: _refresh,
+      desktopContent: desktopContent,
       children: [
         // One sentence and one action instead of nine empty sections.
         if (reading)
           const KubusSearchLoading()
         else if (totalCount == 0 && !failed)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_showAnimalsReady && SettingsService.showAnimals.value) ...[
-                _SavedKiwi(
-                  line: l10n.savedKiwiLine,
-                  reducedMotion: MediaQuery.of(context).disableAnimations,
-                  blinks: !_kiwiBlinked,
-                  onBlinked: () => _kiwiBlinked = true,
-                ),
-                const SizedBox(height: KubusSpace.s34),
-              ],
-              HomeMessage(l10n.savedItemsSummarySubtitleEmpty,
-                  action: HomeLink(l10n.homeIntroExploreMapAction,
-                      () => openMapDiscovery(context),
-                      ink: true)),
-            ],
-          )
+          _savedEmptyState(context, l10n, desktop: false)
         else if (totalCount > 0)
           _SavedLibraryHeader(
             count: totalCount,
@@ -559,7 +559,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
                 ? _missingLine(l10n, record)
                 : null,
             onTap: () => openArtwork(context, record.id, source: 'saved_items'),
-            onRemove: () => _confirmRemoveSavedItem(record: record),
+            onRemove: () => _removeSavedItem(record: record),
           ),
       ],
       footer: _buildLoadMoreButton(
@@ -570,6 +570,331 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         totalKnown: records.length,
       ),
     );
+  }
+
+  Widget _savedEmptyState(
+    BuildContext context,
+    AppLocalizations l10n, {
+    required bool desktop,
+  }) {
+    final showKiwi = Localizations.localeOf(context).languageCode == 'en' &&
+        _showAnimalsReady &&
+        SettingsService.showAnimals.value;
+    final message = showKiwi
+        ? '${l10n.savedItemsSummarySubtitleEmpty} ${l10n.savedKiwiLine}'
+        : l10n.savedItemsSummarySubtitleEmpty;
+    return KubusEmptyState(
+      message: message,
+      actionLabel: l10n.homeIntroExploreMapAction,
+      onAction: () => openMapDiscovery(context),
+      decoration: showKiwi
+          ? _SavedKiwi(
+              width: desktop ? 224 : 112,
+              height: desktop ? 288 : 144,
+              reducedMotion: MediaQuery.of(context).disableAnimations,
+              blinks: !_kiwiBlinked,
+              onBlinked: () => _kiwiBlinked = true,
+            )
+          : null,
+    );
+  }
+
+  Widget _buildDesktopContent({
+    required BuildContext context,
+    required AppLocalizations l10n,
+    required SavedItemsProvider savedProvider,
+    required ArtworkProvider artworkProvider,
+    required EventsProvider eventsProvider,
+    required CollectionsProvider collectionsProvider,
+    required ExhibitionsProvider exhibitionsProvider,
+    required InstitutionProvider institutionProvider,
+    required int totalCount,
+    required bool reading,
+    required bool failed,
+  }) {
+    if (reading) return const KubusSearchLoading();
+    if (totalCount == 0 && !failed) {
+      return _savedEmptyState(context, l10n, desktop: true);
+    }
+    if (totalCount == 0 && failed) {
+      return HomeMessage(l10n.commonDidNotLoad, retry: _retry);
+    }
+
+    const categories = <List<SavedItemType>>[
+      SavedItemType.values,
+      [SavedItemType.artwork],
+      [
+        SavedItemType.artist,
+        SavedItemType.institution,
+        SavedItemType.group,
+        SavedItemType.marker,
+      ],
+      [SavedItemType.event],
+      [SavedItemType.exhibition],
+    ];
+    final all = savedProvider.getSavedItems();
+    final categoryTypes = categories[_desktopFilter];
+    final items = _desktopFilter == 0
+        ? all
+        : all.where((record) => categoryTypes.contains(record.type)).toList();
+    final counts = [
+      all.length,
+      savedProvider.savedArtworksCount,
+      savedProvider.savedArtistsCount +
+          savedProvider.savedInstitutionsCount +
+          savedProvider.savedGroupsCount +
+          savedProvider.savedMarkersCount,
+      savedProvider.savedEventsCount,
+      savedProvider.savedExhibitionsCount,
+    ];
+    final names = [
+      l10n.mapFilterAll,
+      l10n.homeRailArtworksTitle,
+      l10n.savedItemsFilterPlaces,
+      l10n.homeRailEventsTitle,
+      l10n.homeRailExhibitionsTitle,
+    ];
+    final choices = HomeChoices(
+      [for (var i = 0; i < names.length; i++) '${names[i]} ${counts[i]}'],
+      _desktopFilter,
+      (index) => setState(() => _desktopFilter = index),
+      fillRow: true,
+      choiceKeyPrefix: 'saved-filter',
+    );
+    final clear = Tooltip(
+      message: l10n.savedItemsClearAllTooltip,
+      child: HomeLink(
+        l10n.savedItemsClearAllDialogAction,
+        _showClearAllDialog,
+        destructive: true,
+      ),
+    );
+    final types = _desktopFilter == 0 ? SavedItemType.values : categoryTypes;
+
+    return LayoutBuilder(builder: (context, constraints) {
+      final large = MediaQuery.textScalerOf(context).scale(15) > 19;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (constraints.maxWidth >= 700 && !large)
+            Row(children: [Expanded(child: choices), clear])
+          else ...[
+            choices,
+            Align(alignment: AlignmentDirectional.centerEnd, child: clear),
+          ],
+          if (failed) ...[
+            const SizedBox(height: KubusSpace.s21),
+            HomeMessage(l10n.commonDidNotLoad, retry: _retry),
+          ],
+          const SizedBox(height: KubusSpace.s55),
+          if (items.isEmpty)
+            Text(
+              l10n.savedItemsEmptySectionTitle(names[_desktopFilter]),
+              style: KubusFamilyType.of(context).rowTitle,
+            )
+          else
+            ArtworkWall(
+              maxColumns: 3,
+              step: KubusSpace.s34,
+              tileRatio: 4 / 5,
+              items: [
+                for (final record in items)
+                  _desktopWallItem(
+                    context,
+                    l10n,
+                    record,
+                    artworkProvider,
+                    eventsProvider,
+                    collectionsProvider,
+                    exhibitionsProvider,
+                    institutionProvider,
+                  ),
+              ],
+            ),
+          for (final type in types)
+            if (savedProvider.hasMore(type)) ...[
+              const SizedBox(height: KubusSpace.s21),
+              _LoadMore(
+                label: '${l10n.savedItemsLoadMoreButton} ${_heading(l10n, type)}',
+                onPressed: savedProvider.isRefreshInFlight
+                    ? null
+                    : () => _loadMore(
+                          savedProvider,
+                          type,
+                          totalVisible:
+                              savedProvider.getSavedItems(type: type).length,
+                          totalKnown:
+                              savedProvider.getSavedItems(type: type).length,
+                        ),
+              ),
+            ],
+        ],
+      );
+    });
+  }
+
+  ArtworkWallItem _desktopWallItem(
+    BuildContext context,
+    AppLocalizations l10n,
+    SavedItemRecord record,
+    ArtworkProvider artworkProvider,
+    EventsProvider eventsProvider,
+    CollectionsProvider collectionsProvider,
+    ExhibitionsProvider exhibitionsProvider,
+    InstitutionProvider institutionProvider,
+  ) {
+    var title = _keptTitle(l10n, record);
+    var fact = record.subtitle?.trim() ?? '';
+    String? imageUrl = record.imageUrl;
+    ProgrammeCoverKind? programme;
+    var artworkImage = false;
+    switch (record.type) {
+      case SavedItemType.artwork:
+        final artwork = artworkProvider.getArtworkById(record.id);
+        if (artwork == null) fact = _missingLine(l10n, record) ?? fact;
+        if ((artwork?.title ?? '').trim().isNotEmpty) {
+          title = artwork!.title.trim();
+        }
+        if ((artwork?.artist ?? '').trim().isNotEmpty) {
+          fact = artwork!.artist.trim();
+        }
+        imageUrl = artwork == null
+            ? record.imageUrl
+            : ArtworkMediaResolver.resolveCover(artwork: artwork);
+        artworkImage = true;
+        break;
+      case SavedItemType.event:
+        final event = eventsProvider.eventById(record.id);
+        if (event == null) fact = _missingLine(l10n, record) ?? fact;
+        if ((event?.title ?? '').trim().isNotEmpty) title = event!.title.trim();
+        imageUrl =
+            MediaUrlResolver.resolveDisplayUrl(event?.coverUrl) ?? imageUrl;
+        programme = ProgrammeCoverKind.event;
+        if ((event?.locationName ?? '').trim().isNotEmpty) {
+          fact = event!.locationName!.trim();
+        }
+        break;
+      case SavedItemType.collection:
+        final collection = collectionsProvider.getCollectionById(record.id);
+        if (collection == null) fact = _missingLine(l10n, record) ?? fact;
+        if ((collection?.name ?? '').trim().isNotEmpty) {
+          title = collection!.name.trim();
+        }
+        imageUrl =
+            MediaUrlResolver.resolveDisplayUrl(collection?.thumbnailUrl) ??
+                imageUrl;
+        if (collection != null) {
+          fact = l10n.userProfileArtworksCountLabel(collection.artworkCount);
+        }
+        break;
+      case SavedItemType.exhibition:
+        final exhibition = exhibitionsProvider.exhibitionById(record.id);
+        if (exhibition == null) fact = _missingLine(l10n, record) ?? fact;
+        if ((exhibition?.title ?? '').trim().isNotEmpty) {
+          title = exhibition!.title.trim();
+        }
+        imageUrl =
+            MediaUrlResolver.resolveDisplayUrl(exhibition?.coverUrl) ??
+                imageUrl;
+        programme = ProgrammeCoverKind.exhibition;
+        if ((exhibition?.locationName ?? '').trim().isNotEmpty) {
+          fact = exhibition!.locationName!.trim();
+        }
+        break;
+      case SavedItemType.institution:
+        final institution = institutionProvider.getInstitutionById(record.id);
+        if (institution == null) fact = _missingLine(l10n, record) ?? fact;
+        if ((institution?.name ?? '').trim().isNotEmpty) {
+          title = institution!.name.trim();
+        }
+        imageUrl = MediaUrlResolver.resolveDisplayUrl(
+              institution?.logoUrl,
+            ) ??
+            imageUrl;
+        break;
+      case SavedItemType.communityPost:
+      case SavedItemType.artist:
+      case SavedItemType.group:
+      case SavedItemType.marker:
+        break;
+    }
+    if (fact.isEmpty) fact = record.authorName?.trim() ?? '';
+    if (fact.isEmpty) fact = _formatDay(l10n, record.savedAt);
+    return ArtworkWallItem(
+      id: '${record.type.name}:${record.id}',
+      title: title,
+      imageUrl: imageUrl,
+      aspectRatio: 4 / 5,
+      contentBuilder: (context, _) => _SavedDesktopTile(
+        title: title,
+        kind: _heading(l10n, record.type),
+        fact: fact,
+        imageUrl: imageUrl,
+        artwork: artworkImage,
+        programme: programme,
+        recordId: record.id,
+        glyph: _savedGlyph(record.type),
+        onOpen: () => _openDesktopSavedRecord(record),
+        onRemove: () => _removeSavedItem(record),
+        removeLabel: l10n.commonRemove,
+      ),
+    );
+  }
+
+  KubusGlyph _savedGlyph(SavedItemType type) => switch (type) {
+        SavedItemType.artwork => KubusGlyph.artwork,
+        SavedItemType.communityPost => KubusGlyph.community,
+        SavedItemType.event => KubusGlyph.event,
+        SavedItemType.collection => KubusGlyph.folder,
+        SavedItemType.exhibition => KubusGlyph.exhibition,
+        SavedItemType.artist => KubusGlyph.profile,
+        SavedItemType.institution => KubusGlyph.institution,
+        SavedItemType.group => KubusGlyph.community,
+        SavedItemType.marker => KubusGlyph.map,
+      };
+
+  void _openDesktopSavedRecord(SavedItemRecord record) {
+    switch (record.type) {
+      case SavedItemType.artwork:
+        openArtwork(context, record.id, source: 'saved_items');
+        break;
+      case SavedItemType.event:
+        unawaited(CreatorShellNavigation.openEventDetailWorkspace(
+          context,
+          eventId: record.id,
+          initialEvent: context.read<EventsProvider>().eventById(record.id),
+        ));
+        break;
+      case SavedItemType.collection:
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => CollectionDetailScreen(collectionId: record.id),
+        ));
+        break;
+      case SavedItemType.exhibition:
+        unawaited(CreatorShellNavigation.openExhibitionDetailWorkspace(
+          context,
+          exhibitionId: record.id,
+          initialExhibition:
+              context.read<ExhibitionsProvider>().exhibitionById(record.id),
+        ));
+        break;
+      case SavedItemType.communityPost:
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => PostDetailScreen(postId: record.id),
+        ));
+        break;
+      case SavedItemType.institution:
+        _openInstitutionRecord(
+          record,
+          _keptTitle(AppLocalizations.of(context)!, record),
+        );
+        break;
+      case SavedItemType.artist:
+      case SavedItemType.group:
+      case SavedItemType.marker:
+        _openSnapshotRecord(record);
+        break;
+    }
   }
 
   Widget _buildEventSection({
@@ -611,7 +936,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
                 ),
               );
             },
-            onRemove: () => _confirmRemoveSavedItem(record: record),
+            onRemove: () => _removeSavedItem(record: record),
           ),
       ],
       footer: _buildLoadMoreButton(
@@ -661,7 +986,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
                 ),
               );
             },
-            onRemove: () => _confirmRemoveSavedItem(record: record),
+            onRemove: () => _removeSavedItem(record: record),
           ),
       ],
       footer: _buildLoadMoreButton(
@@ -713,7 +1038,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
                 ),
               );
             },
-            onRemove: () => _confirmRemoveSavedItem(record: record),
+            onRemove: () => _removeSavedItem(record: record),
           ),
       ],
       footer: _buildLoadMoreButton(
@@ -757,7 +1082,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
                 ),
               );
             },
-            onRemove: () => _confirmRemoveSavedItem(record: record),
+            onRemove: () => _removeSavedItem(record: record),
           ),
       ],
       footer: _buildLoadMoreButton(
@@ -796,7 +1121,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             record: record,
             typeLabel: _heading(l10n, type),
             onTap: () => _openSnapshotRecord(record),
-            onRemove: () => _confirmRemoveSavedItem(record: record),
+            onRemove: () => _removeSavedItem(record: record),
           ),
       ],
       footer: _buildLoadMoreButton(
@@ -879,7 +1204,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       imageUrl: imageUrl,
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: () => _openInstitutionRecord(record, title),
-      onRemove: () => _confirmRemoveSavedItem(record: record),
+      onRemove: () => _removeSavedItem(record: record),
     );
   }
 
@@ -967,51 +1292,14 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     );
   }
 
-  Future<void> _confirmRemoveSavedItem({
-    required SavedItemRecord record,
-  }) async {
-    final l10n = AppLocalizations.of(context)!;
-    final savedProvider = context.read<SavedItemsProvider>();
-
-    await showKubusDialog<void>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(
-          l10n.savedItemsRemoveDialogTitle,
-          style: KubusTypography.inter(fontWeight: FontWeight.w700),
-        ),
-        content: Text(
-          l10n.savedItemsRemoveDialogMessage,
-          style: KubusTypography.inter(),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.commonCancel),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.of(dialogContext).pop();
-              await _removeRecord(savedProvider, record);
-            },
-            child: Text(
-              l10n.savedItemsRemoveDialogAction,
-              style: KubusTypography.inter(
-                color: KubusColorRoles.of(context).destructive,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Future<void> _removeSavedItem({required SavedItemRecord record}) =>
+      _removeRecord(context.read<SavedItemsProvider>(), record);
 
   Future<void> _removeRecord(
     SavedItemsProvider savedProvider,
     SavedItemRecord record,
   ) async {
+    final account = AccountIdentity.accountKey;
     try {
       var removed = true;
       if (record.type == SavedItemType.institution) {
@@ -1024,10 +1312,17 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       if (!removed) return;
 
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
-          content: Text(AppLocalizations.of(context)!.savedItemsRemovedToast),
-          duration: const Duration(seconds: 2),
+          content: Text(l10n.savedItemsRemovedToast),
+          duration: const Duration(seconds: 4),
+          action: SnackBarAction(
+            label: l10n.commonUndo,
+            onPressed: () => unawaited(
+              _restoreRemovedItem(savedProvider, record, account),
+            ),
+          ),
         ),
       );
     } catch (_) {
@@ -1037,6 +1332,26 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
           content: Text(AppLocalizations.of(context)!.commonActionFailedToast),
           duration: const Duration(seconds: 2),
         ),
+      );
+    }
+  }
+
+  Future<void> _restoreRemovedItem(
+    SavedItemsProvider savedProvider,
+    SavedItemRecord record,
+    String account,
+  ) async {
+    if (!mounted || account != AccountIdentity.accountKey) return;
+    try {
+      await savedProvider.saveItem(record);
+    } catch (_) {
+      if (!mounted || account != AccountIdentity.accountKey) return;
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.commonActionFailedToast),
+          duration: const Duration(seconds: 2),
+        ),
+        tone: KubusSnackBarTone.error,
       );
     }
   }
@@ -1783,13 +2098,14 @@ class _MediaThumbnail extends StatelessWidget {
 
 class _SavedKiwi extends StatefulWidget {
   const _SavedKiwi({
-    required this.line,
+    required this.width,
+    required this.height,
     required this.reducedMotion,
     required this.blinks,
     required this.onBlinked,
   });
 
-  final String line;
+  final double width, height;
   final bool reducedMotion;
   final bool blinks;
   final VoidCallback onBlinked;
@@ -1837,32 +2153,116 @@ class _SavedKiwiState extends State<_SavedKiwi> {
 
   @override
   Widget build(BuildContext context) => Align(
-        alignment: AlignmentDirectional.centerEnd,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ExcludeSemantics(
-              child: Image.asset(
-                _eyesClosed
-                    ? 'assets/gang/kiwi-blink.png'
-                    : 'assets/gang/kiwi-sit.png',
-                // 28 x 36 drawn squares, each exactly 5 px.
-                width: 140,
-                height: 180,
-                filterQuality: FilterQuality.none,
-                gaplessPlayback: true,
-              ),
-            ),
-            if (widget.line.isNotEmpty) ...[
-              const SizedBox(height: KubusSpace.s8),
-              Text(
-                widget.line,
-                textAlign: TextAlign.end,
-                style: KubusFamilyType.of(context).small,
-              ),
-            ],
-          ],
+        alignment: Alignment.bottomCenter,
+        child: ExcludeSemantics(
+          child: Image.asset(
+            _eyesClosed
+                ? 'assets/gang/kiwi-blink.png'
+                : 'assets/gang/kiwi-sit.png',
+            width: widget.width,
+            height: widget.height,
+            filterQuality: FilterQuality.none,
+            gaplessPlayback: true,
+          ),
         ),
       );
+}
+
+/// A desktop wall item keeps its artwork, kind, fact and bookmark together.
+class _SavedDesktopTile extends StatelessWidget {
+  const _SavedDesktopTile({
+    required this.title,
+    required this.kind,
+    required this.fact,
+    required this.imageUrl,
+    required this.artwork,
+    required this.programme,
+    required this.recordId,
+    required this.glyph,
+    required this.onOpen,
+    required this.onRemove,
+    required this.removeLabel,
+  });
+
+  final String title, kind, fact, recordId, removeLabel;
+  final String? imageUrl;
+  final bool artwork;
+  final ProgrammeCoverKind? programme;
+  final KubusGlyph glyph;
+  final VoidCallback onOpen, onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    final spoken =
+        [title, kind, fact].where((part) => part.isNotEmpty).join(', ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AspectRatio(
+          aspectRatio: 4 / 5,
+          child: HomePhoto(
+            imageUrl,
+            programme: programme,
+            recordId: recordId,
+            artwork: artwork,
+            glyph: glyph,
+          ),
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: KubusPressable(
+                label: spoken,
+                onPressed: onOpen,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: type.rowTitle,
+                    ),
+                    const SizedBox(height: KubusSpace.s8),
+                    Row(
+                      children: [
+                        ColoredBox(
+                          color: colors.offset,
+                          child: SizedBox.square(
+                            dimension: 16,
+                            child: Center(child: KubusIcon(glyph, size: 12)),
+                          ),
+                        ),
+                        const SizedBox(width: KubusSpace.s8),
+                        Text(kind, style: type.smallStrong),
+                        const SizedBox(width: KubusSpace.s8),
+                        Expanded(
+                          child: Text(
+                            fact,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: type.small,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            IconButton(
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+              tooltip: removeLabel,
+              onPressed: onRemove,
+              icon: KubusIcon(KubusGlyph.save, color: colors.active),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }

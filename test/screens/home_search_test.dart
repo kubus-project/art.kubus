@@ -1,12 +1,16 @@
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result_list.dart';
 import 'package:art_kubus/widgets/home/home_search.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
 
 class _SearchApi implements BackendApiService {
   int requests = 0;
@@ -95,6 +99,55 @@ class _Ranked extends _SearchApi {
 }
 
 void main() {
+  testWidgets('empty search shows no history heading without a history source',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      home: Scaffold(
+        body: HomeSearch(
+          service: HomeSearchService(api: _SearchApi()),
+          select: (_) {},
+          close: () {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(tester.element(find.byType(TextField)))!;
+    expect(find.text(l10n.searchRecentHeading), findsNothing);
+    expect(find.text(l10n.mapSearchMinCharsHint), findsNothing);
+  });
+
+  testWidgets('empty search previews local viewing history before typing',
+      (tester) async {
+    final provider = _LocalHistory();
+    String? opened;
+    addTearDown(provider.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ArtworkProvider>.value(
+        value: provider,
+        child: MaterialApp(
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: HomeSearch(
+              service: HomeSearchService(api: _SearchApi()),
+              select: (result) => opened = result.id,
+              close: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(TextField)))!;
+    expect(find.text(l10n.searchRecentHeading), findsOneWidget);
+    expect(find.text('A work seen on this device'), findsOneWidget);
+    await tester.tap(find.text('A work seen on this device'));
+    expect(opened, 'local-history-work');
+  });
+
   Future<AppLocalizations> searched(WidgetTester tester, _SearchApi api,
       {void Function(String?)? select}) async {
     await tester.pumpWidget(MaterialApp(
@@ -219,4 +272,36 @@ void main() {
       });
     }
   }
+}
+
+class _LocalHistory extends ArtworkProvider {
+  static final Artwork _work = Artwork(
+    id: 'local-history-work',
+    title: 'A work seen on this device',
+    artist: 'Ana',
+    description: '',
+    position: LatLng(0, 0),
+    rewards: 0,
+    createdAt: DateTime.utc(2025),
+  );
+
+  @override
+  bool get historyLoaded => true;
+
+  @override
+  bool get historyUnreadable => false;
+
+  @override
+  List<ViewHistoryEntry> get viewHistoryEntries => [
+        ViewHistoryEntry(
+          artworkId: 'local-history-work',
+          viewedAt: DateTime.utc(2025),
+        ),
+      ];
+
+  @override
+  Artwork? getArtworkById(String id) => id == _work.id ? _work : null;
+
+  @override
+  Future<void> ensureHistoryLoaded() async {}
 }
