@@ -18,6 +18,7 @@ class KubusPressable extends StatefulWidget {
     this.sideTooltip = false,
     this.focusNode,
     this.selected,
+    this.checked,
     this.onHold,
     this.holdHint,
     this.hint,
@@ -41,6 +42,9 @@ class KubusPressable extends StatefulWidget {
 
   /// Whether this is the chosen one of a set. Null when it is not in a set.
   final bool? selected;
+
+  /// Whether this control is checked, for a row that turns something on/off.
+  final bool? checked;
 
   /// What holding it, or a right click, does. Never the only way to do it.
   final VoidCallback? onHold;
@@ -301,6 +305,7 @@ class _KubusPressableState extends State<KubusPressable> {
         button: true,
         enabled: enabled,
         selected: widget.selected,
+        checked: widget.checked,
         label: widget.label,
         hint: widget.hint,
         onTap: widget.onPressed,

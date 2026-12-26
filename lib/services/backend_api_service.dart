@@ -13201,6 +13201,7 @@ class BackendApiService
   /// GET /api/search/trending
   Future<List<Map<String, dynamic>>> getTrendingSearches({
     int limit = 10,
+    bool throwOnFailure = false,
   }) async {
     try {
       final queryParams = <String, String>{'limit': limit.toString()};
@@ -13219,9 +13220,13 @@ class BackendApiService
         final trending = jsonData['trending'] as List<dynamic>;
         return trending.map((e) => e as Map<String, dynamic>).toList();
       } else {
+        if (throwOnFailure) {
+          throw StateError('Trending searches did not load.');
+        }
         return [];
       }
     } catch (e) {
+      if (throwOnFailure) rethrow;
       AppConfig.debugPrint('BackendApiService.getTrendingSearches failed: $e');
       return [];
     }

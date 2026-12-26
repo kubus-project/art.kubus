@@ -1485,8 +1485,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     if (ShellRoutes.shouldWrapInitialUri(uri)) {
       // A notification click that cold-loads Updates or a conversation opens
       // it once initialization is done (and, for a guest, behind sign-in).
-      ShellRoutes.scheduleColdNotificationRoute(
-          uri, _dispatchColdNotificationRoute);
+      ShellRoutes.scheduleColdShellRoute(uri, _dispatchColdShellRoute);
       return <Route<dynamic>>[
         MaterialPageRoute(
           builder: (_) => AppInitializer(
@@ -1587,7 +1586,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
 
   /// The shell was pushed a moment ago and has not built yet: on a desktop
   /// width, wait for it so the destination opens inside the shell.
-  void _dispatchColdNotificationRoute(ResolvedDestination destination) {
+  void _dispatchColdShellRoute(ResolvedDestination destination) {
     DesktopShellRegistry.instance.runWhenRegistered(
       () => _dispatchNotificationRoute(destination),
       expectsShell: () {
@@ -1651,6 +1650,11 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       sourceScreen: 'notification_direct_message',
     );
     if (!allowed || !context.mounted || !navigator.mounted) return;
+    final shellContext = DesktopShellRegistry.instance.context;
+    if (shellContext != null) {
+      await ActivityNavigation.openDestination(shellContext, destination);
+      return;
+    }
     await navigator.push(_buildAppRoute(
         RouteSettings(name: '/messages', arguments: arguments),
         resolved: destination));

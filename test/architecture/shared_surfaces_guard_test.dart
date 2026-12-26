@@ -177,7 +177,7 @@ void main() {
         'text or mark of a failed or invalid state'
       ),
       'lib/widgets/wallet_custody_status_panel.dart': (
-        3,
+        1,
         'state of a wallet that needs recovery'
       ),
       'lib/widgets/community/community_composer_character_counter.dart': (

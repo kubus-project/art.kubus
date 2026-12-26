@@ -225,7 +225,8 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
                 textInputAction: TextInputAction.done,
                 labelTrailing: TextButton.icon(
                   onPressed: () => _showTagSearch(hub),
-                  icon: const KubusIcon(KubusGlyph.search, size: 20),
+                  icon: KubusIcon(KubusGlyph.search,
+                      size: 20, color: KubusFamilyColors.of(context).active),
                   label: Text(
                     l10n.commonSearch,
                     style: KubusFamilyType.of(context)
@@ -270,7 +271,8 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
                 textInputAction: TextInputAction.done,
                 labelTrailing: TextButton.icon(
                   onPressed: () => _showMentionPicker(hub),
-                  icon: const KubusIcon(KubusGlyph.search, size: 20),
+                  icon: KubusIcon(KubusGlyph.search,
+                      size: 20, color: KubusFamilyColors.of(context).active),
                   label: Text(
                     l10n.commonSearch,
                     style: KubusFamilyType.of(context)

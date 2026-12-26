@@ -103,6 +103,14 @@ class KubusGlassAppBarBackdrop extends StatelessWidget {
   }
 }
 
+/// The one shade behind a dialog, a sheet and a window drawn by a page itself.
+Color kubusBarrierColor(BuildContext context) {
+  final ink = KubusFamilyColors.light.ink;
+  return Theme.of(context).brightness == Brightness.dark
+      ? Color.lerp(Colors.black, ink, .5)!.withValues(alpha: .72)
+      : ink.withValues(alpha: .45);
+}
+
 Future<T?> showKubusDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -121,18 +129,13 @@ Future<T?> showKubusDialog<T>({
   bool closesWithAccount = false,
 }) {
   final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-  final ink = KubusFamilyColors.light.ink;
-  final dark = Theme.of(context).brightness == Brightness.dark;
 
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
     barrierLabel: barrierLabel ??
         MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: barrierColor ??
-        (dark
-            ? Color.lerp(Colors.black, ink, .5)!.withValues(alpha: .72)
-            : ink.withValues(alpha: .45)),
+    barrierColor: barrierColor ?? kubusBarrierColor(context),
     useRootNavigator: useRootNavigator,
     routeSettings: routeSettings,
     transitionDuration: still ? Duration.zero : transitionDuration,

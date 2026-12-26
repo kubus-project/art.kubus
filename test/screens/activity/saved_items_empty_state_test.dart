@@ -72,6 +72,33 @@ void main() {
     }
   });
 
+  testWidgets(
+      'an empty cache stays loading while account restoration is pending',
+      (tester) async {
+    final provider = _PendingEmptySaved();
+    await pumpProductSurface(
+      tester,
+      child: const SavedItemsScreen(),
+      size: const Size(390, 800),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
+      ],
+    );
+
+    expect(find.byType(HomeMessage), findsNothing);
+    expect(
+      find.text(
+          'Save artworks, institutions and other items to find them here later.'),
+      findsNothing,
+    );
+
+    provider.completeRead();
+    await tester.pump();
+
+    expect(find.byType(HomeMessage), findsOneWidget);
+    provider.dispose();
+  });
+
   testWidgets('saved-item load more stays disabled during refresh',
       (tester) async {
     final provider = _ManyPostsSaved();
@@ -151,6 +178,21 @@ class _OneArtworkSaved extends SavedItemsProvider {
 
   @override
   int get totalSavedCount => 1;
+}
+
+class _PendingEmptySaved extends SavedItemsProvider {
+  bool _pendingRead = true;
+
+  @override
+  bool get isInitialized => true;
+
+  @override
+  bool get isInitializationInFlight => _pendingRead;
+
+  void completeRead() {
+    _pendingRead = false;
+    notifyListeners();
+  }
 }
 
 class _ManyPostsSaved extends SavedItemsProvider {

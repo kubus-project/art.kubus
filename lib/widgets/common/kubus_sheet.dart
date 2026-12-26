@@ -3,7 +3,36 @@ import 'package:flutter/material.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../glass_components.dart';
+import 'kubus_icon.dart';
 import 'kubus_whole_words.dart';
+
+/// Frees what the opener of a sheet holds, such as a text controller, once the
+/// sheet has slid away. The future of [showKubusSheet] ends when the route is
+/// popped, while its fields are still on screen.
+class KubusDisposedWithSheet extends StatefulWidget {
+  const KubusDisposedWithSheet({
+    super.key,
+    required this.onDispose,
+    required this.child,
+  });
+
+  final VoidCallback onDispose;
+  final Widget child;
+
+  @override
+  State<KubusDisposedWithSheet> createState() => _KubusDisposedWithSheetState();
+}
+
+class _KubusDisposedWithSheetState extends State<KubusDisposedWithSheet> {
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
 
 /// Opens a sheet in the family look: from the foot of a phone, and as the
 /// centred 532 px panel on a wider window.
@@ -15,6 +44,7 @@ Future<T?> showKubusSheet<T>({
   required WidgetBuilder builder,
   required String title,
   Widget? titleContent,
+  bool showCloseButton = true,
   bool isDismissible = true,
   bool useRootNavigator = false,
   RouteSettings? routeSettings,
@@ -43,12 +73,13 @@ Future<T?> showKubusSheet<T>({
                     ),
               ),
             ),
-            IconButton(
-              tooltip:
-                  MaterialLocalizations.of(dialogContext).closeButtonTooltip,
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              icon: const Icon(Icons.close),
-            ),
+            if (showCloseButton)
+              IconButton(
+                tooltip:
+                    MaterialLocalizations.of(dialogContext).closeButtonTooltip,
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                icon: const KubusIcon(KubusGlyph.close),
+              ),
           ],
         ),
         content: builder(dialogContext),
@@ -64,10 +95,7 @@ Future<T?> showKubusSheet<T>({
     useRootNavigator: useRootNavigator,
     routeSettings: routeSettings,
     backgroundColor: Colors.transparent,
-    barrierColor: Theme.of(context).brightness == Brightness.dark
-        ? Color.lerp(Colors.black, KubusFamilyColors.light.ink, .5)!
-            .withValues(alpha: .72)
-        : KubusFamilyColors.light.ink.withValues(alpha: .45),
+    barrierColor: kubusBarrierColor(context),
     shape: const RoundedRectangleBorder(),
     builder: (sheetContext) => BackdropGlassSheet(
       closesWithAccount: closesWithAccount,

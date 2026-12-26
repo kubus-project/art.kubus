@@ -216,149 +216,291 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
   Future<void> _showTagSearch(CommunityHubProvider hub) async {
     final fence = CommunitySessionFence(hub);
     final controller = TextEditingController();
-    List<String> results = <String>[];
-    bool isLoading = false;
-    String? errorMessage;
+    final backend = _backendApi;
+    List<Map<String, dynamic>> results = <Map<String, dynamic>>[];
+    List<Map<String, dynamic>> suggestions = <Map<String, dynamic>>[];
+    var isLoading = false;
+    var suggestionsRequested = false;
+    var showSuggestions = true;
+    var searchFailed = false;
+    var requestGeneration = 0;
+    final selected = await showKubusSheet<String>(
+      context: context,
+      title: AppLocalizations.of(context)!.communitySearchSheetHintTags,
+      builder: (sheetContext) => KubusDisposedWithSheet(
+        onDispose: controller.dispose,
+        child: StatefulBuilder(
+          builder: (context, setSheetState) {
+            final l10n = AppLocalizations.of(context)!;
+            final type = KubusFamilyType.of(context);
 
-    String? selected;
-    try {
-      selected = await showKubusDialog<String>(
-        context: context,
-        builder: (dialogContext) {
-          final l10n = AppLocalizations.of(dialogContext)!;
-          return StatefulBuilder(
-            builder: (context, setDialogState) {
-              Future<void> search() async {
-                final query = controller.text.trim();
-                if (query.isEmpty) return;
-                setDialogState(() {
-                  isLoading = true;
-                  errorMessage = null;
-                  results = <String>[];
+            bool requestIsCurrent(int generation) =>
+                context.mounted &&
+                sheetContext.mounted &&
+                kubusRouteIsOpen(sheetContext) &&
+                fence.isCurrent &&
+                generation == requestGeneration;
+
+            Future<void> loadSuggestions() async {
+              final generation = ++requestGeneration;
+              setSheetState(() {
+                isLoading = true;
+                searchFailed = false;
+                showSuggestions = true;
+              });
+              try {
+                final trending = await backend.getTrendingSearches(
+                  limit: 15,
+                  throwOnFailure: true,
+                );
+                if (!requestIsCurrent(generation)) return;
+                setSheetState(() {
+                  suggestions = trending
+                      .map((item) {
+                        final count = item['count'] ??
+                            item['search_count'] ??
+                            item['post_count'] ??
+                            item['frequency'];
+                        return <String, dynamic>{
+                          'tag': item['term'] ??
+                              item['tag'] ??
+                              item['query'] ??
+                              '',
+                          if (count != null) 'count': count,
+                        };
+                      })
+                      .where((item) => item['tag'].toString().isNotEmpty)
+                      .toList();
+                  suggestionsRequested = true;
+                  isLoading = false;
                 });
-                try {
-                  final response = await _backendApi.search(
-                    query: query,
-                    type: 'tags',
-                    limit: 12,
+              } catch (error) {
+                if (kDebugMode) {
+                  debugPrint(
+                    'DesktopCommunity: tag suggestions failed: $error',
                   );
-                  if (!context.mounted) return;
-                  final root = response['results'] ?? response['data'];
-                  final dynamic entries = root is Map
-                      ? root['tags'] ?? root['results'] ?? root['items']
-                      : root;
-                  final found = <String>[];
-                  if (entries is List) {
-                    for (final entry in entries) {
-                      final raw = entry is String
-                          ? entry
-                          : entry is Map
-                              ? entry['tag'] ?? entry['name'] ?? entry['value']
-                              : null;
-                      final value = raw?.toString().trim() ?? '';
-                      if (value.isNotEmpty && !found.contains(value)) {
-                        found.add(value);
-                      }
-                    }
-                  }
-                  setDialogState(() {
-                    results = found;
-                    isLoading = false;
-                    errorMessage = response['success'] == false
-                        ? l10n.desktopCommunitySearchFailedTryAgain
-                        : null;
-                  });
-                } catch (_) {
-                  if (!context.mounted) return;
-                  setDialogState(() {
-                    isLoading = false;
-                    results = <String>[];
-                    errorMessage = l10n.desktopCommunitySearchFailedTryAgain;
-                  });
                 }
+                if (!requestIsCurrent(generation)) return;
+                setSheetState(() {
+                  suggestionsRequested = true;
+                  searchFailed = true;
+                  isLoading = false;
+                });
+              }
+            }
+
+            Future<void> search(String value) async {
+              final query = value.trim();
+              if (query.isEmpty) {
+                ++requestGeneration;
+                setSheetState(() {
+                  results = <Map<String, dynamic>>[];
+                  searchFailed = false;
+                  showSuggestions = true;
+                  isLoading = false;
+                });
+                if (suggestions.isEmpty) {
+                  await loadSuggestions();
+                }
+                return;
               }
 
-              return KubusAlertDialog(
-                title: Text(l10n.communityPopularTagsTitle),
-                content: SizedBox(
-                  width: 420,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextField(
-                        controller: controller,
-                        autofocus: true,
-                        style: KubusFamilyType.of(context).body,
-                        decoration: InputDecoration(
-                          hintText: l10n.desktopCommunityAddTagDialogHint,
-                        ),
-                        onChanged: (_) => setDialogState(() {}),
-                        onSubmitted: (_) => unawaited(search()),
-                      ),
-                      if (isLoading)
-                        Padding(
-                          padding: const EdgeInsets.only(top: KubusSpace.s13),
-                          child: InlineLoading.square(
-                            size: 32,
-                            tileSize: 5,
-                            color: KubusFamilyColors.of(context).active,
-                          ),
-                        ),
-                      if (errorMessage != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: KubusSpace.s13),
-                          child: Text(
-                            errorMessage!,
-                            style: KubusFamilyType.of(context).body,
-                          ),
-                        ),
-                      if (!isLoading &&
-                          errorMessage == null &&
-                          results.isEmpty &&
-                          controller.text.trim().isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: KubusSpace.s13),
-                          child: Text(
-                            l10n.desktopCommunitySearchNoResults,
-                            style: KubusFamilyType.of(context).body,
-                          ),
-                        ),
-                      for (final tag in results)
-                        TextButton(
-                          onPressed: () => Navigator.pop(context, tag),
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(44, 44),
-                            alignment: AlignmentDirectional.centerStart,
-                          ),
-                          child: Text(
-                            '#$tag',
-                            style: KubusFamilyType.of(context).body,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text(l10n.commonCancel),
-                  ),
-                  TextButton(
-                    onPressed: controller.text.trim().isEmpty
-                        ? null
-                        : () => Navigator.pop(context, controller.text.trim()),
-                    child: Text(l10n.commonAdd),
-                  ),
-                ],
+              final generation = ++requestGeneration;
+              setSheetState(() {
+                isLoading = true;
+                searchFailed = false;
+                showSuggestions = false;
+              });
+              try {
+                final response = await backend.search(
+                  query: query,
+                  type: 'tags',
+                  limit: 12,
+                );
+                if (!requestIsCurrent(generation)) return;
+                final rows = communitySearchRows(response, 'tags');
+                final unavailable = response['success'] != true ||
+                    (rows.isEmpty &&
+                        communitySearchKindDegraded(response, 'tags'));
+                setSheetState(() {
+                  results = rows
+                      .map((row) => <String, dynamic>{
+                            ...row,
+                            'tag':
+                                row['tag'] ?? row['name'] ?? row['value'] ?? '',
+                          })
+                      .where(
+                        (row) => row['tag'].toString().trim().isNotEmpty,
+                      )
+                      .toList();
+                  searchFailed = unavailable;
+                  isLoading = false;
+                });
+              } catch (error) {
+                if (kDebugMode) {
+                  debugPrint('DesktopCommunity: tag search failed: $error');
+                }
+                if (!requestIsCurrent(generation)) return;
+                setSheetState(() {
+                  results = <Map<String, dynamic>>[];
+                  searchFailed = true;
+                  isLoading = false;
+                });
+              }
+            }
+
+            if (!suggestionsRequested && !isLoading) {
+              suggestionsRequested = true;
+              Future<void>.microtask(() => loadSuggestions());
+            }
+
+            void choose(String tag) {
+              if (!fence.isCurrent || !kubusRouteIsOpen(sheetContext)) return;
+              Navigator.of(sheetContext).pop(tag);
+            }
+
+            Widget tagRow(Map<String, dynamic> result) {
+              final tag = (result['tag'] ?? '').toString().trim();
+              final rawCount = result['count'] ?? result['search_count'];
+              final count = rawCount is num
+                  ? rawCount
+                  : rawCount == null
+                      ? null
+                      : num.tryParse(rawCount.toString());
+              return CommunitySearchRow(
+                title: KubusFamilyBrandText('#$tag', style: type.rowTitle),
+                subtitle: count != null && count > 0
+                    ? l10n.communitySearchTagUses(count)
+                    : null,
+                onTap: () => choose(tag),
               );
-            },
-          );
-        },
-      );
-    } finally {
-      controller.dispose();
-    }
+            }
+
+            final query = controller.text.trim();
+            final cleanTag = query.replaceFirst(RegExp(r'^#'), '').trim();
+            final hasCustomResult = cleanTag.isNotEmpty &&
+                results.any(
+                  (result) =>
+                      result['tag']
+                          .toString()
+                          .replaceFirst(RegExp(r'^#'), '')
+                          .toLowerCase() ==
+                      cleanTag.toLowerCase(),
+                );
+            final Widget state = isLoading
+                ? const InlineLoading.square(size: 24, tileSize: 4)
+                : searchFailed
+                    ? KubusProblemLine(
+                        l10n.commonDidNotLoad,
+                        retryLabel: l10n.commonRetry,
+                        onRetry: () => unawaited(
+                          query.isEmpty ? loadSuggestions() : search(query),
+                        ),
+                      )
+                    : showSuggestions && suggestions.isNotEmpty
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.communityPopularTagsTitle,
+                                style: type.small.copyWith(
+                                  color: KubusFamilyColors.of(context).ink,
+                                ),
+                              ),
+                              const SizedBox(height: KubusSpace.s8),
+                              for (final suggestion in suggestions)
+                                tagRow(suggestion),
+                            ],
+                          )
+                        : query.isNotEmpty
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (results.isEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: KubusSpace.s8,
+                                      ),
+                                      child: Text(
+                                        l10n.communitySearchEmptyNoResults,
+                                        style: type.small.copyWith(
+                                          color:
+                                              KubusFamilyColors.of(context).ink,
+                                        ),
+                                      ),
+                                    ),
+                                  if (!hasCustomResult)
+                                    CommunitySearchRow(
+                                      title: KubusFamilyBrandText(
+                                        '#$cleanTag',
+                                        style: type.rowTitle,
+                                      ),
+                                      subtitle: l10n.communitySearchAddNewTag,
+                                      onTap: () => choose(cleanTag),
+                                    ),
+                                  for (final result in results) tagRow(result),
+                                ],
+                              )
+                            : Text(
+                                l10n.communitySearchEmptyStartTyping,
+                                style: type.small.copyWith(
+                                  color: KubusFamilyColors.of(context).ink,
+                                ),
+                              );
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  style: type.body,
+                  decoration: InputDecoration(
+                    hintText: l10n.communitySearchSheetHintTags,
+                    prefixIcon: const Padding(
+                      padding:
+                          EdgeInsetsDirectional.only(start: KubusSpace.s13),
+                      child: KubusIcon(KubusGlyph.search, size: 20),
+                    ),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 44,
+                    ),
+                    suffixIcon: controller.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: l10n.commonClear,
+                            onPressed: () {
+                              controller.clear();
+                              ++requestGeneration;
+                              setSheetState(() {
+                                results = <Map<String, dynamic>>[];
+                                searchFailed = false;
+                                showSuggestions = true;
+                                isLoading = false;
+                              });
+                              if (suggestions.isEmpty) {
+                                unawaited(loadSuggestions());
+                              }
+                            },
+                            icon: const KubusIcon(KubusGlyph.close, size: 18),
+                          ),
+                    border: const OutlineInputBorder(
+                      borderRadius: BorderRadius.zero,
+                    ),
+                  ),
+                  onChanged: (value) => unawaited(search(value)),
+                  onSubmitted: (value) => unawaited(search(value)),
+                ),
+                const SizedBox(height: KubusSpace.s13),
+                state,
+              ],
+            );
+          },
+        ),
+      ),
+    );
     if (!mounted || !fence.isCurrent || selected == null || selected.isEmpty) {
       return;
     }

@@ -475,7 +475,6 @@ extension _Composition on _ArtworkDetailState {
       required ArtworkProvider provider,
       required Widget? closeBy}) {
     final l = AppLocalizations.of(context)!;
-    final type = KubusFamilyType.of(context);
     final scale =
         columns ? (RecordColumns.maybeOf(context)?.end ?? 40) / 40 : 1.0;
     final reading = columns ? 480 * scale : double.infinity;
@@ -526,15 +525,18 @@ extension _Composition on _ArtworkDetailState {
                 label: l.workCollaborators,
                 selected: _expandedTeam,
                 onPressed: () => _update(() => _expandedTeam = !_expandedTeam),
-                child: Row(children: [
-                  Expanded(
-                      child: Text(l.workCollaborators, style: type.rowTitle)),
-                  SizedBox.square(
-                      dimension: 48,
-                      child: Center(
-                          child: KubusIcon(KubusGlyph.chevron,
-                              quarterTurns: _expandedTeam ? 2 : 0)))
-                ])),
+                child: HomeHeading.panel(
+                  l.workCollaborators,
+                  trailing: SizedBox.square(
+                    dimension: 48,
+                    child: Center(
+                      child: KubusIcon(
+                        KubusGlyph.chevron,
+                        quarterTurns: _expandedTeam ? 2 : 0,
+                      ),
+                    ),
+                  ),
+                )),
             if (_expandedTeam)
               CollaborationPanel(
                   key: ValueKey<Object?>((widget.artworkId, _session)),

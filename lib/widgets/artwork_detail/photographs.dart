@@ -208,21 +208,15 @@ class _Photos {
         group && [for (var i = 1; i < count; i++) i].every(repeats);
     final gap = desktop ? 21.0 : 13.0;
     return _stack([
-      Row(
-          key: const Key('work-gallery'),
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-                child: Semantics(
-                    headingLevel: 2,
-                    child: Text(l.galleryTitle,
-                        key: const Key('work-gallery-title'),
-                        style: type.section))),
-            const SizedBox(width: 8),
-            Flexible(
-                child: Text(l.workPhotoCount(count - 1),
-                    key: const Key('work-gallery-total'), style: type.small))
-          ]),
+      HomeHeading.panel(
+        l.galleryTitle,
+        key: const Key('work-gallery'),
+        trailing: Text(
+          l.workPhotoCount(count - 1),
+          key: const Key('work-gallery-total'),
+          style: type.small,
+        ),
+      ),
       const SizedBox(height: 13),
       LayoutBuilder(builder: (context, box) {
         final columns = MediaQuery.textScalerOf(context).scale(17) > 22 ? 2 : 3;

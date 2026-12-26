@@ -4,6 +4,7 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/app_animations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_offset_block.dart';
 import '../glass_components.dart';
 import '../kubus_button.dart';
 
@@ -18,13 +19,13 @@ Future<bool> confirmCommunityComposerLeave(BuildContext context) async {
       actions: [
         KubusButton(
           onPressed: () => Navigator.of(context).pop(false),
-          label: l10n.commonCancel,
+          label: l10n.creatorKeepEditing,
           variant: KubusButtonVariant.quiet,
         ),
         const SizedBox(width: KubusSpacing.sm),
         KubusButton(
           onPressed: () => Navigator.of(context).pop(true),
-          label: l10n.commonContinue,
+          label: l10n.artworkCreatorDiscard,
         ),
       ],
     ),
@@ -123,12 +124,6 @@ class CommunityComposerSurface extends StatelessWidget {
     this.maxHeight,
     this.bodyPadding = const EdgeInsets.fromLTRB(24, 0, 24, 0),
     this.footerPadding = const EdgeInsets.fromLTRB(24, 0, 24, 24),
-    this.backgroundColor,
-    this.borderRadius = const BorderRadius.all(
-      Radius.circular(KubusRadius.xl),
-    ),
-    this.border,
-    this.boxShadow,
     this.bodyScrolls = true,
   });
 
@@ -140,24 +135,12 @@ class CommunityComposerSurface extends StatelessWidget {
   final double? maxHeight;
   final EdgeInsetsGeometry bodyPadding;
   final EdgeInsetsGeometry footerPadding;
-  final Color? backgroundColor;
-  final BorderRadiusGeometry borderRadius;
-  final BoxBorder? border;
-  final List<BoxShadow>? boxShadow;
   final bool bodyScrolls;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final decoration = BoxDecoration(
-      color: backgroundColor ?? scheme.surface,
-      borderRadius: borderRadius,
-      border: border,
-      boxShadow: boxShadow,
-    );
-
     final bodyContent = bodyScrolls
-        ? Expanded(
+        ? Flexible(
             child: SingleChildScrollView(
               padding: bodyPadding,
               child: body,
@@ -168,23 +151,25 @@ class CommunityComposerSurface extends StatelessWidget {
             child: body,
           );
 
+    // As tall as what it holds; past [maxHeight] the body scrolls.
     return Container(
       width: width,
       constraints:
           maxHeight == null ? null : BoxConstraints(maxHeight: maxHeight!),
-      decoration: decoration,
-      child: Column(
-        mainAxisSize: bodyScrolls ? MainAxisSize.max : MainAxisSize.min,
-        children: [
-          if (showHandle) const CommunityComposerHandle(),
-          header,
-          bodyContent,
-          if (footer != null)
-            Padding(
-              padding: footerPadding,
-              child: footer!,
-            ),
-        ],
+      child: KubusOffsetBlock(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showHandle) const CommunityComposerHandle(),
+            header,
+            bodyContent,
+            if (footer != null)
+              Padding(
+                padding: footerPadding,
+                child: footer!,
+              ),
+          ],
+        ),
       ),
     );
   }

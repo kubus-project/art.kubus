@@ -201,6 +201,16 @@ void main() {
     expect(find.text('Add a description.'), findsOneWidget);
   });
 
+  testWidgets(
+      'the cover drawing fills the portrait field with Add a photo below',
+      (tester) async {
+    await open(tester);
+    final cover = tester.getRect(find.byKey(const Key('creator_cover')));
+    expect(cover.width, greaterThan(300));
+    expect(cover.width / cover.height, closeTo(4 / 5, 0.01));
+    expect(find.text('Add a photo'), findsOneWidget);
+  });
+
   Future<void> toPublish(
       WidgetTester tester, ArtworkDraftsProvider drafts, String id) async {
     await tester.enterText(field(0), 'Field');

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/page_address.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/profile_provider.dart';
 import '../providers/support_center_provider.dart';
@@ -51,7 +52,13 @@ class SupportCenterScreen extends StatefulWidget implements KubusIslandAware {
   State<SupportCenterScreen> createState() => _SupportCenterScreenState();
 }
 
-class _SupportCenterScreenState extends State<SupportCenterScreen> {
+class _SupportCenterScreenState extends State<SupportCenterScreen>
+    with KubusPageAddress<SupportCenterScreen> {
+  @override
+  String get pageAddress => _section == SupportSection.faq
+      ? '/support'
+      : '/support?section=${_section.name}';
+
   final _formKey = GlobalKey<FormState>();
   final _subject = SupportInput('subject');
   final _message = SupportInput('message');
@@ -280,6 +287,7 @@ class _SupportCenterScreenState extends State<SupportCenterScreen> {
       _invalid = const <SupportInput>[];
       _replyFormError = null;
     });
+    pageAddressChanged();
     if (section == SupportSection.requests) _support.loadTickets();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;

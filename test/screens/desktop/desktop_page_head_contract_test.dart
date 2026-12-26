@@ -83,6 +83,8 @@ import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dar
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/screens/home_updates_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_profile_edit_screen.dart';
+import 'package:art_kubus/widgets/profile/profile_cover_field.dart';
+import 'package:art_kubus/widgets/profile/profile_edit_form_body.dart';
 import 'package:art_kubus/screens/spatial/prepared_scan_screen.dart';
 import 'package:art_kubus/screens/support_center_screen.dart';
 import 'package:art_kubus/screens/art/artwork_edit_screen.dart';
@@ -2212,6 +2214,8 @@ void main() {
     final sample = _case('edit');
     await _openInRealShell(tester, sample.page, signedIn: true);
     try {
+      expect(find.byType(ProfileCoverField), findsOneWidget);
+      expect(find.byType(ProfileEditCoverPreview), findsOneWidget);
       // The fields stand below the fold of the cover.
       await tester.scrollUntilVisible(find.byType(EditableText).first, 200,
           scrollable: find

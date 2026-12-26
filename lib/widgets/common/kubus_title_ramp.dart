@@ -73,22 +73,27 @@ class KubusTitleRamp {
   /// How far the word climbs or falls.
   double get drop => slope * end;
 
-  /// Accents reach above the letters: three rows on a capital, one on a small
-  /// letter.
+  /// Accents reach above the letters: three rows on most capitals, two under a
+  /// flat mark or a ring, one on a small letter.
   double get _accent {
     if (word.contains(_capitalAccents)) return 3 * _row * _scale;
+    if (word.contains(_lowerAccents)) return 2 * _row * _scale;
     if (word.contains(_smallAccents)) return _row * _scale;
     return 0;
   }
 
   double get _tail => word.contains(_descenders) ? _descender * _scale : 0;
 
-  static final RegExp _descenders = RegExp('[gjpqyQ,;]');
+  static final RegExp _descenders =
+      RegExp('[gjpqyQ,;ØøÇçýÿĄąĘęġĢģĮįĶķĻļŅņŞşŢţŲųȘșȚț]');
 
   /// Whether [letter] reaches below the line of the others.
   static bool hasDescender(String letter) => _descenders.hasMatch(letter);
-  static final RegExp _capitalAccents = RegExp('[ČŠŽĆÄÖÜÀÈÉÌÒÙ]');
-  static final RegExp _smallAccents = RegExp('[čšžćäöüàèéìòù]');
+  static final RegExp _capitalAccents =
+      RegExp('[ÀÁÂÃÄÅÈÉÊÌÍÎÑÒÓÔÕÖÙÚÛÜÝĂĆČĎĚŃŇŐŘŚŠŤŮŰŹŽ]');
+  static final RegExp _lowerAccents = RegExp('[ËÏåĀĊĒĖĠĪŪůŸŻ]');
+  static final RegExp _smallAccents =
+      RegExp('[Øàáâãäèéêìíîñòóôõöùúûüýăćčěģīńňőřśšűźž]');
 
   /// How far an accent would stand above the line's top. The title moves down
   /// by this much.

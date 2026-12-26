@@ -23,11 +23,14 @@ import '../../utils/artwork_authorship.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/media_url_resolver.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../providers/profile_provider.dart';
 import '../../utils/wallet_utils.dart';
 import '../desktop/desktop_shell.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/common/kubus_check_square.dart';
+import '../../widgets/common/kubus_icon.dart';
 
 class CollectionSettingsScreen extends StatefulWidget {
   final int collectionIndex;
@@ -342,53 +345,50 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                     final checked = selectedIds.contains(art.id);
                     final imageUrl =
                         MediaUrlResolver.resolveDisplayUrl(art.imageUrl);
-                    return CheckboxListTile(
+                    final artist = art.recordedArtist ??
+                        AppLocalizations.of(context)!.commonUnknownArtist;
+                    final colors = KubusFamilyColors.of(context);
+                    return KubusCheckRow(
+                      label: '${art.title}, $artist',
                       value: checked,
-                      onChanged: (v) {
+                      onChanged: (value) {
                         setLocalState(() {
-                          if (v == true) {
+                          if (value) {
                             selectedIds.add(art.id);
                           } else {
                             selectedIds.remove(art.id);
                           }
                         });
                       },
-                      title: KubusFamilyBrandText(art.title),
-                      subtitle: Text(
-                        art.recordedArtist ??
-                            AppLocalizations.of(context)!.commonUnknownArtist,
-                        maxLines: 1,
+                      title: KubusFamilyBrandText(
+                        art.title,
+                        style: KubusFamilyType.of(context).rowTitle,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      secondary: ClipRRect(
-                        borderRadius: BorderRadius.circular(KubusRadius.sm),
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest,
-                          child: imageUrl == null
-                              ? Icon(Icons.image_outlined,
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurface
-                                      .withValues(alpha: 0.5))
-                              : Image.network(
-                                  imageUrl,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => Icon(
-                                    Icons.broken_image_outlined,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurface
-                                        .withValues(alpha: 0.5),
+                      subtitle: Text(artist),
+                      leading: ColoredBox(
+                        color: colors.offset,
+                        child: imageUrl == null
+                            ? Center(
+                                child: KubusIcon(
+                                  KubusGlyph.artwork,
+                                  size: 24,
+                                  color: colors.secondary,
+                                ),
+                              )
+                            : Image.network(
+                                imageUrl,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Center(
+                                  child: KubusIcon(
+                                    KubusGlyph.artwork,
+                                    size: 24,
+                                    color: colors.secondary,
                                   ),
                                 ),
-                        ),
+                              ),
                       ),
-                      controlAffinity: ListTileControlAffinity.leading,
-                      contentPadding: EdgeInsets.zero,
                     );
                   },
                 ),

@@ -714,7 +714,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
 
   Widget _cover(ArtworkDraftsProvider drafts, ArtworkDraftState draft) {
     final l10n = AppLocalizations.of(context)!;
-    final colors = KubusFamilyColors.of(context);
     final busy = draft.isSubmitting;
     final bytes = draft.coverBytes;
     final pick = busy ? null : () => unawaited(_pickCover(drafts));
@@ -723,98 +722,67 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     final drawing = (kind < 0 ? 0 : kind % 3) + 1;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width =
-            constraints.maxWidth < 360 ? constraints.maxWidth * 0.42 : 167.0;
-        // At large text the links cannot stand beside the picture without
-        // breaking words, so they stand under it.
-        final beside =
-            constraints.maxWidth - width - KubusSpace.s21 - 2 * KubusSpace.s13;
-        final stacked = beside < MediaQuery.textScalerOf(context).scale(120);
         final picture = Semantics(
           button: true,
           image: bytes != null,
           label: bytes == null
-              ? l10n.artworkCreatorCover
+              ? l10n.introProfileAddPhoto
               : l10n.artworkCreatorChangeCover,
           child: InkWell(
             key: const Key('creator_cover'),
             onTap: pick,
-            child: Container(
-              width: width,
-              height: width * 208 / 167,
-              color: colors.photo,
-              // The same drawing a work without a photograph wears.
-              child: bytes == null
-                  ? SvgPicture.asset(
-                      'assets/programme_covers/artwork-$drawing-gallery-'
-                      '${Theme.of(context).brightness == Brightness.dark ? 'dark' : 'light'}.svg',
-                      excludeFromSemantics: true,
-                      fit: BoxFit.cover,
-                    )
-                  : Image.memory(bytes, fit: BoxFit.cover),
+            child: AspectRatio(
+              aspectRatio: 4 / 5,
+              child: ClipRect(
+                child: bytes == null
+                    ? SvgPicture.asset(
+                        'assets/programme_covers/artwork-$drawing-gallery-'
+                        '${Theme.of(context).brightness == Brightness.dark ? 'dark' : 'light'}.svg',
+                        excludeFromSemantics: true,
+                        fit: BoxFit.cover,
+                      )
+                    : Image.memory(bytes, fit: BoxFit.cover),
+              ),
             ),
           ),
         );
-        final links = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            CreatorLink(
-              label: l10n.artworkCreatorCover,
-              semanticLabel:
-                  bytes == null ? null : l10n.artworkCreatorChangeCover,
-              icon: KubusGlyph.camera,
-              onPressed: pick,
-            ),
-            CreatorLink(
-              label: l10n.artworkCreatorMorePhotos,
-              icon: KubusGlyph.add,
-              onPressed: busy ? null : () => unawaited(_pickGallery(drafts)),
-            ),
-            if (bytes != null)
-              CreatorLink(
-                label: l10n.commonRemove,
-                icon: KubusGlyph.trash,
-                onPressed:
-                    busy ? null : () => drafts.clearCover(widget.draftId),
-              ),
-          ],
-        );
-        return Stack(
-          children: [
-            Positioned.fill(
-              top: KubusSpace.s21,
-              child: ColoredBox(color: colors.panel),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                KubusSpace.s13,
-                0,
-                KubusSpace.s13,
-                KubusSpace.s13,
-              ),
-              child: stacked
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        picture,
-                        const SizedBox(height: KubusSpace.s13),
-                        links,
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        picture,
-                        const SizedBox(width: KubusSpace.s21),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: KubusSpace.s21),
-                            child: links,
-                          ),
-                        ),
-                      ],
+        return SizedBox(
+          width: constraints.maxWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              picture,
+              const SizedBox(height: KubusSpace.s13),
+              Wrap(
+                spacing: KubusSpace.s21,
+                runSpacing: KubusSpace.s8,
+                children: [
+                  CreatorLink(
+                    label: bytes == null
+                        ? l10n.introProfileAddPhoto
+                        : l10n.artworkCreatorChangeCover,
+                    semanticLabel:
+                        bytes == null ? null : l10n.artworkCreatorChangeCover,
+                    icon: KubusGlyph.camera,
+                    onPressed: pick,
+                  ),
+                  CreatorLink(
+                    label: l10n.artworkCreatorMorePhotos,
+                    icon: KubusGlyph.add,
+                    onPressed:
+                        busy ? null : () => unawaited(_pickGallery(drafts)),
+                  ),
+                  if (bytes != null)
+                    CreatorLink(
+                      label: l10n.commonRemove,
+                      icon: KubusGlyph.trash,
+                      onPressed:
+                          busy ? null : () => drafts.clearCover(widget.draftId),
                     ),
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         );
       },
     );

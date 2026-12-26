@@ -96,6 +96,7 @@ class ProfileEditFormBody extends StatelessWidget {
     required this.hasCover,
     required this.onPickCover,
     required this.isUploadingCover,
+    this.showCoverFieldWhenEmpty = false,
     required this.avatarBuilder,
     required this.hasAvatar,
     required this.onPickAvatar,
@@ -114,6 +115,7 @@ class ProfileEditFormBody extends StatelessWidget {
   final bool hasCover;
   final VoidCallback onPickCover;
   final bool isUploadingCover;
+  final bool showCoverFieldWhenEmpty;
 
   /// The avatar at the given diameter (the draft's picture, or the drawing
   /// the profile shows without one).
@@ -143,6 +145,7 @@ class ProfileEditFormBody extends StatelessWidget {
         help: l10n.profileEditCoverImageRecommendedSize('1920x1080px'),
         hasValue: hasCover,
         preview: coverPreview,
+        showPreview: showCoverFieldWhenEmpty,
         buttonKey: const Key('profile_edit_upload_cover'),
         onPick: onPickCover,
         isBusy: isUploadingCover,
@@ -448,6 +451,7 @@ class _MediaRow extends StatelessWidget {
     required this.buttonKey,
     required this.onPick,
     required this.isBusy,
+    this.showPreview = false,
     this.leading,
   });
 
@@ -459,6 +463,7 @@ class _MediaRow extends StatelessWidget {
   final Key buttonKey;
   final VoidCallback onPick;
   final bool isBusy;
+  final bool showPreview;
 
   @override
   Widget build(BuildContext context) {
@@ -501,7 +506,7 @@ class _MediaRow extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (hasValue) ...[
+          if (hasValue || showPreview) ...[
             preview,
             const SizedBox(height: KubusSpace.s13),
           ],
@@ -601,10 +606,12 @@ class ProfileEditCoverPreview extends StatefulWidget {
     super.key,
     required this.image,
     required this.isBusy,
+    this.emptyField,
   });
 
   final ImageProvider? image;
   final bool isBusy;
+  final Widget? emptyField;
 
   @override
   State<ProfileEditCoverPreview> createState() =>
@@ -671,7 +678,7 @@ class _ProfileEditCoverPreviewState extends State<ProfileEditCoverPreview> {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: colors.ground,
-              border: widget.image == null
+              border: widget.image == null && widget.emptyField == null
                   ? KubusBorders.outline(colors.ink)
                   : null,
             ),
@@ -685,7 +692,9 @@ class _ProfileEditCoverPreviewState extends State<ProfileEditCoverPreview> {
                     errorBuilder: (_, __, ___) => ColoredBox(
                       color: colors.ground,
                     ),
-                  ),
+                  )
+                else if (widget.emptyField != null)
+                  widget.emptyField!,
                 if (widget.isBusy)
                   ColoredBox(
                     color: colors.ground.withValues(alpha: 0.6),
