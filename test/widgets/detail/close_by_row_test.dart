@@ -1,13 +1,21 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/widgets/detail/close_by_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/account_session_fixture.dart';
 
 void main() {
   final opened = <String>[];
-  setUp(opened.clear);
+  setUp(() {
+    opened.clear();
+    SharedPreferences.setMockInitialValues({});
+  });
 
   test('R77: formats distances in metres and localized decimal kilometres', () {
     expect(CloseByRow.formatDistance(120, 'en'), '120 m');
@@ -42,6 +50,24 @@ void main() {
       expect(requests, 1);
       await tester.pumpWidget(const SizedBox.shrink());
     }
+  });
+
+  testWidgets('R77: a work without a kind of its own is an Artwork',
+      (tester) async {
+    await tester.pumpWidget(_app(
+      CloseByRow(
+        artworkId: 'current-work',
+        place: const LatLng(0, 0),
+        onOpenWork: opened.add,
+        readNearby: (_) async =>
+            [_marker(id: 'near-work', category: 'artwork')],
+        readBlockedAuthors: () async => <String>{},
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Artwork · 111 m'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('R77: a successful empty read removes the whole part',
@@ -91,6 +117,44 @@ void main() {
     await tester.pump();
     expect(requests, 2);
     expect(find.text('Mosaic · 111 m'), findsOneWidget);
+  });
+
+  testWidgets('R77: a block list that cannot be read shows no works',
+      (tester) async {
+    AccountSessionFixture.start(accountId: 'reader');
+    var broken = true;
+    BlockListService().setReadAccountSetOverrideForTesting((_) async {
+      if (broken) throw StateError('not shown');
+      return <String>{};
+    });
+    addTearDown(() {
+      BlockListService().setReadAccountSetOverrideForTesting(null);
+      BackendApiService().setAuthTokenForTesting(null);
+    });
+    await tester.pumpWidget(_app(
+      CloseByRow(
+        artworkId: 'current-work',
+        place: const LatLng(0, 0),
+        onOpenWork: opened.add,
+        readNearby: (_) async => [_marker(id: 'near-work', category: 'Mosaic')],
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    final l10n = AppLocalizations.of(tester.element(find.byType(CloseByRow)))!;
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+    expect(find.text(l10n.artworkCloseByTitle), findsNothing);
+
+    // Retry starts where the sentence starts.
+    expect(tester.getTopLeft(find.text(l10n.commonRetry)).dx,
+        tester.getTopLeft(find.text(l10n.commonDidNotLoad)).dx);
+
+    broken = false;
+    await tester.tap(find.text(l10n.commonRetry));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(l10n.artworkCloseByTitle), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('R77: excludes the current and blocked works', (tester) async {
