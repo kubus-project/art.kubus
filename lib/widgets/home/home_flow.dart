@@ -290,6 +290,22 @@ class HomeSectionFocusController {
       _focus?.call(section) ?? false;
 }
 
+/// Whether the desktop opening is really on the page. It needs more room than
+/// the desktop Home itself, so what it carries must stand elsewhere without it.
+class HomeOpeningShown extends InheritedWidget {
+  const HomeOpeningShown(
+      {super.key, required this.shown, required super.child});
+
+  final bool shown;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HomeOpeningShown>()?.shown ??
+      false;
+
+  @override
+  bool updateShouldNotify(HomeOpeningShown old) => old.shown != shown;
+}
+
 class HomeFlow extends StatefulWidget {
   const HomeFlow(
       {super.key,
@@ -669,75 +685,81 @@ class _HomeFlowState extends State<HomeFlow> {
                                     style: KubusFamilyType.of(context).control))
                           ]))))));
 
+        final openingShown = wide && widget.opening != null;
         return HomeRetryStyle(
-            retryInk: !(wide && widget.opening != null),
-            child: ColoredBox(
-                color: KubusFamilyColors.of(context).ground,
-                child: MediaQuery(
-                    data: MediaQuery.of(context)
-                        .copyWith(size: Size(box.maxWidth, box.maxHeight)),
-                    child: Stack(children: [
-                      Listener(
-                          onPointerDown: (_) => _visitorTouched = true,
-                          child: NotificationListener<UserScrollNotification>(
-                              onNotification: (moved) {
-                                if (moved.depth == 0 &&
-                                    moved.direction != ScrollDirection.idle) {
-                                  _visitorScrolled = true;
-                                }
-                                return false;
-                              },
-                              child: ListView(
-                                  controller: _scrollController,
-                                  scrollCacheExtent: _reach == null
-                                      ? null
-                                      : ScrollCacheExtent.viewport(
-                                          _reach!.toDouble()),
-                                  padding: EdgeInsets.only(
-                                      top: MediaQuery.paddingOf(context).top +
-                                          (wide && widget.opening != null
-                                              ? homeNoSpacing
-                                              : wide
-                                                  ? KubusSpace.s34
-                                                  : homeNoSpacing),
-                                      bottom: wide
-                                          ? KubusSpace.s89
-                                          : KubusIslandMetrics.contentClearance(
-                                              context)),
-                                  children: [
-                                    for (final section in content)
-                                      _HomeSectionLifetime(
-                                          key: section.key == null
-                                              ? null
-                                              : ValueKey(section.key),
-                                          child: section),
-                                  ]))),
-                      if (_arranging &&
-                          _draftSections != null &&
-                          _draftShortcuts != null)
-                        Positioned.fill(
-                            child: Focus(
-                                autofocus: true,
-                                onKeyEvent: (_, event) {
-                                  if (event is KeyDownEvent &&
-                                      event.logicalKey ==
-                                          LogicalKeyboardKey.escape) {
-                                    _cancelDesktopArrange();
-                                    return KeyEventResult.handled;
-                                  }
-                                  return KeyEventResult.ignored;
-                                },
-                                child: _Arrange(
-                                  _draftSections!,
-                                  _draftShortcuts!,
-                                  railBack: _setRailStep != null,
-                                  widget.shortcutsTitle,
-                                  railInset:
-                                      widget.desktopRailInset ?? homeNoSpacing,
-                                  onCancel: _cancelDesktopArrange,
-                                  onDone: _saveDesktopArrange,
-                                ))),
-                    ]))));
+            retryInk: !openingShown,
+            child: HomeOpeningShown(
+                shown: openingShown,
+                child: ColoredBox(
+                    color: KubusFamilyColors.of(context).ground,
+                    child: MediaQuery(
+                        data: MediaQuery.of(context)
+                            .copyWith(size: Size(box.maxWidth, box.maxHeight)),
+                        child: Stack(children: [
+                          Listener(
+                              onPointerDown: (_) => _visitorTouched = true,
+                              child: NotificationListener<
+                                      UserScrollNotification>(
+                                  onNotification: (moved) {
+                                    if (moved.depth == 0 &&
+                                        moved.direction !=
+                                            ScrollDirection.idle) {
+                                      _visitorScrolled = true;
+                                    }
+                                    return false;
+                                  },
+                                  child: ListView(
+                                      controller: _scrollController,
+                                      scrollCacheExtent: _reach == null
+                                          ? null
+                                          : ScrollCacheExtent.viewport(
+                                              _reach!.toDouble()),
+                                      padding: EdgeInsets.only(
+                                          top: MediaQuery.paddingOf(context)
+                                                  .top +
+                                              (wide && widget.opening != null
+                                                  ? homeNoSpacing
+                                                  : wide
+                                                      ? KubusSpace.s34
+                                                      : homeNoSpacing),
+                                          bottom: wide
+                                              ? KubusSpace.s89
+                                              : KubusIslandMetrics
+                                                  .contentClearance(context)),
+                                      children: [
+                                        for (final section in content)
+                                          _HomeSectionLifetime(
+                                              key: section.key == null
+                                                  ? null
+                                                  : ValueKey(section.key),
+                                              child: section),
+                                      ]))),
+                          if (_arranging &&
+                              _draftSections != null &&
+                              _draftShortcuts != null)
+                            Positioned.fill(
+                                child: Focus(
+                                    autofocus: true,
+                                    onKeyEvent: (_, event) {
+                                      if (event is KeyDownEvent &&
+                                          event.logicalKey ==
+                                              LogicalKeyboardKey.escape) {
+                                        _cancelDesktopArrange();
+                                        return KeyEventResult.handled;
+                                      }
+                                      return KeyEventResult.ignored;
+                                    },
+                                    child: _Arrange(
+                                      _draftSections!,
+                                      _draftShortcuts!,
+                                      railBack: _setRailStep != null,
+                                      widget.shortcutsTitle,
+                                      railInset: widget.desktopRailInset ??
+                                          homeNoSpacing,
+                                      onCancel: _cancelDesktopArrange,
+                                      onDone: _saveDesktopArrange,
+                                    ))),
+                        ])))));
       });
 }
 

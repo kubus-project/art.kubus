@@ -30,7 +30,7 @@ class SettingsEntryScreen extends StatefulWidget {
 
     if (!path.startsWith('$route/') ||
         path == _nodeRoute ||
-        path.startsWith('$_nodeRoute/')) {
+        path == '$_nodeRoute/advanced') {
       return null;
     }
     return route;

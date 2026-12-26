@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/page_address.dart';
 import '../../community/community_interactions.dart';
 import '../../community/community_post_media.dart';
+import '../../features/map/detail/work_category_label.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/artwork.dart';
 import '../../models/collection_record.dart';
@@ -776,9 +777,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         if ((artwork?.title ?? '').trim().isNotEmpty) {
           title = artwork!.title.trim();
         }
-        final category = artwork?.category.trim() ?? '';
-        if (category.isNotEmpty && category.toLowerCase() != 'general') {
-          fact = category;
+        if (artwork != null) {
+          fact = localizedArtworkWorkCategory(l10n: l10n, artwork: artwork) ??
+              fact;
         }
         imageUrl = artwork == null
             ? record.imageUrl

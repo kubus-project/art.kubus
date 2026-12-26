@@ -343,15 +343,13 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
     return [
       for (final entry in _getTrendingEntries(artworkProvider, communityPosts))
         if (entry.artworkId?.isNotEmpty == true)
-          HomeDesktopLead(
+          HomeDesktopLead.ofWork(
+            l,
+            byId[entry.artworkId!],
             id: entry.artworkId!,
             title: entry.title,
-            kindLabel: _homeLeadKind(byId[entry.artworkId!], l),
             place: _homeLeadPlace(byId[entry.artworkId!]),
             maker: entry.subtitle,
-            year: byId[entry.artworkId!]?.hasCreatedAt == true
-                ? byId[entry.artworkId!]!.createdAt.year
-                : null,
             imageUrl: entry.imageUrl,
             onOpen: () => openArtwork(
               context,
@@ -360,11 +358,6 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
             ),
           ),
     ];
-  }
-
-  String _homeLeadKind(Artwork? artwork, AppLocalizations l) {
-    final kind = artwork?.category.trim() ?? '';
-    return kind.isNotEmpty ? kind : l.mapMarkerSubjectTypeArtwork;
   }
 
   String? _homeLeadPlace(Artwork? artwork) {

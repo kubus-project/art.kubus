@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../features/map/detail/work_category_label.dart';
 import '../../l10n/app_localizations.dart';
+import '../../models/artwork.dart';
 import '../../models/event.dart';
 import '../../models/promotion.dart';
 import '../../utils/kubus_entity_semantics.dart';
@@ -40,12 +42,28 @@ class HomeDesktopLead {
     this.imageUrl,
   });
 
+  /// The facts of the work itself: its kind in the reader's language and its
+  /// year only where the record states one.
+  HomeDesktopLead.ofWork(
+    AppLocalizations l10n,
+    Artwork? artwork, {
+    required this.id,
+    required this.title,
+    required this.onOpen,
+    this.place,
+    this.maker,
+    this.imageUrl,
+  })  : kindLabel =
+            localizedArtworkWorkCategory(l10n: l10n, artwork: artwork) ??
+                l10n.commonArtwork,
+        year = artwork?.recordedYear;
+
   final String id;
   final String title;
   final String kindLabel;
   final String? place;
   final String? maker;
-  final int? year;
+  final String? year;
   final String? imageUrl;
   final VoidCallback onOpen;
 }
@@ -281,7 +299,7 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
     final place = lead.place?.trim() ?? '';
     final attribution = [
       if (lead.maker?.trim().isNotEmpty == true) lead.maker!.trim(),
-      if (lead.year != null) lead.year.toString(),
+      if (lead.year != null) lead.year!,
     ].join(', ');
     final kindLine = [lead.kindLabel.trim(), if (place.isNotEmpty) place]
         .where((part) => part.isNotEmpty)

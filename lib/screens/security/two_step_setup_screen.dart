@@ -185,6 +185,10 @@ class _TwoStepSetupScreenState extends State<TwoStepSetupScreen>
     try {
       await copySecret(_secret!);
     } on SecretNotCopied {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
+          content:
+              Text(AppLocalizations.of(context)!.twoStepClipboardUnavailable)));
       return;
     }
     if (!mounted) return;

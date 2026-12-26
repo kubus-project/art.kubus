@@ -428,7 +428,7 @@ class ProfilePackageController extends ChangeNotifier {
       var outcome = !forceRefresh && _initialCriticalPackageFuture != null
           ? await _initialCriticalPackageFuture
           : await _askForCritical(forceRefresh: forceRefresh);
-      if (epoch != _loadEpoch) return;
+      if (epoch != _loadEpoch || _disposed) return;
       if (identical(outcome, ProfilePackageService.overtaken)) {
         // The page is still open: ask for the session that is here now.
         outcome = await _askForCritical(forceRefresh: true);

@@ -4,9 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../core/app_navigator.dart';
 import '../l10n/app_localizations.dart';
-import '../widgets/kubus_snackbar.dart';
 import 'account_identity.dart';
 import 'backend_api_service.dart';
 
@@ -18,7 +16,7 @@ VoidCallback? _onAccountChange;
 
 bool get _ios => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
-/// Nothing was put on the clipboard; the person has been told.
+/// Nothing was put on the clipboard; the page that asked says so.
 class SecretNotCopied implements Exception {
   const SecretNotCopied();
 }
@@ -29,7 +27,7 @@ class SecretNotCopied implements Exception {
 /// is still there. Leaving the page keeps it: that is when it is pasted.
 ///
 /// An iPhone that cannot take the protected copy gets none at all, since a
-/// plain one would stay: this says so and throws [SecretNotCopied].
+/// plain one would stay: this throws [SecretNotCopied].
 Future<void> copySecret(String value, {bool expireOnWeb = false}) async {
   final owner = BackendApiService().pendingAuthAccountKey;
   var marked = false;
@@ -45,7 +43,6 @@ Future<void> copySecret(String value, {bool expireOnWeb = false}) async {
   }
   if (!marked) {
     if (_ios) {
-      _sayNotCopied();
       throw const SecretNotCopied();
     }
     await Clipboard.setData(ClipboardData(text: value));
@@ -69,14 +66,6 @@ Future<void> copySecret(String value, {bool expireOnWeb = false}) async {
   }
   // It may have left while the copy was being written.
   accountChanged();
-}
-
-void _sayNotCopied() {
-  final context = appNavigatorKey.currentContext;
-  if (context == null) return;
-  ScaffoldMessenger.maybeOf(context)?.showKubusSnackBar(SnackBar(
-      content:
-          Text(AppLocalizations.of(context)!.twoStepClipboardUnavailable)));
 }
 
 void _forget() {

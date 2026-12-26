@@ -39,6 +39,10 @@ class TwoStepCodesViewState extends State<TwoStepCodesView> {
     try {
       await copySecret(_text);
     } on SecretNotCopied {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
+          content:
+              Text(AppLocalizations.of(context)!.twoStepClipboardUnavailable)));
       return;
     }
     if (!mounted) return;

@@ -49,6 +49,9 @@ Future<void> _deliverGoogleResultThroughRenderedButton(
   final button = tester.widget<GoogleSignInWebButton>(
     find.byType(GoogleSignInWebButton),
   );
+  // As the button does it: its window opens, answers, and closes. An answer
+  // nobody asked for is not taken.
+  button.onBusyChanged!(true);
   await button.onAuthResult(
     GoogleAuthResult(
       idToken: 'fake-google-token',
@@ -56,6 +59,7 @@ Future<void> _deliverGoogleResultThroughRenderedButton(
       displayName: 'Test Person',
     ),
   );
+  button.onBusyChanged!(false);
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 100));
 }

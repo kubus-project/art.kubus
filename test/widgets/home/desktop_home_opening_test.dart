@@ -9,6 +9,9 @@ import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/home/desktop_home_opening.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,7 +24,7 @@ HomeDesktopLead _lead(String id, {String? imageUrl, VoidCallback? onOpen}) =>
       kindLabel: 'Sculpture',
       place: 'Ljubljana',
       maker: 'Ana Umetnica',
-      year: 2023,
+      year: '2023',
       imageUrl: imageUrl,
       onOpen: onOpen ?? () {},
     );
@@ -67,6 +70,31 @@ DesktopHomeOpening _opening({
     );
 
 void main() {
+  test('the opening work states its own year and kind, not the upload', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    HomeDesktopLead lead(Map<String, dynamic>? metadata) =>
+        HomeDesktopLead.ofWork(
+          l10n,
+          Artwork(
+            id: 'a',
+            title: 'Robba Fountain',
+            artist: 'Francesco Robba',
+            description: '',
+            position: const LatLng(46.05, 14.5),
+            rewards: 0,
+            createdAt: DateTime(2026),
+            category: 'public_art',
+            metadata: metadata,
+          ),
+          id: 'a',
+          title: 'Robba Fountain',
+          onOpen: () {},
+        );
+    expect(lead(null).kindLabel, 'Artwork');
+    expect(lead(null).year, isNull);
+    expect(lead(const {'year': 1751}).year, '1751');
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('lead selection keeps ranking and prefers the first photographed work',

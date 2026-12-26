@@ -208,13 +208,18 @@ class ProfilePackageService {
       // A result for a session that has ended is neither returned nor stored.
       if (sessionEpoch != _sessionEpoch) return overtaken;
       final critical = outcome.valueOrNull;
-      if (critical != null && critical.isComplete) {
+      final complete = critical != null && critical.isComplete;
+      if (complete || outcome is PublicEntityNotFound) {
+        final identity = critical?.user.id ??
+            (lookup.wallet.isNotEmpty ? lookup.wallet : lookup.cacheKey);
         if (_criticalInvalidatedSince(
-          critical.user.id,
-          invalidationsAtStart[WalletUtils.canonical(critical.user.id)] ?? 0,
+          identity,
+          invalidationsAtStart[WalletUtils.canonical(identity)] ?? 0,
         )) {
           return overtaken;
         }
+      }
+      if (complete) {
         _storeCriticalPackage(critical);
         if (lookup.wallet.isEmpty && lookup.cacheKey.isNotEmpty) {
           _criticalCache[lookup.cacheKey] = critical;

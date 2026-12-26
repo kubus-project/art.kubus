@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/saved_item.dart';
+import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
@@ -12,6 +14,7 @@ import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -208,6 +211,38 @@ void main() {
     await tester.tap(more);
     await tester.pump();
     expect(provider.asked, [SavedItemType.artwork, SavedItemType.event]);
+  });
+
+  testWidgets('a saved work names its kind in words, never the raw key',
+      (tester) async {
+    final provider = _DesktopKinds();
+    final artworks = ArtworkProvider()
+      ..addOrUpdateArtwork(Artwork(
+        id: 'artwork-1',
+        title: 'Robba Fountain',
+        artist: 'Francesco Robba',
+        description: '',
+        position: const LatLng(46.05, 14.5),
+        rewards: 0,
+        createdAt: DateTime(2026),
+        category: 'public_art',
+      ));
+    addTearDown(provider.dispose);
+    addTearDown(artworks.dispose);
+    final previousOnError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: const SavedItemsScreen(),
+      size: const Size(1440, 1800),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
+        ChangeNotifierProvider<ArtworkProvider>.value(value: artworks),
+      ],
+    );
+    FlutterError.onError = previousOnError;
+    expect(find.text('Robba Fountain'), findsOneWidget);
+    expect(find.text('Artwork'), findsOneWidget);
+    expect(find.textContaining('public_art'), findsNothing);
   });
 
   testWidgets('dates carry no clock time', (tester) async {

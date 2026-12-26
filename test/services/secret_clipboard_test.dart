@@ -1,5 +1,3 @@
-import 'package:art_kubus/core/app_navigator.dart';
-import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/secret_clipboard.dart';
 import 'package:flutter/foundation.dart';
@@ -122,27 +120,18 @@ void main() {
     ('has no protected copy', MissingPluginException()),
     ('refuses the protected copy', PlatformException(code: 'unavailable')),
   ]) {
-    testWidgets('an iPhone that $name copies nothing and says so',
+    testWidgets('an iPhone that $name copies nothing and reports it',
         (tester) async {
       binding.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (_) async => throw error);
-      await tester.pumpWidget(MaterialApp(
-        navigatorKey: appNavigatorKey,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: const Scaffold(),
-      ));
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       try {
         await expectLater(copySecret(_secret), throwsA(isA<SecretNotCopied>()));
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
-      await tester.pump();
 
       expect(clip, isEmpty);
-      final l10n = await AppLocalizations.delegate.load(const Locale('en'));
-      expect(find.text(l10n.twoStepClipboardUnavailable), findsOneWidget);
     });
   }
 }

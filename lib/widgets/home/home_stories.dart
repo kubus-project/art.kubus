@@ -40,7 +40,9 @@ class HomeStories {
     required this.signedIn,
     required this.wallet,
     BackendApiService? backendApiService,
-  }) : _api = backendApiService ?? BackendApiService() {
+    DateTime Function() now = DateTime.now,
+  })  : _api = backendApiService ?? BackendApiService(),
+        _now = now {
     retryEvents();
     retryPeople();
     retryPosts();
@@ -48,6 +50,8 @@ class HomeStories {
   final bool signedIn;
   final String wallet;
   final BackendApiService _api;
+  final DateTime Function() _now;
+  late DateTime _eventsSince;
   late Future<HomeEventsPage> _events;
   Future<HomePage<Map<String, dynamic>>> _people = Future.value((
     rows: <Map<String, dynamic>>[],
@@ -118,14 +122,30 @@ class HomeStories {
     // Ids left out of the list count too: the first copy of a record decides,
     // so a cancelled event cannot come back on a later page.
     final seenIds = offset == 0 ? <String>{} : Set<String>.of(_eventIds);
-    final raw = await _api.listEventsForHome(
-      limit: homeStoriesPageSize,
-      offset: offset,
-    );
-    final validRows = filterRowsWithNonEmptyStringIds(
-      raw,
-      'Home events page ${(offset ~/ homeStoriesPageSize) + 1}',
-    );
+    if (offset == 0) {
+      // The list runs from the oldest on, so Home starts at what is not over:
+      // from yesterday, for venues whose clock is behind the reader's.
+      final now = _now();
+      _eventsSince = DateTime(now.year, now.month, now.day - 1);
+    }
+    final since = _eventsSince;
+    final [raw, before] = await Future.wait([
+      _api.listEventsForHome(
+        from: since.toUtc().toIso8601String(),
+        limit: homeStoriesPageSize,
+        offset: offset,
+      ),
+      offset == 0
+          ? _loadWeekBefore(since)
+          : Future.value(const <Map<String, dynamic>>[]),
+    ], eagerError: true);
+    final validRows = [
+      ...filterRowsWithNonEmptyStringIds(
+        raw,
+        'Home events page ${(offset ~/ homeStoriesPageSize) + 1}',
+      ),
+      ...filterRowsWithNonEmptyStringIds(before, 'Home events, week before'),
+    ];
     final parsedEvents = validRows
         .map((row) => KubusEvent.fromJson(row as Map<String, dynamic>))
         .toList();
@@ -140,6 +160,25 @@ class HomeStories {
       _eventIds = seenIds;
     }
     return (rows: events, hasMore: hasMore);
+  }
+
+  /// The seven days before [since], for the Past tab. The newest stand at the
+  /// end of the list, so it is read to its end.
+  Future<List<Map<String, dynamic>>> _loadWeekBefore(DateTime since) async {
+    final rows = <Map<String, dynamic>>[];
+    for (var page = 0; page < 5; page++) {
+      final next = await _api.listEventsForHome(
+        from: DateTime(since.year, since.month, since.day - 7)
+            .toUtc()
+            .toIso8601String(),
+        to: since.toUtc().toIso8601String(),
+        limit: homeStoriesPageSize,
+        offset: rows.length,
+      );
+      rows.addAll(next);
+      if (next.length < homeStoriesPageSize) break;
+    }
+    return rows;
   }
 
   Future<HomePage<Map<String, dynamic>>> _loadPeople() async {

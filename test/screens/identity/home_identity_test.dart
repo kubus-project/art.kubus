@@ -11,6 +11,7 @@ import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/home/desktop_home_opening.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
@@ -87,13 +88,14 @@ void main() {
     bool walletless = false,
     RecordingStatsProvider? stats,
     HomeFollowingProvider? followingProvider,
+    double desktopWidth = 1440,
   }) async {
     // pumpProductSurface collects render errors through FlutterError.onError; a
     // failing expect while it is installed hangs the test, so it is handed
     // back before the caller expects anything.
     final prior = FlutterError.onError;
     addTearDown(() => FlutterError.onError = prior);
-    final size = desktop ? const Size(1440, 4000) : const Size(390, 2400);
+    final size = desktop ? Size(desktopWidth, 4000) : const Size(390, 2400);
     final child =
         desktop ? qaShellHost(const DesktopHomeScreen()) : const HomeScreen();
     if (signedIn) {
@@ -233,6 +235,21 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+  }
+  for (final (width, opening) in const [(960.0, false), (1440.0, true)]) {
+    testWidgets('desktop Home at $width keeps each way in exactly once',
+        (tester) async {
+      await pumpHome(tester,
+          desktop: true, signedIn: true, desktopWidth: width);
+      expect(find.byType(DesktopHomeOpening),
+          opening ? findsOneWidget : findsNothing);
+      expect(
+          tester
+              .widget<HomeProgrammeChapter>(find.byType(HomeProgrammeChapter))
+              .stair,
+          opening ? isEmpty : isNotEmpty,
+          reason: 'Studio and Node stand in the opening or in the programme');
+    });
   }
   for (final desktop in const [false, true]) {
     final name = desktop ? 'desktop home' : 'mobile home';

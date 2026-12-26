@@ -283,7 +283,7 @@ extension _Composition on _ArtworkDetailState {
               child: ArtworkAuthorLine(
                   artwork: a,
                   detail: true,
-                  suffix: switch (_recordedYear(a)) {
+                  suffix: switch (a.recordedYear) {
                     final year? => ', $year',
                     _ => ''
                   },
@@ -306,15 +306,6 @@ extension _Composition on _ArtworkDetailState {
       headTools: [if (more != null) more],
       phoneHeadTools: [if (more != null) more],
     );
-  }
-
-  /// The year of the work, only where the record states one.
-  String? _recordedYear(Artwork a) {
-    for (final key in const ['year', 'creationYear', 'creation_year']) {
-      final value = a.metadata?[key]?.toString().trim() ?? '';
-      if (RegExp(r'^\d{4}$').hasMatch(value)) return value;
-    }
-    return null;
   }
 
   void _noteCoverShape(Size size) {

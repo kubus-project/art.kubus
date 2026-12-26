@@ -159,11 +159,13 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.mnemonicRevealCopiedToast)),
       );
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       messenger.showKubusSnackBar(
         SnackBar(
-          content: Text(l10n.mnemonicRevealCopyUnavailableToast),
+          content: Text(error is SecretNotCopied
+              ? l10n.twoStepClipboardUnavailable
+              : l10n.mnemonicRevealCopyUnavailableToast),
         ),
         tone: KubusSnackBarTone.error,
       );

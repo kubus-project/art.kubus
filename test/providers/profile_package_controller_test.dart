@@ -1049,6 +1049,49 @@ void main() {
       controller.dispose();
     });
 
+    for (final closed in [false, true]) {
+      test(
+          closed
+              ? 'a page closed during the read asks nothing more'
+              : 'a "not found" from before a change of the profile is asked again',
+          () async {
+        final firstAnswer = Completer<void>();
+        var reads = 0;
+        BackendApiService().setHttpClient(MockClient((request) async {
+          if (request.url.path.contains('/api/profiles/')) {
+            reads++;
+            if (reads == 1) {
+              await firstAnswer.future;
+              return http.Response('{"error":"Not found"}', 404);
+            }
+          }
+          return _mockProfilePackageResponse(
+            request,
+            wallet: wallet,
+            achievementTitle: 'Backend Milestone',
+          );
+        }));
+        final controller = ProfilePackageController(walletAddress: wallet);
+
+        final load = controller.load(includeExtended: false);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(reads, 1);
+        ProfilePackageService.invalidate(wallet);
+        if (closed) controller.dispose();
+        firstAnswer.complete();
+        await load;
+
+        if (closed) {
+          expect(reads, 1);
+          return;
+        }
+        expect(controller.criticalLoadNotFound, isFalse);
+        expect(controller.user?.id, wallet);
+        expect(reads, 2);
+        controller.dispose();
+      });
+    }
+
     test('a missing profile (404) is not found, not a transient failure',
         () async {
       const missingWallet = 'profile_controller_missing_wallet';

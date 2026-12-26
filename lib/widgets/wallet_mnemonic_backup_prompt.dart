@@ -127,7 +127,7 @@ class _MnemonicBackupPromptState extends State<_MnemonicBackupPrompt> {
     try {
       await copySecret(widget.mnemonic, expireOnWeb: true);
     } on SecretNotCopied {
-      return;
+      message = l10n.twoStepClipboardUnavailable;
     } catch (_) {
       message = l10n.mnemonicRevealCopyUnavailableToast;
     }

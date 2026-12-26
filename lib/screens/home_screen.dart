@@ -612,11 +612,11 @@ class _HomeScreenState extends State<HomeScreen> {
             ? () => _push(const KubusNodeScreen())
             : null);
     // The desktop opening carries the first two cubes; the programme below it
-    // carries only the rest, so no way in is drawn twice.
+    // carries only the rest, so no way in is drawn twice. Where the opening has
+    // no room, the programme carries them all.
     final openingStair = stair.take(2).toList(growable: false);
-    final programmeStair = desktop == null
-        ? stair
-        : stair.skip(openingStair.length).toList(growable: false);
+    final besideOpening =
+        stair.skip(openingStair.length).toList(growable: false);
     final opening = desktop == null
         ? null
         : DesktopHomeOpening(
@@ -738,21 +738,27 @@ class _HomeScreenState extends State<HomeScreen> {
           l.homeRailEventsTitle,
           HomePageDemand(
             onNearEnd: () => loadMore(stories.loadMoreEvents),
-            child: HomeProgrammeChapter(
-              stories,
-              programmeStair,
-              _retryProgrammeEvents,
-              _event,
-              more: () => _action('map'),
-              headingFocusNode: _programmeHeadingFocusNode,
+            child: Builder(
+              builder: (context) => HomeProgrammeChapter(
+                stories,
+                HomeOpeningShown.of(context) ? besideOpening : stair,
+                _retryProgrammeEvents,
+                _event,
+                more: () => _action('map'),
+                headingFocusNode: _programmeHeadingFocusNode,
+              ),
             ),
           ));
     } else if (!nearSaysIt) {
       section(
           'programme',
           l.homeRailEventsTitle,
-          HomeChapter(l.homeRailEventsTitle, notLoaded(),
-              falls: true, stair: programmeStair));
+          Builder(
+              builder: (context) => HomeChapter(
+                  l.homeRailEventsTitle, notLoaded(),
+                  falls: true,
+                  stair:
+                      HomeOpeningShown.of(context) ? besideOpening : stair)));
     }
     if (user != null) nearby();
     section(
