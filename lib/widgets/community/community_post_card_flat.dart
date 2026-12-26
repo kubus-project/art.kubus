@@ -32,7 +32,8 @@ class _FlatPostCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final post = card.post;
     final roles = KubusColorRoles.of(context);
-    final desktop = card.desktopFeed || card.desktopPostDetail;
+    final desktop =
+        card.desktopFeed || card.desktopPostDetail || card.desktopPostOpening;
     final isRepost = post.postType == 'repost';
     // An event post (a linked event that carries its start) is drawn as the
     // board's event: a big date numeral, the title, time and venue, the cover
@@ -53,7 +54,11 @@ class _FlatPostCard extends StatelessWidget {
         communityPostCategoryLabel(AppLocalizations.of(context), post.category);
     // A post with media leads with the art; a post of words leads with them.
     final captionStyle = KubusTypography.content(
-      fontSize: !desktop && (hasMedia || isRepost) ? 15 : 17,
+      fontSize: card.desktopPostOpening || card.desktopPostDetail
+          ? 21
+          : !desktop && (hasMedia || isRepost)
+              ? 15
+              : 17,
       fontWeight: FontWeight.w400,
       height: desktop ? 24 / 17 : 1.45,
       color: roles.foreground,
@@ -137,7 +142,7 @@ class _FlatPostCard extends StatelessWidget {
           category: post.category,
           label: categoryLabel,
         ),
-      if (hasMedia) ...[
+      if (hasMedia && !card.desktopPostOpening) ...[
         SizedBox(
           height: card.desktopPostDetail
               ? 0
@@ -174,6 +179,15 @@ class _FlatPostCard extends StatelessWidget {
                 : () => card.onOpenSubject!(event),
           ),
         if (!desktop) ...[actions, caption],
+      ] else if (hasMedia) ...[
+        actions,
+        caption,
+        if (event != null)
+          _FlatOpenEventLink(
+            onTap: card.onOpenSubject == null
+                ? null
+                : () => card.onOpenSubject!(event),
+          ),
       ] else if (event != null) ...[
         const SizedBox(height: KubusSpacing.sm),
         _FlatOpenEventLink(
@@ -216,7 +230,9 @@ class _FlatPostCard extends StatelessWidget {
         card.inlineComments!,
       ],
     ];
-    final detailRail = card.desktopPostDetail;
+    final detailRail = card.desktopPostDetail &&
+        !card.desktopPostOpening &&
+        !card.externalPostRail;
     final body = detailRail
         ? Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -274,12 +290,17 @@ class _FlatPostCard extends StatelessWidget {
           );
     return Align(
       // On desktop a post stands under its heading, on the column's edge.
-      alignment: card.desktopFeed
+      alignment: card.desktopFeed ||
+              card.desktopPostOpening ||
+              card.externalPostRail
           ? AlignmentDirectional.topStart
           : Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: detailRail || (card.groupFeed && desktop)
+          maxWidth: detailRail ||
+                  card.desktopPostOpening ||
+                  card.externalPostRail ||
+                  (card.groupFeed && desktop)
               ? double.infinity
               : maxWidth,
         ),
@@ -567,6 +588,7 @@ class _FlatPostHeader extends StatelessWidget {
     final familyGlyphs = card.flatFeed ||
         card.desktopFeed ||
         card.desktopPostDetail ||
+        card.desktopPostOpening ||
         card.flatPostDetail;
     final openProfile = card.onOpenProfileIdentity == null
         ? (card.onOpenAuthorProfile ??
@@ -599,9 +621,14 @@ class _FlatPostHeader extends StatelessWidget {
         if (card.leadingAuthorAction != null) card.leadingAuthorAction!,
         Expanded(
           child: _FlatPostAuthor(
-              post: post, onTap: openAuthorProfile, desktop: card.desktopFeed),
+              post: post,
+              onTap: openAuthorProfile,
+              desktop: card.desktopFeed ||
+                  card.desktopPostDetail ||
+                  card.desktopPostOpening,
+              large: card.desktopPostOpening),
         ),
-        if (card.onMoreOptions != null)
+        if (card.onMoreOptions != null && !card.desktopPostOpening)
           IconButton(
             onPressed: card.onMoreOptions,
             tooltip: MaterialLocalizations.of(context).showMenuTooltip,
@@ -627,9 +654,13 @@ class _FlatPostHeader extends StatelessWidget {
 /// under the name, with the time on its own line when space is tight.
 class _FlatPostAuthor extends StatelessWidget {
   const _FlatPostAuthor(
-      {required this.post, required this.onTap, this.desktop = false});
+      {required this.post,
+      required this.onTap,
+      this.desktop = false,
+      this.large = false});
 
   final bool desktop;
+  final bool large;
 
   final CommunityPost post;
   final VoidCallback onTap;
@@ -663,12 +694,12 @@ class _FlatPostAuthor extends StatelessWidget {
     return KubusFlatTap(
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
+        constraints: BoxConstraints(minHeight: large ? 55 : 48),
         child: Row(
           children: [
             KubusIdentityAvatar.fromIdentity(
               identity,
-              radius: 17,
+              radius: large ? 27.5 : 17,
               allowFabricatedFallback: true,
               fetchMissingAvatar: false,
               // Avatars are squares (contract 12).
@@ -833,7 +864,8 @@ class _FlatActionRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final roles = KubusColorRoles.of(context);
     final accent = card.accentColor;
-    final detail = card.desktopPostDetail || card.flatPostDetail;
+    final detail =
+        card.desktopPostDetail || card.desktopPostOpening || card.flatPostDetail;
     final familyGlyphs = card.flatFeed || card.desktopFeed || detail;
 
     // Take the wider count targets out of the whitespace before the next
@@ -978,7 +1010,8 @@ class _FlatActionRow extends StatelessWidget {
           ),
         ),
         // The icon ends on the column's edge, level with the media.
-        _InteractionButton(
+        if (!card.desktopPostOpening)
+          _InteractionButton(
           square: true,
           glyph: familyGlyphs ? KubusGlyph.save : null,
           iconStart: 28,

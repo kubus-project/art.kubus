@@ -22,6 +22,10 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/artwork_wall.dart';
+import '../../widgets/detail/record_columns.dart';
+import '../../widgets/detail/record_opening.dart';
+import '../../widgets/kubus_button.dart';
 import '../../widgets/creator/creator_kit.dart';
 import '../../widgets/common/subject_options_sheet.dart';
 import '../../widgets/collaboration_panel.dart';
@@ -275,12 +279,14 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     final back = KubusIslandScope.railHasBackOf(context) ? null : onBack;
     final backBeside = grid.isDesktop;
 
-    Widget frame(List<Widget> children) {
+    Widget frame(List<Widget> children, {bool desktopAtTop = false}) {
       final media = MediaQuery.of(context);
       final list = ListView(
         padding: EdgeInsets.only(
           top: media.padding.top +
-              (back != null && !backBeside
+              (desktopAtTop
+                  ? 0
+                  : back != null && !backBeside
                   ? KubusSpace.s34
                   : grid.isDesktop
                       ? KubusFamilySquare.top
@@ -343,7 +349,8 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       signalReady: true,
       child: frame(_record(context, collection,
           failed: (error ?? '').isNotEmpty && !loading,
-          reading: loading || !_answered)),
+          reading: loading || !_answered),
+          desktopAtTop: grid.isDesktop),
     );
   }
 
@@ -363,6 +370,19 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
         ? collection.name
         : l10n.userProfileCollectionFallbackTitle;
     final description = (collection.description ?? '').trim();
+
+    if (grid.isDesktop) {
+      return _desktopRecord(
+        context,
+        collection,
+        name: name,
+        description: description,
+        saved: saved,
+        canEdit: canEdit,
+        failed: failed,
+        reading: reading,
+      );
+    }
 
     Widget action(KubusGlyph glyph, String tooltip, VoidCallback press,
             {Color? color}) =>
@@ -467,8 +487,248 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     ];
   }
 
+  List<Widget> _desktopRecord(
+    BuildContext context,
+    CollectionRecord collection, {
+    required String name,
+    required String description,
+    required bool saved,
+    required bool canEdit,
+    required bool failed,
+    required bool reading,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final profile = context.watch<ProfileProvider>();
+    final localOwner = profile.isCurrentAccount(collection.walletAddress);
+    final makerName = localOwner
+        ? profile.currentUser?.displayName.trim() ?? ''
+        : collection.walletAddress.trim();
+    final coverUrl = MediaUrlResolver.resolveDisplayUrl(collection.thumbnailUrl) ??
+        MediaUrlResolver.firstDisplayUrl(
+          collection.artworks
+              .take(1)
+              .expand((work) => <String?>[work.imageUrl, work.imageCid])
+              .toList(growable: false),
+          maxWidth: MediaUrlResolver.cardMaxWidth,
+        );
+
+    return [
+      RecordColumns(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final geometry = RecordOpeningGeometry.desktop(
+              width: constraints.maxWidth,
+              aspectRatio: 899 / 599,
+              artwork: false,
+            );
+            final scale = geometry.squareSize / 254;
+            final columns = RecordColumns.maybeOf(context)!;
+            final localizedCount = l10n.homeBoardWorks(collection.artworkCount);
+            final worksBody = collection.artworks.isNotEmpty
+                ? ArtworkWall(
+                    key: const ValueKey<String>('collection-artwork-wall'),
+                    maxColumns: 3,
+                    pageSize: collection.artworks.length,
+                    step: KubusSpace.s34,
+                    items: [
+                      for (final work in collection.artworks)
+                        ArtworkWallItem(
+                          id: work.id,
+                          title: work.title.isNotEmpty
+                              ? work.title
+                              : l10n.commonUntitled,
+                          imageUrl: MediaUrlResolver.firstDisplayUrl(
+                            <String?>[work.imageUrl, work.imageCid],
+                            maxWidth: MediaUrlResolver.cardMaxWidth,
+                          ),
+                          onOpen: work.id.trim().isEmpty
+                              ? null
+                              : () => openArtwork(
+                                    context,
+                                    work.id,
+                                    source: 'collection_detail',
+                                  ),
+                          below: CollectionArtworkCredit(artwork: work),
+                        ),
+                    ],
+                  )
+                : collection.artworkCount != 0 && reading
+                    ? const KubusSearchLoading()
+                    : Text(
+                        l10n.collectionDetailNoArtworksYet,
+                        style: type.body,
+                      );
+
+            Widget saveAction() {
+              final label = saved ? l10n.commonSavedToast : l10n.commonSave;
+              return SizedBox(
+                width: 234 * scale,
+                child: Tooltip(
+                  message: label,
+                  child: Semantics(
+                    toggled: saved,
+                    child: RecordOpeningActionPair(
+                      firstLabel: label,
+                      first: KubusButton(
+                        key: const ValueKey<String>('collection-save-action'),
+                        onPressed: () =>
+                            unawaited(_toggleCollectionSaved(collection)),
+                        label: label,
+                        glyph: KubusGlyph.save,
+                        isFullWidth: true,
+                        form: true,
+                        horizontalPadding: KubusSpace.s8,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            final headTools = <Widget>[
+              HomeSquare(
+                KubusGlyph.share,
+                l10n.commonShare,
+                () => _shareCollection(collection, name),
+              ),
+              if (canEdit)
+                CreatorSubjectActionsButton(
+                  title: name,
+                  subtitle: l10n.collectionSettingsTitle,
+                  tooltip: l10n.commonMore,
+                  actions: [
+                    SubjectOptionsAction(
+                      id: 'edit',
+                      icon: Icons.edit_outlined,
+                      label: l10n.commonEdit,
+                      onSelected: () => _openEditor(collection),
+                    ),
+                    SubjectOptionsAction(
+                      id: 'delete',
+                      icon: Icons.delete_outline,
+                      label: l10n.commonDelete,
+                      isDestructive: true,
+                      onSelected: () => _deleteCollection(collection),
+                    ),
+                  ],
+                ),
+            ];
+
+            final maker = makerName.isEmpty || collection.walletAddress.isEmpty
+                ? null
+                : HomeLink(
+                    makerName,
+                    () => unawaited(
+                      UserProfileNavigation.open(
+                        context,
+                        userId: collection.walletAddress,
+                      ),
+                    ),
+                    start: true,
+                  );
+            final opening = SizedBox(
+              height: geometry.floorHeight + 5 * scale,
+              child: RecordOpening(
+                key: ValueKey<String>('collection-opening-${collection.id}'),
+                picture: RecordOpeningPicture(
+                  url: coverUrl ?? '',
+                  semanticLabel: name,
+                ),
+                initialAspectRatio: 899 / 599,
+                pictureFallback: ArtworkWallDrawing(recordId: collection.id),
+                square: _CollectionWorkCountSquare(
+                  count: collection.artworkCount,
+                  label: localizedCount,
+                  scale: scale,
+                ),
+                kindLine: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ColoredBox(
+                      color: colors.active,
+                      child: SizedBox.square(dimension: 13 * scale),
+                    ),
+                    SizedBox(width: KubusSpace.s8 * scale),
+                    Flexible(
+                      child: Text(
+                        l10n.commonCollection,
+                        style: type.smallStrong,
+                      ),
+                    ),
+                  ],
+                ),
+                name: name,
+                lineUnderName: maker,
+                actions: [saveAction()],
+                description: description.isEmpty
+                    ? null
+                    : KubusFamilyBrandText(description, style: type.lede),
+                headTools: headTools,
+                balanceDesktopColumn: false,
+                desktopFloorInset: 5,
+              ),
+            );
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                opening,
+                if (AppConfig.isFeatureEnabled('collabInvites')) ...[
+                  SizedBox(height: KubusSpace.s34 * scale),
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: geometry.contentLeft,
+                      end: geometry.endMargin,
+                    ),
+                    child: CollaborationPanel(
+                      entityType: 'collections',
+                      entityId: collection.id,
+                    ),
+                  ),
+                ],
+                if (failed)
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: geometry.contentLeft,
+                      end: geometry.endMargin,
+                      top: KubusSpace.s21 * scale,
+                    ),
+                    child: HomeMessage(
+                      l10n.commonDidNotLoad,
+                      action: HomeLink(l10n.commonRetry, _reload, start: true),
+                    ),
+                  ),
+                SizedBox(height: KubusSpace.s50 * scale),
+                Padding(
+                  padding: EdgeInsetsDirectional.only(start: columns.wordLeft),
+                  child: RecordChapter(
+                    head: KubusSquareTitle(
+                      title: l10n.exhibitionCreatorWorksStep,
+                      headingLevel: 2,
+                      slant: KubusSlant.falling,
+                      square: 13,
+                      contentGap: 0,
+                    ),
+                    body: Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        end: geometry.endMargin,
+                      ),
+                      child: worksBody,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    ];
+  }
+
   /// The works in the record's order, on the family's stair of pictures.
-  // TODO(lead): swap for the shared ArtworkWall (R42) when it is in the base.
+  // The phone keeps its existing whole-row presentation.
   Widget _works(BuildContext context, List<CollectionArtworkRecord> works) {
     final l10n = AppLocalizations.of(context)!;
     return HomeNear(
@@ -492,6 +752,57 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       all: true,
       falls: true,
       below: (index) => CollectionArtworkCredit(artwork: works[index]),
+    );
+  }
+}
+
+class _CollectionWorkCountSquare extends StatelessWidget {
+  const _CollectionWorkCountSquare({
+    required this.count,
+    required this.label,
+    required this.scale,
+  });
+
+  final int count;
+  final String label;
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final word = label.replaceFirst(RegExp(r'^\S+\s*'), '').trim();
+    return Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: KubusSpace.s13 * scale),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                count.toString(),
+                maxLines: 1,
+                style: type.numeralLarge.copyWith(
+                  fontSize: 144 * scale,
+                  fontWeight: FontWeight.w200,
+                  height: 1,
+                ),
+              ),
+            ),
+            SizedBox(height: KubusSpace.s8 * scale),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                word,
+                maxLines: 1,
+                style: type.lede.copyWith(fontSize: 21 * scale),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -12,7 +12,8 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../community/community_interactions.dart';
 import '../../community/community_post_text_limits.dart';
-import '../../widgets/home/home_parts.dart' show HomeLink, HomeMessage;
+import '../../community/community_post_media.dart';
+import '../../widgets/home/home_parts.dart' show HomeLink, HomeMessage, HomeSquare;
 import '../../widgets/common/keyboard_inset_padding.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_pressable.dart';
@@ -50,6 +51,10 @@ import '../../widgets/community/community_composer_character_counter.dart';
 import '../../widgets/community/community_post_card.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/community/community_post_media_carousel.dart';
+import '../../widgets/common/artwork_wall.dart';
+import '../../widgets/detail/record_columns.dart';
+import '../../widgets/detail/record_opening.dart';
+import '../../widgets/profile/profile_opening_geometry.dart';
 import '../../widgets/community/community_post_options_sheet.dart';
 import '../../widgets/community/community_subject_picker.dart';
 import '../../widgets/public_entity_not_found_body.dart';
@@ -1658,201 +1663,75 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     // loading and on unavailable posts, where the author row does not exist.
     final hostedInDesktopSubScreen =
         DesktopPagePresentation.maybeOf(context) != null;
+    final desktopGrid = KubusGrid.of(context).isDesktop;
     final phoneLayout =
         widget.desktopHeadOwner(availableWidth) == DesktopHeadOwner.shell;
     final showPost = !_loading && _error == null && !_privateGroupClosed;
     final railBack = KubusIslandScope.railHasBackOf(context);
     final inlineBack =
         phoneLayout && showPost && !hostedInDesktopSubScreen && !railBack;
-    final content = Scaffold(
-      backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: true,
-      appBar: hostedInDesktopSubScreen || inlineBack || railBack
-          ? null
-          : AppBar(
-              backgroundColor: Colors.transparent,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              automaticallyImplyLeading: false,
-              leading: IconButton(
-                tooltip: l10n.commonBack,
-                icon: KubusIcon(
-                  KubusGlyph.back,
-                  color: KubusFamilyColors.of(context).ink,
+    final postMediaUrls = currentPost == null
+        ? const <String>[]
+        : communityPostMediaUrls(currentPost);
+    final desktopMedia = desktopGrid &&
+        currentPost != null &&
+        postMediaUrls.isNotEmpty;
+    final desktopGeometry = !desktopGrid
+        ? null
+        : ProfileOpeningGeometry.desktop(width: availableWidth);
+    final postCard = currentPost == null
+        ? const SizedBox.shrink()
+        : CommunityPostCard(
+            post: currentPost,
+            replyCount: displayCommentCount,
+            accentColor: themeProvider.accentColor,
+            expandCaption: true,
+            flatFeed: phoneLayout,
+            desktopPostDetail: desktopGrid && !desktopMedia,
+            externalPostRail: desktopGrid && !desktopMedia,
+            desktopPostOpening: desktopMedia,
+            flatPostDetail: true,
+            leadingAuthorAction: inlineBack
+                ? IconButton(
+                    tooltip: l10n.commonBack,
+                    onPressed: widget.onClose ??
+                        () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_back),
+                  )
+                : null,
+            onOpenPostDetail: (target) {
+              if (_post != null && target.id == _post!.id) return;
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PostDetailScreen(post: target),
                 ),
-                onPressed:
-                    widget.onClose ?? () => Navigator.of(context).maybePop(),
-              ),
-              title: const SizedBox.shrink(),
+              );
+            },
+            onOpenProfileIdentity: (identity) =>
+                openProfileIdentity(context, identity),
+            onToggleLike: _postFlagsReady ? _toggleLike : null,
+            onOpenComments: () =>
+                FocusScope.of(context).requestFocus(_commentFocusNode),
+            onRepost: _showRepostModal,
+            onShare: _showShareModal,
+            onToggleBookmark: _postFlagsReady ? _toggleBookmark : null,
+            onMoreOptions: desktopMedia ? null : _showPostOptionsMenu,
+            onShowLikes: _showPostLikes,
+            onShowReposts: _showPostReposts,
+            onOpenSubject: (preview) => CommunitySubjectNavigation.open(
+              context,
+              subject: preview.ref,
+              titleOverride: preview.title,
             ),
-      // The composer is the bottom bar, not a body child: Scaffold lays a
-      // floating SnackBar (a failed like, a failed comment) above a bottom bar,
-      // so the feedback never covers the Send button.
-      bottomNavigationBar: !showPost
-          ? null
-          : phoneLayout
-              ? Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
-                  child: _buildCommentComposer(l10n),
-                )
-              : Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-                  child: Center(
-                    heightFactor: 1,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: CommunityPostCard.detailMaxWidth,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          start: CommunityPostCard.detailContentStart,
-                        ),
-                        child: _buildCommentComposer(l10n),
-                      ),
-                    ),
-                  ),
-                ),
-      body: SafeArea(
-        bottom: false,
-        child: _privateGroupClosed
-            ? const SizedBox.shrink()
-            : _loading
-                ? const Center(child: InlineLoading(width: 40, height: 40))
-                : _error != null
-                    ? (_errorNotFound
-                        // A removed post shows the owner's copy, not the failed load (ruling 27).
-                        ? const Center(child: PublicEntityNotFoundBody())
-                        : Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                maxWidth: CommunityPostCard.detailMaxWidth,
-                              ),
-                              child: Padding(
-                                padding: EdgeInsetsDirectional.only(
-                                  start: phoneLayout
-                                      ? KubusSpace.s21
-                                      : CommunityPostCard.detailContentStart,
-                                  end: KubusSpace.s21,
-                                ),
-                                child: SizedBox(
-                                  width: double.infinity,
-                                  child: HomeMessage(
-                                    l10n.commonDidNotLoad,
-                                    action: HomeLink(
-                                      l10n.commonRetry,
-                                      () {
-                                        final id = (widget.postId ?? '').trim();
-                                        if (id.isNotEmpty) {
-                                          unawaited(_fetchPost(id));
-                                        }
-                                      },
-                                      start: true,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ))
-                    : Column(
-                        children: [
-                          Expanded(
-                            child: CommunityMediaViewport(
-                              reservedHeight: hostedInDesktopSubScreen ||
-                                      phoneLayout ||
-                                      railBack
-                                  ? 0
-                                  : AppBar.preferredHeightFor(
-                                      context,
-                                      AppBar().preferredSize,
-                                    ),
-                              child: SingleChildScrollView(
-                                key: const ValueKey<String>(
-                                  'post-detail-scroll-area',
-                                ),
-                                padding: phoneLayout
-                                    ? const EdgeInsets.fromLTRB(21, 8, 21, 24)
-                                    : const EdgeInsets.all(KubusSpacing.md),
-                                child: Center(
-                                  child: ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      maxWidth: phoneLayout
-                                          ? double.infinity
-                                          : CommunityPostCard.detailMaxWidth,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        CommunityPostCard(
-                                          post: currentPost!,
-                                          replyCount: displayCommentCount,
-                                          accentColor:
-                                              themeProvider.accentColor,
-                                          expandCaption: true,
-                                          flatFeed: phoneLayout,
-                                          desktopPostDetail: !phoneLayout,
-                                          flatPostDetail: true,
-                                          leadingAuthorAction: inlineBack
-                                              ? IconButton(
-                                                  tooltip: l10n.commonBack,
-                                                  onPressed: widget.onClose ??
-                                                      () => Navigator.of(
-                                                            context,
-                                                          ).maybePop(),
-                                                  icon: const Icon(
-                                                      Icons.arrow_back),
-                                                )
-                                              : null,
-                                          onOpenPostDetail: (target) {
-                                            // In detail, avoid pushing the same post.
-                                            if (_post != null &&
-                                                target.id == _post!.id) {
-                                              return;
-                                            }
-                                            Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (_) =>
-                                                    PostDetailScreen(
-                                                        post: target),
-                                              ),
-                                            );
-                                          },
-                                          onOpenProfileIdentity: (identity) =>
-                                              openProfileIdentity(
-                                                  context, identity),
-                                          onToggleLike: _postFlagsReady
-                                              ? _toggleLike
-                                              : null,
-                                          onOpenComments: () {
-                                            FocusScope.of(
-                                              context,
-                                            ).requestFocus(_commentFocusNode);
-                                          },
-                                          onRepost: _showRepostModal,
-                                          onShare: _showShareModal,
-                                          onToggleBookmark: _postFlagsReady
-                                              ? _toggleBookmark
-                                              : null,
-                                          onMoreOptions: _showPostOptionsMenu,
-                                          onShowLikes: _showPostLikes,
-                                          onShowReposts: _showPostReposts,
-                                          onOpenSubject: (preview) =>
-                                              CommunitySubjectNavigation.open(
-                                            context,
-                                            subject: preview.ref,
-                                            titleOverride: preview.title,
-                                          ),
-                                        ),
+          );
+    final replySection = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
                                         SizedBox(height: phoneLayout ? 12 : 24),
                                         Padding(
                                           padding: EdgeInsets.only(
-                                            left: phoneLayout
-                                                ? 0
-                                                : CommunityPostCard
-                                                    .detailContentStart,
+                                            left: 0,
                                           ),
                                           child: Builder(
                                             builder: (context) {
@@ -2682,6 +2561,254 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                             },
                                           ),
                                         ),
+      ],
+    );
+
+    final content = Scaffold(
+      backgroundColor: Colors.transparent,
+      extendBodyBehindAppBar: true,
+      appBar: hostedInDesktopSubScreen || inlineBack || railBack
+          ? null
+          : AppBar(
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              automaticallyImplyLeading: false,
+              leading: IconButton(
+                tooltip: l10n.commonBack,
+                icon: KubusIcon(
+                  KubusGlyph.back,
+                  color: KubusFamilyColors.of(context).ink,
+                ),
+                onPressed:
+                    widget.onClose ?? () => Navigator.of(context).maybePop(),
+              ),
+              title: const SizedBox.shrink(),
+            ),
+      // The composer is the bottom bar, not a body child: Scaffold lays a
+      // floating SnackBar (a failed like, a failed comment) above a bottom bar,
+      // so the feedback never covers the Send button.
+      bottomNavigationBar: !showPost
+          ? null
+          : desktopMedia
+              ? null
+          : phoneLayout
+              ? Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+                  child: _buildCommentComposer(l10n),
+                )
+          : desktopGrid
+              ? Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1440),
+                    child: SizedBox(
+                      width: desktopGeometry!.pageWidth,
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          start: desktopGeometry!.contentLeft,
+                        ),
+                        child: SizedBox(
+                          width: 600 * desktopGeometry!.scale,
+                          child: _buildCommentComposer(l10n),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KubusSpace.s21,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 600),
+                      child: _buildCommentComposer(l10n),
+                    ),
+                  ),
+                ),
+      body: SafeArea(
+        bottom: false,
+        child: _privateGroupClosed
+            ? const SizedBox.shrink()
+            : _loading
+                ? const Center(child: InlineLoading(width: 40, height: 40))
+                : _error != null
+                    ? (_errorNotFound
+                        // A removed post shows the owner's copy, not the failed load (ruling 27).
+                        ? const Center(child: PublicEntityNotFoundBody())
+                        : Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: CommunityPostCard.detailMaxWidth,
+                              ),
+                              child: Padding(
+                                padding: EdgeInsetsDirectional.only(
+                                  start: phoneLayout
+                                      ? KubusSpace.s21
+                                      : CommunityPostCard.detailContentStart,
+                                  end: KubusSpace.s21,
+                                ),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: HomeMessage(
+                                    l10n.commonDidNotLoad,
+                                    action: HomeLink(
+                                      l10n.commonRetry,
+                                      () {
+                                        final id = (widget.postId ?? '').trim();
+                                        if (id.isNotEmpty) {
+                                          unawaited(_fetchPost(id));
+                                        }
+                                      },
+                                      start: true,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ))
+                    : Column(
+                        children: [
+                          Expanded(
+                            child: CommunityMediaViewport(
+                              reservedHeight: hostedInDesktopSubScreen ||
+                                      phoneLayout ||
+                                      railBack
+                                  ? 0
+                                  : AppBar.preferredHeightFor(
+                                      context,
+                                      AppBar().preferredSize,
+                                    ),
+                              child: SingleChildScrollView(
+                                key: const ValueKey<String>(
+                                  'post-detail-scroll-area',
+                                ),
+                                padding: phoneLayout
+                                    ? const EdgeInsets.fromLTRB(21, 8, 21, 24)
+                                    : desktopGrid
+                                        ? EdgeInsets.zero
+                                        : const EdgeInsets.all(KubusSpacing.md),
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth: phoneLayout
+                                          ? double.infinity
+                                          : desktopGrid
+                                              ? 1440
+                                              : CommunityPostCard.detailMaxWidth,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (desktopMedia)
+                                          RecordColumns(
+                                            child: RecordOpening(
+                                              key: ValueKey<String>(
+                                                  'post-detail-opening-${currentPost!.id}'),
+                                              picture: RecordOpeningPicture(
+                                                url: postMediaUrls.first,
+                                                semanticLabel: l10n
+                                                    .communityMediaCarouselPosition(
+                                                  1,
+                                                  postMediaUrls.length,
+                                                ),
+                                                builder: (context, _, __) =>
+                                                    CommunityPostMediaCarousel(
+                                                  key: ValueKey<String>(
+                                                      'media-${currentPost!.id}'),
+                                                  mediaUrls: postMediaUrls,
+                                                  stageAspectRatio: 899 / 674,
+                                                  squareCorners: true,
+                                                  adaptVideoShape: false,
+                                                  indicatorsOverStage: true,
+                                                  failedPictureFallback:
+                                                      ArtworkWallDrawing(
+                                                    recordId: currentPost!.id,
+                                                  ),
+                                                  onOpenMedia: () {},
+                                                ),
+                                              ),
+                                              initialAspectRatio: 899 / 674,
+                                              pictureFallback:
+                                                  ArtworkWallDrawing(
+                                                recordId: currentPost!.id,
+                                              ),
+                                              showBareSquare: false,
+                                              square: null,
+                                              kindLine: const SizedBox.shrink(),
+                                              name: '',
+                                              desktopTopContent: postCard,
+                                              desktopBottomContent: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.stretch,
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  replySection,
+                                                  const SizedBox(
+                                                      height: KubusSpace.s13),
+                                                  _buildCommentComposer(l10n),
+                                                ],
+                                              ),
+                                              balanceDesktopColumn: false,
+                                              headTools: [
+                                                HomeSquare(
+                                                  KubusGlyph.save,
+                                                  currentPost!.isBookmarked
+                                                      ? l10n.communityPostStateSaved
+                                                      : l10n.commonSave,
+                                                  () => unawaited(
+                                                      _toggleBookmark()),
+                                                ),
+                                                HomeSquare(
+                                                  KubusGlyph.more,
+                                                  l10n.commonMore,
+                                                  _showPostOptionsMenu,
+                                                ),
+                                              ],
+                                            ),
+                                          )
+                                        else if (!desktopGrid)
+                                          Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [postCard, replySection],
+                                          )
+                                        else
+                                          Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              SizedBox(
+                                                width:
+                                                    desktopGeometry!.plateLeft,
+                                              ),
+                                              SizedBox(
+                                                width: desktopGeometry!.plate,
+                                                child: KubusSquareTitle(
+                                                  title: l10n.commonPost,
+                                                  slant: KubusSlant.rising,
+                                                  square: 13,
+                                                  contentGap: 0,
+                                                ),
+                                              ),
+                                              SizedBox(
+                                                width: desktopGeometry!.contentLeft -
+                                                    desktopGeometry!.plateLeft -
+                                                    desktopGeometry!.plate,
+                                              ),
+                                              SizedBox(
+                                                width:
+                                                    600 * desktopGeometry!.scale,
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [postCard, replySection],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                       ],
                                     ),
                                   ),
