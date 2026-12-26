@@ -22754,6 +22754,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get twoStepClipboardNoteWeb => 'Po lepljenju izprazni odložišče.';
 
   @override
+  String get twoStepClipboardUnavailable =>
+      'Ni kopirano. Ta iPhone tega v odložišču ne more zaščititi. Zapiši si to ali vnesi ročno.';
+
+  @override
   String get twoStepTooMany =>
       'Preveč poskusov. Počakaj malo in poskusi znova.';
 

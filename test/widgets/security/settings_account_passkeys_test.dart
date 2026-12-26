@@ -621,6 +621,47 @@ void main() {
     await pumpEventQueue();
   });
 
+  test('a switch during confirmation cannot restart enrollment', () async {
+    var tries = 0;
+    final provider = _provider([], add: (_) async {
+      tries++;
+      throw const BackendApiRequestException(
+          statusCode: 401,
+          path: '/api/auth/passkey/register/options',
+          body: '{"errorCode":"REAUTH_REQUIRED"}');
+    });
+    addTearDown(provider.dispose);
+    await pumpEventQueue();
+    final result = await provider.add('device',
+        verifyLocal: () async => true,
+        confirmSignIn: () async {
+          provider.bindAccount(
+              accountId: 'other', isSignedIn: true, hasAccountToken: true);
+          return true;
+        });
+    expect(result, isFalse);
+    expect(tries, 1);
+    expect(provider.isBusy, isFalse);
+  });
+
+  test('leaving the confirmation makes nothing and is not a failure', () async {
+    var tries = 0;
+    final provider = _provider([], add: (_) async {
+      tries++;
+      throw const BackendApiRequestException(
+          statusCode: 401,
+          path: '/api/auth/passkey/register/options',
+          body: '{"errorCode":"REAUTH_REQUIRED"}');
+    });
+    addTearDown(provider.dispose);
+    await pumpEventQueue();
+    final result = await provider.add('device',
+        verifyLocal: () async => true, confirmSignIn: () async => false);
+    expect(result, isFalse);
+    expect(tries, 1);
+    expect(provider.isBusy, isFalse);
+  });
+
   testWidgets('an old sign-in is confirmed once, then the passkey is made',
       (tester) async {
     var tries = 0;

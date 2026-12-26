@@ -665,17 +665,22 @@ void main() {
         await tester.tap(find.text('Sign in another way'));
         await _settle(tester);
         final dynamic page = tester.state(find.byType(SignInScreen));
-        unawaited(page.debugTriggerAuthSuccess(<String, dynamic>{
-          'data': {
-            'user': {'id': kUserId}
-          }
-        }) as Future<void>);
+        // Only a sign-in the server answered is a proof.
+        final owner = tester
+            .widget<SignInScreen>(find.byType(SignInScreen))
+            .confirmation!;
+        final signedIn = await owner.run(() => BackendApiService()
+            .loginWithEmail(
+                email: 'person@example.test', password: 'made-up-pass'));
+        unawaited(page.debugTriggerAuthSuccess(signedIn) as Future<void>);
       } else if (confirmed) {
         await confirmWithPassword(tester);
       } else {
         await tester.tap(find.descendant(
             of: find.byType(RecentSignInSheet), matching: find.text('Cancel')));
         await _settle(tester);
+        expect(find.text("We couldn't confirm it's you. Try again."),
+            findsNothing);
         await tester.tap(find.text('Create wallet'));
       }
       await _settle(tester);

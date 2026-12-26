@@ -98,7 +98,7 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
       final api = BackendApiService();
       Map<String, dynamic> status;
       try {
-        status = await api.getAccountSecurityStatus();
+        status = await attempt.run(() => api.getAccountSecurityStatus());
       } catch (_) {
         if (!mounted || !attempt.current) return;
         status = await api.getCachedSecureAccountStatus();
@@ -111,6 +111,10 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
         _mode = _SecureAccountMode.loadError;
         _inlineError = AppLocalizations.of(context)!.commonSomethingWentWrong;
       });
+    } finally {
+      if (mounted && _mode == _SecureAccountMode.loading) {
+        setState(() => _mode = _SecureAccountMode.loadError);
+      }
     }
   }
 

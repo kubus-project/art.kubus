@@ -46,6 +46,18 @@ String expiredSessionJwt(String id,
               'nonce': id,
             }))).replaceAll('=', '')}.synthetic';
 
+class _HeldStore extends AuthCredentialStore {
+  _HeldStore() : super(web: true);
+  final started = Completer<void>();
+  final result = Completer<bool>();
+
+  @override
+  Future<bool> saveSession(String access, String? refresh) {
+    started.complete();
+    return result.future;
+  }
+}
+
 /// Scripted browser-session API: every outcome is set by the test.
 class ScriptedSessionApi implements BrowserSessionApi {
   int issueCalls = 0;
@@ -244,6 +256,38 @@ void main() {
   }
 
   group('email login on web', () {
+    for (final timeout in [false, true]) {
+      test(
+          'uncommitted first issue is revoked across reload (timeout $timeout)',
+          () async {
+        final store = _HeldStore();
+        api.resetCredentialStoreForTesting(store: store);
+        final marker = FlakyIntentStore();
+        api.debugSetBrowserSessionLogoutIntentStoresForTesting(
+            primary: marker, fallback: FlakyIntentStore());
+        serveEmailLogin(jwt('login'));
+        final failed = expectLater(
+            api.loginWithEmail(
+                email: 'a@example.invalid', password: 'made-up-password'),
+            throwsA(anything));
+        await store.started.future;
+        session.logoutScript = () => const BrowserSessionResult.unavailable();
+        if (!timeout) store.result.complete(false);
+        await failed;
+        await pumpEventQueue();
+        expect(session.issueCalls, 1);
+        expect(session.logoutCalls, 2);
+        expect(await marker.readPendingLogout(), isTrue);
+        api.debugSimulateTabReloadForTesting();
+        session.logoutScript =
+            () => BrowserSessionResult.success({'success': true});
+        expect(await api.restoreBrowserSessionForStart(), isFalse);
+        expect(session.restoreCalls, 0);
+        expect(await marker.readPendingLogout(), isFalse);
+        expect(api.getAuthToken(), isNull);
+      });
+    }
+
     test('issues a session and keeps only the session-bound bearer', () async {
       serveEmailLogin(jwt('login'));
 
@@ -384,6 +428,43 @@ void main() {
       expect(session.restoreCalls, 1);
       expect(api.getAuthToken(), isNull);
     });
+
+    for (final pageFirst in [true, false]) {
+      for (final duringSave in [true, false]) {
+        test(
+            'cancel only one waiter (page first $pageFirst, saving $duringSave)',
+            () async {
+          final lock = InProcessBrowserSessionLock();
+          final gate = Completer<void>();
+          unawaited(lock.run(() => gate.future));
+          final store = _HeldStore();
+          api.resetCredentialStoreForTesting(store: store);
+          api.debugSetBrowserSessionForTesting(
+              BrowserSessionController(api: session, lock: lock),
+              isWeb: () => true);
+          api.setAuthTokenForTesting(expiredSessionJwt('old'));
+          session.restoreScript = () => BrowserSessionResult.success({
+                'data': {'token': sessionJwt('next')}
+              });
+          final owner = AuthAttempt();
+          Future<bool> page() => owner.run(() => api.restoreExistingSession());
+          final first = pageFirst ? page() : api.restoreExistingSession();
+          await pumpEventQueue();
+          final second = pageFirst ? api.restoreExistingSession() : page();
+          await pumpEventQueue();
+          if (!duringSave) owner.cancel();
+          gate.complete();
+          await store.started.future;
+          if (duringSave) owner.cancel();
+          store.result.complete(true);
+          expect(await first, !pageFirst);
+          expect(await second, pageFirst);
+          expect(session.restoreCalls, 1);
+          expect(api.getAuthToken(), sessionJwt('next'));
+          expect(api.browserSessionRestoreUnavailable, isFalse);
+        });
+      }
+    }
 
     test('overlapping restores in one tab make a single restore call',
         () async {
@@ -740,6 +821,65 @@ void main() {
 
       expect(session.logoutCalls, 0);
       expect(api.getAuthToken(), jwt('wallet'));
+    });
+
+    test('a proof bind restores the family and never installs a plain JWT',
+        () async {
+      final original = sessionJwt('original');
+      final renewed = sessionJwt('linked');
+      final proof = jwt('acct-1');
+      session.restoreScript = () => BrowserSessionResult.success({
+            'data': {'token': original}
+          });
+      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      final attempt = AuthAttempt();
+      serveEmailLogin(proof);
+      await attempt.confirm(() => api.loginWithEmail(
+          email: 'person@example.test', password: 'made-up-password'));
+      expect(api.getAuthToken(), original);
+      session.restoreScript = () => BrowserSessionResult.success({
+            'data': {'token': renewed}
+          });
+      String? bearer;
+      api.setHttpClient(MockClient((request) async {
+        bearer = request.headers['Authorization'];
+        return http.Response(
+            jsonEncode(bearerBody(AccountSessionFixture.jwt(
+                accountId: 'acct-1', wallet: 'sample'))),
+            200);
+      }));
+      final answer = await attempt.retry(
+          () => api.bindAuthenticatedWallet('sample', signature: 'made-up'));
+      expect(bearer, 'Bearer $proof');
+      expect(answer['data']['token'], renewed);
+      expect(api.getAuthToken(), renewed);
+      expect(api.browserSessionBearerActive, isTrue);
+      expect(session.logoutCalls, 0);
+      expect(session.issueCalls, 0);
+      expect(session.restoreCalls, 2);
+    });
+
+    test('a proof bind in a tab without a browser family takes the wallet',
+        () async {
+      final original = jwt('acct-1');
+      serveAll(bearerBody(original));
+      await api.loginWithWallet(
+          walletAddress: 'first', signature: 'sig', message: 'msg');
+      final logouts = session.logoutCalls;
+      final attempt = AuthAttempt();
+      serveEmailLogin(jwt('acct-1'));
+      await attempt.confirm(() => api.loginWithEmail(
+          email: 'person@example.test', password: 'made-up-password'));
+      expect(api.getAuthToken(), original);
+      final linked =
+          AccountSessionFixture.jwt(accountId: 'acct-1', wallet: 'sample');
+      serveAll(bearerBody(linked));
+      await attempt.retry(
+          () => api.bindAuthenticatedWallet('sample', signature: 'made-up'));
+      expect(api.getAuthToken(), linked);
+      expect(attempt.current, isTrue);
+      expect(session.issueCalls, 0);
+      expect(session.logoutCalls, logouts);
     });
 
     test('bind-wallet from a session-bound bearer keeps the browser session',

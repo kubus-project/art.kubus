@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/config.dart';
@@ -119,6 +122,14 @@ class AccountWalletLinkService {
       _signWalletChallengeOverride;
 
   static const Duration _bindTimeout = Duration(seconds: 10);
+  // The widget may recreate this service between taps. Keep no credential.
+  static final _needsCheck = <String, String>{};
+
+  static String? walletToCheck(String userId) => _needsCheck[userId.trim()];
+
+  @visibleForTesting
+  static void forgetChecksForTesting() => _needsCheck.clear();
+
   static const Duration _verifyTimeout = Duration(seconds: 8);
 
   /// External wallets need user approval to sign the ownership challenge, so
@@ -232,6 +243,14 @@ class AccountWalletLinkService {
       );
     }
 
+    final pendingWallet = walletToCheck(normalizedUserId);
+    if (pendingWallet != null &&
+        (_backendApi.getAuthToken() != normalizedToken ||
+            _backendApi.authAccountKey != normalizedUserId ||
+            !WalletUtils.equals(pendingWallet, normalizedWallet))) {
+      throw unverifiedBindOutcome(null);
+    }
+
     // Force the original Google/email account token back before binding. A
     // wallet create/import/connect must never decide which account binds.
     try {
@@ -250,6 +269,51 @@ class AccountWalletLinkService {
       await _backendApi.setRefreshToken(refreshToken,
           forAccessToken: normalizedToken);
       ensureCurrent();
+    }
+
+    Future<Map<String, dynamic>> readProfile() =>
+        (_fetchMyProfileOverride ?? _backendApi.getMyProfile)()
+            .timeout(_verifyTimeout);
+
+    if (pendingWallet != null) {
+      // A retry first reads the server. Even a confirmed absence needs a
+      // separate deliberate tap to send another bind.
+      final response = await readProfile();
+      ensureCurrent();
+      final profile = response['data'] is Map
+          ? Map<String, dynamic>.from(response['data'] as Map)
+          : response;
+      final id = profile['userId'] ?? profile['user_id'];
+      if (response['success'] == false ||
+          id != normalizedUserId ||
+          !(profile.containsKey('walletAddress') ||
+              profile.containsKey('wallet_address'))) {
+        throw unverifiedBindOutcome(null);
+      }
+      final wallet =
+          (profile['walletAddress'] ?? profile['wallet_address'] ?? '')
+              .toString()
+              .trim();
+      if (wallet.isEmpty) _needsCheck.remove(normalizedUserId);
+      if (!WalletUtils.equals(wallet, normalizedWallet)) {
+        throw unverifiedBindOutcome(null);
+      }
+      await AuthAttempt.announce(() => _commitVerifiedLink(
+            walletAddress: wallet,
+            userId: normalizedUserId,
+            expectedSessionEpoch: sessionEpoch,
+            isCurrent: isCurrent,
+            walletProvider: walletProvider,
+            profileProvider: providers?.profileProvider,
+            chatProvider: providers?.chatProvider,
+          ));
+      _needsCheck.remove(normalizedUserId);
+      return AccountWalletLinkResult(
+        userId: normalizedUserId,
+        walletAddress: wallet,
+        profilePayload: profile,
+        bindPayload: const {},
+      );
     }
 
     // Prove wallet ownership before binding. The backend requires a signed
@@ -281,16 +345,15 @@ class AccountWalletLinkService {
     Map<String, dynamic> bindPayload;
     try {
       bindPayload = await (_bindWalletOverride != null
-              ? _bindWalletOverride(
-                  normalizedWallet,
-                  signature: walletProofSignature,
-                )
-              : _backendApi.bindAuthenticatedWallet(
-                  normalizedWallet,
-                  signature: walletProofSignature,
-                ))
-          .timeout(_bindTimeout);
+          ? _bindWalletOverride(normalizedWallet,
+                  signature: walletProofSignature)
+              .timeout(_bindTimeout)
+          : _backendApi.bindAuthenticatedWallet(normalizedWallet,
+              signature: walletProofSignature, timeout: _bindTimeout));
     } catch (error) {
+      if (error is TimeoutException) {
+        _needsCheck[normalizedUserId] = normalizedWallet;
+      }
       if (isCurrent() && _backendApi.getAuthToken() != normalizedToken) {
         await _restoreOriginalToken(normalizedToken, refreshToken,
             expectedEpoch: sessionEpoch);
@@ -335,10 +398,7 @@ class AccountWalletLinkService {
 
     Map<String, dynamic> profileResponse;
     try {
-      profileResponse = await (_fetchMyProfileOverride != null
-              ? _fetchMyProfileOverride()
-              : _backendApi.getMyProfile())
-          .timeout(_verifyTimeout);
+      profileResponse = await readProfile();
     } catch (error) {
       if (isCurrent()) {
         await _restoreOriginalToken(normalizedToken, refreshToken,
@@ -396,15 +456,15 @@ class AccountWalletLinkService {
     }
 
     // Verified: the originating account owns the wallet. Commit local state.
-    await _commitVerifiedLink(
-      walletAddress: normalizedWallet,
-      userId: verifiedUserId,
-      expectedSessionEpoch: sessionEpoch,
-      isCurrent: isCurrent,
-      walletProvider: walletProvider,
-      profileProvider: providers?.profileProvider,
-      chatProvider: providers?.chatProvider,
-    );
+    await AuthAttempt.announce(() => _commitVerifiedLink(
+          walletAddress: normalizedWallet,
+          userId: verifiedUserId,
+          expectedSessionEpoch: sessionEpoch,
+          isCurrent: isCurrent,
+          walletProvider: walletProvider,
+          profileProvider: providers?.profileProvider,
+          chatProvider: providers?.chatProvider,
+        ));
 
     return AccountWalletLinkResult(
       userId: verifiedUserId,

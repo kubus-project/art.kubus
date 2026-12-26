@@ -33,7 +33,10 @@ Future<Map<String, dynamic>> _backendApiCompleteTwoFactorSignIn(
 }) async {
   final attempt = challenge.attempt ?? service._signInAttempt();
   attempt.check();
-  if (attempt._confirming) await service.renewConfirmingSession(attempt);
+  if (attempt.confirming && byEmailReset) {
+    throw const ConfirmationExpiredException();
+  }
+  if (attempt._confirming) await attempt.ensureLiveSession();
   try {
     final path = byEmailReset
         ? '/api/auth/two-factor/recovery/complete'
@@ -87,7 +90,7 @@ Future<TwoFactorRecovery> _backendApiStartTwoFactorRecovery(
 ) async {
   final attempt = challenge.attempt ?? service._signInAttempt();
   attempt.check();
-  if (attempt._confirming) await service.renewConfirmingSession(attempt);
+  if (attempt._confirming) await attempt.ensureLiveSession();
   const path = '/api/auth/two-factor/recovery/start';
   final response = await service._sendAuthRequest(
     'POST',
@@ -128,14 +131,15 @@ Future<List<String>> _backendApiEnableTwoFactor(
   BackendApiService service,
   String code,
 ) async {
-  final sessionEpoch = service._authSessionEpoch;
+  final attempt = AuthAttempt._active ?? AuthAttempt();
   final response = await _backendApiAccountSecurityRequest(
       service, 'POST', '/api/auth/two-factor/enable',
       body: {'code': code});
   final codes = await _backendApiTwoFactorRecoveryCodes(response);
   try {
-    await service._persistTokenFromResponse(response,
-        expectedEpoch: sessionEpoch);
+    if (_browserSessionTokenOf(response) != null) {
+      await _finishAccountAction(service, attempt, response);
+    }
   } catch (e) {
     // The codes are shown once; a session that moved on must not lose them.
     AppConfig.debugPrint(

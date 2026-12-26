@@ -131,6 +131,14 @@ class PasskeyProtectionService {
     return AccountPasskeyStatus.fromJson(data);
   }
 
+  @protected
+  Future<bool> supported() async =>
+      kIsWeb && await isWalletBackupPasskeySupported();
+
+  @protected
+  Future<Map<String, dynamic>> create(Map<String, dynamic> options) =>
+      createWalletBackupPasskeyCredential(options);
+
   /// Registers an account sign-in passkey for the authenticated user.
   ///
   /// [purpose] is one of `account_sign_in` or `both` (when this credential is
@@ -140,32 +148,31 @@ class PasskeyProtectionService {
     String? deviceLabel,
     String purpose = 'account_sign_in',
   }) async {
-    if (!kIsWeb) {
-      throw const PasskeyAppException(
-        PasskeyErrorCode.unavailable,
-        'Passkeys are only available in the web app.',
-      );
-    }
-    final supported = await isWalletBackupPasskeySupported();
-    if (!supported) {
+    final attempt = AuthAttempt.active ?? AuthAttempt();
+    attempt.check();
+    final available = await supported();
+    attempt.check();
+    if (!available) {
       throw const PasskeyAppException(
         PasskeyErrorCode.unavailable,
         'Passkeys are not available in this browser.',
       );
     }
     try {
-      final options = await api.getAccountPasskeyRegisterOptions(
-        deviceLabel: deviceLabel,
-        purpose: purpose,
-      );
-      final credential = await createWalletBackupPasskeyCredential(options);
+      final options = await attempt.run(() =>
+          api.getAccountPasskeyRegisterOptions(
+              deviceLabel: deviceLabel, purpose: purpose));
+      attempt.check();
+      final credential = await create(options);
+      attempt.check();
       final prfSupported = prfOutputFromResponse(credential) != null;
-      final verify = await api.verifyAccountPasskeyRegister(
-        responsePayload: withoutPrfOutput(credential),
-        deviceLabel: deviceLabel,
-        purpose: purpose,
-        prfSupported: prfSupported,
-      );
+      final verify = await attempt.run(() => api.verifyAccountPasskeyRegister(
+            responsePayload: withoutPrfOutput(credential),
+            deviceLabel: deviceLabel,
+            purpose: purpose,
+            prfSupported: prfSupported,
+          ));
+      attempt.check();
       final passkeyPayload = verify['passkey'] is Map
           ? Map<String, dynamic>.from(verify['passkey'] as Map)
           : verify;

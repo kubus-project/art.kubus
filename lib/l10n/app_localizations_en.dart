@@ -22492,6 +22492,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Clear your clipboard after you paste it.';
 
   @override
+  String get twoStepClipboardUnavailable =>
+      'Not copied. This iPhone cannot protect it on the clipboard. Write it down or type it in by hand.';
+
+  @override
   String get twoStepTooMany => 'Too many tries. Wait a little, then try again.';
 
   @override

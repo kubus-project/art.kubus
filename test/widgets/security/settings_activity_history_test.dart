@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/account_security_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
@@ -10,6 +11,8 @@ import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -243,6 +246,11 @@ void main() {
     });
     final artworks = ArtworkProvider();
     addTearDown(artworks.dispose);
+    // The read answers (the work is gone): a failed read offers no Clear
+    // (lead ruling on finding 17).
+    BackendApiService().setHttpClient(MockClient((_) async => http.Response(
+        '{"success":true,"data":[]}', 200,
+        headers: const {'content-type': 'application/json'})));
     await tester.pumpWidget(MultiProvider(
         providers: [
           ChangeNotifierProvider<ArtworkProvider>.value(value: artworks),

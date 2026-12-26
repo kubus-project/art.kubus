@@ -106,12 +106,11 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       // Null: the address is confirmed, but the second step was left, so
       // there is no session.
       final response = await signInThroughSecondStep(
-              context, () => BackendApiService().verifyEmail(token: token)) ??
-          const <String, dynamic>{};
+          context, () => BackendApiService().verifyEmail(token: token));
       if (!mounted || sessionEpoch != BackendApiService().authSessionEpoch) {
         return;
       }
-      if (response.isNotEmpty) {
+      if (response != null) {
         // Another account's link confirms that account and switches nothing.
         if (unknownSession ||
             BackendApiService().isResponseForAnotherAccount(response)) {
@@ -119,10 +118,6 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
           if (mounted) _showOtherAccount(response);
           return;
         }
-        await BackendApiService().syncSecureAccountStatusFromResponse(
-          response,
-          sessionEpoch: sessionEpoch,
-        );
       }
       if (!mounted || sessionEpoch != BackendApiService().authSessionEpoch) {
         return;
@@ -132,12 +127,21 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       // screen so a link opened in a clean browser/tab can return to a
       // logged-in app instance instead of falling back to /sign-in.
       final api = BackendApiService();
-      final committed = response.isEmpty
+      final committed = response == null
           ? sessionEpoch
           : await api.persistAuthTokensFromResponseCommitted(response,
               sessionEpoch: sessionEpoch);
       if (!mounted || committed != api.authSessionEpoch) return;
-      final sessionEstablished = response.isNotEmpty && api.hasAuthSession;
+      // After the credential: the details are kept under its account.
+      if (response != null) {
+        await api.syncSecureAccountStatusFromResponse(response,
+            sessionEpoch: committed);
+        if (!mounted || committed != api.authSessionEpoch) return;
+      }
+      // Only the link's own answer can say that it signed somebody in.
+      final data = response?['data'];
+      final sessionEstablished =
+          data is Map && (data['token'] ?? '').toString().trim().isNotEmpty;
       unawaited(TelemetryService().trackEmailVerified());
       if (!mounted) return;
       setState(() => _verified = true);
@@ -148,8 +152,9 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
             email: _emailController.text.trim().isEmpty
                 ? widget.email
                 : _emailController.text.trim(),
-            autoContinue: true,
+            autoContinue: sessionEstablished,
             sessionEstablished: sessionEstablished,
+            signInUnfinished: !sessionEstablished,
           ),
           settings: const RouteSettings(name: '/verify-email/success'),
         ),

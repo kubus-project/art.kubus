@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 
+import '../core/app_navigator.dart';
 import '../l10n/app_localizations.dart';
+import '../widgets/kubus_snackbar.dart';
 import 'account_identity.dart';
 import 'backend_api_service.dart';
 
@@ -16,10 +18,18 @@ VoidCallback? _onAccountChange;
 
 bool get _ios => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
+/// Nothing was put on the clipboard; the person has been told.
+class SecretNotCopied implements Exception {
+  const SecretNotCopied();
+}
+
 /// Copies a setup key or recovery codes: marked sensitive where the platform
 /// can (Android), kept on this device and given a minute's life on iOS, and
 /// taken off the clipboard after that minute, or when the account leaves, if it
 /// is still there. Leaving the page keeps it: that is when it is pasted.
+///
+/// An iPhone that cannot take the protected copy gets none at all, since a
+/// plain one would stay: this says so and throws [SecretNotCopied].
 Future<void> copySecret(String value) async {
   final owner = BackendApiService().pendingAuthAccountKey;
   var marked = false;
@@ -33,7 +43,13 @@ Future<void> copySecret(String value) async {
       // The same.
     }
   }
-  if (!marked) await Clipboard.setData(ClipboardData(text: value));
+  if (!marked) {
+    if (_ios) {
+      _sayNotCopied();
+      throw const SecretNotCopied();
+    }
+    await Clipboard.setData(ClipboardData(text: value));
+  }
   _forget();
   // A browser does not let a page read the clipboard without asking.
   if (kIsWeb) return;
@@ -53,6 +69,14 @@ Future<void> copySecret(String value) async {
   }
   // It may have left while the copy was being written.
   accountChanged();
+}
+
+void _sayNotCopied() {
+  final context = appNavigatorKey.currentContext;
+  if (context == null) return;
+  ScaffoldMessenger.maybeOf(context)?.showKubusSnackBar(SnackBar(
+      content:
+          Text(AppLocalizations.of(context)!.twoStepClipboardUnavailable)));
 }
 
 void _forget() {

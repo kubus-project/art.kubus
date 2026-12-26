@@ -1,7 +1,7 @@
 part of 'backend_api_service.dart';
 
 /// One operation, including its prompts, browser renewal and single retry.
-/// Only the credential writer can move it to a new epoch.
+/// Browser renewal may rotate a bearer within the same session.
 class AuthAttempt {
   AuthAttempt({this.accountHeld})
       : account = BackendApiService().authAccountKey,
@@ -16,13 +16,127 @@ class AuthAttempt {
   bool _cancelled = false;
   bool _confirming = false;
   int? _issuedGeneration;
-  bool _browserEnded = false;
+  Completer<bool>? _keepIssue;
+  String? _proof;
+  Object? _invocation;
+  String? _requested;
+  String? _sent;
+  bool get _retrying => _invocation != null;
+  static final _retry = Object();
+  static AuthAttempt? get active => _active;
+
+  bool get confirming => _confirming;
+  bool get hasProof => current && _proof != null;
+
+  void _sessionChanged() {
+    if (!_ownsSession) cancel();
+  }
+
+  void discardProof() {
+    BackendApiService().authSessionChanges.removeListener(_sessionChanged);
+    _proof = null;
+  }
+
+  void _accept(String? token) {
+    check();
+    discardProof();
+    final api = BackendApiService();
+    if (account.isEmpty ||
+        api._tokenAccountId(api._authToken) != account ||
+        api._tokenAccountId(token) != account) {
+      throw const DifferentAccountException();
+    }
+    _proof = token;
+    api.authSessionChanges.addListener(_sessionChanged);
+  }
+
+  Future<T> confirm<T>(Future<T> Function() prompt) async {
+    check();
+    if (account.isEmpty || _confirming || _retrying) {
+      throw const ConfirmationExpiredException();
+    }
+    discardProof();
+    _confirming = true;
+    try {
+      return await run(prompt);
+    } catch (_) {
+      discardProof();
+      rethrow;
+    } finally {
+      _confirming = false;
+    }
+  }
+
+  /// Only this invocation can send the proof. A future that outlives it
+  /// inherits the zone but finds no credential there.
+  Future<T> retry<T>(Future<T> Function() action,
+      {bool Function()? open}) async {
+    if (!hasProof || _retrying || _confirming) {
+      throw const ConfirmationExpiredException();
+    }
+    final invocation = _invocation = Object();
+    try {
+      return await run(() => runZoned(action, zoneValues: {_retry: invocation}),
+          open: open);
+    } finally {
+      discardProof();
+      _invocation = null;
+      _sent = null;
+    }
+  }
+
+  bool get _usingProof =>
+      _retrying && identical(Zone.current[_retry], _invocation);
+
+  String? _takeProof(String route) {
+    if (!_usingProof || !hasProof) return null;
+    const options = 'POST /api/auth/passkey/register/options';
+    const verify = 'POST /api/auth/passkey/register/verify';
+    final requested = _requested ?? route;
+    if (_sent == options) {
+      if (route != verify) return null;
+    } else if (_sent != null ||
+        (route != requested && !(route == options && requested == verify))) {
+      return null;
+    }
+    _sent = route;
+    final token = _proof;
+    if (route != options) discardProof();
+    return token;
+  }
+
+  Future<void> ensureLiveSession() async {
+    check();
+    final api = BackendApiService();
+    final token = api._authToken ?? '';
+    if (AuthGatingService.isAccessTokenValid(token)) return;
+    if (!_browserSessionSameIdentity(api, token, token)) _expired();
+    final live = await run(() => api.restoreExistingSession());
+    check();
+    if (!live && api.browserSessionRestoreUnavailable) {
+      throw const ConfirmationExpiredException();
+    }
+    if (!live) _expired();
+  }
+
+  Never _expired() {
+    check();
+    cancel();
+    final api = BackendApiService();
+    // Only the session's own expiry can invoke the ordinary sign-in gate.
+    announce(() {
+      unawaited(api.clearAuth());
+      api._askToSignInAgain('/session/confirmation');
+    });
+    throw const ConfirmationExpiredException();
+  }
+
   static final _scope = Object();
   static final _route = Object();
   static AuthAttempt? get _active => Zone.current[_scope] as AuthAttempt?;
 
   bool get _ownsSession =>
-      _epoch == BackendApiService().authSessionEpoch &&
+      _epoch >= BackendApiService()._sessionStartEpoch &&
       BackendApiService().pendingAuthAccountKey ==
           (_committedAccount ?? account);
 
@@ -36,15 +150,19 @@ class AuthAttempt {
 
   void check() {
     if (!current) throw const ConfirmationExpiredException();
+    _epoch = BackendApiService().authSessionEpoch;
   }
 
-  void cancel() => _cancelled = true;
+  void cancel() {
+    _cancelled = true;
+    discardProof();
+  }
 
   /// Tells the rest of the app about a session. What the listeners start (feeds,
   /// messages, timers) belongs to the session, not to the page that signed in,
   /// and must go on after that page has closed.
   static T announce<T>(T Function() tell) =>
-      runZoned(tell, zoneValues: {_scope: null, _route: null});
+      runZoned(tell, zoneValues: {_scope: null, _route: null, _retry: null});
 
   /// Carry ownership through existing asynchronous action and signer callbacks
   /// without changing their public signatures. A child route may leave first.
@@ -103,6 +221,33 @@ const List<String> secureAccountStatusPrefKeys = <String>[
   PreferenceKeys.secureAccountStatusCacheTsV1,
 ];
 
+/// The account id the cached status belongs to, or empty.
+Future<String> _backendApiSecureStatusOwner(SharedPreferences prefs) async {
+  try {
+    final decoded = jsonDecode(
+        prefs.getString(PreferenceKeys.secureAccountStatusCacheV1) ?? '');
+    if (decoded is Map) return (decoded['accountId'] ?? '').toString();
+  } catch (_) {
+    // No cache, or one nobody can be named for.
+  }
+  return '';
+}
+
+/// Drops details kept for someone else than the account now signed in. With
+/// [unowned], also details that name nobody.
+Future<void> _backendApiDropForeignSecurityStatus(
+  BackendApiService service, {
+  bool unowned = false,
+}) async {
+  final account = service.authAccountKey;
+  if (account.isEmpty) return;
+  final prefs = await SharedPreferences.getInstance();
+  final owner = await _backendApiSecureStatusOwner(prefs);
+  if (owner == account || (owner.isEmpty && !unowned)) return;
+  if (service.authAccountKey != account) return;
+  await Future.wait(secureAccountStatusPrefKeys.map(prefs.remove));
+}
+
 /// Whether a request captured under [sessionEpoch] belongs to a session that
 /// has since ended. A null epoch means the caller did not capture one.
 bool _backendApiSessionEpochStale(int? sessionEpoch) =>
@@ -144,6 +289,7 @@ Future<void> _backendApiPersistSecureAccountStatus({
   await prefs.setString(
     PreferenceKeys.secureAccountStatusCacheV1,
     jsonEncode(<String, dynamic>{
+      'accountId': BackendApiService().authAccountKey,
       'hasEmail': hasEmail,
       'hasPassword': hasPassword,
       'email': hasEmail ? normalizedEmail : null,
@@ -176,35 +322,17 @@ Future<Map<String, dynamic>> _backendApiGetCachedSecureAccountStatus(
   BackendApiService service,
 ) async {
   final prefs = await SharedPreferences.getInstance();
-  final cachedRaw =
-      (prefs.getString(PreferenceKeys.secureAccountStatusCacheV1) ?? '').trim();
-  if (cachedRaw.isNotEmpty) {
-    try {
-      final decoded = jsonDecode(cachedRaw);
-      if (decoded is Map<String, dynamic>) {
-        return service._normalizeSecurityStatusMap(decoded);
-      }
-      if (decoded is Map) {
-        return service._normalizeSecurityStatusMap(
-          Map<String, dynamic>.from(decoded),
-        );
-      }
-    } catch (_) {
-      // Fall through to legacy prefs.
-    }
+  // Only the account the details were kept for reads them: never a guest.
+  final account = service.authAccountKey;
+  if (account.isNotEmpty &&
+      account == await _backendApiSecureStatusOwner(prefs)) {
+    final decoded =
+        jsonDecode(prefs.getString(PreferenceKeys.secureAccountStatusCacheV1)!);
+    return service._normalizeSecurityStatusMap(
+      Map<String, dynamic>.from(decoded as Map),
+    );
   }
-
-  final email =
-      (prefs.getString(PreferenceKeys.secureAccountEmail) ?? '').trim();
-  final emailVerified =
-      prefs.getBool(PreferenceKeys.secureAccountEmailVerifiedV1) ?? false;
-  return <String, dynamic>{
-    'hasEmail': email.isNotEmpty,
-    'hasPassword': false,
-    'email': email.isNotEmpty ? email : null,
-    'emailVerified': emailVerified,
-    'emailAuthEnabled': true,
-  };
+  return <String, dynamic>{};
 }
 
 Future<void> _backendApiSyncSecureAccountStatusFromResponse(
@@ -217,6 +345,14 @@ Future<void> _backendApiSyncSecureAccountStatusFromResponse(
     if (!AppConfig.isFeatureEnabled('emailAuth')) return;
 
     final payload = service._responsePayload(body);
+    await _backendApiDropForeignSecurityStatus(service);
+    // A registration still to be verified signs nobody in: its details are
+    // not those of this account, nor of whoever signs in next.
+    if (service.isResponseForAnotherAccount(body) ||
+        (payload['requiresEmailVerification'] == true &&
+            !service.hasAuthSession)) {
+      return;
+    }
     final securityStatus = service._mapOrNull(payload['securityStatus']) ??
         service._mapOrNull(body['securityStatus']);
     if (securityStatus != null) {

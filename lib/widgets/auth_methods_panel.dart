@@ -126,6 +126,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
   final _confirmPasswordController = TextEditingController();
   final _usernameController = TextEditingController();
   bool _isSubmitting = false;
+  AuthAttempt? _googlePrompt;
   bool _isGoogleSubmitting = false;
   String? _emailError;
   String? _passwordError;
@@ -682,13 +683,16 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       _methodProblem = null;
       _methodProblemRetry = null;
     });
+    final owner = AuthAttempt();
     try {
       if (widget.googleAuthOrigin == 'onboarding') {
         await OnboardingStateService.markGoogleOnboardingRegistrationStarted();
       }
+      if (!mounted || !owner.current) return;
       final attempt = await runGoogleSignInAttempt(
         signIn: GoogleAuthService().signIn,
       );
+      if (!mounted || !owner.current) return;
       final googleResult = attempt.result;
       if (googleResult == null) {
         final timeoutProblem = googleSignInAttemptProblem(
@@ -713,15 +717,17 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       if (!mounted) return;
       final result = await signInThroughSecondStep(
         context,
-        () => loginWithGoogleWalletRecovery(
-          api: api,
-          googleResult: googleResult,
-          walletAddress: null,
-          createSignerBackedWallet: () async => null,
-          origin: widget.googleAuthOrigin,
-        ),
+        () => owner.run(
+            () => loginWithGoogleWalletRecovery(
+                  api: api,
+                  googleResult: googleResult,
+                  walletAddress: null,
+                  createSignerBackedWallet: () async => null,
+                  origin: widget.googleAuthOrigin,
+                ),
+            open: () => mounted),
       );
-      if (result == null) return;
+      if (result == null || !mounted || !owner.current) return;
       await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
     } catch (e) {
       widget.onError?.call(e);
@@ -934,6 +940,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       onRetryProblem: _methodProblemRetry,
       onGoogleBusyChanged: (open) {
         if (!mounted) return;
+        _googlePrompt = open ? AuthAttempt() : null;
         setState(() {
           _googleWindowOpen = open;
           if (open) {
@@ -997,7 +1004,8 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
         setState(() => _revealAllRegistrationMethods = true);
       },
       onWebGoogleAuthResult: (GoogleAuthResult googleResult) async {
-        if (_isGoogleSubmitting) {
+        final owner = _googlePrompt ?? AuthAttempt();
+        if (!owner.current || _isGoogleSubmitting) {
           return;
         }
         unawaited(
@@ -1013,18 +1021,20 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
                 .markGoogleOnboardingRegistrationStarted();
           }
           final api = BackendApiService();
-          if (!context.mounted) return;
+          if (!context.mounted || !owner.current) return;
           final result = await signInThroughSecondStep(
             context,
-            () => loginWithGoogleWalletRecovery(
-              api: api,
-              googleResult: googleResult,
-              walletAddress: null,
-              createSignerBackedWallet: () async => null,
-              origin: widget.googleAuthOrigin,
-            ),
+            () => owner.run(
+                () => loginWithGoogleWalletRecovery(
+                      api: api,
+                      googleResult: googleResult,
+                      walletAddress: null,
+                      createSignerBackedWallet: () async => null,
+                      origin: widget.googleAuthOrigin,
+                    ),
+                open: () => mounted),
           );
-          if (result == null || !mounted) return;
+          if (result == null || !mounted || !owner.current) return;
           await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
         } finally {
           if (mounted) {

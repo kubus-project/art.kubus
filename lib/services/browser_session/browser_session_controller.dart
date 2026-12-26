@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'browser_session_api.dart';
 import 'browser_session_lock.dart';
 
@@ -14,17 +16,33 @@ class BrowserSessionController {
   final BrowserSessionLock _lock;
   Future<BrowserSessionResult>? _restoreFlight;
 
-  /// Best effort. Never throws; any failure is an unavailable result.
+  /// Hold the cookie lock through local storage. A failed commit revokes
+  /// inside this lock, before another tab can install its own cookie.
   Future<BrowserSessionResult> issue({
     required String loginToken,
     bool Function()? allowed,
+    Future<bool>? retained,
+    Future<void> Function(BrowserSessionResult)? onRevoked,
   }) {
-    return _guarded(() => _lock.run(() async {
+    final answer = Completer<BrowserSessionResult>();
+    final flight = _guarded(() => _lock.run(() async {
           if (allowed?.call() == false) {
             return const BrowserSessionResult.unavailable();
           }
-          return _api.issue(loginToken: loginToken);
+          final result = await _api.issue(loginToken: loginToken);
+          if (retained != null && result.isSuccess) {
+            answer.complete(result);
+            if (!await retained) {
+              final revoked = await _guarded(_api.logout);
+              await onRevoked?.call(revoked);
+            }
+          }
+          return result;
         }));
+    unawaited(flight.then((result) {
+      if (!answer.isCompleted) answer.complete(result);
+    }));
+    return answer.future;
   }
 
   /// Joins the restore already in flight in this tab, or starts one inside the

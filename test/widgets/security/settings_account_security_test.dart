@@ -830,7 +830,8 @@ void main() {
     await tester.tap(find.text(l.securityHubSignInLengthTitle));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings_choice')), findsNothing);
-    expect(find.text(l.securityHubSignOutEverywhereAction), findsOneWidget);
+    // Lead ruling on finding 17: no destructive control beside a failed read.
+    expect(find.text(l.securityHubSignOutEverywhereAction), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

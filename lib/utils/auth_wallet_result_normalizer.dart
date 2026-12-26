@@ -234,7 +234,9 @@ Future<Map<String, dynamic>?> _verifyTokenWithProfile(
 
 String? _explicitFailureReason(Map<String, dynamic> map) {
   final success = map['success'];
-  final error = _clean(map['error'] ?? map['message']);
+  // The server words its successes too; only an `error` speaks against one.
+  final error =
+      _clean(success == true ? map['error'] : map['error'] ?? map['message']);
   final errorCode = _clean(map['errorCode'] ?? map['error_code']);
   final code = _clean(map['code']);
   if (success == false) {

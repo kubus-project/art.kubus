@@ -175,6 +175,12 @@ class _AccountClosureConfirmDialogState
   late AuthAttempt _attempt = widget.attempt;
   bool _busy = false;
 
+  @override
+  void dispose() {
+    _attempt.cancel();
+    super.dispose();
+  }
+
   void _closeDialog() {
     if (mounted) closeKubusRoute(context);
   }
@@ -186,7 +192,7 @@ class _AccountClosureConfirmDialogState
       return;
     }
     setState(() => _busy = true);
-    var outcome = await widget.coordinator.run();
+    var outcome = await attempt.run(widget.coordinator.run);
     if (outcome
         case AccountClosureFailed(reason: AccountClosureFailure.signInTooOld)
         when mounted && attempt.current) {
@@ -206,7 +212,9 @@ class _AccountClosureConfirmDialogState
         _closeDialog();
         return;
       }
-      outcome = await widget.coordinator.run();
+      outcome = await attempt.retry<AccountClosureOutcome>(
+          widget.coordinator.run,
+          open: () => mounted);
     }
     if (!mounted) return;
     // Closing ends this session by itself; only somebody signed in since then

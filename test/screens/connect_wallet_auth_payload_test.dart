@@ -68,6 +68,28 @@ class _SecondStepWallet extends WalletProvider {
   }
 }
 
+/// The signer signs in by itself, without a second step.
+class _DirectSigner extends WalletProvider {
+  _DirectSigner() : super(deferInit: true);
+
+  @override
+  String? get currentWalletAddress => 'wallet-made-up';
+
+  @override
+  Future<bool> ensureBackendSessionForActiveSigner({
+    String? walletAddress,
+    int? expectedAuthEpoch,
+  }) async {
+    await BackendApiService().loginWithWallet(
+        walletAddress: 'wallet-made-up', signature: 's', message: 'm');
+    return true;
+  }
+
+  @override
+  TwoFactorRequiredException? takeSecondStepChallenge(String walletAddress) =>
+      null;
+}
+
 class _LinkingSigner extends WalletProvider {
   _LinkingSigner() : super(deferInit: true);
 
@@ -380,8 +402,10 @@ void main() {
       addTearDown(AccountSessionFixture.end);
       final epoch = api.authSessionEpoch;
       final token = _jwtWithWallet('wallet-made-up');
+      // The server's own envelope: a message goes with a success.
       api.setHttpClient(MockClient((_) async => jsonAnswer(200, {
             'success': true,
+            'message': 'Login successful',
             'data': {
               'token': token,
               'user': {'id': 'test-user'}
@@ -437,6 +461,64 @@ void main() {
       expect(normalized.isSuccess, isTrue);
       expect(normalized.walletAddress, 'wallet-made-up');
       expect(api.authAccountKey, 'test-user');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(days: 1));
+    });
+  }
+
+  for (final walletless in [false, true]) {
+    testWidgets(
+        'a signer that signs in at once is accepted by the page that opened '
+        'the flow (walletless: $walletless)', (tester) async {
+      installEmptySecureStorage();
+      SharedPreferences.setMockInitialValues({});
+      DeviceIdentityService.instance = DeviceIdentityService();
+      final api = BackendApiService()..resetCredentialStoreForTesting();
+      api.setAuthTokenForTesting(
+          walletless ? AccountSessionFixture.jwt() : null);
+      addTearDown(AccountSessionFixture.end);
+      final epoch = api.authSessionEpoch;
+      final token = _jwtWithWallet('wallet-made-up');
+      api.setHttpClient(MockClient((_) async => jsonAnswer(200, {
+            'success': true,
+            'message': 'Login successful',
+            'data': {
+              'token': token,
+              'user': {'id': 'test-user'}
+            },
+          })));
+      Object? completed;
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<WalletProvider>(
+              create: (_) => _DirectSigner()),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: ConnectWallet(
+              embedded: true,
+              authInline: true,
+              onFlowComplete: (answer) => completed = answer,
+            ),
+          ),
+        ),
+      ));
+
+      _state(tester).debugCloseConnectedWalletFlow();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(api.getAuthToken(), token);
+      final normalized = await normalizeWalletAuthResult(
+          routeResult: completed,
+          api: api,
+          expectedSessionEpoch: epoch,
+          hadAuthBeforeOpen: walletless);
+      expect(normalized.reason, isNull);
+      expect(normalized.walletAddress, 'wallet-made-up');
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(days: 1));
     });

@@ -73,8 +73,6 @@ void main() {
       'lib/features/analytics/unified_analytics_screen.dart',
       'lib/screens/auth/email_verification_success_screen.dart',
       'lib/screens/auth/sign_in_screen.dart',
-      // Whether the link it just answered left a session behind.
-      'lib/screens/auth/verify_email_screen.dart',
       'lib/screens/community/community_screen_parts/community_screen_p4.dart',
       'lib/screens/desktop/desktop_shell.dart',
       'lib/screens/onboarding/onboarding_flow_screen.dart',

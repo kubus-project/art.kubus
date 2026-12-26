@@ -219,10 +219,12 @@ class _OnboardingWalletConnectStepState
     try {
       // 2. Local wallet operation only — no backend auth may happen here.
       final walletProvider = context.read<WalletProvider>();
-      final address = (await operation(walletProvider).timeout(
-        const Duration(seconds: 30),
-      ))
-          .trim();
+      final pending = AccountWalletLinkService.walletToCheck(snapshot.userId);
+      final address = pending ??
+          (await operation(walletProvider).timeout(
+            const Duration(seconds: 30),
+          ))
+              .trim();
       if (!_ownsSnapshot(snapshot)) return;
       if (address.isEmpty) {
         throw StateError('Wallet action did not return an address.');
@@ -248,16 +250,20 @@ class _OnboardingWalletConnectStepState
 
       // 4-7. Strict bind + verification through /api/profiles/me.
       final service = widget.linkService ?? AccountWalletLinkService();
-      final result = await service.linkWalletToCurrentAccount(
-        walletAddress: address,
-        expectedUserId: snapshot.userId,
-        originalAuthToken: snapshot.token,
-        providers: WalletSessionSyncProvidersPayload(
-          walletProvider: context.read<WalletProvider>(),
-          profileProvider: context.read<ProfileProvider>(),
-          chatProvider: context.read<ChatProvider>(),
-        ),
-      );
+      Future<AccountWalletLinkResult> link() =>
+          service.linkWalletToCurrentAccount(
+            walletAddress: address,
+            expectedUserId: snapshot.userId,
+            originalAuthToken: snapshot.token,
+            providers: WalletSessionSyncProvidersPayload(
+              walletProvider: context.read<WalletProvider>(),
+              profileProvider: context.read<ProfileProvider>(),
+              chatProvider: context.read<ChatProvider>(),
+            ),
+          );
+      final result = retry == null
+          ? await attempt.run(link, open: () => mounted)
+          : await attempt.retry(link, open: () => mounted);
 
       // 8. Verified: the original account owns the wallet.
       final payload = result.bindPayload['data'] is Map
@@ -316,15 +322,23 @@ class _OnboardingWalletConnectStepState
         setState(() {
           _busyAction = null;
           _phase = OnboardingWalletLinkPhase.walletReady;
-          _error = confirmed
-              ? null
-              : AppLocalizations.of(context)!.reauthSheetFailed;
+          // Left without signing in: nothing failed, the step is ready again.
+          _error = null;
         });
         final wallet = _unlinkedWallet;
         if (confirmed && wallet != null) {
-          await _runWalletAction(action, (_) async => wallet, retry: attempt);
+          try {
+            await _runWalletAction(action, (_) async => wallet, retry: attempt);
+          } finally {
+            attempt.discardProof();
+          }
+        } else {
+          attempt.discardProof();
         }
         return;
+      }
+      if (AccountWalletLinkService.walletToCheck(snapshot.userId) != null) {
+        _unlinkedWallet = _localWallet;
       }
       if (profileSnapshot != null && mounted && _ownsSnapshot(snapshot)) {
         try {
@@ -419,7 +433,9 @@ class _OnboardingWalletConnectStepState
                 profileProvider.hasHydratedProfile)
             ? profileWallet
             : '');
-    final isLinked = verifiedWallet.isNotEmpty;
+    final checking =
+        AccountWalletLinkService.walletToCheck(profileUserId) != null;
+    final isLinked = !checking && verifiedWallet.isNotEmpty;
 
     final accountLabel = (currentUser?.displayName ?? '').trim().isNotEmpty
         ? currentUser!.displayName.trim()
@@ -501,8 +517,8 @@ class _OnboardingWalletConnectStepState
           onPressed: busy || isLinked ? null : () => unawaited(_createWallet()),
           isLoading: _busyAction == OnboardingWalletConnectAction.create,
           isSuccess: isLinked,
-          icon: isLinked ? null : Icons.add_rounded,
-          label: l10n.walletSetupCreateAction,
+          icon: isLinked || checking ? null : Icons.add_rounded,
+          label: checking ? l10n.commonRetry : l10n.walletSetupCreateAction,
           isFullWidth: true,
         ),
         const SizedBox(height: KubusSpacing.sm),
@@ -514,7 +530,7 @@ class _OnboardingWalletConnectStepState
             height: 1.4,
           ),
         ),
-        if (!isLinked) ...[
+        if (!isLinked && !checking) ...[
           const SizedBox(height: KubusSpacing.md),
           Align(
             alignment: Alignment.center,

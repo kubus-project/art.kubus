@@ -9,6 +9,7 @@ import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/screens/auth/secure_account_screen.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/screens/auth/two_factor_challenge_screen.dart';
 import 'package:art_kubus/services/auth/two_factor_required.dart';
@@ -149,6 +150,7 @@ void main() {
   // Built on first use, inside a test: its HTTP client needs one.
   late final api = BackendApiService();
   late Map<String, http.Response Function()> answers;
+  late AuthAttempt sheetAttempt;
   bool? result;
   final requests = <http.Request>[];
   Completer<http.Response>? held;
@@ -242,6 +244,9 @@ void main() {
         find.byKey(const ValueKey('typed_content')), 'half written');
     await tester.tap(find.text('open'));
     await settle(tester);
+    sheetAttempt = tester
+        .widget<RecentSignInSheet>(find.byType(RecentSignInSheet))
+        .attempt;
     return AppLocalizations.of(tester.element(find.byType(RecentSignInSheet)))!;
   }
 
@@ -373,23 +378,20 @@ void main() {
           displayName: 'Person')) as Future<void>);
       await settle(tester);
     },
-    // Passkeys run in a browser only: the step after the assertion.
     'passkey': (tester, l) async {
       final dynamic page = tester.state(find.byType(SignInScreen));
-      unawaited(page.debugTriggerAuthSuccess(<String, dynamic>{
-        'data': {
-          'user': {'id': 'sample'}
-        }
-      }, origin: AuthOrigin.passkey) as Future<void>);
+      unawaited(page.debugPasskeyPrompt(
+          Future.value(<String, dynamic>{'id': 'made-up'})) as Future<void>);
       await settle(tester);
     },
     'wallet': (tester, l) async {
       final dynamic page = tester.state(find.byType(SignInScreen));
-      unawaited(page.debugTriggerAuthSuccess(<String, dynamic>{
-        'data': {
-          'user': {'id': 'sample'}
-        }
-      }, origin: AuthOrigin.wallet) as Future<void>);
+      final owner =
+          tester.widget<SignInScreen>(find.byType(SignInScreen)).confirmation!;
+      final data = await owner.run(() => api.loginWithWallet(
+          walletAddress: 'made-up', signature: 'sample', message: 'sample'));
+      unawaited(page.debugTriggerAuthSuccess(data, origin: AuthOrigin.wallet)
+          as Future<void>);
       await settle(tester);
     },
   };
@@ -399,6 +401,8 @@ void main() {
         (tester) async {
       answers['/api/auth/login/email'] = () => session('sample');
       answers['/api/auth/login/google'] = () => session('sample');
+      answers['/api/auth/passkey/login/verify'] = () => session('sample');
+      answers['/api/auth/login'] = () => session('sample');
       final l = await open(tester, offerWallet: false);
       await toSignInPage(tester, l);
 
@@ -409,6 +413,40 @@ void main() {
       expect(find.byType(RecentSignInSheet), findsNothing);
       expect(result, isTrue);
       expect(typedContent(tester), 'half written');
+    });
+  }
+
+  for (final google in [true, false]) {
+    testWidgets(
+        'ordinary prompt cannot cross a session change (Google $google)',
+        (tester) async {
+      await open(tester);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      final context = tester.element(find.text('open'));
+      unawaited(Navigator.of(context)
+          .push<void>(MaterialPageRoute(builder: (_) => const SignInScreen())));
+      await settle(tester);
+      final dynamic page = tester.state(find.byType(SignInScreen));
+      final assertion = Completer<Map<String, dynamic>>();
+      if (google) {
+        page.googleWindowChanged(true);
+      } else {
+        unawaited(page.debugPasskeyPrompt(assertion.future) as Future<void>);
+      }
+      await api.setAuthToken(AccountSessionFixture.jwt(accountId: 'B'));
+      if (google) {
+        await (page.debugHandleWebGoogleAuthResult(GoogleAuthResult(
+            idToken: 'made-up',
+            email: 'a@example.test',
+            displayName: 'A')) as Future<void>);
+      } else {
+        assertion.complete({'id': 'sample'});
+      }
+      await settle(tester);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(requests.where((r) => r.url.path.contains('/login/')), isEmpty);
+      expect(api.authAccountKey, 'B');
     });
   }
 
@@ -519,7 +557,8 @@ void main() {
       await settle(tester);
 
       expect(api.getAuthToken(), before);
-      expect(api.confirmingAccount, isNull);
+      expect(sheetAttempt.current, isFalse);
+      expect(sheetAttempt.hasProof, isFalse);
     });
   }
 
@@ -582,13 +621,32 @@ void main() {
     return cookie;
   }
 
+  testWidgets('Secure Account finishes loading across a browser renewal',
+      (tester) async {
+    final cookie = browser();
+    final l = await open(tester);
+    await press(tester, find.text(l.commonCancel));
+    api.setAuthTokenForTesting(_browserBearer('old', expired: true));
+    answers['/api/auth/account-security-status'] = () => jsonAnswer(200, {
+          'data': {'hasEmail': true, 'email': 'renewed@example.test'}
+        });
+    final context = tester.element(find.text('open'));
+    unawaited(Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const SecureAccountScreen())));
+    await settle(tester);
+    expect(cookie.restoreCalls, 1);
+    expect(find.text('renewed@example.test'), findsOneWidget);
+    expect(find.text(l.authSecureAccountAddPasswordButton), findsOneWidget);
+  });
+
   void expectSignedOutPath(WidgetTester tester) {
     expect(find.byType(RecentSignInSheet), findsNothing);
     expect(find.byType(SignInScreen), findsNothing);
     expect(find.text(different), findsNothing);
     expect(result, isFalse);
     expect(typedContent(tester), 'half written');
-    expect(api.confirmingAccount, isNull);
+    expect(sheetAttempt.current, isFalse);
+    expect(sheetAttempt.hasProof, isFalse);
     // The ordinary path of an ended session: not an /auth/ one, which the app
     // leaves to the screen that asked.
     expect(coordinator.failures, hasLength(1));
@@ -705,20 +763,17 @@ void main() {
   for (final MapEntry(key: path, value: step) in firstSteps.entries) {
     test('$path is sent with a renewed bearer, or not at all', () async {
       answers[path] = () => session('sample');
-      api
-        ..setAuthTokenForTesting(_runOutBearer)
-        ..confirmingAccount = 'sample';
-
-      await expectLater(step(), throwsA(anything));
+      api.setAuthTokenForTesting(_runOutBearer);
+      await expectLater(AuthAttempt().confirm(step), throwsA(anything));
       expect(sent(path), isEmpty);
       expect(coordinator.failures, hasLength(1));
 
       final cookie = browser();
-      api
-        ..setAuthTokenForTesting(_browserBearer('old', expired: true))
-        ..confirmingAccount = 'sample';
+      api.setAuthTokenForTesting(_browserBearer('old', expired: true));
+      final owner = AuthAttempt();
+      addTearDown(owner.cancel);
       try {
-        await step();
+        await owner.confirm(step);
       } catch (_) {
         // Only what left is looked at.
       }
@@ -766,7 +821,8 @@ void main() {
     await press(tester, find.text(l.reauthSheetWalletAction));
 
     await press(tester, find.text(l.commonCancel));
-    expect(api.confirmingAccount, isNull);
+    expect(sheetAttempt.current, isFalse);
+    expect(sheetAttempt.hasProof, isFalse);
     await api.clearAuth();
     await api.loginWithEmail(
         email: 'other@example.test', password: 'made-up-password');
@@ -785,12 +841,11 @@ void main() {
   for (final MapEntry(key: path, value: step) in firstSteps.entries) {
     test('$path is not sent once its confirmation is gone', () async {
       answers[path] = () => session('someone-else');
-      api
-        ..setAuthTokenForTesting(AccountSessionFixture.jwt(accountId: 'sample'))
-        ..confirmingAccount = 'sample';
-
-      final running = step();
-      api.confirmingAccount = null;
+      api.setAuthTokenForTesting(
+          AccountSessionFixture.jwt(accountId: 'sample'));
+      final owner = AuthAttempt();
+      final running = owner.confirm(step);
+      owner.cancel();
 
       await expectLater(running, throwsA(isA<ConfirmationExpiredException>()));
       expect(sent(path), isEmpty);
@@ -836,12 +891,14 @@ void main() {
     final late = held = Completer<http.Response>();
     await confirmWithPassword(tester);
     await press(tester, find.text(l.commonCancel));
-    expect(api.confirmingAccount, 'sample');
+    expect(sheetAttempt.current, isFalse);
+    expect(sheetAttempt.hasProof, isFalse);
 
     held = null;
     late.complete(session('someone-else'));
     await settle(tester);
-    expect(api.confirmingAccount, isNull);
+    expect(sheetAttempt.current, isFalse);
+    expect(sheetAttempt.hasProof, isFalse);
   });
 
   for (final google in [false, true]) {
@@ -895,10 +952,11 @@ void main() {
     });
   }
 
-  testWidgets('two-step confirmation adopts the newly issued browser bearer',
+  testWidgets('two-step proof never touches another tab’s cookie',
       (tester) async {
     final cookie = browser();
     await open(tester);
+    final before = api.getAuthToken();
     final epoch = api.authSessionEpoch;
     answers['/api/auth/login/email'] = () => twoFactorChallenge();
     answers['/api/auth/two-factor/sign-in'] = () => session('sample');
@@ -910,14 +968,14 @@ void main() {
         '123456');
     await settle(tester);
     expect(result, isTrue);
-    expect(api.authSessionEpoch, epoch + 1);
-    expect(api.getAuthToken(), _browserBearer('issued', expired: false));
-    expect(api.browserSessionBearerActive, isTrue);
-    expect(cookie.logoutCalls, 1);
-    expect(cookie.issueCalls, 1);
+    expect(api.authSessionEpoch, epoch);
+    expect(api.getAuthToken(), before);
+    expect(api.browserSessionBearerActive, isFalse);
+    expect(cookie.logoutCalls, 0);
+    expect(cookie.issueCalls, 0);
   });
 
-  testWidgets('an issue timeout cannot leave a revoked bearer on screen',
+  testWidgets('confirmation renews an expired family without issuing a cookie',
       (tester) async {
     final cookie = browser();
     final pending = cookie.issuing = Completer<void>();
@@ -929,9 +987,11 @@ void main() {
     await confirmWithPassword(tester);
     pending.complete();
     await settle(tester);
-    expect(cookie.issueCalls, 1);
-    expect(api.getAuthToken(), isNull);
-    expectSignedOutPath(tester);
+    expect(cookie.issueCalls, 0);
+    expect(cookie.logoutCalls, 0);
+    expect(api.getAuthToken(), cookie.renewed);
+    expect(api.browserSessionBearerActive, isTrue);
+    expect(result, isTrue);
   });
 
   for (final code in ['SIGN_IN_CONFIRMATION_EXPIRED', 'AUTH_REQUIRED']) {

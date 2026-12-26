@@ -37,6 +37,7 @@ class EmailVerificationSuccessScreen extends StatefulWidget {
     this.autoContinue = false,
     this.sessionEstablished = false,
     this.otherAccount = false,
+    this.signInUnfinished = false,
     this.autoContinueDelay = const Duration(seconds: 5),
   });
 
@@ -54,6 +55,10 @@ class EmailVerificationSuccessScreen extends StatefulWidget {
   /// one: the page only offers to sign in as it.
   final bool otherAccount;
 
+  /// The address is confirmed, but the link signed nobody in (the second step
+  /// was left): whoever else is signed in here has confirmed nothing.
+  final bool signInUnfinished;
+
   final Duration autoContinueDelay;
 
   @override
@@ -69,6 +74,9 @@ class _EmailVerificationSuccessScreenState
   Timer? _endedSessionTimer;
   late PostAuthSessionIdentity _sessionIdentity;
 
+  /// The page only offers to sign in; it carries nothing on.
+  bool get _signInOnly => widget.otherAccount || widget.signInUnfinished;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -81,7 +89,7 @@ class _EmailVerificationSuccessScreenState
   void initState() {
     super.initState();
     _sessionIdentity = PostAuthSessionIdentity.capture(BackendApiService());
-    if (widget.autoContinue) {
+    if (widget.autoContinue && !_signInOnly) {
       _autoContinueTimer = Timer(widget.autoContinueDelay, () {
         if (!mounted) return;
         unawaited(_continue());
@@ -186,7 +194,13 @@ class _EmailVerificationSuccessScreenState
 
       // A held action is offered by the one run every sign-in makes, which
       // also carries its owner back to where it was asked for.
-      if (hasSession && !guardActive && mounted) {
+      // A held action runs only for the account this address was confirmed
+      // for, never for whoever else happens to be signed in.
+      final address = (widget.email ?? '').trim().toLowerCase();
+      final confirmedHere = widget.sessionEstablished ||
+          (address.isNotEmpty &&
+              BackendApiService().getCurrentAuthEmail() == address);
+      if (hasSession && confirmedHere && !guardActive && mounted) {
         final accountId = profileProvider.heldProfile?.accountId ??
             BackendApiService().authAccountKey;
         final pendingActions = context.read<PendingActionProvider?>();
@@ -388,6 +402,9 @@ class _EmailVerificationSuccessScreenState
 
   void _signInAsConfirmed() => _openSignIn();
 
+  void _leave() => unawaited(Navigator.of(context)
+      .pushNamedAndRemoveUntil(ShellRoutes.main, (_) => false));
+
   /// The confirmed address travels along, never in a URL.
   void _openSignIn() {
     final email = (widget.email ?? '').trim();
@@ -405,11 +422,11 @@ class _EmailVerificationSuccessScreenState
 
     // A session saved for this account: an older auth page below is no way
     // back, so both Backs carry on.
-    final signedIn = widget.sessionEstablished && !widget.otherAccount;
+    final signedIn = widget.sessionEstablished && !_signInOnly;
     final shell = AuthEntryShell(
       title: l10n.authTitleDone,
       drawing: AuthDrawing.work2,
-      lead: widget.otherAccount
+      lead: _signInOnly
           ? l10n.authVerifyEmailOtherAccountBody
           : widget.autoContinue
               ? (email.isEmpty
@@ -421,7 +438,8 @@ class _EmailVerificationSuccessScreenState
       // Opened from a link there is no page below; Back then carries on.
       onBack: signedIn
           ? () => unawaited(_continue())
-          : () => AuthEntryShell.back(context, () => unawaited(_continue())),
+          : () => AuthEntryShell.back(
+              context, _signInOnly ? _leave : () => unawaited(_continue())),
       form: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -437,13 +455,13 @@ class _EmailVerificationSuccessScreenState
             form: true,
             onPressed: _continuing
                 ? null
-                : widget.otherAccount
+                : _signInOnly
                     ? _signInAsConfirmed
                     : () {
                         unawaited(_continue());
                       },
             isLoading: _continuing,
-            label: widget.otherAccount
+            label: _signInOnly
                 ? l10n.commonSignIn
                 : widget.autoContinue
                     ? l10n.authVerifyEmailContinueNow

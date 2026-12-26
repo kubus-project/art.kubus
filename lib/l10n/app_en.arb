@@ -10476,6 +10476,7 @@
   "twoStepClipboardNote": "The clipboard is cleared after 60 seconds.",
   "twoStepClipboardNoteWhileOpen": "While you stay in the app, we clear the clipboard after 60 seconds.",
   "twoStepClipboardNoteWeb": "Clear your clipboard after you paste it.",
+  "twoStepClipboardUnavailable": "Not copied. This iPhone cannot protect it on the clipboard. Write it down or type it in by hand.",
   "twoStepTooMany": "Too many tries. Wait a little, then try again.",
   "viewHistoryHeading": "History",
   "viewHistoryEmptyBody": "Artworks you open on this device appear here.",

@@ -92,9 +92,9 @@ class AccountPasskeyProvider extends ChangeNotifier {
       return;
     }
     final generation = _generation;
-    scheduleMicrotask(() {
-      if (!_disposed && generation == _generation) unawaited(refresh());
-    });
+    AuthAttempt.announce(() => scheduleMicrotask(() {
+          if (!_disposed && generation == _generation) unawaited(refresh());
+        }));
   }
 
   Future<void> retry() => refresh();
@@ -138,24 +138,38 @@ class AccountPasskeyProvider extends ChangeNotifier {
     String deviceLabel, {
     required Future<bool> Function() verifyLocal,
     Future<bool> Function()? confirmSignIn,
-  }) =>
-      _run(
-        verifyLocal: verifyLocal,
-        action: () async {
-          Future<void> create() =>
-              _management.add(_api ?? BackendApiService(), deviceLabel);
-          try {
-            await create();
-          } catch (error) {
-            // Too long since the sign-in: confirm once, then create.
-            if (!isRecentSignInRequired(error) ||
-                !(await confirmSignIn?.call() ?? false)) {
-              rethrow;
-            }
-            await create();
+  }) async {
+    final changes = _accountChanges;
+    final attempt = AuthAttempt(
+        accountHeld: () => !_disposed && changes == _accountChanges);
+    var left = false;
+    final ran = await _run(
+      verifyLocal: verifyLocal,
+      action: () async {
+        Future<void> create() =>
+            _management.add(_api ?? BackendApiService(), deviceLabel);
+        try {
+          await attempt.run(create);
+        } catch (error) {
+          // Too long since the sign-in: confirm once, then create.
+          if (!isRecentSignInRequired(error) ||
+              !attempt.current ||
+              confirmSignIn == null) {
+            rethrow;
           }
-        },
-      );
+          // Left without signing in: nothing failed and nothing was made.
+          if (!await attempt.run(confirmSignIn)) {
+            left = true;
+            return;
+          }
+          await attempt.retry(create);
+        } finally {
+          attempt.discardProof();
+        }
+      },
+    );
+    return ran && !left;
+  }
 
   Future<bool> remove(
     String id, {
@@ -190,7 +204,12 @@ class AccountPasskeyProvider extends ChangeNotifier {
       final verified = await verifyLocal();
       // Checked immediately before the WebAuthn or revoke service call.
       if (!stillBound() || !verified) return false;
-      await action();
+      try {
+        await action();
+      } catch (_) {
+        if (!stillBound()) return false;
+        rethrow;
+      }
       if (!stillBound()) return false;
       await refresh();
       return stillBound();

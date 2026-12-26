@@ -114,13 +114,7 @@ class _ViewHistoryScreenState extends State<ViewHistoryScreen> {
     } else if (!provider.historyLoaded || (rows.isEmpty && _hydrating)) {
       children = const [KubusSearchLoading()];
     } else if (rows.isEmpty && _readFailed) {
-      children = [
-        notLoaded(),
-        if (entries.isNotEmpty) ...[
-          const SizedBox(height: KubusSpace.s34),
-          clear(),
-        ],
-      ];
+      children = [notLoaded()];
     } else if (rows.isEmpty) {
       children = [
         HomeMessage(l10n.viewHistoryEmptyBody,
@@ -135,12 +129,9 @@ class _ViewHistoryScreenState extends State<ViewHistoryScreen> {
     } else {
       children = [
         ..._days(l10n, rows),
-        if (_readFailed && !_hydrating) ...[
-          const SizedBox(height: KubusSpace.s34),
-          notLoaded(),
-        ],
         const SizedBox(height: KubusSpace.s34),
-        clear(),
+        // Nothing that removes stands beside a part that was not read.
+        if (_readFailed && !_hydrating) notLoaded() else clear(),
       ];
     }
 

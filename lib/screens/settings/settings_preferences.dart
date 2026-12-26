@@ -594,7 +594,9 @@ extension _Preferences on _SettingsScreenState {
                       'settings_account_passkeys_${passkeys.accountId}'),
                   provider: passkeys)),
         if (sessionRows) _sessionLifetimeEntry(security!),
-        if (sessionReady) _signOutEverywhereEntry(security!, passkeys),
+        // Not beside an answer that was not read; a run under way stays said.
+        if (sessionReady && (!security!.readFailed || security.isSigningOut))
+          _signOutEverywhereEntry(security, passkeys),
         if (security?.model?.signInNotices != null)
           _signInEmailsEntry(security!, !sessionRows),
         ..._deviceLockEntries(group: l.settingsPageDevice),
@@ -642,7 +644,7 @@ extension _Preferences on _SettingsScreenState {
             _button(
                 l.commonRetry, provider.isLoading ? null : provider.retryRow),
           ]),
-        if (provider.changeFailed)
+        if (provider.changeFailed && !provider.readFailed)
           _underRow([_failure(l.securityHubAccountSecurityChangeFailed)]),
       ]),
     );

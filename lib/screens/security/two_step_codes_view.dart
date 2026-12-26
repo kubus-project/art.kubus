@@ -36,7 +36,11 @@ class TwoStepCodesViewState extends State<TwoStepCodesView> {
   String get _text => widget.codes.join('\n');
 
   Future<void> _copy() async {
-    await copySecret(_text);
+    try {
+      await copySecret(_text);
+    } on SecretNotCopied {
+      return;
+    }
     if (!mounted) return;
     setState(() => _taken = true);
     ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(

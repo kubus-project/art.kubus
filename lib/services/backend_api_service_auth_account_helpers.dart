@@ -38,22 +38,26 @@ Future<Map<String, dynamic>> _finishSignIn(
       throw const DifferentAccountException();
     }
   }
-  if (attempt._confirming && _browserSessionTokenOf(data) == null) {
-    throw const FormatException('Missing confirmation credential');
+  if (attempt._confirming) {
+    attempt._accept(_browserSessionTokenOf(data));
+    return const {'success': true};
+  }
+  if (continuesSession) {
+    return _finishAccountAction(service, attempt, data);
   }
   try {
-    if (!continuesSession) {
-      if (method == AuthSignInMethod.email && !registration) {
-        data =
-            await _browserSessionIssueAfterEmailLogin(service, data, attempt);
-      } else {
-        await _browserSessionEndForSignIn(service, data, attempt);
-      }
+    if (method == AuthSignInMethod.email && !registration) {
+      data = await _browserSessionIssueAfterEmailLogin(service, data, attempt);
+    } else {
+      await _browserSessionEndForSignIn(service, data, attempt);
     }
     attempt.check();
     final committed = await service._persistTokenFromResponse(data,
         expectedEpoch: epoch, attempt: attempt);
     attempt.check();
+    if (attempt.account != service.authAccountKey) {
+      await _backendApiDropForeignSecurityStatus(service, unowned: true);
+    }
     if (method != AuthSignInMethod.passkey) {
       await service.syncSecureAccountStatusFromResponse(data,
           sessionEpoch: committed, fetchIfMissing: false);
@@ -62,12 +66,66 @@ Future<Map<String, dynamic>> _finishSignIn(
     await service.setLastSignInMethod(method, sessionEpoch: committed);
     attempt.check();
     return data;
-  } catch (_) {
-    if (attempt._browserEnded && attempt._ownsSession) {
-      service._endConfirmation(attempt);
+  } finally {
+    final keep = attempt._keepIssue;
+    if (keep != null) {
+      final failed =
+          attempt._issuedGeneration == service._browserLogoutIntentSeq;
+      attempt._keepIssue = null;
+      attempt._issuedGeneration = null;
+      if (failed) {
+        service._browserRestoreBlocked = true;
+        service._browserLogoutUnconfirmed = true;
+        // The marker lands before the revoke; a store that hangs holds up
+        // neither the person signing in nor the revoke for longer than that.
+        unawaited(_browserSessionBounded(_writeLogoutIntent(service),
+                service._browserSessionOperationWait)
+            .then<void>((_) {}, onError: (Object _) {})
+            .whenComplete(() => keep.complete(false)));
+      } else {
+        keep.complete(true);
+      }
     }
-    rethrow;
   }
+}
+
+/// A replacement minted from a plain proof has no browser family, so a tab
+/// with one renews that instead and hands its callers the live credential. A
+/// tab or device without one takes the replacement: it names the new wallet.
+Future<Map<String, dynamic>> _finishAccountAction(
+  BackendApiService service,
+  AuthAttempt attempt,
+  Map<String, dynamic> data,
+) async {
+  attempt.check();
+  final token = _browserSessionTokenOf(data) ?? data['token'];
+  if (token != null) {
+    if (token is! String ||
+        attempt.account.isEmpty ||
+        service._tokenAccountId(token) != attempt.account) {
+      throw const DifferentAccountException();
+    }
+    if (service._browserSessionIsWeb() && _browserSessionIsBound(service)) {
+      final restored = await _browserSessionRestoreIfDue(service,
+          expectedBrowserSessionToken: service._authToken);
+      if (!restored) throw const ConfirmationExpiredException();
+      attempt.check();
+      if (data.containsKey('token')) data['token'] = service._authToken;
+      _backendApiResponsePayload(data)['token'] = service._authToken;
+      data.remove('refreshToken');
+      data.remove('refresh_token');
+      _backendApiResponsePayload(data)
+        ..remove('refreshToken')
+        ..remove('refresh_token');
+    } else {
+      await service._persistTokenFromResponse(data,
+          expectedEpoch: attempt._epoch, attempt: attempt);
+    }
+  }
+  attempt.check();
+  await service.syncSecureAccountStatusFromResponse(data,
+      sessionEpoch: attempt._epoch, fetchIfMissing: false);
+  return data;
 }
 
 /// The body of every sign-in: what it says, and the device it comes from.
@@ -86,10 +144,10 @@ Future<Map<String, dynamic>> _backendApiRegisterWallet(
 }) async {
   final attempt = service._signInAttempt()..check();
   if (attempt._confirming) {
-    await service.renewConfirmingSession(attempt);
+    await attempt.ensureLiveSession();
   }
   try {
-    service.setPreferredWalletAddress(walletAddress);
+    if (!attempt._confirming) service.setPreferredWalletAddress(walletAddress);
     final body = {
       'walletAddress': walletAddress,
       if (username != null) 'username': username,
@@ -107,6 +165,10 @@ Future<Map<String, dynamic>> _backendApiRegisterWallet(
     );
     if (response.statusCode == 200 || response.statusCode == 201) {
       final data = _authMap(response);
+      if (attempt._confirming) {
+        attempt._accept(_browserSessionTokenOf(data));
+        return const {'success': true};
+      }
       return data;
     }
     throw BackendApiRequestException(
@@ -128,7 +190,7 @@ Future<Map<String, dynamic>> _backendApiLoginWithWallet(
   final attempt = service._signInAttempt()..check();
   if (attempt._confirming) {
     final before = service._authSessionEpoch;
-    await service.renewConfirmingSession(attempt);
+    await attempt.ensureLiveSession();
     // The renewal is this session going on, not another one.
     if (expectedEpoch == before) expectedEpoch = service._authSessionEpoch;
   }
@@ -176,7 +238,7 @@ Future<Map<String, dynamic>> _backendApiRegisterWithEmail(
 }) async {
   final attempt = service._signInAttempt()..check();
   if (attempt._confirming) {
-    await service.renewConfirmingSession(attempt);
+    await attempt.ensureLiveSession();
   }
   try {
     const path = '/api/auth/register/email';
@@ -256,7 +318,7 @@ Future<Map<String, dynamic>> _backendApiLoginWithEmail(
 }) async {
   final attempt = service._signInAttempt()..check();
   if (attempt._confirming) {
-    await service.renewConfirmingSession(attempt);
+    await attempt.ensureLiveSession();
   }
   try {
     const path = '/api/auth/login/email';
@@ -342,7 +404,7 @@ Future<Map<String, dynamic>> _backendApiVerifyPasskeyLogin(
 }) async {
   final attempt = service._signInAttempt()..check();
   if (attempt._confirming) {
-    await service.renewConfirmingSession(attempt);
+    await attempt.ensureLiveSession();
   }
   try {
     const path = '/api/auth/passkey/login/verify';
@@ -835,7 +897,7 @@ Future<Map<String, dynamic>> _backendApiLoginWithGoogle(
 }) async {
   final attempt = service._signInAttempt()..check();
   if (attempt._confirming) {
-    await service.renewConfirmingSession(attempt);
+    await attempt.ensureLiveSession();
   }
   try {
     final normalizedIdToken = (idToken ?? '').trim();
@@ -925,6 +987,7 @@ Future<Map<String, dynamic>> _backendApiBindAuthenticatedWallet(
   BackendApiService service,
   String walletAddress, {
   String? signature,
+  required Duration timeout,
 }) async {
   var sessionEpoch = service._authSessionEpoch;
   try {
@@ -937,6 +1000,8 @@ Future<Map<String, dynamic>> _backendApiBindAuthenticatedWallet(
     final response = await service._sendAuthRequest(
       'POST',
       path,
+      // Bound the wire answer, never abandon a future that can still commit.
+      timeout: timeout,
       includeAuth: true,
       headers: service._getHeaders(includeAuth: true),
       body: jsonEncode(<String, dynamic>{
@@ -946,6 +1011,9 @@ Future<Map<String, dynamic>> _backendApiBindAuthenticatedWallet(
     );
     final data = _authMap(response);
     if (response.statusCode == 200 || response.statusCode == 201) {
+      if (attempt._usingProof && attempt._sent == 'POST $path') {
+        return await _finishAccountAction(service, attempt, data);
+      }
       if (!continuesSession) {
         await _browserSessionEndForSignIn(service, data, attempt);
       }

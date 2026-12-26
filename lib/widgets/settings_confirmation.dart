@@ -82,23 +82,19 @@ class _SettingsCardButton extends StatelessWidget {
     return TextButton(
         autofocus: autofocus,
         style: TextButton.styleFrom(
-            backgroundColor: colors.ink,
+            backgroundColor: solid ? colors.ink : colors.ground,
+            foregroundColor: solid ? colors.ground : colors.ink,
             textStyle: type.smallStrong,
             minimumSize: const Size(0, 48),
-            padding: const EdgeInsets.all(2),
+            padding: const EdgeInsets.symmetric(horizontal: 19),
+            // The same height and all four lines at every density.
+            visualDensity: VisualDensity.standard,
+            side: BorderSide(color: colors.ink, width: 2),
             shape: const RoundedRectangleBorder()),
         onPressed: onPressed,
-        child: ColoredBox(
-            color: solid ? colors.ink : colors.ground,
-            child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
-                padding: const EdgeInsets.symmetric(horizontal: 19),
-                child: Center(
-                    widthFactor: 1,
-                    heightFactor: 1,
-                    child: Text(label,
-                        style: type.smallStrong.copyWith(
-                            color: solid ? colors.ground : colors.ink))))));
+        child: Text(label,
+            style: type.smallStrong
+                .copyWith(color: solid ? colors.ground : colors.ink)));
   }
 }
 

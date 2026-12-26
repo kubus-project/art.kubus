@@ -49,7 +49,7 @@ extension _AccountData on _SettingsScreenState {
           Semantics(
               liveRegion: true,
               child: Text(l.settingsPreferenceSaving, style: type.small)),
-        if (provider.noticesChangeFailed)
+        if (provider.noticesChangeFailed && !unread)
           _failure(l.securityHubAccountSecurityChangeFailed),
         // The session row says a failed read where it stands; a change of
         // this row that could not be read back is said here.
@@ -101,7 +101,7 @@ extension _AccountData on _SettingsScreenState {
                 liveRegion: true,
                 child: Text(l.settingsPreferenceSaving, style: type.small))
           ]),
-        if (provider.retentionChangeFailed)
+        if (provider.retentionChangeFailed && !unread)
           _underRow([
             _failure(provider.retentionLimited
                 ? l.settingsActivityHistoryTooMany

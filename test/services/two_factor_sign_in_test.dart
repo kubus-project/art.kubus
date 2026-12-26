@@ -76,6 +76,111 @@ void main() {
     fail('the first step did not ask for the second');
   }
 
+  test('confirmation authorizes only one retry and leaves credentials alone',
+      () async {
+    AccountSessionFixture.start(accountId: 'A', email: 'a@example.test');
+    final original = api.getAuthToken();
+    final proof = AccountSessionFixture.jwt(accountId: 'A');
+    final epoch = api.authSessionEpoch;
+    final sent = <String?>[];
+    var refused = false;
+    api.setHttpClient(MockClient((request) async {
+      sent.add(request.headers['Authorization']);
+      if (!refused) {
+        refused = true;
+        return reauthRequired();
+      }
+      return jsonAnswer(200, {
+        'data': {if (request.url.path.endsWith('/login/email')) 'token': proof}
+      });
+    }));
+    final attempt = AuthAttempt();
+    await expectLater(attempt.run(() => api.getAccountPasskeyRegisterOptions()),
+        throwsA(predicate<Object>(isRecentSignInRequired)));
+    final answer = await attempt
+        .confirm(() => _firstSteps()['/api/auth/login/email']!.$2(api));
+    expect(answer.toString(), isNot(contains(proof)));
+    expect(api.authSessionEpoch, epoch);
+    expect(api.getAuthToken(), original);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey(PreferenceKeys.authLastSignInMethodV1), isFalse);
+    await attempt.retry(() async {
+      await api.getAccountSecurityStatus();
+      await api.fetchAccountDataExport();
+      await api.getAccountPasskeyRegisterOptions();
+      await api.verifyAccountPasskeyRegister(responsePayload: const {});
+    });
+    await expectLater(
+        attempt.retry(() => api.getAccountPasskeyRegisterOptions()),
+        throwsA(isA<ConfirmationExpiredException>()));
+    await api.getAccountPasskeyRegisterOptions();
+    expect(sent, [
+      'Bearer $original',
+      'Bearer $original',
+      'Bearer $original',
+      'Bearer $original',
+      'Bearer $proof',
+      'Bearer $proof',
+      'Bearer $original',
+    ]);
+  });
+
+  test('a new login to the same account discards an unused proof', () async {
+    AccountSessionFixture.start(accountId: 'A');
+    final owner = AuthAttempt();
+    api.setHttpClient(MockClient((_) async => jsonAnswer(200, {
+          'data': {'token': AccountSessionFixture.jwt(accountId: 'A')}
+        })));
+    await owner.confirm(() => _firstSteps()['/api/auth/login/email']!.$2(api));
+    expect(owner.hasProof, isTrue);
+    await api.setAuthToken(AccountSessionFixture.jwt(accountId: 'A'));
+    expect(owner.hasProof, isFalse);
+    await expectLater(owner.retry(() => api.fetchAccountDataExport()),
+        throwsA(isA<ConfirmationExpiredException>()));
+  });
+
+  for (final account in ['A', 'B']) {
+    test('native replacement must still name A (answer $account)', () async {
+      AccountSessionFixture.start(accountId: 'A');
+      final before = api.getAuthToken();
+      final owner = AuthAttempt();
+      final replacement = AccountSessionFixture.jwt(
+          accountId: account, wallet: 'made-up-wallet');
+      api.setHttpClient(MockClient((request) async => jsonAnswer(200, {
+            'data': {
+              'token': request.url.path.endsWith('bind-wallet')
+                  ? replacement
+                  : AccountSessionFixture.jwt(
+                      accountId: 'A', email: 'a@example.test')
+            }
+          })));
+      await owner
+          .confirm(() => _firstSteps()['/api/auth/login/email']!.$2(api));
+      final answer = owner.retry(() => api.bindAuthenticatedWallet('sample'));
+      if (account == 'B') {
+        await expectLater(answer, throwsA(isA<DifferentAccountException>()));
+        expect(api.getAuthToken(), before);
+      } else {
+        await answer;
+        expect(api.getAuthToken(), replacement);
+      }
+    });
+  }
+
+  test('a wallet claim alone cannot prove account identity', () async {
+    AccountSessionFixture.start(accountId: 'A');
+    final before = api.getAuthToken();
+    final payload = base64Url.encode(utf8.encode('{"walletAddress":"A"}'));
+    api.setHttpClient(MockClient((_) async => jsonAnswer(200, {
+          'data': {'token': 'e30.$payload.'}
+        })));
+    await expectLater(
+        AuthAttempt()
+            .confirm(() => _firstSteps()['/api/auth/login/email']!.$2(api)),
+        throwsA(isA<DifferentAccountException>()));
+    expect(api.getAuthToken(), before);
+  });
+
   for (final entry in _firstSteps().entries) {
     test('${entry.key}: a challenge is typed and stores no token', () async {
       api.setHttpClient(MockClient((_) async => twoFactorChallenge()));
@@ -233,7 +338,6 @@ void main() {
         () async {
       if (confirming) {
         AccountSessionFixture.start(accountId: 'A');
-        api.confirmingAccount = 'A';
       }
       final before = api.getAuthToken();
       late http.Request sent;
@@ -253,9 +357,13 @@ void main() {
           },
         });
       }));
-      final pending =
-          await challengeOf(_firstSteps()['/api/auth/login/email']!.$2);
-      final reset = api.startTwoFactorRecovery(pending);
+      Future<void> start() async {
+        final pending =
+            await challengeOf(_firstSteps()['/api/auth/login/email']!.$2);
+        await api.startTwoFactorRecovery(pending);
+      }
+
+      final reset = confirming ? AuthAttempt().confirm(start) : start();
       if (confirming) {
         await expectLater(reset, throwsA(isA<ConfirmationExpiredException>()));
         expect(sent.headers['Authorization'], 'Bearer $before');

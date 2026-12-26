@@ -51,6 +51,7 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
   final _codesView = GlobalKey<TwoStepCodesViewState>();
   late bool _useRecoveryCode = widget.recoveryOnly;
   bool _busy = false;
+  AuthAttempt? _confirmed;
   bool _solved = false;
   String? _message;
 
@@ -93,6 +94,8 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
 
   @override
   void forgetSecrets() {
+    _confirmed?.cancel();
+    _confirmed = null;
     _codes = null;
     _password.clear();
     _code.clear();
@@ -101,6 +104,7 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
 
   @override
   void dispose() {
+    _confirmed?.cancel();
     _cooldownTimer?.cancel();
     _password.dispose();
     _code.dispose();
@@ -127,7 +131,9 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
       _cooldownTimer?.cancel();
       _cooldownTimer = null;
     });
-    final attempt = AuthAttempt();
+    final retry = _confirmed;
+    _confirmed = null;
+    final attempt = retry ?? AuthAttempt();
     final api = BackendApiService();
     try {
       if (_off) {
@@ -141,8 +147,11 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
         await showTwoStepCubeArriving(context);
         if (mounted && attempt.current) Navigator.of(context).pop(true);
       } else {
-        final codes = await attempt
-            .run(() => api.regenerateTwoFactorRecoveryCodes(code: _code.text));
+        Future<List<String>> request() =>
+            api.regenerateTwoFactorRecoveryCodes(code: _code.text);
+        final codes = retry == null
+            ? await attempt.run(request)
+            : await attempt.retry(request, open: () => mounted);
         if (!mounted || !attempt.current) return;
         setState(() {
           _busy = false;
@@ -164,15 +173,23 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
       }
       if (isRecentSignInRequired(error)) {
         // Signing in again uses a code; the typed one cannot be sent after it.
-        final confirmed =
+        final confirmed = retry == null &&
             await showRecentSignInSheet(context, attempt: attempt);
-        if (!mounted || !attempt.sameSession) return;
+        if (!mounted || !attempt.sameSession) {
+          attempt.cancel();
+          return;
+        }
+        if (confirmed) _confirmed = attempt;
         setState(() {
           _busy = false;
           _code.clear();
           _messageIsNotice = confirmed;
-          _message =
-              confirmed ? l.twoStepNewCodeAfterSignIn : l.reauthSheetFailed;
+          // Left without signing in: nothing failed.
+          _message = confirmed
+              ? l.twoStepNewCodeAfterSignIn
+              : retry == null
+                  ? null
+                  : l.reauthSheetFailed;
         });
         return;
       }
@@ -197,6 +214,8 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
           _ => twoStepFailureMessage(l, failure),
         };
       });
+    } finally {
+      if (mounted && _busy) setState(() => _busy = false);
     }
   }
 

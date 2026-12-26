@@ -165,9 +165,8 @@ class WalletSessionSyncService {
       Future<void> bindBackendWallet() async {
         final epoch = backendApi.authSessionEpoch;
         final response = await (syncBackendWallet ??
-            (wallet) => backendApi
-                .bindAuthenticatedWallet(wallet)
-                .timeout(_walletBindTimeout))(
+            (wallet) => backendApi.bindAuthenticatedWallet(wallet,
+                timeout: _walletBindTimeout))(
           normalizedWallet,
         );
         if (!sessionIsCurrent()) return;
@@ -186,7 +185,7 @@ class WalletSessionSyncService {
         normalizedWallet) {
       await _runNonFatal(
         'wallet bind',
-        () => walletProvider
+        () => AuthAttempt.announce(() => walletProvider
             .setReadOnlyWalletIdentity(
               normalizedWallet,
               loadData: true,
@@ -194,7 +193,7 @@ class WalletSessionSyncService {
               expectedAuthEpoch: expectedAuthEpoch,
               expectedAccountKey: expectedAccountKey,
             )
-            .timeout(_walletBindTimeout),
+            .timeout(_walletBindTimeout)),
       );
     }
 
@@ -202,9 +201,9 @@ class WalletSessionSyncService {
     if (loadProfile && syncBackend) {
       await _runNonFatal(
         'authenticated profile refresh',
-        () => profileProvider
+        () => AuthAttempt.announce(() => profileProvider
             .loadAuthenticatedProfile()
-            .timeout(_profileRefreshTimeout),
+            .timeout(_profileRefreshTimeout)),
       );
     } else if (loadProfile) {
       // Read-only profile refresh. Auto-registering a wallet profile here
@@ -225,7 +224,8 @@ class WalletSessionSyncService {
     if (!sessionIsCurrent()) return;
     await _runNonFatal(
       'chat wallet bind',
-      () => chatProvider.setCurrentWallet(normalizedWallet),
+      () => AuthAttempt.announce(
+          () => chatProvider.setCurrentWallet(normalizedWallet)),
     );
   }
 }

@@ -38439,6 +38439,12 @@ abstract class AppLocalizations {
   /// **'Clear your clipboard after you paste it.'**
   String get twoStepClipboardNoteWeb;
 
+  /// No description provided for @twoStepClipboardUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not copied. This iPhone cannot protect it on the clipboard. Write it down or type it in by hand.'**
+  String get twoStepClipboardUnavailable;
+
   /// No description provided for @twoStepTooMany.
   ///
   /// In en, this message translates to:

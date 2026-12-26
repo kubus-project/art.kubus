@@ -362,7 +362,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle();
     expect(sheet, findsNothing);
-    expect(find.text(l.reauthSheetFailed), findsOneWidget);
+    // Leaving is a choice, not a failure.
+    expect(find.text(l.reauthSheetFailed), findsNothing);
   });
 
   Future<void> settleSheet(WidgetTester tester) async {
@@ -372,6 +373,23 @@ void main() {
   }
 
   final codeField = find.byKey(const ValueKey('two_step_code_field'));
+
+  testWidgets(
+      'same account rotation during submission leaves management usable',
+      (tester) async {
+    answers['/api/auth/two-factor/recovery-codes'] = () {
+      BackendApiService().refreshAuthSessionForTesting(_session());
+      return jsonAnswer(200, {
+        'data': {'recoveryCodes': _codes}
+      });
+    };
+    final l = await open(
+        tester, const TwoStepManageScreen(task: TwoStepTask.newCodes));
+    await tester.enterText(codeField, '123456');
+    await tester.pumpAndSettle();
+    await press(tester, find.text(l.commonContinue));
+    expect(find.text(_codes.join('\n')), findsOneWidget);
+  });
 
   testWidgets('after a new sign-in the new codes ask for a new code',
       (tester) async {

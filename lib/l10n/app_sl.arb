@@ -9263,6 +9263,7 @@
   "twoStepClipboardNote": "Odložišče se po 60 sekundah izprazni.",
   "twoStepClipboardNoteWhileOpen": "Dokler si v aplikaciji, odložišče po 60 sekundah izpraznimo.",
   "twoStepClipboardNoteWeb": "Po lepljenju izprazni odložišče.",
+  "twoStepClipboardUnavailable": "Ni kopirano. Ta iPhone tega v odložišču ne more zaščititi. Zapiši si to ali vnesi ročno.",
   "twoStepTooMany": "Preveč poskusov. Počakaj malo in poskusi znova.",
   "viewHistoryHeading": "Zgodovina",
   "viewHistoryEmptyBody": "Tu se prikažejo umetnine, ki jih odpreš v tej napravi.",

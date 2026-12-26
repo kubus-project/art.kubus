@@ -88,15 +88,17 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
       _busy = true;
       _outcome = null;
     });
-    AccountDataExportOutcome? outcome =
-        await widget.service.run(shareOrigin: origin);
+    final attempt = AuthAttempt();
+    Future<AccountDataExportOutcome> download() =>
+        widget.service.run(shareOrigin: origin);
+    AccountDataExportOutcome? outcome = await attempt.run(download);
     if (!mounted || _changed) return;
     if (outcome == AccountDataExportOutcome.signInTooOld) {
-      final confirmed = await showRecentSignInSheet(context);
+      final confirmed = await showRecentSignInSheet(context, attempt: attempt);
       if (!mounted || _changed) return;
       // Left without signing in: nothing failed, the button is ready again.
       outcome =
-          confirmed ? await widget.service.run(shareOrigin: origin) : null;
+          confirmed ? await attempt.retry(download, open: () => mounted) : null;
       if (!mounted || _changed) return;
     }
     setState(() {

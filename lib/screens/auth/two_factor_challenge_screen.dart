@@ -124,6 +124,7 @@ class _TwoFactorChallengeScreenState extends State<TwoFactorChallengeScreen>
     }
     setState(() {
       _busy = true;
+      _wrongAccount = false;
       // A lock stays on screen: it still holds for the authenticator code.
       if (_failure?.kind != TwoFactorFailureKind.locked) _failure = null;
     });
@@ -152,6 +153,7 @@ class _TwoFactorChallengeScreenState extends State<TwoFactorChallengeScreen>
       }
       setState(() {
         _busy = false;
+        _wrongAccount = error is DifferentAccountException;
         if (failure.kind == TwoFactorFailureKind.authenticatorUnavailable) {
           _authenticatorOff = true;
           _useRecoveryCode = true;
@@ -179,12 +181,16 @@ class _TwoFactorChallengeScreenState extends State<TwoFactorChallengeScreen>
     }
   }
 
+  bool _wrongAccount = false;
+
   String? _message(AppLocalizations l) {
+    if (_wrongAccount) return l.reauthSheetWrongAccount;
     final failure = _failure;
     return failure == null ? null : twoStepFailureMessage(l, failure);
   }
 
   void _switchMode() => setState(() {
+        _wrongAccount = false;
         _useRecoveryCode = !_useRecoveryCode;
         _failure = null;
         _code.clear();
@@ -196,7 +202,10 @@ class _TwoFactorChallengeScreenState extends State<TwoFactorChallengeScreen>
     setState(() => _noPhone = true);
   }
 
-  bool get _resetOffered => widget.challenge.methods.contains('email_reset');
+  // Finishing an email reset ends all sessions. It belongs to sign-in only.
+  bool get _resetOffered =>
+      !accountAttempt.confirming &&
+      widget.challenge.methods.contains('email_reset');
 
   Widget _field(String label) => _useRecoveryCode
       ? Semantics(

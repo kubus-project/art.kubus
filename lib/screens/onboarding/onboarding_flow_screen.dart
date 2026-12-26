@@ -3177,14 +3177,19 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             try {
               // The time limit is for the request, not for typing a code.
               if (!mounted) return;
+              // A sign-in given up on must not sign anybody in later.
+              final attempt = AuthAttempt();
               final loginPayload = await signInThroughSecondStep(
                 context,
-                () => BackendApiService()
-                    .loginWithEmail(
-                      email: pendingEmail,
-                      password: capturedPassword,
-                    )
-                    .timeout(const Duration(seconds: 12)),
+                () => attempt
+                    .run(() => BackendApiService().loginWithEmail(
+                          email: pendingEmail,
+                          password: capturedPassword,
+                        ))
+                    .timeout(const Duration(seconds: 12), onTimeout: () {
+                  attempt.cancel();
+                  throw TimeoutException('captured sign-in');
+                }),
               );
               if (!mounted) return;
               if (loginPayload == null) {

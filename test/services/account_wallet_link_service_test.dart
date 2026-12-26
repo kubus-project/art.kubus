@@ -20,6 +20,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
+import '../support/account_session_fixture.dart';
+
 const String kWallet = 'walletlinkedtestaddress0000000000001';
 const String kUserId = 'user-google-42';
 const String kOriginalToken = 'original-google-token';
@@ -266,11 +268,56 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    AccountWalletLinkService.forgetChecksForTesting();
     FlutterSecureStorage.setMockInitialValues({});
     BackendApiService().resetCredentialStoreForTesting();
     BackendApiService().setAuthTokenForTesting(null);
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService.authSessionMutationMaxWait = const Duration(seconds: 2);
+  });
+
+  testWidgets('a late bind cannot commit or be repeated before reconciliation',
+      (tester) async {
+    final api = BackendApiService();
+    final token = AccountSessionFixture.jwt(accountId: kUserId);
+    api.setAuthTokenForTesting(token);
+    final late = Completer<http.Response>();
+    var binds = 0;
+    var reads = 0;
+    api.setHttpClient(MockClient((request) async {
+      binds++;
+      return late.future;
+    }));
+    Future<AccountWalletLinkResult> link() => AccountWalletLinkService(
+          signWalletChallenge: (_) async => 'made-up-signature',
+          fetchMyProfile: () async {
+            reads++;
+            return _accountAProfileResponse();
+          },
+        ).linkWalletToCurrentAccount(
+          walletAddress: kWallet,
+          expectedUserId: kUserId,
+          originalAuthToken: token,
+        );
+    final outcome = _settle(link());
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 11));
+    expect(await outcome, isA<AccountWalletLinkVerificationException>());
+    late.complete(http.Response(
+        jsonEncode({
+          'data': {
+            'token':
+                AccountSessionFixture.jwt(accountId: kUserId, wallet: kWallet)
+          }
+        }),
+        200));
+    await tester.pump();
+    expect(api.getAuthToken(), token);
+    final checked = await link();
+    expect(checked.walletAddress, kWallet);
+    expect(reads, greaterThan(0));
+    expect(binds, 1);
+    expect(api.getAuthToken(), token);
   });
 
   test('account change clears a stale link failure and invalidates old attempt',

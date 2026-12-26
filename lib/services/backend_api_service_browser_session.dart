@@ -44,8 +44,8 @@ bool _browserSessionIsBound(BackendApiService service) {
 }
 
 /// One cookie restore in flight in this tab. Callers share its browser request
-/// and its single commit. Once a caller stops waiting the flight is abandoned,
-/// and its result belongs to no account: nobody adopts it.
+/// and its single commit. Only a transport timeout abandons the flight.
+/// A page leaving cancels its own wait.
 class _BrowserRestoreFlight {
   _BrowserRestoreFlight(this.result);
 
@@ -208,44 +208,33 @@ Future<Map<String, dynamic>> _browserSessionIssueAfterEmailLogin(
   service._browserRestoreBlocked = false;
   service._browserSessionRestoreUnavailable = false;
 
+  final keep = attempt._keepIssue = Completer<bool>();
+  attempt._issuedGeneration = generation;
   final result = await _browserSessionBounded(
     controller.issue(
-        loginToken: loginToken, allowed: () => ownsCookie() && attempt.current),
+      loginToken: loginToken,
+      allowed: () => ownsCookie() && attempt.current && !keep.isCompleted,
+      retained: keep.future,
+      onRevoked: (result) async {
+        await _settleLogoutIntent(service, generation, result);
+      },
+    ),
     service._browserSessionOperationWait,
   );
   if (!ownsCookie() || !attempt._ownsSession) {
-    // A newer transition owns both the cookie and its cleanup.
-    attempt._browserEnded = false;
     throw const ConfirmationExpiredException();
   }
   if (result == null || !attempt.current) {
-    // The issue is still inside the cross-tab lock and may yet set a cookie.
-    // Refuse restores now, before the revocation's marker write has landed: a
-    // restore queued behind the issue must not run. A revocation queued behind
-    // it ends whatever it starts; nothing is adopted.
-    service._browserRestoreBlocked = true;
-    unawaited(
-      service
-          ._endBrowserSessionForLogout(
-              requireConfirmation: false, cleanup: true)
-          .then<void>((_) {}, onError: (Object _) {}),
-    );
     throw StateError('Browser session start did not settle');
   }
   final payload = result.payload;
   final issuedToken = payload == null ? null : _browserSessionTokenOf(payload);
-  if (!result.isSuccess ||
-      payload == null ||
-      issuedToken == null ||
-      (attempt._confirming &&
-          service._accountKeyOf(issuedToken) != attempt.account)) {
+  if (!result.isSuccess || payload == null || issuedToken == null) {
+    if (result.isSuccess) throw StateError('Missing browser credential');
+    attempt._issuedGeneration = null;
     await _browserSessionEndForSignIn(service, loginBody, attempt);
-    if (result.isSuccess && issuedToken != null) {
-      throw const DifferentAccountException();
-    }
     return loginBody;
   }
-  attempt._issuedGeneration = generation;
   return <String, dynamic>{...loginBody, 'data': payload};
 }
 
@@ -254,12 +243,15 @@ _BrowserRestoreFlight _browserSessionRestoreFlight(BackendApiService service) {
   final existing = service._browserRestoreFlight;
   if (existing != null) return existing;
   final controller = _browserSessionFor(service);
-  final owner = AuthAttempt._active;
+  final epoch = service.authSessionEpoch;
   final result = controller == null
       ? Future<BrowserSessionResult>.value(
           BrowserSessionResult.failure(BrowserSessionOutcome.disabled),
         )
-      : controller.restore(allowed: () => owner?.current ?? true);
+      : controller.restore(
+          allowed: () =>
+              service.authSessionEpoch == epoch &&
+              !service._browserRestoreBlocked);
   final flight = _BrowserRestoreFlight(result);
   service._browserRestoreFlight = flight;
   return flight;
@@ -285,18 +277,23 @@ Future<bool> _browserSessionRestoreOnce(
   BackendApiService service, {
   String? expectedBrowserSessionToken,
 }) async {
-  final owner = AuthAttempt._active;
-  owner?.check();
+  final waiter = AuthAttempt._active;
+  waiter?.check();
+  final restored = await AuthAttempt.announce(() => _restoreForSession(service,
+      expectedBrowserSessionToken: expectedBrowserSessionToken));
+  return restored && waiter?.current != false;
+}
+
+Future<bool> _restoreForSession(
+  BackendApiService service, {
+  String? expectedBrowserSessionToken,
+}) async {
   final epoch = service._authSessionEpoch;
   final flight = _browserSessionRestoreFlight(service);
   final result = await _browserSessionBounded(
     flight.result,
     service._browserSessionRestoreWait,
   );
-  if (owner?.current == false) {
-    _releaseBrowserRestoreFlight(service, flight);
-    return false;
-  }
   if (result == null) {
     // Stop waiting: the late result is never adopted. The cookie may have been
     // rotated, so the tab does not replay the restore and shows a settled state.
@@ -399,18 +396,19 @@ Future<bool> _browserSessionAdopt(
   final token = _browserSessionTokenOf(body);
   if (token == null) return false;
   try {
-    final sessionEpoch = await service._persistTokenFromResponse(
-      body,
+    final renewal =
+        _browserSessionSameIdentity(service, service._authToken ?? '', token);
+    final sessionEpoch = await service._commitAuthSession(
+      token,
       expectedEpoch: expectedEpoch,
+      renewal: renewal,
     );
-    if (sessionEpoch != service.authSessionEpoch ||
-        AuthAttempt._active?.current == false) {
-      return false;
-    }
+    if (sessionEpoch != service.authSessionEpoch) return false;
     service._browserBoundToken = token;
     service._browserRestoreBlocked = false;
     service._browserSessionRestoreUnavailable = false;
     service._browserRestoreRetryAt = null;
+    if (renewal) return true;
     try {
       await service.syncSecureAccountStatusFromResponse(
         body,
@@ -451,13 +449,8 @@ Future<void> _browserSessionHandleRefusal(
       service._browserRestoreBlocked = true;
       if (expectedEpoch == service._authSessionEpoch &&
           _browserSessionIsBound(service)) {
-        final attempt = AuthAttempt._active;
-        if (attempt != null && attempt._confirming) {
-          service._endConfirmation(attempt);
-        } else {
-          service._browserBoundToken = null;
-          await service.clearAuth();
-        }
+        service._browserBoundToken = null;
+        await service.clearAuth();
       }
     case BrowserSessionOutcome.success:
     case BrowserSessionOutcome.disabled:
@@ -487,14 +480,13 @@ Future<bool> _browserSessionRestoreIfDue(
   owner?.check();
   switch (intent) {
     case _LogoutIntentState.owed:
+      if (owner?.confirming == true) return false;
       // A revocation is owed: settle it (bounded) and restore nothing. A blocked
       // tab still settles it, but not on every request: a failed attempt backs
       // off, so the owed revocation never becomes a wait on each call.
       if (backingOff) return false;
-      final end = await service._endBrowserSessionForLogout(
-        requireConfirmation: false,
-        owner: owner,
-      );
+      final end = await AuthAttempt.announce(() =>
+          service._endBrowserSessionForLogout(requireConfirmation: false));
       if (!end.revoked) {
         service._browserSessionRestoreUnavailable = true;
       }
@@ -604,7 +596,8 @@ extension BackendApiBrowserSession on BackendApiService {
       _browserSessionRestoreUnavailable = true;
       _browserRestoreRetryAt = null;
       _authSessionEpoch += 1;
-      _epochChanges.value = _authSessionEpoch;
+      _sessionStartEpoch = _authSessionEpoch;
+      AuthAttempt.announce(() => _epochChanges.value = _authSessionEpoch);
       return false;
     } catch (_) {
       _browserRestoreBlocked = true;
@@ -632,7 +625,6 @@ extension BackendApiBrowserSession on BackendApiService {
   Future<({bool revoked, bool disabled})> _endBrowserSessionForLogout({
     required bool requireConfirmation,
     AuthAttempt? owner,
-    bool cleanup = false,
   }) async {
     owner?.check();
     final controller = _browserSessionFor(this);
@@ -643,8 +635,8 @@ extension BackendApiBrowserSession on BackendApiService {
     final epoch = _authSessionEpoch;
     await _writeLogoutIntent(this);
     bool allowed() =>
-        (owner == null && !cleanup) ||
-        (generation == _browserLogoutIntentSeq && (owner?.current ?? true));
+        owner == null ||
+        (generation == _browserLogoutIntentSeq && owner.current);
     if (!allowed()) {
       if (generation == _browserLogoutIntentSeq) await _clearLogoutIntent(this);
       throw const ConfirmationExpiredException();
@@ -656,13 +648,10 @@ extension BackendApiBrowserSession on BackendApiService {
     }
     // The revocation holds the cross-tab lock until it settles, so a late issue
     // or restore response cannot set a cookie after logout returns.
+    var dispatched = false;
     final settled = controller.logout(allowed: () {
-      if (!allowed()) return false;
-      // Once sent, the old family may be dead even on timeout.
-      if (owner != null && owner._confirming) {
-        owner._browserEnded = true;
-      }
-      return true;
+      dispatched = allowed();
+      return dispatched;
     }).then((result) => _settleLogoutIntent(this, generation, result));
     final result = await _browserSessionBounded(
           settled,
@@ -670,8 +659,7 @@ extension BackendApiBrowserSession on BackendApiService {
         ) ??
         const BrowserSessionResult.unavailable();
     if (!allowed()) {
-      if (generation == _browserLogoutIntentSeq &&
-          owner?._browserEnded == false) {
+      if (generation == _browserLogoutIntentSeq && !dispatched) {
         await _clearLogoutIntent(this);
       }
       throw const ConfirmationExpiredException();
@@ -689,9 +677,6 @@ extension BackendApiBrowserSession on BackendApiService {
       return (revoked: false, disabled: disabled);
     }
     if (_authSessionEpoch == epoch) {
-      if (owner != null && _browserSessionIsBound(this)) {
-        owner._browserEnded = true;
-      }
       _browserRestoreBlocked = true;
       _browserRestoreRetryAt = null;
       _browserBoundToken = null;

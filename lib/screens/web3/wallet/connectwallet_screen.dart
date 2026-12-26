@@ -750,8 +750,14 @@ class _ConnectWalletState extends State<ConnectWallet>
               level == BackendAuthLevel.unknown);
     }
 
+    // The page that opened the flow knows its session moved on by this
+    // credential only.
+    Map<String, dynamic> signedIn() => <String, dynamic>{
+          'data': <String, dynamic>{'token': api.getAuthToken()},
+        };
+
     var secondStep = walletProvider?.takeSecondStepChallenge(address);
-    if (secondStep == null && hasSessionForWallet()) return const {};
+    if (secondStep == null && hasSessionForWallet()) return signedIn();
     // A signature just called off or timed out is not asked for again.
     if (walletProvider != null && !walletProvider.signInSignatureAbandoned) {
       // An earlier attempt in this flow may already hold the question; asking
@@ -781,7 +787,7 @@ class _ConnectWalletState extends State<ConnectWallet>
         return response;
       }
     }
-    return hasSessionForWallet() ? const {} : null;
+    return hasSessionForWallet() ? signedIn() : null;
   }
 
   void _showWalletAuthNoSessionError() {

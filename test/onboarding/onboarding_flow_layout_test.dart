@@ -3672,6 +3672,54 @@ void main() {
     expect(closedPadding.padding.resolve(TextDirection.ltr).bottom, equals(0));
   });
 
+  testWidgets('a sign-in that answers after its wait signs nobody in',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1024));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    const email = 'slow-login@example.com';
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'onboarding_verification_email_v3': email,
+    });
+    BackendApiService().setAuthTokenForTesting(null);
+    addTearDown(AccountSessionFixture.end);
+    var answered = false;
+    _installBackendMock((request) async {
+      if (request.url.path == '/api/auth/email-status') {
+        return jsonAnswer(200, {'success': true, 'verified': true});
+      }
+      if (request.url.path == '/api/auth/login/email') {
+        await Future<void>.delayed(const Duration(seconds: 13));
+        answered = true;
+        return jsonAnswer(200, {
+          'success': true,
+          'data': {
+            'token': AccountSessionFixture.jwt(accountId: 'user-slow'),
+            'user': {'id': 'user-slow', 'email': email},
+          },
+        });
+      }
+      return jsonAnswer(200, {'success': true});
+    });
+
+    await tester.pumpWidget(_buildTestApp(
+      child: const OnboardingFlowScreen(initialStepId: 'verifyEmail'),
+      locale: const Locale('en'),
+      size: const Size(390, 1024),
+    ));
+    await _pumpOnboardingReady(tester);
+    await _pumpUntilFound(tester, find.text('I verified / Continue'));
+    final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
+    flow.debugCaptureEmailCredentials(
+        email: email, password: 'made-up-password');
+    await tester.tap(find.text('I verified / Continue').last);
+    for (var i = 0; i < 90; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    expect(answered, isTrue);
+    expect(BackendApiService().hasAuthSession, isFalse);
+  });
+
   for (final captured in [false, true]) {
     testWidgets(
         'two-step asks for the code when onboarding signs in '

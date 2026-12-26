@@ -98,6 +98,20 @@ class FailedReceiptStore extends AuthCredentialStore {
       throw StateError('synthetic storage unavailable');
 }
 
+class _HeldReceiptStore extends AuthCredentialStore {
+  _HeldReceiptStore()
+      : super(web: false, secureStorage: _MemorySecureStorage());
+  final entered = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<void> saveClosureReceipt(String receipt) async {
+    entered.complete();
+    await release.future;
+    await super.saveClosureReceipt(receipt);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -258,6 +272,38 @@ void main() {
     expect(deletes, 0);
     expect(api.getAuthToken(), other);
   });
+
+  for (final (name, next) in <(String, String?)>[
+    ('signed out', null),
+    ('its bearer renewed', 'user-a'),
+  ]) {
+    test(
+        'a closure $name while the receipt was stored leaves no receipt behind',
+        () async {
+      final store = _HeldReceiptStore();
+      api.resetCredentialStoreForTesting(store: store);
+      api.setAuthTokenForTesting(_jwtFor('user-a'));
+      var deletes = 0;
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+        deletes++;
+        return http.Response('{"success":true}', 200);
+      }));
+
+      final closing = api.deleteMyAccount();
+      final refused = expectLater(closing, throwsA(anything));
+      await store.entered.future;
+      api.setAuthTokenForTesting(next == null ? null : '${_jwtFor(next)}x');
+      store.release.complete();
+      await refused;
+
+      expect(deletes, 0);
+      api.setAuthTokenForTesting(null);
+      expect(await api.loadAccountClosureReceipt(), isNull);
+      // The next sign-in for this account is not refused as half closed.
+      await api.setAuthToken(_jwtFor('user-a'));
+    });
+  }
 
   test('failed receipt persistence prevents DELETE', () async {
     api.setAuthTokenForTesting(_jwtFor('synthetic-user'));

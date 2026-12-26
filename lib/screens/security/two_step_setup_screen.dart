@@ -182,7 +182,11 @@ class _TwoStepSetupScreenState extends State<TwoStepSetupScreen>
   }
 
   Future<void> _copyKey() async {
-    await copySecret(_secret!);
+    try {
+      await copySecret(_secret!);
+    } on SecretNotCopied {
+      return;
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
         content: Text(AppLocalizations.of(context)!.twoStepKeyCopied)));
