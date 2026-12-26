@@ -194,7 +194,8 @@ class _TwoStepSetupScreenState extends State<TwoStepSetupScreen>
     final type = KubusFamilyType.of(context);
     final codes = _codes;
     return SecureScreen(
-      active: _secret != null || codes != null,
+      // The password, the key and the codes: the whole time.
+      active: true,
       child: PopScope(
         canPop: !_busy && codes == null,
         onPopInvokedWithResult: (didPop, _) {

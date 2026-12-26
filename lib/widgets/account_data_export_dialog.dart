@@ -117,6 +117,10 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
         return l10n.settingsExportSignInRequired;
       case AccountDataExportOutcome.tooManyRequests:
         return l10n.settingsExportTooManyRequests;
+      case AccountDataExportOutcome.tooLarge:
+        return l10n.settingsExportTooLarge;
+      case AccountDataExportOutcome.dropped:
+        return null;
       case AccountDataExportOutcome.failed:
         return l10n.settingsExportFailed;
     }
@@ -128,6 +132,8 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
     final scheme = Theme.of(context).colorScheme;
     final status = _statusText(l10n);
     final saved = _outcome == AccountDataExportOutcome.saved;
+    // Too large to prepare: the same download cannot work a second time.
+    final tooLarge = _outcome == AccountDataExportOutcome.tooLarge;
 
     return KubusAlertDialog(
       shape: const RoundedRectangleBorder(),
@@ -172,7 +178,7 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
             ]
           : [
               KubusFlatLink(
-                label: l10n.commonCancel,
+                label: tooLarge ? l10n.commonClose : l10n.commonCancel,
                 onPressed: _busy ? null : () => Navigator.of(context).pop(),
               ),
               KubusFlatLink(
@@ -182,13 +188,14 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
                     : () =>
                         Navigator.of(context).pop(_ExportChoice.contactSupport),
               ),
-              ElevatedButton(
-                key: _downloadKey,
-                style: supportInkStyle(context)
-                    .copyWith(elevation: const WidgetStatePropertyAll(0)),
-                onPressed: _busy ? null : _download,
-                child: Text(l10n.settingsExportDownloadButton),
-              ),
+              if (!tooLarge)
+                ElevatedButton(
+                  key: _downloadKey,
+                  style: supportInkStyle(context)
+                      .copyWith(elevation: const WidgetStatePropertyAll(0)),
+                  onPressed: _busy ? null : _download,
+                  child: Text(l10n.settingsExportDownloadButton),
+                ),
             ],
     );
   }

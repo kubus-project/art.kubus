@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/account_data_export_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/device_identity_service.dart';
 import 'package:art_kubus/widgets/account_data_export_dialog.dart';
@@ -206,6 +207,78 @@ void main() {
       // Ready to try again, with no false alarm.
       expect(find.byType(CreatorProblem), findsNothing);
       expect(find.byType(InlineLoading), findsNothing);
+    });
+  }
+
+  testWidgets('an account that leaves during the confirmed retry gets no file',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(
+        <String, Object>{'secure_account_email': 'person@example.test'});
+    installEmptySecureStorage();
+    DeviceIdentityService.instance = DeviceIdentityService();
+    AccountSessionFixture.start(accountId: 'sample');
+    addTearDown(AccountSessionFixture.end);
+    final api = BackendApiService();
+    // A write left by an earlier test belongs to that test's fake clock.
+    api.resetCredentialStoreForTesting();
+    final second = Completer<List<int>>();
+    var reads = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/auth/login/email') {
+        return jsonAnswer(200, {
+          'success': true,
+          'data': {
+            'token': AccountSessionFixture.jwt(accountId: 'sample'),
+            'user': {'id': 'sample'},
+          },
+        });
+      }
+      return jsonAnswer(404, {'success': false});
+    }));
+    var delivered = 0;
+    await _open(
+        tester,
+        AccountDataExportService(
+            fetch: () async {
+              if (++reads == 1) {
+                throw const BackendApiRequestException(
+                    statusCode: 401,
+                    path: '/api/account/data-export',
+                    body: '{"errorCode":"REAUTH_REQUIRED"}');
+              }
+              return second.future;
+            },
+            deliver: (_, __) async => delivered++));
+    await tester.tap(find.text(en.settingsExportDownloadButton));
+    await confirmWithPassword(tester);
+    expect(reads, 2);
+
+    AccountSessionFixture.end();
+    AccountIdentity.notifyListenersChanged();
+    second.complete([123, 125]);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    expect(delivered, 0);
+    expect(find.text(en.settingsExportDataDialogTitle), findsNothing);
+  });
+
+  for (final language in ['en', 'sl']) {
+    testWidgets(
+        'a too large export names support and offers no retry '
+        '($language)', (tester) async {
+      final l = language == 'en' ? en : sl;
+      await _open(tester, _FakeExport(AccountDataExportOutcome.tooLarge),
+          locale: Locale(language));
+      await tester.tap(find.text(l.settingsExportDownloadButton));
+      await tester.pumpAndSettle();
+
+      expect(find.text(l.settingsExportTooLarge), findsOneWidget);
+      expect(l.settingsExportTooLarge, contains('support@kubus.site'));
+      expect(find.text(l.settingsExportDownloadButton), findsNothing);
+      expect(find.text(l.settingsExportButton), findsOneWidget);
+      expect(find.text(l.commonClose), findsOneWidget);
     });
   }
 

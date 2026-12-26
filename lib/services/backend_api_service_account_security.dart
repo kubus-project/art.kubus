@@ -29,9 +29,6 @@ Future<Map<String, dynamic>> _backendApiAccountSecurityRequest(
       body: response.body,
     );
   }
-  final decoded = service._decodeResponseMap(response);
-  if (decoded == null) {
-    throw const FormatException('Account security response was not an object');
-  }
+  final decoded = _authMap(response);
   return decoded;
 }

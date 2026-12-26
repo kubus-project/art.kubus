@@ -123,9 +123,12 @@ class AccountPasskeyProvider extends ChangeNotifier {
       if (!latest()) return;
       _status = null;
       _readFailed = true;
-      // 404 and 503 say that this server does not offer passkey sign-in.
+      // Only an older server (404) or a switched-off feature says that there
+      // are no passkeys here. Any other 503 passes.
       _retryable = !(error is BackendApiRequestException &&
-          (error.statusCode == 404 || error.statusCode == 503));
+          (error.statusCode == 404 ||
+              error.statusCode == 503 &&
+                  error.apiCode == 'PASSKEY_FEATURE_DISABLED'));
     }
     _loading = false;
     _notify();

@@ -809,6 +809,34 @@ void main() {
       expect(api.getAuthToken(), sessionJwt('rotated'));
     });
 
+    for (final code in ['REAUTH_REQUIRED', 'REAUTH_FAILED']) {
+      for (final gap in ['', '  ']) {
+        test('$code with ${gap.length} spaces keeps the browser session',
+            () async {
+          session.restoreScript = () => BrowserSessionResult.success({
+                'success': true,
+                'data': {'token': sessionJwt('restored')},
+              });
+          await api.restoreBrowserSessionForStart();
+          var calls = 0;
+          api.setHttpClient(MockClient((request) async {
+            if (request.url.path != '/api/account/data-export') {
+              return http.Response('{}', 200);
+            }
+            calls++;
+            return http.Response('{"errorCode":$gap"$code"}', 401);
+          }));
+          await expectLater(
+              api.fetchAccountDataExport(),
+              throwsA(isA<BackendApiRequestException>()
+                  .having((e) => e.apiCode, 'code', code)));
+          expect(calls, 1);
+          expect(session.restoreCalls, 1);
+          expect(api.getAuthToken(), sessionJwt('restored'));
+        });
+      }
+    }
+
     test('a request for a fresh sign-in neither restores nor repeats',
         () async {
       session.restoreScript = () => BrowserSessionResult.success({

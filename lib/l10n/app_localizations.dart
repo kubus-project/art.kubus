@@ -5845,7 +5845,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsDataExportTileSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Contact support to request a copy'**
+  /// **'One file with the data your account holds'**
   String get settingsDataExportTileSubtitle;
 
   /// No description provided for @settingsAboutSectionTitle.
@@ -34047,6 +34047,12 @@ abstract class AppLocalizations {
   /// **'Your data could not be prepared. Try again or contact support@kubus.site.'**
   String get settingsExportFailed;
 
+  /// No description provided for @settingsExportTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is too large to prepare here. Write to support@kubus.site and we will send it to you.'**
+  String get settingsExportTooLarge;
+
   /// No description provided for @messagesAttachmentUnavailable.
   ///
   /// In en, this message translates to:
@@ -38025,6 +38031,24 @@ abstract class AppLocalizations {
   /// **'On since {date}. Recovery codes left: {count}.'**
   String securityHubTwoStepDescriptionOn(int count, String date);
 
+  /// No description provided for @securityHubTwoStepOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On.'**
+  String get securityHubTwoStepOn;
+
+  /// No description provided for @securityHubTwoStepOnSince.
+  ///
+  /// In en, this message translates to:
+  /// **'On since {date}.'**
+  String securityHubTwoStepOnSince(String date);
+
+  /// No description provided for @securityHubTwoStepCodesLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery codes left: {count}.'**
+  String securityHubTwoStepCodesLeft(int count);
+
   /// No description provided for @securityHubTwoStepNeedsEmail.
   ///
   /// In en, this message translates to:
@@ -38402,6 +38426,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The clipboard is cleared after 60 seconds.'**
   String get twoStepClipboardNote;
+
+  /// No description provided for @twoStepClipboardNoteWhileOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'While you stay in the app, we clear the clipboard after 60 seconds.'**
+  String get twoStepClipboardNoteWhileOpen;
 
   /// No description provided for @twoStepClipboardNoteWeb.
   ///

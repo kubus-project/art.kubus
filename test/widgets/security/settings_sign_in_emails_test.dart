@@ -109,7 +109,9 @@ void main() {
     expect(find.text(l.securityHubAccountSecurityChangeFailed), findsOneWidget);
   });
 
-  testWidgets('shows the accepted value and its own load line', (tester) async {
+  // R69: a read-back that failed shows its own line and no switch.
+  testWidgets('an unread answer after a change has its own load line',
+      (tester) async {
     var reads = 0;
     final l = await _open(
       tester,
@@ -129,10 +131,13 @@ void main() {
     await tester.tap(row);
     await tester.pumpAndSettle();
 
-    expect(_check(tester, l.securityHubSignInEmailsTitle).value, isFalse);
-    final line = find.text(l.securityHubAccountSecurityLoadFailed);
+    expect(row, findsNothing);
+    final line = find.text(l.commonDidNotLoad);
     expect(line, findsOneWidget);
-    expect(tester.getTopLeft(line).dy, greaterThan(tester.getTopLeft(row).dy));
+    expect(
+        tester.getTopLeft(line).dy,
+        greaterThan(
+            tester.getTopLeft(find.text(l.securityHubSignInEmailsTitle)).dy));
     expect(tester.takeException(), isNull);
   });
 
@@ -155,15 +160,16 @@ void main() {
       await tester.tap(retry);
       await tester.pumpAndSettle();
 
-      expect(settingsCheck(l.securityHubSignInEmailsTitle), findsOneWidget);
-      expect(find.text(l.securityHubAccountSecurityLoadFailed), findsOneWidget);
+      expect(find.text(l.securityHubSignInEmailsTitle), findsOneWidget);
+      expect(settingsCheck(l.securityHubSignInEmailsTitle), findsNothing);
+      expect(find.text(l.commonDidNotLoad), findsOneWidget);
     }
 
     down = false;
     await tester.ensureVisible(find.text(l.commonRetry));
     await tester.tap(find.text(l.commonRetry));
     await tester.pumpAndSettle();
-    expect(find.text(l.securityHubAccountSecurityLoadFailed), findsNothing);
+    expect(find.text(l.commonDidNotLoad), findsNothing);
   });
 
   testWidgets('the session row and the rest stay after two failed reads',
@@ -188,7 +194,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(l.securityHubSignInLengthTitle), findsOneWidget);
-      expect(settingsCheck(l.securityHubSignInEmailsTitle), findsOneWidget);
+      expect(find.text(l.securityHubSignInEmailsTitle), findsOneWidget);
+      expect(settingsCheck(l.securityHubSignInEmailsTitle), findsNothing);
     }
   });
 

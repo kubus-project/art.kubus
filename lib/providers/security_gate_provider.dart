@@ -607,6 +607,16 @@ class SecurityGateProvider extends ChangeNotifier
 
   @override
   Future<AuthReauthResult> handleAuthFailure(AuthFailureContext context) async {
+    // The confirmation endpoint explicitly revoked the session. The API has
+    // invalidated its bearer synchronously, even if its JWT expiry was later.
+    if (context.path == '/session/confirmation' &&
+        !BackendApiService().hasAuthSession) {
+      final navigator = appNavigatorKey.currentState;
+      if (navigator != null && navigator.mounted) {
+        navigator.pushNamedAndRemoveUntil('/sign-in', (_) => false);
+      }
+      return const AuthReauthResult(AuthReauthOutcome.failed);
+    }
     // A suspended account cannot be repaired by signing in again, and its
     // still-valid token must not be mistaken for a live session below.
     if (context.isAccountInactive) return _endSessionForInactiveAccount();

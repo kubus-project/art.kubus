@@ -310,7 +310,7 @@ class PostAuthCoordinator {
               );
             } catch (error) {
               AppConfig.debugPrint(
-                'PostAuthCoordinator: pending terms receipt unavailable: $error',
+                'PostAuthCoordinator: pending terms receipt unavailable: ${error.runtimeType}',
               );
             }
             // Kept until the server confirms it, but never sent for ever.
@@ -351,7 +351,7 @@ class PostAuthCoordinator {
           );
         } catch (error) {
           AppConfig.debugPrint(
-            'PostAuthCoordinator: terms receipt unavailable: $error',
+            'PostAuthCoordinator: terms receipt unavailable: ${error.runtimeType}',
           );
         }
         if (!termsConfirmed && pendingTermsKey != null) {
@@ -362,7 +362,7 @@ class PostAuthCoordinator {
             );
           } catch (error) {
             AppConfig.debugPrint(
-              'PostAuthCoordinator: pending terms receipt could not be saved: $error',
+              'PostAuthCoordinator: pending terms receipt could not be saved: ${error.runtimeType}',
             );
           }
         }
@@ -444,7 +444,7 @@ class PostAuthCoordinator {
             if (!sessionIsCurrent()) return standAside();
           } catch (e) {
             AppConfig.debugPrint(
-              'PostAuthCoordinator: wallet provisioning failed: $e',
+              'PostAuthCoordinator: wallet provisioning failed: ${e.runtimeType}',
             );
           }
         }
@@ -467,7 +467,7 @@ class PostAuthCoordinator {
             resolvedWallet = expectedWallet;
           } catch (e) {
             AppConfig.debugPrint(
-              'PostAuthCoordinator: fallback read-only wallet identity failed: $e',
+              'PostAuthCoordinator: fallback read-only wallet identity failed: ${e.runtimeType}',
             );
           }
         }
@@ -508,7 +508,7 @@ class PostAuthCoordinator {
             if (!sessionIsCurrent()) return standAside();
           } catch (e) {
             AppConfig.debugPrint(
-              'PostAuthCoordinator: wallet session sync failed: $e',
+              'PostAuthCoordinator: wallet session sync failed: ${e.runtimeType}',
             );
           }
         }
@@ -545,7 +545,7 @@ class PostAuthCoordinator {
             if (!sessionIsCurrent()) return standAside();
           } catch (e) {
             AppConfig.debugPrint(
-              'PostAuthCoordinator: failed to set wallet backup-required state: $e',
+              'PostAuthCoordinator: failed to set wallet backup-required state: ${e.runtimeType}',
             );
           }
         }
@@ -584,7 +584,7 @@ class PostAuthCoordinator {
           }
         } catch (e) {
           AppConfig.debugPrint(
-            'PostAuthCoordinator: authenticated profile load skipped/failed: $e',
+            'PostAuthCoordinator: authenticated profile load skipped/failed: ${e.runtimeType}',
           );
         }
       } else if (walletForProfile.isNotEmpty) {
@@ -599,7 +599,7 @@ class PostAuthCoordinator {
           if (!sessionIsCurrent()) return standAside();
         } catch (e) {
           AppConfig.debugPrint(
-            'PostAuthCoordinator: profile load skipped/failed: $e',
+            'PostAuthCoordinator: profile load skipped/failed: ${e.runtimeType}',
           );
         }
       }
@@ -658,7 +658,7 @@ class PostAuthCoordinator {
         if (!sessionIsCurrent()) return standAside();
       } catch (e) {
         AppConfig.debugPrint(
-          'PostAuthCoordinator: saved items refresh skipped/failed: $e',
+          'PostAuthCoordinator: saved items refresh skipped/failed: ${e.runtimeType}',
         );
       }
 
@@ -678,7 +678,7 @@ class PostAuthCoordinator {
           hasPendingAction = restoredPendingAction != null;
         } catch (e) {
           AppConfig.debugPrint(
-            'PostAuthCoordinator: pending action restore skipped/failed: $e',
+            'PostAuthCoordinator: pending action restore skipped/failed: ${e.runtimeType}',
           );
         }
       }
@@ -710,7 +710,7 @@ class PostAuthCoordinator {
                 }
               } catch (e) {
                 AppConfig.debugPrint(
-                  'PostAuthCoordinator: pending action execution was unavailable: $e',
+                  'PostAuthCoordinator: pending action execution was unavailable: ${e.runtimeType}',
                 );
               }
             }
@@ -778,7 +778,7 @@ class PostAuthCoordinator {
         requirements: routeResult.requirements,
       );
     } catch (e) {
-      AppConfig.debugPrint('PostAuthCoordinator: failed: $e');
+      AppConfig.debugPrint('PostAuthCoordinator: failed: ${e.runtimeType}');
       onStageChanged(PostAuthStage.failed);
       return PostAuthResult(completed: false, error: e);
     }
@@ -905,7 +905,7 @@ class PostAuthCoordinator {
           if (!isSessionCurrent()) return null;
         } catch (e) {
           AppConfig.debugPrint(
-            'PostAuthCoordinator: setReadOnlyWalletIdentity failed: $e',
+            'PostAuthCoordinator: setReadOnlyWalletIdentity failed: ${e.runtimeType}',
           );
         }
       }
@@ -927,7 +927,7 @@ class PostAuthCoordinator {
           }
         } catch (e) {
           AppConfig.debugPrint(
-            'PostAuthCoordinator: managed reconnect after auth failed: $e',
+            'PostAuthCoordinator: managed reconnect after auth failed: ${e.runtimeType}',
           );
         }
       }
@@ -955,7 +955,7 @@ class PostAuthCoordinator {
         );
       } catch (e) {
         AppConfig.debugPrint(
-          'PostAuthCoordinator: wallet recovery flow failed: $e',
+          'PostAuthCoordinator: wallet recovery flow failed: ${e.runtimeType}',
         );
         result = WalletRecoveryResult(
           kind: WalletRecoveryResultKind.failed,
@@ -990,7 +990,8 @@ class PostAuthCoordinator {
           .warmUp(context: context, walletAddress: walletAddress)
           .timeout(const Duration(seconds: 8));
     } catch (e) {
-      AppConfig.debugPrint('PostAuthCoordinator: bootstrap warm-up failed: $e');
+      AppConfig.debugPrint(
+          'PostAuthCoordinator: bootstrap warm-up failed: ${e.runtimeType}');
     }
   }
 }

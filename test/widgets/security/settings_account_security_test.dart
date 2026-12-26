@@ -170,11 +170,11 @@ void main() {
     await openSetting(tester, 'settings_row_security');
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
-    expect(find.text(l.securityHubAccountSecurityLoadFailed), findsOneWidget);
+    expect(find.text(l.commonDidNotLoad), findsOneWidget);
     await tester.tap(find.text(l.commonRetry));
     await tester.pumpAndSettle();
     expect(find.text(l.securityHubSignOutEverywhereAction), findsOneWidget);
-    expect(find.text(l.securityHubAccountSecurityLoadFailed), findsNothing);
+    expect(find.text(l.commonDidNotLoad), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -202,7 +202,7 @@ void main() {
     await openSetting(tester, 'settings_row_security');
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
-    expect(find.text(l.securityHubAccountSecurityLoadFailed), findsOneWidget);
+    expect(find.text(l.commonDidNotLoad), findsOneWidget);
     await tester.tap(find.text(l.commonRetry));
     await tester.pump();
 
@@ -800,7 +800,7 @@ void main() {
         accountSecurityProvider: provider);
     await openSetting(tester, 'settings_row_security');
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
-    expect(find.text(l.securityHubAccountSecurityLoadFailed), findsOneWidget);
+    expect(find.text(l.commonDidNotLoad), findsOneWidget);
     expect(find.text(l.commonRetry), findsOneWidget);
     expect(find.text(l.securityHubSignInLength1Day), findsNothing);
     expect(find.text(l.securityHubSignInLengthStandard), findsNothing);
@@ -808,7 +808,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('an old answer is shown but cannot be changed', (tester) async {
+  // R69: the old value is not shown beside the failed read.
+  testWidgets('an unread answer cannot be changed', (tester) async {
     var reads = 0;
     final provider = _provider(
       fetch: () async => ++reads == 1
@@ -824,8 +825,8 @@ void main() {
     await provider.setSessionLifetime(AccountSessionLifetime.oneDay);
     await tester.pumpAndSettle();
 
-    expect(find.text(l.securityHubSignInLengthStandard), findsOneWidget);
-    expect(find.text(l.securityHubAccountSecurityLoadFailed), findsOneWidget);
+    expect(find.text(l.securityHubSignInLengthStandard), findsNothing);
+    expect(find.text(l.commonDidNotLoad), findsOneWidget);
     await tester.tap(find.text(l.securityHubSignInLengthTitle));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings_choice')), findsNothing);

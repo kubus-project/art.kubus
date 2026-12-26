@@ -35,7 +35,7 @@ class WalletSessionSyncService {
       await action();
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('WalletSessionSyncService: $label failed: $e');
+        debugPrint('WalletSessionSyncService: $label failed: ${e.runtimeType}');
       }
     }
   }
@@ -157,7 +157,7 @@ class WalletSessionSyncService {
     } catch (e) {
       if (kDebugMode) {
         debugPrint(
-            'WalletSessionSyncService: failed to persist wallet state: $e');
+            'WalletSessionSyncService: failed to persist wallet state: ${e.runtimeType}');
       }
     }
 

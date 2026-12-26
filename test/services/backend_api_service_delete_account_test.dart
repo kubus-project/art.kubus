@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/services/account_closure_coordinator.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/auth/two_factor_required.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
@@ -552,6 +553,59 @@ void main() {
           reason: 'a refused closure must not quarantine a live account');
       expect(api.getAuthToken(), isNotNull);
     });
+
+    test('a late refusal cannot invite deletion of the replacement account',
+        () async {
+      api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
+      final sent = Completer<void>();
+      final late = Completer<http.Response>();
+      final methods = <String>[];
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path == '/api/diagnostics/error') {
+          return http.Response('', 204);
+        }
+        methods.add(request.method);
+        if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+        sent.complete();
+        return late.future;
+      }));
+      final coordinator = AccountClosureCoordinator(api: api);
+      final result = coordinator.run();
+      await sent.future;
+      await api.setAuthToken(_jwtFor('synthetic-B'));
+      late.complete(http.Response('{"errorCode":"REAUTH_REQUIRED"}', 401));
+      final outcome = await result;
+      expect((outcome as AccountClosureFailed).reason,
+          AccountClosureFailure.sessionChanged);
+      expect(methods, ['POST', 'DELETE']);
+      expect(api.authAccountKey, 'synthetic-B');
+    });
+
+    for (final (field, code, refused) in [
+      ('errorCode', 'AUTH_UNAVAILABLE', true),
+      ('code', 'NODE_NOT_WRITABLE', true),
+      ('code', 'NODE_WRITABLE_CHECK_FAILED', true),
+      ('errorCode', 'AUTH_DB_UNAVAILABLE', false),
+      ('code', 'UNKNOWN', false),
+    ]) {
+      test('DELETE 503 $code only discards a pre-admission receipt', () async {
+        api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
+        api.setHttpClient(MockClient((request) async {
+          if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+          return http.Response(
+              jsonEncode({'success': false, field: code}), 503);
+        }));
+        final outcome = await AccountClosureCoordinator(api: api).run();
+        expect(
+            outcome,
+            refused
+                ? isA<AccountClosureFailed>()
+                : isA<AccountClosurePending>());
+        expect(await api.loadAccountClosureReceipt(),
+            refused ? isNull : isNotNull);
+        expect(api.authAccountKey, 'synthetic-A');
+      });
+    }
 
     test('a sign-in too old for closing is a refusal: nothing was closed',
         () async {

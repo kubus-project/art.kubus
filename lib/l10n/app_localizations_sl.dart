@@ -3410,7 +3410,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsDataExportTileSubtitle =>
-      'Za kopijo podatkov se obrni na podporo';
+      'Ena datoteka s podatki tvojega računa';
 
   @override
   String get settingsAboutSectionTitle => 'O aplikaciji';
@@ -20090,6 +20090,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Podatkov ni bilo mogoče pripraviti. Poskusi znova ali piši na support@kubus.site.';
 
   @override
+  String get settingsExportTooLarge =>
+      'Tvojih podatkov je preveč, da bi jih pripravili tukaj. Piši na support@kubus.site in poslali ti jih bomo.';
+
+  @override
   String get messagesAttachmentUnavailable => 'Priloga ni na voljo.';
 
   @override
@@ -22487,6 +22491,19 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
+  String get securityHubTwoStepOn => 'Vklopljeno.';
+
+  @override
+  String securityHubTwoStepOnSince(String date) {
+    return 'Vklopljeno od $date.';
+  }
+
+  @override
+  String securityHubTwoStepCodesLeft(int count) {
+    return 'Preostale obnovitvene kode: $count.';
+  }
+
+  @override
   String get securityHubTwoStepNeedsEmail =>
       'Najprej dodaj in potrdi e-naslov.';
 
@@ -22728,6 +22745,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get twoStepClipboardNote => 'Odložišče se po 60 sekundah izprazni.';
+
+  @override
+  String get twoStepClipboardNoteWhileOpen =>
+      'Dokler si v aplikaciji, odložišče po 60 sekundah izpraznimo.';
 
   @override
   String get twoStepClipboardNoteWeb => 'Po lepljenju izprazni odložišče.';

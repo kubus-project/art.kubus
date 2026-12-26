@@ -172,8 +172,11 @@ class _OnboardingWalletConnectStepState
 
   Future<void> _runWalletAction(
     OnboardingWalletConnectAction action,
-    Future<String> Function(WalletProvider walletProvider) operation,
-  ) async {
+    Future<String> Function(WalletProvider walletProvider) operation, {
+    AuthAttempt? retry,
+  }) async {
+    final attempt = retry ?? AuthAttempt();
+    if (!attempt.current) return;
     if (_busyAction != null) return;
     if (!AppConfig.enableWeb3 || !AppConfig.enableWalletConnect) {
       setState(() {
@@ -192,7 +195,12 @@ class _OnboardingWalletConnectStepState
       });
       return;
     }
-    if (!mounted || !_ownsSnapshot(snapshot)) return;
+    if (!mounted ||
+        !_ownsSnapshot(snapshot) ||
+        !attempt.current ||
+        (retry != null && snapshot.userId != attempt.account)) {
+      return;
+    }
 
     // Persist the account-link guard so an app refresh recovers into this
     // step instead of falling back to sign-in.
@@ -215,6 +223,7 @@ class _OnboardingWalletConnectStepState
         const Duration(seconds: 30),
       ))
           .trim();
+      if (!_ownsSnapshot(snapshot)) return;
       if (address.isEmpty) {
         throw StateError('Wallet action did not return an address.');
       }
@@ -292,10 +301,18 @@ class _OnboardingWalletConnectStepState
       // Too long since the sign-in. The wallet made here is kept and linked
       // after a new sign-in; no second wallet is ever made.
       if (isRecentSignInRequired(error) && mounted) {
+        if (!_ownsSnapshot(snapshot) || !attempt.current) return;
+        if (retry != null) {
+          setState(() {
+            _phase = OnboardingWalletLinkPhase.failed;
+            _error = AppLocalizations.of(context)!.reauthSheetFailed;
+          });
+          return;
+        }
         _unlinkedWallet = _localWallet;
-        final confirmed =
-            await showRecentSignInSheet(context, offerWallet: false);
-        if (!mounted) return;
+        final confirmed = await showRecentSignInSheet(context,
+            offerWallet: false, attempt: attempt);
+        if (!mounted || !attempt.sameSession) return;
         setState(() {
           _busyAction = null;
           _phase = OnboardingWalletLinkPhase.walletReady;
@@ -305,7 +322,7 @@ class _OnboardingWalletConnectStepState
         });
         final wallet = _unlinkedWallet;
         if (confirmed && wallet != null) {
-          await _runWalletAction(action, (_) async => wallet);
+          await _runWalletAction(action, (_) async => wallet, retry: attempt);
         }
         return;
       }

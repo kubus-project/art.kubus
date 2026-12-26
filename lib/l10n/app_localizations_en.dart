@@ -3378,7 +3378,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsDataExportTileSubtitle =>
-      'Contact support to request a copy';
+      'One file with the data your account holds';
 
   @override
   String get settingsAboutSectionTitle => 'About';
@@ -19854,6 +19854,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your data could not be prepared. Try again or contact support@kubus.site.';
 
   @override
+  String get settingsExportTooLarge =>
+      'Your data is too large to prepare here. Write to support@kubus.site and we will send it to you.';
+
+  @override
   String get messagesAttachmentUnavailable => 'Attachment is unavailable.';
 
   @override
@@ -22229,6 +22233,19 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get securityHubTwoStepOn => 'On.';
+
+  @override
+  String securityHubTwoStepOnSince(String date) {
+    return 'On since $date.';
+  }
+
+  @override
+  String securityHubTwoStepCodesLeft(int count) {
+    return 'Recovery codes left: $count.';
+  }
+
+  @override
   String get securityHubTwoStepNeedsEmail => 'Add and confirm an email first.';
 
   @override
@@ -22465,6 +22482,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get twoStepClipboardNote =>
       'The clipboard is cleared after 60 seconds.';
+
+  @override
+  String get twoStepClipboardNoteWhileOpen =>
+      'While you stay in the app, we clear the clipboard after 60 seconds.';
 
   @override
   String get twoStepClipboardNoteWeb =>

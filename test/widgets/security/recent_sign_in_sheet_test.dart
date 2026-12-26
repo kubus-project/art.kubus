@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/core/app_navigator.dart';
+import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
@@ -89,6 +91,9 @@ String _browserBearer(String nonce, {required bool expired}) {
 /// The browser's cookie, which can still give a new bearer.
 class _Cookie implements BrowserSessionApi {
   int restoreCalls = 0;
+  int logoutCalls = 0;
+  int issueCalls = 0;
+  Completer<void>? issuing;
 
   /// Set, the answer waits until it is completed.
   Completer<void>? slow;
@@ -108,18 +113,23 @@ class _Cookie implements BrowserSessionApi {
   }
 
   @override
-  Future<BrowserSessionResult> issue({required String loginToken}) async =>
-      BrowserSessionResult.success({
-        'success': true,
-        'data': {
-          'token': _browserBearer('issued', expired: false),
-          'user': {'id': 'sample'},
-        },
-      });
+  Future<BrowserSessionResult> issue({required String loginToken}) async {
+    issueCalls++;
+    await issuing?.future;
+    return BrowserSessionResult.success({
+      'success': true,
+      'data': {
+        'token': _browserBearer('issued', expired: false),
+        'user': {'id': 'sample'},
+      },
+    });
+  }
 
   @override
-  Future<BrowserSessionResult> logout() async =>
-      BrowserSessionResult.success({'success': true});
+  Future<BrowserSessionResult> logout() async {
+    logoutCalls++;
+    return BrowserSessionResult.success({'success': true});
+  }
 }
 
 final _runOutBearer = 'e30.${base64Url.encode(utf8.encode(jsonEncode({
@@ -188,6 +198,7 @@ void main() {
     String? accountWallet,
     String? signer,
     bool offerWallet = true,
+    bool realGate = false,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -206,6 +217,10 @@ void main() {
                 : (heldSigner = _Signer(signer))),
       ],
       child: MaterialApp(
+        navigatorKey: realGate ? appNavigatorKey : null,
+        routes: {
+          '/sign-in': (_) => const Scaffold(body: Text('ordinary login'))
+        },
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
@@ -827,6 +842,146 @@ void main() {
     late.complete(session('someone-else'));
     await settle(tester);
     expect(api.confirmingAccount, isNull);
+  });
+
+  for (final google in [false, true]) {
+    testWidgets(
+        'a switch removes the populated confirmation page (Google $google)',
+        (tester) async {
+      final l = await open(tester);
+      await toSignInPage(tester, l);
+      final page = find.byType(SignInScreen);
+      final dynamic state = tester.state(page);
+      await press(tester, find.text(l.authContinueWithEmail));
+      final fields =
+          find.descendant(of: page, matching: find.byType(TextField));
+      await tester.enterText(fields.at(1), 'made-up-private');
+      await api.setAuthToken(AccountSessionFixture.jwt(accountId: 'B'));
+      if (google) {
+        await (state.debugHandleWebGoogleAuthResult(GoogleAuthResult(
+            idToken: 'made-up',
+            email: 'a@example.test',
+            displayName: 'Sample')) as Future<void>);
+      }
+      await settle(tester);
+      expect(sent('/api/auth/login/google'), isEmpty);
+      expect(page, findsNothing);
+      expect(find.byType(RecentSignInSheet), findsNothing);
+      expect(api.authAccountKey, 'B');
+      expect(result, isFalse);
+    });
+  }
+
+  for (final replaced in [false, true]) {
+    testWidgets('cancel drops late same-account proof (new login $replaced)',
+        (tester) async {
+      final cookie = browser();
+      final l = await open(tester);
+      answers['/api/auth/login/email'] = () => session('sample');
+      final late = held = Completer<http.Response>();
+      await confirmWithPassword(tester);
+      await press(tester, find.text(l.commonCancel));
+      if (replaced) {
+        await api.setAuthToken(AccountSessionFixture.jwt(accountId: 'B'));
+      }
+      final epoch = api.authSessionEpoch;
+      held = null;
+      late.complete(session('sample'));
+      await settle(tester);
+      expect(api.authSessionEpoch, epoch);
+      expect(cookie.logoutCalls, 0);
+      expect(cookie.issueCalls, 0);
+      expect(result, isFalse);
+    });
+  }
+
+  testWidgets('two-step confirmation adopts the newly issued browser bearer',
+      (tester) async {
+    final cookie = browser();
+    await open(tester);
+    final epoch = api.authSessionEpoch;
+    answers['/api/auth/login/email'] = () => twoFactorChallenge();
+    answers['/api/auth/two-factor/sign-in'] = () => session('sample');
+    await confirmWithPassword(tester);
+    await tester.enterText(
+        find.descendant(
+            of: find.byType(TwoFactorChallengeScreen),
+            matching: find.byType(TextField)),
+        '123456');
+    await settle(tester);
+    expect(result, isTrue);
+    expect(api.authSessionEpoch, epoch + 1);
+    expect(api.getAuthToken(), _browserBearer('issued', expired: false));
+    expect(api.browserSessionBearerActive, isTrue);
+    expect(cookie.logoutCalls, 1);
+    expect(cookie.issueCalls, 1);
+  });
+
+  testWidgets('an issue timeout cannot leave a revoked bearer on screen',
+      (tester) async {
+    final cookie = browser();
+    final pending = cookie.issuing = Completer<void>();
+    await open(tester);
+    api.setAuthTokenForTesting(_browserBearer('old', expired: true));
+    api.debugSetBrowserSessionWaitsForTesting(
+        operation: const Duration(seconds: 1));
+    answers['/api/auth/login/email'] = () => session('sample');
+    await confirmWithPassword(tester);
+    pending.complete();
+    await settle(tester);
+    expect(cookie.issueCalls, 1);
+    expect(api.getAuthToken(), isNull);
+    expectSignedOutPath(tester);
+  });
+
+  for (final code in ['SIGN_IN_CONFIRMATION_EXPIRED', 'AUTH_REQUIRED']) {
+    testWidgets(
+        'real gate offers ordinary login for $code despite future expiry',
+        (tester) async {
+      final gate = SecurityGateProvider();
+      api.bindAuthCoordinator(gate);
+      addTearDown(() {
+        api.bindAuthCoordinator(coordinator);
+        gate.dispose();
+      });
+      answers['/api/auth/login/email'] =
+          () => jsonAnswer(401, {'errorCode': code});
+      await open(tester, realGate: true);
+      await confirmWithPassword(tester);
+      expect(api.getAuthToken(), isNull);
+      expect(find.text('ordinary login'), findsOneWidget);
+    });
+  }
+
+  testWidgets('a short password never leaves the sheet or enters diagnostics',
+      (tester) async {
+    await open(tester);
+    const secret = 'xT7fake';
+    final lines = <String>[];
+    final saved = debugPrint;
+    debugPrint =
+        (String? message, {int? wrapWidth}) => lines.add(message ?? '');
+    try {
+      answers['/api/auth/login/email'] = () => jsonAnswer(400, {
+            'errors': [
+              {'value': secret}
+            ],
+          });
+      await tester.enterText(
+          find.byKey(const ValueKey('reauth_password')), secret);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      final count = sent('/api/auth/login/email').length;
+      await expectLater(
+          api.loginWithEmail(email: 'a@example.test', password: secret),
+          throwsA(predicate<Object>((e) => !e.toString().contains(secret))));
+      expect(lines.join(), isNot(contains(secret)));
+      expect(sent('/api/diagnostics/error').any((r) => r.body.contains(secret)),
+          isFalse);
+      expect(count, 0);
+    } finally {
+      debugPrint = saved;
+    }
   });
 
   // Last: the limit stays with the service.

@@ -127,29 +127,30 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
       _cooldownTimer?.cancel();
       _cooldownTimer = null;
     });
+    final attempt = AuthAttempt();
     final api = BackendApiService();
     try {
       if (_off) {
-        await api.disableTwoFactor(
-          password: _password.text,
-          code: _useRecoveryCode ? null : _code.text,
-          recoveryCode: _useRecoveryCode ? _normalizedRecoveryCode : null,
-        );
-        if (!mounted) return;
+        await attempt.run(() => api.disableTwoFactor(
+              password: _password.text,
+              code: _useRecoveryCode ? null : _code.text,
+              recoveryCode: _useRecoveryCode ? _normalizedRecoveryCode : null,
+            ));
+        if (!mounted || !attempt.current) return;
         setState(() => _solved = true);
         await showTwoStepCubeArriving(context);
-        if (mounted) Navigator.of(context).pop(true);
+        if (mounted && attempt.current) Navigator.of(context).pop(true);
       } else {
-        final codes =
-            await api.regenerateTwoFactorRecoveryCodes(code: _code.text);
-        if (!mounted) return;
+        final codes = await attempt
+            .run(() => api.regenerateTwoFactorRecoveryCodes(code: _code.text));
+        if (!mounted || !attempt.current) return;
         setState(() {
           _busy = false;
           _codes = codes;
         });
       }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !attempt.current) return;
       final l = AppLocalizations.of(context)!;
       final cooldown = TwoFactorPasswordCooldown.tryParse(error);
       if (cooldown != null) {
@@ -163,8 +164,9 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
       }
       if (isRecentSignInRequired(error)) {
         // Signing in again uses a code; the typed one cannot be sent after it.
-        final confirmed = await showRecentSignInSheet(context);
-        if (!mounted) return;
+        final confirmed =
+            await showRecentSignInSheet(context, attempt: attempt);
+        if (!mounted || !attempt.sameSession) return;
         setState(() {
           _busy = false;
           _code.clear();
@@ -204,7 +206,8 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
     final type = KubusFamilyType.of(context);
     final codes = _codes;
     return SecureScreen(
-      active: codes != null,
+      // The password and the codes are typed or shown the whole time.
+      active: true,
       child: PopScope(
         canPop: !_busy && codes == null,
         onPopInvokedWithResult: (didPop, _) {

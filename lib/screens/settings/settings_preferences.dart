@@ -556,7 +556,9 @@ extension _Preferences on _SettingsScreenState {
           ? const ValueKey('desktop_settings_sidebar_item_3')
           : null,
       items: [
-        if (twoFactor != null) _twoStepEntry(security!, twoFactor),
+        if (twoFactor != null)
+          _twoStepEntry(security!, twoFactor,
+              !sessionRows && security.model?.signInNotices == null),
         _Entry('secure', l.authSecureAccountTitle, KubusGlyph.shield,
             group: twoFactor == null ? l.securityHubAccountSignInGroup : null,
             words: 'account račun varnost security',
@@ -602,8 +604,8 @@ extension _Preferences on _SettingsScreenState {
 
   _Entry _sessionLifetimeEntry(AccountSecurityProvider provider) {
     final sessions = provider.model?.sessions;
-    final current = sessions?.lifetime;
-    // After a failed read the row shows the last answer but changes nothing.
+    // A failed read shows no earlier length and changes nothing (R69).
+    final current = provider.readFailed ? null : sessions?.lifetime;
     final action = provider.hasSessionControls &&
             !provider.readFailed &&
             !_sessionControlsBusy
@@ -626,7 +628,7 @@ extension _Preferences on _SettingsScreenState {
       body: () => _column([
         if (sessions != null || provider.isLoading || provider.readFailed)
           _row(entry, action, notes: [
-            if (sessions?.standardIsPending ?? false)
+            if (!provider.readFailed && (sessions?.standardIsPending ?? false))
               l.securityHubSignInLengthPending(
                   _localDate(sessions!.pendingFrom!)),
           ]),
@@ -636,7 +638,7 @@ extension _Preferences on _SettingsScreenState {
             _underRow([Text(l.commonLoading, style: type.small)])
         ] else if (provider.readFailed || provider.isUnavailable)
           _underRow([
-            _failure(l.securityHubAccountSecurityLoadFailed),
+            _failure(l.commonDidNotLoad),
             _button(
                 l.commonRetry, provider.isLoading ? null : provider.retryRow),
           ]),

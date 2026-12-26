@@ -13,6 +13,7 @@ enum TwoFactorFirstFactor { email, wallet, google, passkey, verificationLink }
 /// is never part of the text of this exception.
 class TwoFactorRequiredException implements Exception {
   const TwoFactorRequiredException({
+    this.attempt,
     required this.pendingToken,
     required this.expiresAt,
     required this.firstFactor,
@@ -21,6 +22,7 @@ class TwoFactorRequiredException implements Exception {
     this.resetDelayHours,
   });
 
+  final AuthAttempt? attempt;
   final String pendingToken;
   final DateTime expiresAt;
   final TwoFactorFirstFactor firstFactor;
@@ -38,8 +40,9 @@ class TwoFactorRequiredException implements Exception {
   static TwoFactorRequiredException? tryParse(
     int statusCode,
     String body,
-    TwoFactorFirstFactor firstFactor,
-  ) {
+    TwoFactorFirstFactor firstFactor, [
+    AuthAttempt? attempt,
+  ]) {
     final decoded = _errorBody(statusCode == 403 ? body : null);
     if (decoded?['errorCode'] != 'TWO_FACTOR_REQUIRED') return null;
     final challenge = decoded!['twoFactor'];
@@ -51,6 +54,7 @@ class TwoFactorRequiredException implements Exception {
     final recovery = challenge['recovery'];
     final delay = challenge['resetDelayHours'];
     return TwoFactorRequiredException(
+      attempt: attempt,
       pendingToken: token,
       expiresAt: DateTime.now()
           .add(Duration(seconds: seconds is num ? seconds.toInt() : 300)),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -473,7 +474,7 @@ void main() {
 
       await press(tester, find.text(l.twoStepSetupCopyKey));
       expect(copied.last, _secret);
-      expect(find.text(l.twoStepClipboardNote), findsOneWidget);
+      expect(find.text(l.twoStepClipboardNoteWhileOpen), findsOneWidget);
       if (replaced) copied.add('something else');
       await tester.pump(const Duration(seconds: 61));
 
@@ -534,10 +535,11 @@ void main() {
     });
   }
 
-  testWidgets('the screen is secure only while the key or codes are on it',
+  // Finding 10: also while the password is typed.
+  testWidgets('the screen is secure from the password until it goes',
       (tester) async {
     final l = await open(tester, const TwoStepSetupScreen());
-    expect(secured, isEmpty);
+    expect(secured, [true]);
     await toKey(tester, l);
     expect(secured, [true]);
     final field = find.byKey(const ValueKey('two_step_code_field'));
@@ -553,6 +555,32 @@ void main() {
     expect(find.byType(TwoStepSetupScreen), findsNothing);
     expect(secured, [true, false]);
     await tester.pump(const Duration(seconds: 61));
+  });
+
+  for (final task in TwoStepTask.values) {
+    testWidgets('the $task page is secure while it stands', (tester) async {
+      final l = await open(tester, TwoStepManageScreen(task: task));
+      expect(secured, [true]);
+      await tester.tap(find.byTooltip(l.commonBack));
+      await tester.pumpAndSettle();
+      expect(secured, [true, false]);
+    });
+  }
+
+  testWidgets('leaving the upper secure page keeps the lower one protected',
+      (tester) async {
+    await open(tester, const TwoStepSetupScreen());
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(navigator.push(MaterialPageRoute<void>(
+        builder: (_) =>
+            const TwoStepManageScreen(task: TwoStepTask.newCodes))));
+    await tester.pumpAndSettle();
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(secured, [true]);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(secured, [true, false]);
   });
 
   testWidgets('the key and the codes cannot be selected', (tester) async {
@@ -589,9 +617,10 @@ void main() {
       await tester.pump(const Duration(seconds: 61));
 
       expect(reads, 0);
-      expect(copied.last, _secret);
-      expect(find.text(l.twoStepClipboardNoteWeb), findsOneWidget);
-      expect(find.text(l.twoStepClipboardNote), findsNothing);
+      expect(copiedSensitive, [_secret]);
+      // Finding 16: the pasteboard item expires by itself on iOS.
+      expect(find.text(l.twoStepClipboardNote), findsOneWidget);
+      expect(find.text(l.twoStepClipboardNoteWeb), findsNothing);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

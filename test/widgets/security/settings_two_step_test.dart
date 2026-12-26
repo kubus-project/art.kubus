@@ -296,4 +296,81 @@ void main() {
     expect(find.text(cooldown), findsOneWidget);
     expect(find.text(l.twoStepUnavailable), findsNothing);
   });
+
+  // Finding 19: what the server did not say is left out, never 0.
+  for (final (language, date, count) in <(String, bool, int?)>[
+    ('en', true, null),
+    ('en', false, 7),
+    ('sl', false, null),
+    ('en', true, 0),
+    ('en', false, 0),
+  ]) {
+    testWidgets('on, date: $date, codes: $count ($language)', (tester) async {
+      final block = twoFactorBlock(enabled: true);
+      if (!date) block['confirmedAt'] = null;
+      block['recoveryCodesRemaining'] = count;
+      final l = await _open(tester, block, language: language);
+      final day = KubusDateFormat.range(
+          DateTime.utc(2026, 12, 1, 10).toLocal(), null,
+          locale: l.localeName)!;
+
+      expect(find.textContaining(l.securityHubTwoStepDescriptionOff),
+          findsNothing);
+      final expected = date && count != null
+          ? l.securityHubTwoStepDescriptionOn(count, day)
+          : [
+              date ? l.securityHubTwoStepOnSince(day) : l.securityHubTwoStepOn,
+              if (count != null) l.securityHubTwoStepCodesLeft(count),
+            ].join(' ');
+      expect(
+          find.byWidgetPredicate((widget) =>
+              widget is Text && widget.data?.split('\n').first == expected),
+          findsOneWidget);
+    });
+  }
+
+  // Finding 18: a failed read shows no old value beside it.
+  for (final language in ['en', 'sl']) {
+    testWidgets('a failed second read shows no old state ($language)',
+        (tester) async {
+      var down = false;
+      final provider = AccountSecurityProvider(fetch: () async {
+        if (down) throw const AccountSecurityHttpException(503);
+        return accountSecurityAnswer(
+            sessions: sessionsBlock(),
+            signInNotices: noticesBlock(),
+            twoFactor: twoFactorBlock(enabled: true, remaining: 7));
+      })
+        ..bindAccount(
+            accountId: 'sample', isSignedIn: true, hasAccountToken: true);
+      addTearDown(provider.dispose);
+      await settingsFixture(tester, const Size(390, 844),
+          language: language, accountSecurityProvider: provider);
+      await openSetting(tester, 'settings_row_security');
+      final l =
+          AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
+
+      down = true;
+      await provider.reread();
+      await tester.pumpAndSettle();
+
+      expect(find.text(l.securityHubTwoStepTitle), findsOneWidget);
+      expect(find.text(l.commonOn), findsNothing);
+      expect(find.textContaining('7'), findsNothing);
+      expect(find.byKey(const Key('two_step_turn_off')), findsNothing);
+      expect(find.byKey(const Key('two_step_new_codes')), findsNothing);
+      expect(find.text(l.securityHubSignInLengthStandard), findsNothing);
+      expect(settingsCheck(l.securityHubSignInEmailsTitle), findsNothing);
+      expect(find.text(l.commonDidNotLoad), findsOneWidget);
+      expect(find.text(l.commonRetry), findsOneWidget);
+
+      down = false;
+      await tester.ensureVisible(find.text(l.commonRetry));
+      await tester.tap(find.text(l.commonRetry));
+      await tester.pumpAndSettle();
+      expect(find.text(l.commonDidNotLoad), findsNothing);
+      expect(find.text(l.commonOn), findsOneWidget);
+      expect(settingsCheck(l.securityHubSignInEmailsTitle), findsOneWidget);
+    });
+  }
 }

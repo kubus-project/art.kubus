@@ -9,6 +9,9 @@ import Flutter
   private var secureScreen = false
   private var switcherCover: UIView?
 
+  // The pasteboard's change count after our own secret was written there.
+  private var secretChangeCount: Int?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -25,6 +28,37 @@ import Flutter
       ).setMethodCallHandler { [weak self] call, result in
         self?.secureScreen = (call.arguments as? Bool) ?? false
         result(nil)
+      }
+      // A setup key or recovery codes: this device only, gone after a minute.
+      FlutterMethodChannel(
+        name: "art.kubus/clipboard",
+        binaryMessenger: controller.binaryMessenger
+      ).setMethodCallHandler { [weak self] call, result in
+        let pasteboard = UIPasteboard.general
+        switch call.method {
+        case "copySensitive":
+          guard let text = call.arguments as? String else {
+            result(FlutterMethodNotImplemented)
+            return
+          }
+          pasteboard.setItems(
+            [["public.utf8-plain-text": text]],
+            options: [
+              .localOnly: true,
+              .expirationDate: Date().addingTimeInterval(60),
+            ])
+          self?.secretChangeCount = pasteboard.changeCount
+          result(nil)
+        case "clearSensitive":
+          // Only while nothing else has been copied since; nothing is read.
+          if self?.secretChangeCount == pasteboard.changeCount {
+            pasteboard.items = []
+          }
+          self?.secretChangeCount = nil
+          result(nil)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
       }
       // The app switcher takes its picture after these.
       NotificationCenter.default.addObserver(

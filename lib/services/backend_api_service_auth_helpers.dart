@@ -1,9 +1,67 @@
 part of 'backend_api_service.dart';
 
+/// One operation, including its prompts, browser renewal and single retry.
+/// Only the credential writer can move it to a new epoch.
+class AuthAttempt {
+  AuthAttempt({this.accountHeld})
+      : account = BackendApiService().authAccountKey,
+        _epoch = BackendApiService().authSessionEpoch;
+
+  final String account;
+  final bool Function()? accountHeld;
+  int _epoch;
+  String? _committedAccount;
+  String? _wallet;
+  void requireWallet(String address) => _wallet = address;
+  bool _cancelled = false;
+  bool _confirming = false;
+  int? _issuedGeneration;
+  bool _browserEnded = false;
+  static final _scope = Object();
+  static final _route = Object();
+  static AuthAttempt? get _active => Zone.current[_scope] as AuthAttempt?;
+
+  bool get _ownsSession =>
+      _epoch == BackendApiService().authSessionEpoch &&
+      BackendApiService().pendingAuthAccountKey ==
+          (_committedAccount ?? account);
+
+  bool get sameSession => _ownsSession && (accountHeld?.call() ?? true);
+
+  bool get current =>
+      !_cancelled &&
+      sameSession &&
+      (!identical(_active, this) ||
+          ((Zone.current[_route] as bool Function()?)?.call() ?? true));
+
+  void check() {
+    if (!current) throw const ConfirmationExpiredException();
+  }
+
+  void cancel() => _cancelled = true;
+
+  /// Tells the rest of the app about a session. What the listeners start (feeds,
+  /// messages, timers) belongs to the session, not to the page that signed in,
+  /// and must go on after that page has closed.
+  static T announce<T>(T Function() tell) =>
+      runZoned(tell, zoneValues: {_scope: null, _route: null});
+
+  /// Carry ownership through existing asynchronous action and signer callbacks
+  /// without changing their public signatures. A child route may leave first.
+  Future<T> run<T>(Future<T> Function() step, {bool Function()? open}) async {
+    check();
+    return runZoned(step, zoneValues: {
+      _scope: this,
+      if (open != null) _route: open,
+    });
+  }
+}
+
 Future<int> _backendApiPersistTokenFromResponse(
   BackendApiService service,
   Map<String, dynamic> body, {
   required int expectedEpoch,
+  AuthAttempt? attempt,
 }) async {
   if (expectedEpoch != service.authSessionEpoch) {
     throw StateError('Authentication session ended');
@@ -16,7 +74,7 @@ Future<int> _backendApiPersistTokenFromResponse(
       body['refresh_token'] as String?;
   if (token != null && token.isNotEmpty) {
     return service._commitAuthSession(token,
-        refreshToken: refresh, expectedEpoch: expectedEpoch);
+        refreshToken: refresh, expectedEpoch: expectedEpoch, attempt: attempt);
   }
   return service.authSessionEpoch;
 }
@@ -48,8 +106,9 @@ const List<String> secureAccountStatusPrefKeys = <String>[
 /// Whether a request captured under [sessionEpoch] belongs to a session that
 /// has since ended. A null epoch means the caller did not capture one.
 bool _backendApiSessionEpochStale(int? sessionEpoch) =>
-    sessionEpoch != null &&
-    sessionEpoch != BackendApiService()._authSessionEpoch;
+    AuthAttempt._active?.current == false ||
+    (sessionEpoch != null &&
+        sessionEpoch != BackendApiService()._authSessionEpoch);
 
 Future<void> _backendApiPersistSecureAccountStatus({
   required bool hasEmail,
@@ -201,7 +260,7 @@ Future<void> _backendApiSyncSecureAccountStatusFromResponse(
     }
   } catch (e) {
     AppConfig.debugPrint(
-      'BackendApiService.syncSecureAccountStatusFromResponse failed: $e',
+      'BackendApiService.syncSecureAccountStatusFromResponse failed (${e.runtimeType})',
     );
   }
 }

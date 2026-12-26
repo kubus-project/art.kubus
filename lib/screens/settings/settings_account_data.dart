@@ -6,12 +6,10 @@ extension _AccountData on _SettingsScreenState {
   _Entry _signInEmailsEntry(
       AccountSecurityProvider provider, bool showReadFailure) {
     final notices = provider.model!.signInNotices!;
+    // A failed read shows no switch with an earlier value (R69).
+    final unread = provider.readFailed || provider.noticesReadFailed;
     final available = notices.available;
-    final active = available &&
-        !_noticesBusy &&
-        !provider.readFailed &&
-        !provider.noticesReadFailed &&
-        !provider.isLoading;
+    final active = available && !_noticesBusy && !unread && !provider.isLoading;
     final generation = _generation;
     Future<void> change(bool enabled) async {
       if (generation != _generation || _noticesBusy) return;
@@ -31,19 +29,22 @@ extension _AccountData on _SettingsScreenState {
       KubusGlyph.mail,
       words: 'email e-pošta sign in prijava device naprava',
       body: () => _underRow([
-        SettingsCheck(
-          key: const Key('settings_switch_signInEmails'),
-          title: l.securityHubSignInEmailsTitle,
-          help: [
-            l.securityHubSignInEmailsDescription,
-            if (!available)
-              l.securityHubSignInEmailsUnavailable
-            else if (notices.stopsAt != null)
-              l.securityHubSignInEmailsStopsAt(_localDate(notices.stopsAt!)),
-          ].join('\n'),
-          value: available && notices.enabled,
-          onChanged: active ? change : null,
-        ),
+        if (unread)
+          Text(l.securityHubSignInEmailsTitle, style: _rowStyle)
+        else
+          SettingsCheck(
+            key: const Key('settings_switch_signInEmails'),
+            title: l.securityHubSignInEmailsTitle,
+            help: [
+              l.securityHubSignInEmailsDescription,
+              if (!available)
+                l.securityHubSignInEmailsUnavailable
+              else if (notices.stopsAt != null)
+                l.securityHubSignInEmailsStopsAt(_localDate(notices.stopsAt!)),
+            ].join('\n'),
+            value: available && notices.enabled,
+            onChanged: active ? change : null,
+          ),
         if (_noticesBusy)
           Semantics(
               liveRegion: true,
@@ -54,7 +55,7 @@ extension _AccountData on _SettingsScreenState {
         // this row that could not be read back is said here.
         if (provider.noticesReadFailed ||
             showReadFailure && provider.readFailed) ...[
-          _failure(l.securityHubAccountSecurityLoadFailed),
+          _failure(l.commonDidNotLoad),
           _button(l.commonRetry, provider.isLoading ? null : provider.retryRow),
         ],
       ]),
@@ -71,7 +72,7 @@ extension _AccountData on _SettingsScreenState {
 
   _Entry _activityHistoryEntry(AccountSecurityProvider provider) {
     final retention = provider.model!.activityRetention!;
-    // After a failed read the row shows the last answer but changes nothing.
+    // A failed read shows no earlier value and changes nothing (R69).
     final unread = provider.readFailed || provider.retentionReadFailed;
     final action = !_retentionBusy && !unread && !provider.isLoading
         ? () => unawaited(_showActivityHistoryDialog(provider))
@@ -81,14 +82,16 @@ extension _AccountData on _SettingsScreenState {
       'activityHistory',
       l.settingsActivityHistoryTitle,
       KubusGlyph.time,
-      value: _retentionLabel(retention.days),
+      value: unread ? null : _retentionLabel(retention.days),
       help: l.settingsActivityHistorySubtitle,
       words: 'activity history dejavnost zgodovina ogledi',
       group: l.settingsActivityHistoryGroup,
       action: action,
       body: () => _column([
         _row(entry, action, notes: [
-          if (retention.days != null && retention.effectiveFrom != null)
+          if (!unread &&
+              retention.days != null &&
+              retention.effectiveFrom != null)
             l.settingsActivityHistoryStartsAt(
                 _localDate(retention.effectiveFrom!)),
         ]),
@@ -106,7 +109,7 @@ extension _AccountData on _SettingsScreenState {
           ]),
         if (unread)
           _underRow([
-            _failure(l.commonFailedToLoadLabel),
+            _failure(l.commonDidNotLoad),
             // Never `retry`: it drops the last answer, and this row with it.
             _button(
                 l.commonRetry, provider.isLoading ? null : provider.retryRow),
@@ -116,9 +119,11 @@ extension _AccountData on _SettingsScreenState {
     return entry;
   }
 
-  _Entry _twoStepEntry(
-      AccountSecurityProvider provider, AccountTwoFactor twoStep) {
-    // After a failed read the row shows the last answer but changes nothing.
+  /// [saysFailure]: no other row of the page says that the read failed.
+  _Entry _twoStepEntry(AccountSecurityProvider provider,
+      AccountTwoFactor twoStep, bool saysFailure) {
+    // A failed read shows the name alone: nothing earlier, nothing to press.
+    final unread = provider.readFailed;
     final current = !provider.readFailed && !provider.isLoading;
     final enabled = twoStep.enabled;
     final recovery = twoStep.recovery;
@@ -155,70 +160,94 @@ extension _AccountData on _SettingsScreenState {
     final addSignIn = !enabled &&
         (twoStep.ineligible == TwoFactorIneligible.noVerifiedEmail ||
             twoStep.ineligible == TwoFactorIneligible.noPassword);
-    final description = enabled && twoStep.confirmedAt != null
-        ? l.securityHubTwoStepDescriptionOn(twoStep.recoveryCodesRemaining ?? 0,
-            _localDate(twoStep.confirmedAt!))
-        : l.securityHubTwoStepDescriptionOff;
+    final confirmedAt = twoStep.confirmedAt;
+    final remaining = twoStep.recoveryCodesRemaining;
+    // What the server did not say is left out.
+    final description = !enabled
+        ? l.securityHubTwoStepDescriptionOff
+        : confirmedAt != null && remaining != null
+            ? l.securityHubTwoStepDescriptionOn(
+                remaining, _localDate(confirmedAt))
+            : [
+                confirmedAt == null
+                    ? l.securityHubTwoStepOn
+                    : l.securityHubTwoStepOnSince(_localDate(confirmedAt)),
+                if (remaining != null) l.securityHubTwoStepCodesLeft(remaining),
+              ].join(' ');
     late final _Entry entry;
     entry = _Entry(
       'twoStep',
       l.securityHubTwoStepTitle,
       KubusGlyph.phone,
-      value: enabled ? l.commonOn : l.commonOff,
+      value: unread
+          ? null
+          : enabled
+              ? l.commonOn
+              : l.commonOff,
       group: l.securityHubAccountSignInGroup,
-      help: [
-        description,
-        if (!enabled && reason != null) reason,
-        if (cooldown != null) cooldown,
-        if (resetDelay != null) resetDelay,
-        if (!codesWork) l.twoStepUnavailable,
-      ].join('\n'),
+      help: unread
+          ? null
+          : [
+              description,
+              if (!enabled && reason != null) reason,
+              if (cooldown != null) cooldown,
+              if (resetDelay != null) resetDelay,
+              if (!codesWork) l.twoStepUnavailable,
+            ].join('\n'),
       words: 'two factor 2fa authenticator code koda koraka varnost',
       action: setUp,
       body: () => _column([
         _row(entry, setUp),
-        _underRow([
-          if (enabled && recovery != null) ...[
-            _failure(l.twoStepRecoveryBanner(_localDate(recovery.availableAt))),
-            const SizedBox(height: 13),
+        if (unread && saysFailure)
+          _underRow([
+            _failure(l.commonDidNotLoad),
             _button(
-                l.twoStepRecoveryCancelAction,
-                current && !_resetCancelBusy
-                    ? () => unawaited(_cancelTwoStepReset(provider))
-                    : null,
-                key: const Key('two_step_cancel_reset'),
-                solid: true),
-            if (_resetCancelFailed)
-              _failure(l.securityHubAccountSecurityChangeFailed),
-          ],
-          if (addSignIn)
-            _button(l.twoStepAddPasswordAction, () async {
-              await Navigator.of(context).pushNamed('/secure-account');
-              if (mounted && generation == _generation) {
-                await provider.reread();
-              }
-            }),
-          if (enabled) ...[
-            // New codes take a code from the authenticator.
-            if (codesWork)
-              _linkRow(
-                  l.securityHubTwoStepRecoveryCodesAction,
-                  current
-                      ? () => unawaited(open(const TwoStepManageScreen(
-                          task: TwoStepTask.newCodes)))
+                l.commonRetry, provider.isLoading ? null : provider.retryRow),
+          ]),
+        if (!unread)
+          _underRow([
+            if (enabled && recovery != null) ...[
+              _failure(
+                  l.twoStepRecoveryBanner(_localDate(recovery.availableAt))),
+              const SizedBox(height: 13),
+              _button(
+                  l.twoStepRecoveryCancelAction,
+                  current && !_resetCancelBusy
+                      ? () => unawaited(_cancelTwoStepReset(provider))
                       : null,
-                  key: const Key('two_step_new_codes')),
-            _linkRow(
-                l.securityHubTwoStepTurnOffAction,
-                current
-                    ? () => unawaited(open(TwoStepManageScreen(
-                        task: TwoStepTask.turnOff,
-                        recoveryOnly: !codesWork,
-                        eligibleAt: cooldownAt)))
-                    : null,
-                key: const Key('two_step_turn_off')),
-          ],
-        ]),
+                  key: const Key('two_step_cancel_reset'),
+                  solid: true),
+              if (_resetCancelFailed)
+                _failure(l.securityHubAccountSecurityChangeFailed),
+            ],
+            if (addSignIn)
+              _button(l.twoStepAddPasswordAction, () async {
+                await Navigator.of(context).pushNamed('/secure-account');
+                if (mounted && generation == _generation) {
+                  await provider.reread();
+                }
+              }),
+            if (enabled) ...[
+              // New codes take a code from the authenticator.
+              if (codesWork)
+                _linkRow(
+                    l.securityHubTwoStepRecoveryCodesAction,
+                    current
+                        ? () => unawaited(open(const TwoStepManageScreen(
+                            task: TwoStepTask.newCodes)))
+                        : null,
+                    key: const Key('two_step_new_codes')),
+              _linkRow(
+                  l.securityHubTwoStepTurnOffAction,
+                  current
+                      ? () => unawaited(open(TwoStepManageScreen(
+                          task: TwoStepTask.turnOff,
+                          recoveryOnly: !codesWork,
+                          eligibleAt: cooldownAt)))
+                      : null,
+                  key: const Key('two_step_turn_off')),
+            ],
+          ]),
       ]),
     );
     return entry;

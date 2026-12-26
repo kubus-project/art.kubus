@@ -195,15 +195,17 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(l.settingsActivityHistoryTitle), findsOneWidget);
-      expect(find.text(l.settingsActivityHistory1Year), findsOneWidget);
-      expect(find.text(l.commonFailedToLoadLabel), findsOneWidget);
+      // R69: the failed read stands alone, without the earlier value.
+      expect(find.text(l.settingsActivityHistory1Year), findsNothing);
+      expect(find.text(l.commonDidNotLoad), findsOneWidget);
     }
 
     server.down = false;
     await tester.ensureVisible(find.text(l.commonRetry));
     await tester.tap(find.text(l.commonRetry));
     await tester.pumpAndSettle();
-    expect(find.text(l.commonFailedToLoadLabel), findsNothing);
+    expect(find.text(l.commonDidNotLoad), findsNothing);
+    expect(find.text(l.settingsActivityHistory1Year), findsOneWidget);
   });
 
   testWidgets('the card scrolls to Cancel on a small phone', (tester) async {

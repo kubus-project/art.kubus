@@ -567,6 +567,49 @@ void main() {
     }
   }
 
+  testWidgets('a second refusal stops after one fresh wallet bind',
+      (tester) async {
+    addTearDown(AccountSessionFixture.end);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('secure_account_email', 'person@example.test');
+    var logins = 0;
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (!request.url.path.endsWith('/login/email')) {
+        return jsonAnswer(404, {});
+      }
+      logins++;
+      return jsonAnswer(200, {
+        'success': true,
+        'data': {
+          'token': kOriginalToken,
+          'user': {'id': kUserId}
+        },
+      });
+    }));
+    var signatures = 0;
+    final proofs = <String?>[];
+    final harness = await _pumpStep(tester,
+        linkService: AccountWalletLinkService(
+          signWalletChallenge: (wallet) async => 'made-up-${++signatures}',
+          bindWallet: (wallet, {signature}) async {
+            proofs.add(signature);
+            throw const BackendApiRequestException(
+                statusCode: 401,
+                path: '/api/auth/bind-wallet',
+                body: '{"errorCode":"REAUTH_REQUIRED"}');
+          },
+        ));
+    await tester.tap(find.text('Create wallet'));
+    await confirmWithPassword(tester);
+    await _settle(tester);
+    expect(find.byType(RecentSignInSheet), findsNothing);
+    expect(logins, 1);
+    expect(signatures, 2);
+    expect(proofs, ['made-up-1', 'made-up-2']);
+    expect(harness.walletProvider.createForAccountLinkCalls, 1);
+    expect(harness.linkedWallets, isEmpty);
+  });
+
   for (final (confirmed, elsewhere) in [
     (true, false),
     (false, false),

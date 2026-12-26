@@ -1,5 +1,9 @@
+import 'dart:async';
+import '../support/account_session_fixture.dart';
+import 'package:art_kubus/config/config.dart';
 import 'dart:convert';
 
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/auth/two_factor_required.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/device_identity_service.dart';
@@ -57,7 +61,9 @@ void main() {
     installEmptySecureStorage();
     SharedPreferences.setMockInitialValues({});
     DeviceIdentityService.instance = DeviceIdentityService();
-    api = BackendApiService()..setAuthTokenForTesting(null);
+    api = BackendApiService()
+      ..resetCredentialStoreForTesting()
+      ..setAuthTokenForTesting(null);
   });
   tearDown(() => api.setAuthTokenForTesting(null));
 
@@ -112,6 +118,154 @@ void main() {
       expect((sent!['device'] as Map).keys, ['id', 'platform']);
       expect(api.getAuthToken(), 'made-up-session-token');
       expect((result['data'] as Map)['user'], isNotNull);
+    });
+  }
+
+  test('a first factor answered after sign-out cannot mint a pending token',
+      () async {
+    AccountSessionFixture.start();
+    final late = Completer<http.Response>();
+    final sent = Completer<void>();
+    api.setHttpClient(MockClient((_) {
+      sent.complete();
+      return late.future;
+    }));
+    final login = _firstSteps()['/api/auth/login/email']!.$2(api);
+    await sent.future;
+    await api.clearAuth();
+    late.complete(twoFactorChallenge());
+    await expectLater(login, throwsA(isA<ConfirmationExpiredException>()));
+    expect(api.getAuthToken(), isNull);
+  });
+
+  test('work that a new session starts outlives the page that signed in',
+      () async {
+    var pageOpen = true;
+    final later = Completer<void>();
+    Future<void>? work;
+    void sessionStarted() {
+      work = later.future.then((_) async => api.getMyProfile());
+    }
+
+    AccountIdentity.addSessionStartListener(sessionStarted);
+    addTearDown(
+        () => AccountIdentity.removeSessionStartListener(sessionStarted));
+    var profileReads = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/profiles/me') {
+        profileReads++;
+        return jsonAnswer(200, {
+          'success': true,
+          'data': {'id': 'A'},
+        });
+      }
+      return request.url.path == '/api/auth/two-factor/sign-in'
+          ? jsonAnswer(200, {
+              'success': true,
+              'data': {'token': AccountSessionFixture.jwt(accountId: 'A')},
+            })
+          : twoFactorChallenge();
+    }));
+    final pending =
+        await challengeOf(_firstSteps()['/api/auth/login/email']!.$2);
+    await AuthAttempt().run(
+        () => api.completeTwoFactorSignIn(challenge: pending, code: '123456'),
+        open: () => pageOpen);
+    expect(work, isNotNull);
+
+    pageOpen = false;
+    later.complete();
+    await work;
+    expect(profileReads, 1);
+  });
+
+  test('a pending token cannot be reused after another session starts',
+      () async {
+    var calls = 0;
+    api.setHttpClient(MockClient((_) async {
+      calls++;
+      return twoFactorChallenge();
+    }));
+    final pending =
+        await challengeOf(_firstSteps()['/api/auth/login/email']!.$2);
+    await api.setAuthToken(AccountSessionFixture.jwt(accountId: 'B'));
+    await expectLater(
+        api.completeTwoFactorSignIn(challenge: pending, code: '123456'),
+        throwsA(isA<ConfirmationExpiredException>()));
+    expect(calls, 1);
+  });
+
+  test(
+      'verification for A leaves the session and security preferences of B intact',
+      () async {
+    AccountSessionFixture.start(accountId: 'B');
+    final before = api.getAuthToken();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(PreferenceKeys.secureAccountEmail, 'b@example.test');
+    await prefs.setString(
+        PreferenceKeys.secureAccountStatusCacheV1, 'B status');
+    await prefs.setBool(PreferenceKeys.secureAccountEmailVerifiedV1, false);
+    api.setHttpClient(
+        MockClient((request) async => request.url.path.endsWith('verify-email')
+            ? twoFactorChallenge()
+            : jsonAnswer(200, {
+                'data': {
+                  'token': AccountSessionFixture.jwt(accountId: 'A'),
+                  'securityStatus': {
+                    'email': 'a@example.test',
+                    'emailVerified': true
+                  },
+                },
+              })));
+    final pending =
+        await challengeOf(_firstSteps()['/api/auth/verify-email']!.$2);
+    await api.completeTwoFactorSignIn(challenge: pending, code: '123456');
+    expect(api.getAuthToken(), before);
+    expect(
+        prefs.getString(PreferenceKeys.secureAccountEmail), 'b@example.test');
+    expect(
+        prefs.getString(PreferenceKeys.secureAccountStatusCacheV1), 'B status');
+    expect(prefs.getBool(PreferenceKeys.secureAccountEmailVerifiedV1), isFalse);
+  });
+
+  for (final confirming in [true, false]) {
+    test('recovery start preserves confirmation context ($confirming)',
+        () async {
+      if (confirming) {
+        AccountSessionFixture.start(accountId: 'A');
+        api.confirmingAccount = 'A';
+      }
+      final before = api.getAuthToken();
+      late http.Request sent;
+      api.setHttpClient(MockClient((request) async {
+        if (!request.url.path.endsWith('/recovery/start')) {
+          return twoFactorChallenge();
+        }
+        sent = request;
+        if (request.headers['Authorization'] != null) {
+          return jsonAnswer(401, {'errorCode': 'AUTH_REQUIRED'});
+        }
+        return jsonAnswer(202, {
+          'data': {
+            'requestedAt': '2027-01-01T10:00:00Z',
+            'availableAt': '2027-01-04T10:00:00Z',
+            'expiresAt': '2027-01-05T10:00:00Z',
+          },
+        });
+      }));
+      final pending =
+          await challengeOf(_firstSteps()['/api/auth/login/email']!.$2);
+      final reset = api.startTwoFactorRecovery(pending);
+      if (confirming) {
+        await expectLater(reset, throwsA(isA<ConfirmationExpiredException>()));
+        expect(sent.headers['Authorization'], 'Bearer $before');
+        expect(jsonDecode(sent.body)['confirmAccountId'], 'A');
+        expect(api.getAuthToken(), isNull);
+      } else {
+        await reset;
+        expect(sent.headers['Authorization'], isNull);
+        expect(jsonDecode(sent.body), {'pendingToken': samplePendingToken});
+      }
     });
   }
 

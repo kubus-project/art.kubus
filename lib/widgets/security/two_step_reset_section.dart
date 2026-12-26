@@ -19,6 +19,7 @@ import 'two_step_messages.dart';
 class TwoStepResetSection extends StatefulWidget {
   const TwoStepResetSection({
     super.key,
+    this.attempt,
     required this.challenge,
     required this.pending,
     required this.onPending,
@@ -26,6 +27,7 @@ class TwoStepResetSection extends StatefulWidget {
     required this.onBusy,
   });
 
+  final AuthAttempt? attempt;
   final TwoFactorRequiredException challenge;
   final TwoFactorRecovery? pending;
   final ValueChanged<TwoFactorRecovery?> onPending;
@@ -77,6 +79,9 @@ class _TwoStepResetSectionState extends State<TwoStepResetSection> {
   }
 
   Future<void> _run(Future<void> Function() step) async {
+    final attempt = widget.attempt ?? widget.challenge.attempt ?? AuthAttempt();
+    if (!attempt.current) return;
+    final route = ModalRoute.of(context)!;
     if (_busy || _cooldownActive) return;
     setState(() {
       _busy = true;
@@ -89,9 +94,9 @@ class _TwoStepResetSectionState extends State<TwoStepResetSection> {
     });
     widget.onBusy(true);
     try {
-      await step();
+      await attempt.run(step, open: () => route.isActive);
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !attempt.current || !route.isActive) return;
       final cooldown = TwoFactorPasswordCooldown.tryParse(error);
       if (cooldown != null) {
         _setPasswordCooldown(cooldown.eligibleAt);
@@ -124,7 +129,7 @@ class _TwoStepResetSectionState extends State<TwoStepResetSection> {
         };
       }
     }
-    if (!mounted) return;
+    if (!mounted || !attempt.current || !route.isActive) return;
     setState(() => _busy = false);
     widget.onBusy(false);
   }
@@ -160,13 +165,20 @@ class _TwoStepResetSectionState extends State<TwoStepResetSection> {
             DateFormat.yMMMd(l.localeName).add_Hm().format(from.toLocal()));
   }
 
-  Future<void> _start() => _run(() async => widget.onPending(
-      await BackendApiService().startTwoFactorRecovery(widget.challenge)));
+  Future<void> _start() => _run(() async {
+        final pending =
+            await BackendApiService().startTwoFactorRecovery(widget.challenge);
+        if (mounted && widget.attempt?.current != false) {
+          widget.onPending(pending);
+        }
+      });
 
   Future<void> _complete() => _run(() async {
         final result = await BackendApiService()
             .completeTwoFactorRecovery(widget.challenge);
-        if (mounted) Navigator.of(context).pop(result);
+        if (mounted && widget.attempt?.current != false) {
+          Navigator.of(context).pop(result);
+        }
       });
 
   @override

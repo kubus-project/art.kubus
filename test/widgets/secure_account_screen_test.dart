@@ -38,6 +38,7 @@ class _SigningWallet extends WalletProvider {
 }
 
 Widget _buildHarness({
+  bool pushed = false,
   required WalletProvider walletProvider,
   required ProfileProvider profileProvider,
 }) {
@@ -50,7 +51,9 @@ Widget _buildHarness({
       locale: const Locale('en'),
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
-      home: const SecureAccountScreen(),
+      initialRoute: pushed ? '/secure' : '/',
+      home: pushed ? const Scaffold() : const SecureAccountScreen(),
+      routes: {'/secure': (_) => const SecureAccountScreen()},
     ),
   );
 }
@@ -605,6 +608,59 @@ void main() {
   setUp(() {
     DeviceIdentityService.instance = DeviceIdentityService();
     BackendApiService().resetCredentialStoreForTesting();
+  });
+
+  testWidgets('a late password refusal cannot open confirmation for B',
+      (tester) async {
+    final late = Completer<http.Response>();
+    final sent = <String?>[];
+    final api = BackendApiService();
+    AccountSessionFixture.start(accountId: 'A');
+    addTearDown(AccountSessionFixture.end);
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path.endsWith('/password')) {
+        sent.add(request.headers['Authorization']);
+        return late.future;
+      }
+      return jsonAnswer(200, {
+        'success': true,
+        'data': {
+          'hasEmail': true,
+          'email': '${api.authAccountKey}@example.test',
+          'hasPassword': false,
+          'emailVerified': true,
+          'emailAuthEnabled': true,
+        },
+      });
+    }));
+    await tester.pumpWidget(_buildHarness(
+      pushed: true,
+      walletProvider: WalletProvider(deferInit: true),
+      profileProvider: ProfileProvider(),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final l =
+        AppLocalizations.of(tester.element(find.byType(SecureAccountScreen)))!;
+
+    await fill(tester, {
+      l.commonPassword: 'Password123',
+      l.commonConfirmPassword: 'Password123',
+    });
+    final submit = find.text(l.authSecureAccountAddPasswordButton);
+    await tester.ensureVisible(submit);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(submit);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(sent.single, 'Bearer ${api.getAuthToken()}');
+    await api.setAuthToken(AccountSessionFixture.jwt(accountId: 'B'));
+    late.complete(reauthRequired());
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text(l.authReauthDialogTitle), findsNothing);
+    expect(sent, hasLength(1));
+    expect(find.text('Password123'), findsNothing);
   });
 
   testWidgets('adding a password confirms an old sign-in and goes on',

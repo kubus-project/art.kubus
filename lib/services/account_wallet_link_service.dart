@@ -237,8 +237,10 @@ class AccountWalletLinkService {
     try {
       // The epoch this commit ran under, not a later read of the live epoch: a
       // sign-out that lands before this resumes must not be adopted as current.
-      sessionEpoch = await _backendApi.setAuthToken(normalizedToken,
-          expectedEpoch: sessionEpoch);
+      if (_backendApi.getAuthToken() != normalizedToken) {
+        sessionEpoch = await _backendApi.setAuthToken(normalizedToken,
+            expectedEpoch: sessionEpoch);
+      }
     } on StateError {
       ensureCurrent();
       rethrow;
@@ -289,13 +291,13 @@ class AccountWalletLinkService {
                 ))
           .timeout(_bindTimeout);
     } catch (error) {
-      if (isCurrent()) {
+      if (isCurrent() && _backendApi.getAuthToken() != normalizedToken) {
         await _restoreOriginalToken(normalizedToken, refreshToken,
             expectedEpoch: sessionEpoch);
       }
       // Refused before anything was linked: the caller asks for a new sign-in.
       if (isRecentSignInRequired(error)) rethrow;
-      throw unverifiedBindOutcome('$error');
+      throw unverifiedBindOutcome(error.runtimeType.toString());
     }
 
     final payload =
@@ -344,7 +346,7 @@ class AccountWalletLinkService {
       }
       throw AccountWalletLinkVerificationException(
         'We could not confirm whether the wallet was linked. Check your '
-        'account wallet status before trying again. Verification error: $error',
+        'account wallet status before trying again. Verification error: ${error.runtimeType}',
       );
     }
     // A stale profile answers for another account. The bind was already sent,
@@ -513,7 +515,7 @@ class AccountWalletLinkService {
             rethrow;
           } catch (error) {
             AppConfig.debugPrint(
-                'AccountWalletLinkService: prefs commit failed: $error');
+                'AccountWalletLinkService: prefs commit failed (${error.runtimeType})');
           }
 
           ensureCurrent();
@@ -579,7 +581,7 @@ class AccountWalletLinkService {
         await prefs.remove(key);
       } catch (error) {
         AppConfig.debugPrint(
-            'AccountWalletLinkService: prefs rollback failed: $error');
+            'AccountWalletLinkService: prefs rollback failed (${error.runtimeType})');
       }
     }
   }
@@ -591,7 +593,8 @@ class AccountWalletLinkService {
     try {
       await action();
     } catch (e) {
-      AppConfig.debugPrint('AccountWalletLinkService: $label failed: $e');
+      AppConfig.debugPrint(
+          'AccountWalletLinkService: $label failed (${e.runtimeType})');
     }
   }
 }

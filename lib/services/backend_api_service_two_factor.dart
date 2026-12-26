@@ -13,11 +13,12 @@ const Map<String, TwoFactorFirstFactor> _twoFactorFirstSteps = {
 
 /// The one place that turns the server's question into
 /// [TwoFactorRequiredException], before any caller can store a token.
-http.Response _throwIfSecondStepAsked(String path, http.Response response) {
+http.Response _throwIfSecondStepAsked(
+    String path, http.Response response, AuthAttempt attempt) {
   final firstFactor = _twoFactorFirstSteps[path];
   if (firstFactor == null) return response;
   final challenge = TwoFactorRequiredException.tryParse(
-      response.statusCode, response.body, firstFactor);
+      response.statusCode, response.body, firstFactor, attempt);
   if (challenge != null) throw challenge;
   return response;
 }
@@ -30,17 +31,15 @@ Future<Map<String, dynamic>> _backendApiCompleteTwoFactorSignIn(
   String? recoveryCode,
   bool byEmailReset = false,
 }) async {
-  final confirming = service.confirmingAccount;
-  if (confirming != null) {
-    await service.renewConfirmingSession();
-  }
-  var sessionEpoch = service._authSessionEpoch;
+  final attempt = challenge.attempt ?? service._signInAttempt();
+  attempt.check();
+  if (attempt._confirming) await service.renewConfirmingSession(attempt);
   try {
     final path = byEmailReset
         ? '/api/auth/two-factor/recovery/complete'
         : '/api/auth/two-factor/sign-in';
     final response = await service._sendAuthRequest(
-      confirming: confirming,
+      attempt: attempt,
       'POST',
       path,
       includeAuth: false,
@@ -58,39 +57,21 @@ Future<Map<String, dynamic>> _backendApiCompleteTwoFactorSignIn(
         body: response.body,
       );
     }
-    var data = jsonDecode(response.body) as Map<String, dynamic>;
-    final AuthSignInMethod method;
-    switch (challenge.firstFactor) {
-      case TwoFactorFirstFactor.verificationLink:
-        // As after the link itself: the verify screen stores the session.
-        await service.syncSecureAccountStatusFromResponse(data,
-            sessionEpoch: sessionEpoch);
-        return data;
-      case TwoFactorFirstFactor.email:
-        data = await _browserSessionIssueAfterEmailLogin(service, data,
-            expectedEpoch: sessionEpoch);
-        method = AuthSignInMethod.email;
-      case TwoFactorFirstFactor.wallet:
-        await _browserSessionEndForSignIn(service, data);
-        method = AuthSignInMethod.wallet;
-      case TwoFactorFirstFactor.google:
-        await _browserSessionEndForSignIn(service, data);
-        method = AuthSignInMethod.google;
-      case TwoFactorFirstFactor.passkey:
-        await _browserSessionEndForSignIn(service, data);
-        method = AuthSignInMethod.passkey;
+    final data = _authMap(response);
+    attempt.check();
+    // Only the verification screen can decide whether this link is ours.
+    if (challenge.firstFactor == TwoFactorFirstFactor.verificationLink) {
+      return data;
     }
-    sessionEpoch = await service._persistTokenFromResponse(data,
-        expectedEpoch: sessionEpoch);
-    if (method != AuthSignInMethod.passkey) {
-      await service.syncSecureAccountStatusFromResponse(
-        data,
-        sessionEpoch: sessionEpoch,
-        fetchIfMissing: false,
-      );
-    }
-    await service.setLastSignInMethod(method, sessionEpoch: sessionEpoch);
-    return data;
+    final method = switch (challenge.firstFactor) {
+      TwoFactorFirstFactor.email => AuthSignInMethod.email,
+      TwoFactorFirstFactor.wallet => AuthSignInMethod.wallet,
+      TwoFactorFirstFactor.google => AuthSignInMethod.google,
+      TwoFactorFirstFactor.passkey => AuthSignInMethod.passkey,
+      TwoFactorFirstFactor.verificationLink =>
+        throw StateError('Unexpected link'),
+    };
+    return await _finishSignIn(service, attempt, data, method);
   } catch (e) {
     AppConfig.debugPrint(
         'BackendApiService.completeTwoFactorSignIn failed (${e.runtimeType})');
@@ -98,22 +79,26 @@ Future<Map<String, dynamic>> _backendApiCompleteTwoFactorSignIn(
   }
 }
 
-/// Asks for two-step sign-in to be removed by email. Only the pending token is
-/// sent; the sign-in stays open for a code.
+/// Anonymous recovery needs only the pending token. A confirmation also
+/// requires the original account's live bearer.
 Future<TwoFactorRecovery> _backendApiStartTwoFactorRecovery(
   BackendApiService service,
   TwoFactorRequiredException challenge,
 ) async {
+  final attempt = challenge.attempt ?? service._signInAttempt();
+  attempt.check();
+  if (attempt._confirming) await service.renewConfirmingSession(attempt);
   const path = '/api/auth/two-factor/recovery/start';
   final response = await service._sendAuthRequest(
     'POST',
     path,
     includeAuth: false,
     headers: service._getHeaders(includeAuth: false),
+    attempt: attempt,
     body: jsonEncode({'pendingToken': challenge.pendingToken}),
   );
   final decoded = response.statusCode == 202 || response.statusCode == 200
-      ? service._decodeResponseMap(response)
+      ? _authMap(response)
       : null;
   final recovery = TwoFactorRecovery.tryParse(decoded?['data']);
   if (recovery == null) {

@@ -8,9 +8,11 @@ import '../../l10n/app_localizations.dart';
 import '../../providers/account_passkey_provider.dart';
 import '../../providers/security_gate_provider.dart';
 import '../../services/passkey_protection_service.dart';
+import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_date_format.dart';
 import '../common/kubus_family_brand.dart';
+import '../common/kubus_flat_link.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_problem_line.dart';
 import '../inline_loading.dart';
@@ -204,7 +206,7 @@ class _AccountPasskeysSettingsState extends State<AccountPasskeysSettings> {
               child: _action(
                 _l10n.securityHubAddAccountPasskey,
                 _add,
-                icon: KubusGlyph.add,
+                glyph: KubusGlyph.add,
               ),
             ),
         ],
@@ -212,33 +214,20 @@ class _AccountPasskeysSettingsState extends State<AccountPasskeysSettings> {
     );
   }
 
-  /// Ink, on the edge of the column it stands in.
-  Widget _action(String label, VoidCallback onPressed, {KubusGlyph? icon}) {
-    final colors = KubusFamilyColors.of(context);
-    return Align(
-      alignment: Alignment.centerLeft,
-      widthFactor: 1,
-      child: TextButton(
-        onPressed: widget.provider.isBusy ? null : onPressed,
-        style: TextButton.styleFrom(
-          minimumSize: const Size(48, 48),
+  /// A link on the edge of the column it stands in.
+  Widget _action(String label, VoidCallback onPressed,
+          {KubusGlyph? glyph, Color? color}) =>
+      Align(
+        alignment: Alignment.centerLeft,
+        widthFactor: 1,
+        child: KubusFlatLink(
+          label: label,
+          glyph: glyph,
+          color: widget.provider.isBusy ? null : color,
           padding: EdgeInsets.zero,
-          alignment: Alignment.centerLeft,
-          shape: const RoundedRectangleBorder(),
-          foregroundColor: colors.ink,
-          disabledForegroundColor: colors.secondary,
-          textStyle: _type.control,
+          onPressed: widget.provider.isBusy ? null : onPressed,
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (icon != null) ...[
-            KubusIcon(icon, size: 20),
-            const SizedBox(width: 13),
-          ],
-          Flexible(child: Text(label)),
-        ]),
-      ),
-    );
-  }
+      );
 
   Widget _failure(String message) => KubusProblemLine(message);
 
@@ -259,8 +248,9 @@ class _AccountPasskeysSettingsState extends State<AccountPasskeysSettings> {
         if (date != null) Text(date, style: _type.small),
       ],
     );
-    final remove =
-        _action(_l10n.accountPasskeyRemoveAction, () => _remove(passkey));
+    final remove = _action(
+        _l10n.accountPasskeyRemoveAction, () => _remove(passkey),
+        color: KubusColorRoles.of(context).destructive);
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 48),
       child: LayoutBuilder(builder: (context, box) {

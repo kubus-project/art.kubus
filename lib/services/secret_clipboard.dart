@@ -5,17 +5,25 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../l10n/app_localizations.dart';
+import 'account_identity.dart';
+import 'backend_api_service.dart';
 
 const Duration secretClipboardLife = Duration(seconds: 60);
 const MethodChannel _channel = MethodChannel('art.kubus/clipboard');
 Timer? _clear;
 AppLifecycleListener? _onReturn;
+VoidCallback? _onAccountChange;
+
+bool get _ios => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
 /// Copies a setup key or recovery codes: marked sensitive where the platform
-/// can (Android), and taken off the clipboard after a minute if still there.
+/// can (Android), kept on this device and given a minute's life on iOS, and
+/// taken off the clipboard after that minute, or when the account leaves, if it
+/// is still there. Leaving the page keeps it: that is when it is pasted.
 Future<void> copySecret(String value) async {
+  final owner = BackendApiService().pendingAuthAccountKey;
   var marked = false;
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+  if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || _ios)) {
     try {
       await _channel.invokeMethod<void>('copySensitive', value);
       marked = true;
@@ -26,19 +34,50 @@ Future<void> copySecret(String value) async {
     }
   }
   if (!marked) await Clipboard.setData(ClipboardData(text: value));
-  _clear?.cancel();
-  _onReturn?.dispose();
-  _onReturn = null;
-  if (!_clearsClipboard) return;
-  _clear = Timer(secretClipboardLife, () => unawaited(_clearIfHolds(value)));
+  _forget();
+  // A browser does not let a page read the clipboard without asking.
+  if (kIsWeb) return;
+  void accountChanged() {
+    if (BackendApiService().pendingAuthAccountKey == owner) return;
+    _forget();
+    unawaited(_clearIfHolds(value));
+  }
+
+  AccountIdentity.addListener(_onAccountChange = accountChanged);
+  // iOS expires the item itself.
+  if (!_ios) {
+    _clear = Timer(secretClipboardLife, () {
+      _forget();
+      unawaited(_clearIfHolds(value));
+    });
+  }
+  // It may have left while the copy was being written.
+  accountChanged();
 }
 
-/// A browser does not let a page read the clipboard without asking, and iOS
-/// shows its paste question when another app has written there since.
-bool get _clearsClipboard =>
-    !kIsWeb && defaultTargetPlatform != TargetPlatform.iOS;
+void _forget() {
+  _clear?.cancel();
+  _clear = null;
+  _onReturn?.dispose();
+  _onReturn = null;
+  final listener = _onAccountChange;
+  if (listener != null) AccountIdentity.removeListener(listener);
+  _onAccountChange = null;
+}
 
 Future<void> _clearIfHolds(String value) async {
+  if (_ios) {
+    // Reading would show the paste question: the shell knows by itself whether
+    // the pasteboard has changed since it wrote there.
+    try {
+      await _channel.invokeMethod<void>('clearSensitive');
+    } on MissingPluginException {
+      // An older shell wrote without it.
+    } on PlatformException {
+      // The same.
+    }
+    return;
+  }
   // The key is usually pasted into another app: a phone does not let an app
   // behind it read the clipboard, so look again when this one is back.
   final state = WidgetsBinding.instance.lifecycleState;
@@ -60,6 +99,9 @@ Future<void> _clearIfHolds(String value) async {
   }
 }
 
-/// The line under a copy button.
-String secretClipboardNote(AppLocalizations l) =>
-    _clearsClipboard ? l.twoStepClipboardNote : l.twoStepClipboardNoteWeb;
+/// The line under a copy button: only what the platform really does.
+String secretClipboardNote(AppLocalizations l) => kIsWeb
+    ? l.twoStepClipboardNoteWeb
+    : _ios
+        ? l.twoStepClipboardNote
+        : l.twoStepClipboardNoteWhileOpen;

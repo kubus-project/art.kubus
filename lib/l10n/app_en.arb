@@ -1429,7 +1429,7 @@
   "settingsSkipOnboardingTileTitle": "Skip onboarding",
   "settingsSkipOnboardingTileSubtitle": "Skip welcome screens for returning users",
   "settingsDataExportTileTitle": "Request a copy of my data",
-  "settingsDataExportTileSubtitle": "Contact support to request a copy",
+  "settingsDataExportTileSubtitle": "One file with the data your account holds",
   "settingsAboutSectionTitle": "About",
   "settingsGroupAccount": "Account",
   "settingsGroupExperience": "Experience",
@@ -8646,6 +8646,7 @@
   "settingsExportSignInRequired": "Sign in to download your data.",
   "settingsExportTooManyRequests": "Too many requests. Please try again later.",
   "settingsExportFailed": "Your data could not be prepared. Try again or contact support@kubus.site.",
+  "settingsExportTooLarge": "Your data is too large to prepare here. Write to support@kubus.site and we will send it to you.",
   "messagesAttachmentUnavailable": "Attachment is unavailable.",
   "accountClosureStatusTitle": "Account closure status",
   "accountClosureReceived": "Request received",
@@ -10334,6 +10335,23 @@
       }
     }
   },
+  "securityHubTwoStepOn": "On.",
+  "securityHubTwoStepOnSince": "On since {date}.",
+  "@securityHubTwoStepOnSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "securityHubTwoStepCodesLeft": "Recovery codes left: {count}.",
+  "@securityHubTwoStepCodesLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "securityHubTwoStepNeedsEmail": "Add and confirm an email first.",
   "securityHubTwoStepNeedsPassword": "Add a password first.",
   "securityHubTwoStepPasswordTooNew": "Your password is new. You can turn this on after {date}.",
@@ -10456,6 +10474,7 @@
     }
   },
   "twoStepClipboardNote": "The clipboard is cleared after 60 seconds.",
+  "twoStepClipboardNoteWhileOpen": "While you stay in the app, we clear the clipboard after 60 seconds.",
   "twoStepClipboardNoteWeb": "Clear your clipboard after you paste it.",
   "twoStepTooMany": "Too many tries. Wait a little, then try again.",
   "viewHistoryHeading": "History",

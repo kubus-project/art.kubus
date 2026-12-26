@@ -16,6 +16,7 @@ import '../../widgets/security/two_step_entry_page.dart';
 import '../../widgets/security/two_step_messages.dart';
 import '../../widgets/security/two_step_reset_section.dart';
 import '../../widgets/security/close_on_account_change.dart';
+import '../../widgets/security/secure_screen.dart';
 
 /// Runs a first sign-in step and, when the account asks for it, the second.
 /// Null when the person did not finish the second step.
@@ -36,6 +37,7 @@ Future<Map<String, dynamic>?> showTwoFactorChallenge(
   BuildContext context,
   TwoFactorRequiredException challenge,
 ) async {
+  if (challenge.attempt?.current == false) return null;
   if (!challenge.methods.contains('totp') &&
       !challenge.methods.contains('recovery_code')) {
     ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
@@ -71,9 +73,9 @@ class _TwoFactorChallengeScreenState extends State<TwoFactorChallengeScreen>
 
   bool get _working => _busy || _resetBusy;
 
-  /// Its own sign-in changes the account too.
   @override
-  bool get holdsAccountChange => _working;
+  late final AuthAttempt accountAttempt =
+      widget.challenge.attempt ?? AuthAttempt();
 
   @override
   void forgetSecrets() {
@@ -113,26 +115,35 @@ class _TwoFactorChallengeScreenState extends State<TwoFactorChallengeScreen>
       : _code.text.length == 6;
 
   Future<void> _submit() async {
-    if (_working || _locked || _expired || !_complete) return;
+    if (!accountAttempt.current ||
+        _working ||
+        _locked ||
+        _expired ||
+        !_complete) {
+      return;
+    }
     setState(() {
       _busy = true;
       // A lock stays on screen: it still holds for the authenticator code.
       if (_failure?.kind != TwoFactorFailureKind.locked) _failure = null;
     });
     try {
-      final result = await BackendApiService().completeTwoFactorSignIn(
-        challenge: widget.challenge,
-        code: _useRecoveryCode ? null : _code.text,
-        recoveryCode: _useRecoveryCode ? _normalizedRecoveryCode : null,
-      );
-      if (!mounted) return;
+      final route = ModalRoute.of(context)!;
+      final result = await accountAttempt.run(
+          () => BackendApiService().completeTwoFactorSignIn(
+                challenge: widget.challenge,
+                code: _useRecoveryCode ? null : _code.text,
+                recoveryCode: _useRecoveryCode ? _normalizedRecoveryCode : null,
+              ),
+          open: () => route.isActive);
+      if (!mounted || !route.isActive || !accountAttempt.current) return;
       setState(() => _solved = true);
       await showTwoStepCubeArriving(context);
-      if (!mounted) return;
+      if (!mounted || !route.isActive || !accountAttempt.current) return;
       setState(() => _busy = false);
       Navigator.of(context).pop(result);
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !accountAttempt.current) return;
       var failure = TwoFactorFailure.from(error);
       // No try is left for this sign-in.
       if (failure.kind == TwoFactorFailureKind.invalidCode &&
@@ -212,8 +223,12 @@ class _TwoFactorChallengeScreenState extends State<TwoFactorChallengeScreen>
           onCompleted: (_) => unawaited(_submit()),
         );
 
+  /// A code or a recovery code is typed here the whole time.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SecureScreen(active: true, child: _page(context));
+
+  Widget _page(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final label = _useRecoveryCode
@@ -229,16 +244,10 @@ class _TwoFactorChallengeScreenState extends State<TwoFactorChallengeScreen>
           if (!_working) Navigator.of(context).pop();
         },
         children: [
+          // The page's own Back is the only way on from here.
           if (_expired) ...[
             Semantics(
                 liveRegion: true, child: Text(message!, style: type.body)),
-            const SizedBox(height: KubusSpace.s21),
-            KubusButton(
-              form: true,
-              label: l.commonBack,
-              isFullWidth: true,
-              onPressed: () => Navigator.of(context).pop(),
-            ),
           ] else ...[
             if (_authenticatorOff) ...[
               Text(l.twoStepAuthenticatorUnavailable, style: type.body),
@@ -288,6 +297,7 @@ class _TwoFactorChallengeScreenState extends State<TwoFactorChallengeScreen>
             ],
             if (_resetOffered && _noPhone)
               TwoStepResetSection(
+                attempt: accountAttempt,
                 challenge: widget.challenge,
                 pending: _reset,
                 onBusy: (busy) => setState(() => _resetBusy = busy),

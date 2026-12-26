@@ -14,6 +14,7 @@ import '../../utils/kubus_failure.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../screens/auth/two_factor_challenge_screen.dart';
 import '../../utils/wallet_utils.dart';
+import '../common/kubus_account_watch.dart';
 import '../common/kubus_flat_link.dart';
 import '../common/kubus_problem_line.dart';
 import '../common/kubus_sheet.dart';
@@ -26,15 +27,21 @@ Future<T> runWithRecentSignIn<T>(
   BuildContext context,
   Future<T> Function() action, {
   bool offerWallet = true,
+  AuthAttempt? attempt,
 }) async {
+  final owner = attempt ?? AuthAttempt(accountHeld: kubusAccountHeld(context));
   try {
-    return await action();
+    return await owner.run(action);
   } catch (error) {
-    if (!isRecentSignInRequired(error) || !context.mounted) rethrow;
-    if (!await showRecentSignInSheet(context, offerWallet: offerWallet)) {
+    if (!isRecentSignInRequired(error) || !context.mounted || !owner.current) {
       rethrow;
     }
-    return action();
+    if (!await showRecentSignInSheet(context,
+        offerWallet: offerWallet, attempt: owner)) {
+      rethrow;
+    }
+    if (!context.mounted) throw const ConfirmationExpiredException();
+    return owner.run(action);
   }
 }
 
@@ -46,20 +53,31 @@ Future<T> runWithRecentSignIn<T>(
 Future<bool> showRecentSignInSheet(
   BuildContext context, {
   bool offerWallet = true,
+  AuthAttempt? attempt,
 }) async {
+  final owner = attempt ?? AuthAttempt(accountHeld: kubusAccountHeld(context));
+  if (!owner.current || owner.account.isEmpty) return false;
+  BackendApiService().beginConfirmation(owner);
   final confirmed = await showKubusSheet<bool>(
     context: context,
     title: AppLocalizations.of(context)!.authReauthDialogTitle,
     useRootNavigator: true,
     // It belongs to signing in: it watches the account by itself.
     closesWithAccount: false,
-    builder: (_) => RecentSignInSheet(offerWallet: offerWallet),
+    builder: (_) => RecentSignInSheet(offerWallet: offerWallet, attempt: owner),
   );
-  return confirmed ?? false;
+  if (confirmed != true || !owner.current) {
+    owner.cancel();
+    return false;
+  }
+  BackendApiService().releaseConfirmation(owner);
+  return true;
 }
 
 class RecentSignInSheet extends StatefulWidget {
-  const RecentSignInSheet({super.key, this.offerWallet = true});
+  const RecentSignInSheet(
+      {super.key, this.offerWallet = true, required this.attempt});
+  final AuthAttempt attempt;
 
   final bool offerWallet;
 
@@ -71,7 +89,12 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
     with CloseOnAccountChange<RecentSignInSheet> {
   final _password = TextEditingController();
   final _api = BackendApiService();
-  late final String _account = _api.authAccountKey;
+  @override
+  late final AuthAttempt accountAttempt = widget.attempt;
+  String get _account => accountAttempt.account;
+
+  @override
+  void forgetSecrets() => _password.clear();
   String? _email;
   bool _busy = false;
 
@@ -80,43 +103,21 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
 
   /// Only the wallet is being asked: no sign-in has left.
   bool _awaitingSignature = false;
-  static Object? _guardOwner;
   String? _message;
 
   @override
   void initState() {
     super.initState();
-    if (_account.isNotEmpty) {
-      _api.confirmingAccount = _account;
-      _guardOwner = this;
-      _api.onConfirmationEnded = _sessionEnded;
-    }
     SharedPreferences.getInstance().then((prefs) {
       final email =
           (prefs.getString(PreferenceKeys.secureAccountEmail) ?? '').trim();
-      if (mounted && email.isNotEmpty) setState(() => _email = email);
+      if (mounted && accountAttempt.current && email.isNotEmpty) {
+        setState(() => _email = email);
+      }
     });
   }
 
-  void _releaseGuard() {
-    if (!identical(_guardOwner, this)) return;
-    _guardOwner = null;
-    _api.confirmingAccount = null;
-    _api.onConfirmationEnded = null;
-  }
-
-  /// The session ended: this and what it opened close, and the app takes its
-  /// ordinary way for that. What is typed under it stays.
-  void _sessionEnded() {
-    _releaseGuard();
-    if (!mounted) return;
-    final route = ModalRoute.of(context);
-    if (route == null || !route.isActive) return;
-    final navigator = Navigator.of(context)
-      ..popUntil((other) => identical(other, route));
-    // A session that moved has already asked the sheet to close.
-    if (_api.authAccountKey == _account) navigator.pop(false);
-  }
+  void _releaseGuard() => _api.releaseConfirmation(accountAttempt);
 
   @override
   void dispose() {
@@ -128,7 +129,7 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
   /// Signs in again; the sheet closes only for the account it started with.
   Future<void> _signIn(Future<Object?> Function() step,
       {bool password = false}) async {
-    if (_busy) return;
+    if (_busy || !_isOpen) return;
     _running = true;
     setState(() {
       _busy = true;
@@ -136,8 +137,9 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
     });
     final l = AppLocalizations.of(context)!;
     try {
-      await step();
-      if (!mounted) return;
+      final route = ModalRoute.of(context)!;
+      await accountAttempt.run(step, open: () => route.isActive);
+      if (!mounted || !_isOpen) return;
       if (_api.authAccountKey == _account) {
         Navigator.of(context).pop(true);
       } else {
@@ -147,19 +149,19 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
         });
       }
     } on TwoFactorRequiredException catch (challenge) {
-      if (!mounted) return;
+      if (!mounted || !_isOpen) return;
       // The second step is the same page as at sign-in.
       final signedIn = await showTwoFactorChallenge(context, challenge);
-      if (!mounted) return;
+      if (!mounted || !_isOpen) return;
       if (signedIn != null && _api.authAccountKey == _account) {
         Navigator.of(context).pop(true);
       } else {
         setState(() => _busy = false);
       }
     } on ConfirmationExpiredException {
-      // Closed already, by [_sessionEnded].
+      // The session or route ended.
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !_isOpen) return;
       setState(() {
         _busy = false;
         _message = _failureText(l, error, password: password);
@@ -190,9 +192,12 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
           },
       };
 
-  Future<void> _withPassword() => _signIn(
-      () => _api.loginWithEmail(email: _email!, password: _password.text),
-      password: true);
+  Future<void> _withPassword() async {
+    if (_password.text.length < 8) return;
+    await _signIn(
+        () => _api.loginWithEmail(email: _email!, password: _password.text),
+        password: true);
+  }
 
   Future<void> _withWallet(WalletProvider wallet) => _signIn(() async {
         final address = wallet.currentWalletAddress!;
@@ -211,15 +216,19 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
         );
       });
 
-  bool get _isOpen => mounted && (ModalRoute.of(context)?.isActive ?? false);
+  bool get _isOpen =>
+      mounted && accountAttempt.current && kubusRouteIsOpen(context);
 
   /// Passkey, Google and anything else: the normal sign-in page.
   Future<void> _elsewhere() async {
-    if (_busy) return;
+    if (_busy || !_isOpen) return;
     // In a browser the renewal is a request: one page, and none once closed.
     setState(() => _busy = true);
     try {
-      await _api.renewConfirmingSession();
+      final route = ModalRoute.of(context)!;
+      await accountAttempt.run(
+          () => _api.renewConfirmingSession(accountAttempt),
+          open: () => route.isActive);
     } on ConfirmationExpiredException {
       return;
     }
@@ -229,10 +238,11 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
         .push<bool>(MaterialPageRoute(
       builder: (context) => SignInScreen(
         confirmingOnly: true,
+        confirmation: accountAttempt,
         onAuthSuccess: (_) => Navigator.of(context).pop(true),
       ),
     ));
-    if (signedIn == true && mounted) await _signIn(() async => null);
+    if (signedIn == true && mounted && _isOpen) Navigator.of(context).pop(true);
   }
 
   /// A text action on the same left edge as everything else.
@@ -282,7 +292,7 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
             label: l.reauthSheetPasswordAction,
             isFullWidth: true,
             isLoading: _busy,
-            onPressed: _password.text.isEmpty ? null : _withPassword,
+            onPressed: _password.text.length < 8 ? null : _withPassword,
           ),
         ],
         if (_message != null) ...[
@@ -301,7 +311,10 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
         ],
         const SizedBox(height: KubusSpace.s8),
         _link(l.reauthSheetOtherAction, _busy ? null : _elsewhere),
-        _link(l.commonCancel, () => Navigator.of(context).pop(false)),
+        _link(l.commonCancel, () {
+          accountAttempt.cancel();
+          Navigator.of(context).pop(false);
+        }),
       ],
     );
   }

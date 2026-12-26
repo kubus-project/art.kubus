@@ -4651,6 +4651,7 @@ class WalletProvider extends ChangeNotifier {
   TwoFactorRequiredException? takeSecondStepChallenge(String walletAddress) {
     final challenge = _secondStep;
     if (challenge == null ||
+        challenge.attempt?.current == false ||
         !WalletUtils.equals(_secondStepWallet, walletAddress) ||
         !DateTime.now().isBefore(challenge.expiresAt) ||
         !challenge.expiresAt.isAfter(DateTime.now())) {
@@ -4695,11 +4696,12 @@ class WalletProvider extends ChangeNotifier {
       return (_apiService.getAuthToken() ?? '').trim().isNotEmpty &&
           WalletUtils.equals(authWallet, targetWallet);
     } catch (e) {
-      if (e is TwoFactorRequiredException) {
+      if (e is TwoFactorRequiredException && e.attempt?.current != false) {
         _secondStep = e;
         _secondStepWallet = targetWallet;
       }
-      _walletLog('ensureBackendSessionForActiveSigner failed: $e');
+      _walletLog(
+          'ensureBackendSessionForActiveSigner failed (${e.runtimeType})');
       return false;
     }
   }

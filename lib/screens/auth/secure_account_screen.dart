@@ -13,6 +13,8 @@ import 'package:art_kubus/widgets/app_mode_unavailable_state.dart';
 import 'package:art_kubus/widgets/auth_entry_shell.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/email_registration_form.dart';
+import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/security/close_on_account_change.dart';
 import '../../widgets/security/recent_sign_in_sheet.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -36,7 +38,17 @@ enum _SecureAccountMode {
   secured,
 }
 
-class _SecureAccountScreenState extends State<SecureAccountScreen> {
+class _SecureAccountScreenState extends State<SecureAccountScreen>
+    with CloseOnAccountChange<SecureAccountScreen> {
+  @override
+  void forgetSecrets() {
+    _emailController.clear();
+    _passwordController.clear();
+    _confirmPasswordController.clear();
+    _accountEmail = null;
+    _mode = _SecureAccountMode.loadError;
+  }
+
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -81,17 +93,20 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
   }
 
   Future<void> _loadStatus() async {
+    final attempt = AuthAttempt();
     try {
       final api = BackendApiService();
       Map<String, dynamic> status;
       try {
         status = await api.getAccountSecurityStatus();
       } catch (_) {
+        if (!mounted || !attempt.current) return;
         status = await api.getCachedSecureAccountStatus();
       }
+      if (!mounted || !attempt.current) return;
       _applyStatus(status);
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || !attempt.current) return;
       setState(() {
         _mode = _SecureAccountMode.loadError;
         _inlineError = AppLocalizations.of(context)!.commonSomethingWentWrong;
@@ -171,6 +186,7 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
 
     if (!emailLooksValid || !passwordOk || !confirmOk) return;
 
+    final attempt = AuthAttempt(accountHeld: kubusAccountHeld(context));
     setState(() => _isSubmitting = true);
     try {
       final api = BackendApiService();
@@ -178,9 +194,11 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
         try {
           await api.ensureAuthLoaded().timeout(const Duration(seconds: 8));
         } catch (_) {}
-        if (!mounted) return;
+        if (!mounted || !attempt.current) return;
         final response = await runWithRecentSignIn(
-            context, () => api.addPasswordToCurrentAccount(password: password));
+            context, () => api.addPasswordToCurrentAccount(password: password),
+            attempt: attempt);
+        if (!mounted || !attempt.current) return;
         final payload = response['data'] is Map<String, dynamic>
             ? response['data'] as Map<String, dynamic>
             : response;
@@ -204,7 +222,7 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
               .timeout(const Duration(seconds: 8));
         } catch (_) {}
 
-        if (!mounted) return;
+        if (!mounted || !attempt.current) return;
         var sessionEpoch = api.authSessionEpoch;
         final response = await runWithRecentSignIn(context, () {
           sessionEpoch = api.authSessionEpoch;
@@ -214,7 +232,8 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
             walletAddress: walletAddress.isEmpty ? null : walletAddress,
             includeAuth: true,
           );
-        });
+        }, attempt: attempt);
+        if (!mounted || !attempt.current) return;
         await api.syncSecureAccountStatusFromResponse(
           response,
           sessionEpoch: sessionEpoch,
@@ -223,7 +242,7 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
             ? response['data'] as Map<String, dynamic>
             : response;
         final emailVerificationSent = payload['emailVerificationSent'] == true;
-        if (!mounted) return;
+        if (!mounted || !attempt.current) return;
         if (emailVerificationSent) {
           setState(() => _verificationSent = true);
           messenger.showKubusSnackBar(
@@ -238,9 +257,9 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
       }
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('SecureAccountScreen: submit failed: $e');
+        debugPrint('SecureAccountScreen: submit failed (${e.runtimeType})');
       }
-      if (!mounted) return;
+      if (!mounted || !attempt.current) return;
       setState(() => _inlineError = _submitFailure(l10n, e,
           addingEmail: _mode == _SecureAccountMode.addEmailAndPassword));
     } finally {

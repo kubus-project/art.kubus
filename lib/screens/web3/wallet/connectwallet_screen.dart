@@ -411,9 +411,11 @@ class _ConnectWalletState extends State<ConnectWallet>
         Provider.of<ProfileProvider?>(context, listen: false);
     final userId = profileProvider?.heldProfile?.accountId;
     final providers = _walletSessionProviders();
+    final attempt = AuthAttempt();
     await runWithRecentSignIn(
       context,
       () => const WalletSessionSyncService().bindAuthenticatedWallet(
+        isSessionCurrent: () => attempt.current,
         providers: providers,
         walletAddress: normalizedWallet,
         userId: userId,
@@ -422,9 +424,11 @@ class _ConnectWalletState extends State<ConnectWallet>
         requireBackendSync: true,
       ),
       offerWallet: false,
+      attempt: attempt,
     );
-    if (!mounted) return;
+    if (!mounted || !attempt.current) return;
     await profileProvider?.loadAuthenticatedProfile();
+    if (!mounted || !attempt.current) return;
     _closeFlow(<String, dynamic>{
       'walletAddress': normalizedWallet,
       if ((userId ?? '').toString().trim().isNotEmpty) 'userId': userId,
@@ -448,11 +452,13 @@ class _ConnectWalletState extends State<ConnectWallet>
             walletProvider: walletProvider,
           );
           if (_stale(attempt)) return;
-          if (!signedIn) {
+          if (signedIn == null) {
             _showWalletAuthNoSessionError();
             return;
           }
-          _closeSuccessfulAuthFlow(walletAddress: walletAddress);
+          _closeSuccessfulAuthFlow(
+              walletAddress: walletAddress,
+              response: signedIn.isEmpty ? null : signedIn);
         } finally {
           if (attempt == _attempt) _setSigningIn(false);
         }
@@ -558,7 +564,8 @@ class _ConnectWalletState extends State<ConnectWallet>
       });
       _maybeAutoStartBrowserWallet();
     } catch (error) {
-      debugPrint('connectwallet: external wallet plan failed: $error');
+      debugPrint(
+          'connectwallet: external wallet plan failed (${error.runtimeType})');
     } finally {
       if (mounted) {
         setState(() {
@@ -674,7 +681,7 @@ class _ConnectWalletState extends State<ConnectWallet>
     try {
       await profileProvider.loadProfile(address);
     } catch (e) {
-      debugPrint('connectwallet: profile load failed for $address: $e');
+      debugPrint('connectwallet: profile load failed (${e.runtimeType})');
     }
 
     if (!profileExistsOnBackend && profileProvider.heldProfile == null) {
@@ -685,7 +692,8 @@ class _ConnectWalletState extends State<ConnectWallet>
           await profileProvider.loadProfile(address);
         }
       } catch (e) {
-        debugPrint('connectwallet: createProfileFromWallet failed: $e');
+        debugPrint(
+            'connectwallet: createProfileFromWallet failed (${e.runtimeType})');
       }
     }
 
@@ -706,7 +714,7 @@ class _ConnectWalletState extends State<ConnectWallet>
         );
       } else {
         debugPrint(
-            'connectwallet: signer unavailable; leaving backend auth unchanged for $address');
+            'connectwallet: signer unavailable; leaving backend auth unchanged');
       }
     }
 
@@ -720,29 +728,34 @@ class _ConnectWalletState extends State<ConnectWallet>
   /// when the backend issued a JWT for [address]. A connected signer or local
   /// wallet alone never counts as authentication.
   ///
-  /// Returns true when a backend session token exists. When it returns false
+  /// Returns the backend answer on success. When it returns null
   /// the caller must keep the user in the wallet flow with a retry state and
   /// must NOT close the flow as an auth success.
-  Future<bool> _ensureBackendSessionForAuthEntry({
+  Future<Map<String, dynamic>?> _ensureBackendSessionForAuthEntry({
     required String address,
     required WalletProvider? walletProvider,
   }) async {
-    if (!_isAuthEntryFlow) return true;
+    if (!_isAuthEntryFlow) return const {};
     final api = BackendApiService();
 
     bool hasSessionForWallet() {
       final token = (api.getAuthToken() ?? '').trim();
       if (token.isEmpty) return false;
       final authWallet = (api.getCurrentAuthWalletAddress() ?? '').trim();
-      return authWallet.isEmpty || WalletUtils.equals(authWallet, address);
+      final level = api.getCurrentAuthLevel();
+      return !api.hasPendingAccountSwitch &&
+          authWallet.isNotEmpty &&
+          WalletUtils.equals(authWallet, address) &&
+          (level == BackendAuthLevel.walletSigned ||
+              level == BackendAuthLevel.unknown);
     }
 
-    if (hasSessionForWallet()) return true;
+    var secondStep = walletProvider?.takeSecondStepChallenge(address);
+    if (secondStep == null && hasSessionForWallet()) return const {};
     // A signature just called off or timed out is not asked for again.
     if (walletProvider != null && !walletProvider.signInSignatureAbandoned) {
       // An earlier attempt in this flow may already hold the question; asking
       // again would ask the signer twice.
-      var secondStep = walletProvider.takeSecondStepChallenge(address);
       if (secondStep == null) {
         try {
           await api.askingSecondStep(
@@ -751,15 +764,24 @@ class _ConnectWalletState extends State<ConnectWallet>
             ),
           );
         } catch (e) {
-          debugPrint('connectwallet: auth-entry session ensure failed: $e');
+          debugPrint(
+              'connectwallet: auth-entry session ensure failed (${e.runtimeType})');
         }
         secondStep = walletProvider.takeSecondStepChallenge(address);
       }
       if (secondStep != null && mounted) {
-        await showTwoFactorChallenge(context, secondStep);
+        secondStep.attempt?.requireWallet(address);
+        final response = await showTwoFactorChallenge(context, secondStep);
+        if (response == null ||
+            !hasSessionForWallet() ||
+            AuthSessionPayload.fromResponse(response).token !=
+                api.getAuthToken()) {
+          return null;
+        }
+        return response;
       }
     }
-    return hasSessionForWallet();
+    return hasSessionForWallet() ? const {} : null;
   }
 
   void _showWalletAuthNoSessionError() {
@@ -2140,16 +2162,18 @@ class _ConnectWalletState extends State<ConnectWallet>
           walletProvider: walletProvider,
         );
         if (_stale(attempt)) return;
-        if (!signedIn) {
+        if (signedIn == null) {
           _showWalletAuthNoSessionError();
           return;
         }
         _trackWalletAuthSuccess();
-        _closeSuccessfulAuthFlow(walletAddress: address);
+        _closeSuccessfulAuthFlow(
+            walletAddress: address,
+            response: signedIn.isEmpty ? null : signedIn);
       }
     } catch (e) {
       if (attempt != _attempt) return;
-      debugPrint('connectwallet: import wallet failed: $e');
+      debugPrint('connectwallet: import wallet failed (${e.runtimeType})');
       _trackWalletAuthFailure('wallet_import_failed');
       if (mounted) {
         setState(() {
@@ -2605,9 +2629,9 @@ class _ConnectWalletState extends State<ConnectWallet>
             walletProvider: walletProvider,
           );
           if (_stale(attempt)) return;
-        } catch (e, st) {
+        } catch (e) {
           debugPrint(
-              'connectwallet: profile load/create failed after external wallet: $e\n$st');
+              'connectwallet: profile load/create failed (${e.runtimeType})');
         }
       }
 
@@ -2648,15 +2672,16 @@ class _ConnectWalletState extends State<ConnectWallet>
         walletProvider: walletProvider,
       );
       if (_stale(attempt)) return;
-      if (!signedIn) {
+      if (signedIn == null) {
         _showWalletAuthNoSessionError();
         return;
       }
       _trackWalletAuthSuccess();
-      _closeSuccessfulAuthFlow(walletAddress: address);
+      _closeSuccessfulAuthFlow(
+          walletAddress: address, response: signedIn.isEmpty ? null : signedIn);
     } catch (e) {
       if (attempt != _attempt) return;
-      debugPrint('connectwallet: external wallet failed: $e');
+      debugPrint('connectwallet: external wallet failed (${e.runtimeType})');
       _trackWalletAuthFailure('external_wallet_failed');
       if (mounted) {
         setState(() {
@@ -2780,17 +2805,19 @@ class _ConnectWalletState extends State<ConnectWallet>
             walletProvider: walletProvider,
           );
           if (_stale(attempt)) return;
-          if (!signedIn) {
+          if (signedIn == null) {
             _showWalletAuthNoSessionError();
             return;
           }
           _trackWalletAuthSuccess();
-          _closeSuccessfulAuthFlow(walletAddress: address);
+          _closeSuccessfulAuthFlow(
+              walletAddress: address,
+              response: signedIn.isEmpty ? null : signedIn);
         }
       }
     } catch (e) {
       if (attempt != _attempt) return;
-      debugPrint('connectwallet: create wallet failed: $e');
+      debugPrint('connectwallet: create wallet failed (${e.runtimeType})');
       _trackWalletAuthFailure('wallet_create_failed');
       if (mounted) {
         setState(() {

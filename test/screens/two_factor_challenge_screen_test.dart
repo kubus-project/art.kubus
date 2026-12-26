@@ -14,6 +14,7 @@ import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -21,6 +22,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/account_session_fixture.dart';
 import '../helpers/secure_storage_absent.dart';
 import '../support/two_factor_answers.dart';
 
@@ -291,7 +293,10 @@ void main() {
 
     expect(find.text(l.twoStepPendingExpired), findsOneWidget);
     expect(field, findsNothing);
-    await press(tester, l.commonBack);
+    // One Back per page (finding 20).
+    expect(find.text(l.commonBack), findsNothing);
+    expect(find.byTooltip(l.commonBack), findsOneWidget);
+    await tester.tap(find.byTooltip(l.commonBack));
     await tester.pumpAndSettle();
     expect(closed, isTrue);
     expect(result, isNull);
@@ -490,6 +495,31 @@ void main() {
     return l;
   }
 
+  for (final reset in [true, false]) {
+    testWidgets('a switch closes a pending ${reset ? 'reset' : 'code'}',
+        (tester) async {
+      final late = Completer<http.Response>();
+      answer = () => late.future;
+      if (reset) {
+        await startReset(tester);
+      } else {
+        await open(tester);
+        await tester.enterText(field, '123456');
+      }
+      await tester.pump();
+      expect(sent, hasLength(1));
+      await BackendApiService()
+          .setAuthToken(AccountSessionFixture.jwt(accountId: 'B'));
+      late.complete(jsonAnswer(400, {'errorCode': 'TWO_FACTOR_CODE_INVALID'}));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(closed, isTrue);
+      expect(result, isNull);
+      expect(BackendApiService().authAccountKey, 'B');
+    });
+  }
+
   testWidgets('email reset cooldown keeps its time and unlocks the action',
       (tester) async {
     final eligibleAt = DateTime.now().add(const Duration(seconds: 3));
@@ -676,5 +706,24 @@ void main() {
         findsOneWidget);
     expect(find.text(l.twoStepRecoveryCompleteAction), findsNothing);
     expect(find.text(l.twoStepRecoveryStartAction), findsOneWidget);
+  });
+
+  testWidgets('the challenge is a secure screen while it stands',
+      (tester) async {
+    final secured = <bool>[];
+    const channel = MethodChannel('art.kubus/secure_screen');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+        (call) async {
+      secured.add(call.arguments as bool);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+    final l = await open(tester);
+    expect(secured, [true]);
+
+    await tester.tap(find.byTooltip(l.commonBack));
+    await tester.pumpAndSettle();
+    expect(secured, [true, false]);
   });
 }

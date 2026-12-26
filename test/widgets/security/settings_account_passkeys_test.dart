@@ -12,7 +12,9 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/device_identity_service.dart';
 import 'package:art_kubus/services/passkey_error_mapper.dart';
 import 'package:art_kubus/services/passkey_protection_service.dart';
+import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_date_format.dart';
+import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -486,11 +488,15 @@ void main() {
     semanticsHandle.dispose();
   });
 
-  for (final status in [404, 503]) {
+  // Finding 18: only "no such feature" hides the row.
+  for (final (status, body) in <(int, String?)>[
+    (404, null),
+    (503, '{"success":false,"errorCode":"PASSKEY_FEATURE_DISABLED"}'),
+  ]) {
     testWidgets('a server without passkeys ($status) offers nothing',
         (tester) async {
-      final provider = _failing(() =>
-          throw BackendApiRequestException(statusCode: status, path: 'x'));
+      final provider = _failing(() => throw BackendApiRequestException(
+          statusCode: status, path: 'x', body: body));
       addTearDown(provider.dispose);
       final l = await _open(tester, provider);
 
@@ -499,6 +505,47 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final (language, body) in <(String, String?)>[
+    ('en', null),
+    ('sl', '{"success":false,"errorCode":"AUTH_UNAVAILABLE"}'),
+  ]) {
+    testWidgets('a passing 503 is a failed read ($language)', (tester) async {
+      final provider = _failing(() => throw BackendApiRequestException(
+          statusCode: 503, path: 'x', body: body));
+      addTearDown(provider.dispose);
+      final l = await _open(tester, provider, language: language);
+
+      expect(find.text(l.settingsPagePasskeys), findsOneWidget);
+      expect(find.text(l.commonDidNotLoad), findsOneWidget);
+      expect(find.widgetWithText(KubusFlatLink, l.commonRetry), findsOneWidget);
+    });
+  }
+
+  testWidgets('Add, Remove are underlined links, Remove destructive',
+      (tester) async {
+    final provider = _provider([_passkey('one', 'Phone', 'account_sign_in')]);
+    addTearDown(provider.dispose);
+    final l = await _open(tester, provider);
+    await tester.tap(find.text(l.settingsPagePasskeys));
+    await tester.pumpAndSettle();
+    final roles = KubusColorRoles.of(
+        tester.element(find.text(l.accountPasskeyRemoveAction)));
+
+    for (final (label, color) in [
+      (l.securityHubAddAccountPasskey, roles.active),
+      (l.accountPasskeyRemoveAction, roles.destructive),
+    ]) {
+      final link = find.widgetWithText(KubusFlatLink, label);
+      expect(link, findsOneWidget, reason: label);
+      final button = tester.widget<TextButton>(find.descendant(
+          of: link, matching: find.byWidgetPredicate((w) => w is TextButton)));
+      expect(button.style!.foregroundColor!.resolve({}), color, reason: label);
+      expect(button.style!.textStyle!.resolve({})!.decoration,
+          TextDecoration.underline);
+      expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
+    }
+  });
 
   testWidgets('a failed read offers another try and no Add until it works',
       (tester) async {

@@ -1,3 +1,4 @@
+import 'package:art_kubus/utils/auth_wallet_result_normalizer.dart';
 import 'package:art_kubus/services/device_identity_service.dart';
 import '../support/two_factor_answers.dart';
 import '../support/account_session_fixture.dart';
@@ -57,6 +58,7 @@ class _SecondStepWallet extends WalletProvider {
     if (!held) return null;
     held = false;
     return TwoFactorRequiredException(
+      attempt: AuthAttempt(),
       pendingToken: samplePendingToken,
       expiresAt: DateTime.now().add(const Duration(minutes: 5)),
       firstFactor: TwoFactorFirstFactor.wallet,
@@ -360,12 +362,32 @@ void main() {
     expect(binds, 2);
     expect((completed! as Map)['walletAddress'], 'wallet-made-up');
   });
-  for (final held in [false, true]) {
+  for (final (held, walletless) in [
+    (false, false),
+    (true, false),
+    (true, true)
+  ]) {
     testWidgets(
         'wallet sign-in asks for the code '
-        '${held ? 'already held, without signing again' : 'it met'}',
+        '${held ? 'already held, without signing again' : 'it met'} (walletless: $walletless)',
         (tester) async {
-      BackendApiService().setAuthTokenForTesting(null);
+      installEmptySecureStorage();
+      SharedPreferences.setMockInitialValues({});
+      DeviceIdentityService.instance = DeviceIdentityService();
+      final api = BackendApiService()..resetCredentialStoreForTesting();
+      api.setAuthTokenForTesting(
+          walletless ? AccountSessionFixture.jwt() : null);
+      addTearDown(AccountSessionFixture.end);
+      final epoch = api.authSessionEpoch;
+      final token = _jwtWithWallet('wallet-made-up');
+      api.setHttpClient(MockClient((_) async => jsonAnswer(200, {
+            'success': true,
+            'data': {
+              'token': token,
+              'user': {'id': 'test-user'}
+            },
+          })));
+      Object? completed;
       final wallet = _SecondStepWallet(held: held);
       var completions = 0;
       await tester.pumpWidget(MultiProvider(
@@ -384,18 +406,37 @@ void main() {
             body: ConnectWallet(
               embedded: true,
               authInline: true,
-              onFlowComplete: (_) => completions++,
+              onFlowComplete: (answer) {
+                completed = answer;
+                completions++;
+              },
             ),
           ),
         ),
       ));
 
       _state(tester).debugCloseConnectedWalletFlow();
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
 
       expect(find.byType(TwoFactorChallengeScreen), findsOneWidget);
       expect(wallet.signIns, held ? 0 : 1);
       expect(completions, 0);
+      await tester.enterText(find.byType(TextField), '123456');
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(completions, 1);
+      expect(api.getAuthToken(), token);
+      final normalized = await normalizeWalletAuthResult(
+          routeResult: completed,
+          api: api,
+          expectedSessionEpoch: epoch,
+          hadAuthBeforeOpen: walletless);
+      expect(normalized.isSuccess, isTrue);
+      expect(normalized.walletAddress, 'wallet-made-up');
+      expect(api.authAccountKey, 'test-user');
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(days: 1));
     });

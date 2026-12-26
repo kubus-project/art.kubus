@@ -10,6 +10,7 @@ import '../providers/wallet_provider.dart';
 import '../services/account_closure_coordinator.dart';
 import '../services/backend_api_service.dart';
 import '../services/settings_service.dart';
+import 'common/kubus_account_watch.dart';
 import 'settings_confirmation.dart';
 import 'kubus_snackbar.dart';
 import 'security/recent_sign_in_sheet.dart';
@@ -128,8 +129,7 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
     }
   }
 
-  final api = BackendApiService();
-  final key = api.authAccountKey;
+  final attempt = AuthAttempt(accountHeld: kubusAccountHeld(context));
   final agreed = await showSettingsConfirmation<bool>(
       context,
       (ctx) => SettingsConfirmation(
@@ -137,15 +137,13 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
           body: l10n.settingsDeleteAccountDialogBody,
           confirm: l10n.commonContinue,
           onConfirm: () => Navigator.pop(ctx, true)));
-  if (agreed != true ||
-      !context.mounted ||
-      api.hasPendingAccountSwitch ||
-      api.authAccountKey != key) {
+  if (agreed != true || !context.mounted || !attempt.current) {
     return;
   }
   await showSettingsConfirmation<void>(
     context,
     (_) => _AccountClosureConfirmDialog(
+      attempt: attempt,
       coordinator: coordinator,
       onOutcome: applyOutcome,
     ),
@@ -155,10 +153,12 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
 
 class _AccountClosureConfirmDialog extends StatefulWidget {
   const _AccountClosureConfirmDialog({
+    required this.attempt,
     required this.coordinator,
     required this.onOutcome,
   });
 
+  final AuthAttempt attempt;
   final AccountClosureCoordinator coordinator;
   final Future<void> Function(
     AccountClosureOutcome outcome,
@@ -172,25 +172,49 @@ class _AccountClosureConfirmDialog extends StatefulWidget {
 
 class _AccountClosureConfirmDialogState
     extends State<_AccountClosureConfirmDialog> {
+  late AuthAttempt _attempt = widget.attempt;
   bool _busy = false;
 
   void _closeDialog() {
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) closeKubusRoute(context);
   }
 
   Future<void> _confirm() async {
+    final attempt = _attempt;
+    if (!attempt.current) {
+      _closeDialog();
+      return;
+    }
     setState(() => _busy = true);
     var outcome = await widget.coordinator.run();
     if (outcome
         case AccountClosureFailed(reason: AccountClosureFailure.signInTooOld)
-        when mounted) {
-      final confirmed = await showRecentSignInSheet(context);
+        when mounted && attempt.current) {
+      final confirmed = await showRecentSignInSheet(context, attempt: attempt);
       if (!mounted) return;
+      if (!attempt.sameSession) {
+        _closeDialog();
+        return;
+      }
       if (!confirmed) {
+        // A new tap is a new operation, still on the same session.
+        _attempt = AuthAttempt(accountHeld: attempt.accountHeld);
         setState(() => _busy = false);
         return;
       }
+      if (!attempt.current) {
+        _closeDialog();
+        return;
+      }
       outcome = await widget.coordinator.run();
+    }
+    if (!mounted) return;
+    // Closing ends this session by itself; only somebody signed in since then
+    // must not see the outcome.
+    if (!attempt.current &&
+        BackendApiService().pendingAuthAccountKey.isNotEmpty) {
+      _closeDialog();
+      return;
     }
     await widget.onOutcome(outcome, _closeDialog);
   }

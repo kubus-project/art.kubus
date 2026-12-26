@@ -491,7 +491,10 @@ class _SecurityHubViewState extends State<SecurityHubView> {
 
   Future<void> _createAccountPasskey() async {
     if (_busy) return;
-    if (!await _requireLocalAuthentication() || !mounted) return;
+    final attempt = AuthAttempt();
+    if (!await _requireLocalAuthentication() || !mounted || !attempt.current) {
+      return;
+    }
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
@@ -503,16 +506,17 @@ class _SecurityHubViewState extends State<SecurityHubView> {
           deviceLabel: l10n.walletBackupProtectionDefaultPasskeyName,
           purpose: 'account_sign_in',
         ),
+        attempt: attempt,
       );
-      if (!mounted) return;
+      if (!mounted || !attempt.current) return;
       await _refresh();
-      if (!mounted) return;
+      if (!mounted || !attempt.current) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.securityHubAccountPasskeyAdded)),
         tone: KubusSnackBarTone.success,
       );
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !attempt.current) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(_friendlySecurityError(error, l10n))),
         tone: KubusSnackBarTone.error,

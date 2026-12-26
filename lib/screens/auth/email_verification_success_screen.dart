@@ -178,7 +178,7 @@ class _EmailVerificationSuccessScreenState
               .timeout(const Duration(seconds: 6));
         } catch (error) {
           AppConfig.debugPrint(
-            'EmailVerificationSuccessScreen: profile refresh failed: $error',
+            'EmailVerificationSuccessScreen: profile refresh failed: ${error.runtimeType}',
           );
         }
         if (!mounted || !isSessionCurrent()) return;
@@ -201,7 +201,7 @@ class _EmailVerificationSuccessScreenState
           } catch (error) {
             AppConfig.debugPrint(
               'EmailVerificationSuccessScreen: kept action resume skipped: '
-              '$error',
+              '${error.runtimeType}',
             );
             held = pendingActions.pending ?? await pendingActions.restore();
           }
