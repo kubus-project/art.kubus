@@ -665,6 +665,16 @@ class MarkerOverlayCardMetrics {
     return build(mediaHeight: 0, lines: 0, withAttribution: false);
   }
 
+  /// The card's place line: the venue's plain fact beside what the card
+  /// already said about the place, never instead of it.
+  static String? placeLine(String? place, String? venueFact) {
+    final parts = <String>[
+      if ((venueFact ?? '').trim().isNotEmpty) venueFact!.trim(),
+      if ((place ?? '').trim().isNotEmpty) place!.trim(),
+    ];
+    return parts.isEmpty ? null : parts.join(' \u00b7 ');
+  }
+
   /// Builds the content spec for a marker + linked subject.
   ///
   /// Shared by the widget and the estimator: both derive badge count,
@@ -679,6 +689,7 @@ class MarkerOverlayCardMetrics {
     bool hasSecondaryActions = false,
     int stackCount = 1,
     bool isCompactWidth = false,
+    String? venueFactText,
     MapMarkerOverlayPresentation? presentation,
   }) {
     final resolved = presentation ??
@@ -731,7 +742,7 @@ class MarkerOverlayCardMetrics {
       hasByline: artwork != null ||
           !const ['', 'unknown']
               .contains((marker.artistName ?? '').trim().toLowerCase()),
-      hasPlace: (resolved.placeText ?? '').trim().isNotEmpty,
+      hasPlace: (placeLine(resolved.placeText, venueFactText) ?? '').isNotEmpty,
       // `_buildFooter` always collapses the secondary actions onto one row:
       // one or two keep their labels, three or more become icon-only.
       secondaryActionRows: hasSecondaryActions ? 1 : 0,

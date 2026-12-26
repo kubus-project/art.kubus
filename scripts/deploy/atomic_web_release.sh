@@ -35,7 +35,9 @@ validate_contract() {
   require_absolute_path INCOMING_DIR "$INCOMING_DIR"
   require_absolute_path RELEASE_DIR "$RELEASE_DIR"
 
-  [ "$INCOMING_DIR" = "$RELEASE_ROOT/incoming-$SOURCE_SHA" ] \
+  expected_incoming="$RELEASE_ROOT/incoming-$SOURCE_SHA"
+  if [ "$attempt" != manual ]; then expected_incoming="$expected_incoming-$attempt"; fi
+  [ "$INCOMING_DIR" = "$expected_incoming" ] && [ ! -L "$INCOMING_DIR" ] \
     || die "INCOMING_DIR is outside the release contract"
   [ "$RELEASE_DIR" = "$RELEASE_ROOT/releases/$SOURCE_SHA" ] \
     || die "RELEASE_DIR is outside the release contract"
@@ -55,8 +57,10 @@ validate_contract() {
       *) die "deployment paths are not the approved Netcup environment pair" ;;
     esac
   fi
-  [ -d "$LIVE_DIR" ] && [ ! -L "$LIVE_DIR" ] \
-    || die "LIVE_DIR must be a physical Netcup document root"
+  if [ -L "$LIVE_DIR" ] || [ ! -d "$LIVE_DIR" ]; then
+    [ ! -e "$LIVE_DIR" ] && [ ! -L "$LIVE_DIR" ] && { [ "$mode" = recover ] || [ "$mode" = watch ]; } \
+      || die "LIVE_DIR must be a physical Netcup document root"
+  fi
   printf '%s' "$RETAIN_RELEASE_COUNT" | grep -Eq '^[0-9]+$' \
     || die "RETAIN_RELEASE_COUNT must be a non-negative integer"
   [ "$RETAIN_RELEASE_COUNT" -le 50 ] \
@@ -86,24 +90,6 @@ reject_auth_policy() {
   fi
 }
 
-extract_auth_user_file() {
-  htaccess="$1"
-  auth_line_count="$(
-    grep -Eic '^[[:space:]]*AuthUserFile[[:space:]]+' "$htaccess" || true
-  )"
-  [ "$auth_line_count" -eq 1 ] \
-    || die "development authentication source is unavailable or ambiguous"
-  auth_file="$(grep -Ei '^[[:space:]]*AuthUserFile[[:space:]]+' "$htaccess" \
-    | head -n 1 | sed -E 's/^[[:space:]]*AuthUserFile[[:space:]]+//I')"
-  case "$auth_file" in
-    \"*\")
-      auth_file="${auth_file#\"}"
-      auth_file="${auth_file%\"}"
-      ;;
-  esac
-  printf '%s' "$auth_file"
-}
-
 development_auth_file() {
   if [ "${KUBUS_DEPLOY_TEST_MODE:-}" = 1 ]; then
     printf '%s' "$RELEASE_ROOT/auth/passwd"
@@ -115,17 +101,8 @@ development_auth_file() {
 }
 
 validate_auth_source() {
-  auth_file="$1"
-  require_absolute_path "development authentication source" "$auth_file"
-  printf '%s' "$auth_file" | grep -Eq '^/[A-Za-z0-9._/-]+$' \
-    || die "development authentication source has an unsafe path shape"
-  expected_auth_file="$(development_auth_file)"
   readable_auth_file='/deploy/dev.kubus.site/auth/passwd'
-  if [ "${KUBUS_DEPLOY_TEST_MODE:-}" = 1 ]; then
-    readable_auth_file="$RELEASE_ROOT/auth/passwd"
-  fi
-  [ "$auth_file" = "$expected_auth_file" ] \
-    || die "development authentication source is not the Netcup host-private password file"
+  if [ "${KUBUS_DEPLOY_TEST_MODE:-}" = 1 ]; then readable_auth_file="$RELEASE_ROOT/auth/passwd"; fi
   [ -f "$readable_auth_file" ] && [ -r "$readable_auth_file" ] && [ -s "$readable_auth_file" ] \
     || die "development authentication source is not a readable non-empty file"
   # Readability as the SSH user does not imply readability as Apache. Require
@@ -153,45 +130,22 @@ expected_application_htaccess_hash() {
   grep -E '^[0-9a-f]{64} [ *]\./\.htaccess$' "$manifest" | cut -d ' ' -f 1
 }
 
-write_host_policy_manifest() {
-  release="$1"
-  application_hash="$2"
-  policy_dir="$RELEASE_ROOT/host-policy"
-  policy_manifest="$policy_dir/$SOURCE_SHA"
-  policy_tmp="$policy_manifest.tmp"
-  final_hash="$(sha256sum "$release/.htaccess" | cut -d ' ' -f 1)"
+# Use the same canonical record for writing and exact verification.
+host_policy() {
+  printf 'version=1\nenvironment=%s\nsource_sha=%s\napplication_htaccess_sha256=%s\nfinal_htaccess_sha256=%s\n' \
+    "$DEPLOYMENT_ENVIRONMENT" "$SOURCE_SHA" "$2" "$(sha256sum "$1/.htaccess" | cut -d ' ' -f 1)"
+}
 
-  mkdir -p "$policy_dir"
+write_host_policy_manifest() {
+  mkdir -p "$RELEASE_ROOT/host-policy"
   umask 077
-  {
-    printf 'version=1\n'
-    printf 'environment=%s\n' "$DEPLOYMENT_ENVIRONMENT"
-    printf 'source_sha=%s\n' "$SOURCE_SHA"
-    printf 'application_htaccess_sha256=%s\n' "$application_hash"
-    printf 'final_htaccess_sha256=%s\n' "$final_hash"
-  } > "$policy_tmp"
-  mv "$policy_tmp" "$policy_manifest"
+  host_policy "$@" > "$INCOMING_DIR/policy.tmp"
+  stat -c '%d:%i' "$INCOMING_DIR/policy.tmp" > "$INCOMING_DIR/policy.id"
+  mv "$INCOMING_DIR/policy.tmp" "$RELEASE_ROOT/host-policy/$SOURCE_SHA"
 }
 
 verify_host_policy_manifest() {
-  release="$1"
-  application_hash="$2"
-  policy_manifest="$RELEASE_ROOT/host-policy/$SOURCE_SHA"
-  [ -f "$policy_manifest" ] || die "host-policy verification record is missing"
-  [ "$(sed -n 's/^version=//p' "$policy_manifest")" = "1" ] \
-    || die "host-policy verification record has an unsupported version"
-  [ "$(sed -n 's/^environment=//p' "$policy_manifest")" = "$DEPLOYMENT_ENVIRONMENT" ] \
-    || die "host-policy environment does not match the deployment request"
-  [ "$(sed -n 's/^source_sha=//p' "$policy_manifest")" = "$SOURCE_SHA" ] \
-    || die "host-policy source revision does not match the deployment request"
-  [ "$(sed -n 's/^application_htaccess_sha256=//p' "$policy_manifest")" = "$application_hash" ] \
-    || die "host-policy application rules do not match the original artifact"
-  final_hash="$(sha256sum "$release/.htaccess" | cut -d ' ' -f 1)"
-  [ "$(sed -n 's/^final_htaccess_sha256=//p' "$policy_manifest")" = "$final_hash" ] \
-    || die "host-policy verification record does not match the prepared release"
-  if grep -Eq '/|AuthUserFile|htpass|home' "$policy_manifest"; then
-    die "host-policy verification record contains forbidden host details"
-  fi
+  host_policy "$@" | cmp -s - "$RELEASE_ROOT/host-policy/$SOURCE_SHA" || die "host-policy record mismatch"
 }
 
 apply_development_policy() {
@@ -200,7 +154,7 @@ apply_development_policy() {
   reject_auth_policy "$application_htaccess"
 
   auth_file="$(development_auth_file)"
-  validate_auth_source "$auth_file"
+  validate_auth_source
 
   prepared_htaccess="$candidate/.htaccess.host-policy"
   {
@@ -235,8 +189,10 @@ verify_development_policy() {
     || die "development authentication policy must contain exactly one AuthType Basic directive"
   [ "$(grep -Eic '^[[:space:]]*Require[[:space:]]+valid-user[[:space:]]*$' "$htaccess" || true)" -eq 1 ] \
     || die "development authentication policy must contain exactly one Require valid-user directive"
-  auth_file="$(extract_auth_user_file "$htaccess")"
-  validate_auth_source "$auth_file"
+  auth_file="$(development_auth_file)"
+  [ "$(grep -Eic '^[[:space:]]*AuthUserFile[[:space:]]+' "$htaccess")" = 1 ] &&
+    grep -Fxq "AuthUserFile \"$auth_file\"" "$htaccess" || die "unexpected development authentication source"
+  validate_auth_source
 
   rm -rf "$verification_dir"
   mkdir -p "$verification_dir"
@@ -302,8 +258,10 @@ prepare() {
   fi
 
   mkdir -p "$RELEASE_ROOT/releases"
+  identity "$candidate" > "$INCOMING_DIR/release.id"
+  write_host_policy_manifest "$candidate" "$application_hash"
   mv "$candidate" "$RELEASE_DIR"
-  write_host_policy_manifest "$RELEASE_DIR" "$application_hash"
+  checkpoint published
   verify_prepared_release "$RELEASE_DIR"
 }
 
@@ -318,112 +276,445 @@ next_failed_path() {
   printf '%s\n' "$failed_result"
 }
 
-promote() {
-  rollback_dir="$RELEASE_ROOT/rollback-$SOURCE_SHA"
-  candidate_dir="$LIVE_DIR.next-$SOURCE_SHA"
+# Only files listed in the previous sealed artifact are eligible. Never inherit
+# arbitrary files, host rules or another generation of compatibility copies.
+retain_previous_assets() {
+  [ -f "$LIVE_DIR/SHA256SUMS" ] || return 0
+  while read -r hash file; do
+    file="${file#\*}"
+    case "$file" in
+      ./*) file="${file#./}" ;;
+      *) die "unexpected predecessor manifest path" ;;
+    esac
+    case "/$file" in */.*|*\\*) continue ;; esac
+    case "$file" in
+      assets/*|canvaskit/*|family/*|splash/*|seo-fonts/*|images/*|app-icons/*|local/*|*.part.js|*.wasm|*.mjs|*.js|*.png|*.ico) ;;
+      *) continue ;;
+    esac
+    case "$file" in
+      *.php*|*.phtml|*.cgi|*.pl|*.sh|*.html) continue ;;
+    esac
+    if [ ! -e "$candidate_dir/$file" ]; then
+      [ -f "$LIVE_DIR/$file" ] && [ ! -L "$LIVE_DIR/$file" ] || die "unsafe predecessor asset"
+      mkdir -p "$(dirname "$candidate_dir/$file")"
+      cp "$LIVE_DIR/$file" "$candidate_dir/$file"
+      [ "$(sha256sum "$candidate_dir/$file" | cut -d ' ' -f 1)" = "$hash" ] || die "asset copy changed"
+    fi
+  done < "$LIVE_DIR/SHA256SUMS"
+}
+
+# Hash every predecessor file, including the original SHA256SUMS and host
+# policy. Exclude only the two mutable certificate directories.
+inventory() (
+  cd "$1"
+  walk() { find . \( -path ./.well-known/acme-challenge -o -path ./.well-known/pki-validation \) -prune -o "$@"; }
+  special="$(walk ! -type f ! -type d -print -quit)"
+  [ -z "$special" ] || die "non-regular file in document root"
+  walk -type f -exec sha256sum {} + > "$inventory_file.tmp"
+  LC_ALL=C sort "$inventory_file.tmp"
+  rm -f "$inventory_file.tmp"
+)
+
+verify_previous() (
+  trap 'rm -f "$inventory_file.check" "$inventory_file.tmp"' EXIT
+  [ -d "$1" ] && [ ! -L "$1" ] || die "unsafe predecessor"
+  inventory "$1" > "$inventory_file.check"
+  cmp -s "$inventory_file" "$inventory_file.check" || die "predecessor inventory changed"
+)
+
+challenges='acme-challenge pki-validation'
+carry_challenge() {
+  src="$LIVE_DIR/.well-known" dst="$1/.well-known"
+  [ ! -L "$src" ] && [ ! -L "$dst" ] || die "unsafe validation directory"
+  mkdir -p "$src" "$dst"
+  rm -rf "$dst/$2"
+  [ -e "$src/$2" ] || [ -L "$src/$2" ] || return 0
+  cp -a "$src/$2" "$dst/"
+}
+
+# Run a non-critical operation with errexit intact inside its own shell.
+warn_on_failure() {
+  warning="$1"
+  shift
+  set +e
+  (set -e; "$@") 2>/dev/null
+  if [ "$?" != 0 ]; then echo "atomic web release: warning: $warning" >&2; fi
+  set -e
+}
+
+# Identity survives rename/exchange even if the new revision file is damaged.
+identity() {
+  [ -d "$1" ] && [ ! -L "$1" ] || die "expected a physical directory"
+  stat -c '%d:%i' "$1"
+}
+
+checkpoint() {
+  if [ "${KUBUS_DEPLOY_TEST_MODE:-}" = 1 ] && [ "${KUBUS_TEST_STOP:-}" = "$1" ]; then
+    # Simulate loss of the process without running any signal/exit handler.
+    trap - EXIT
+    exit 97
+  fi
+}
+
+exchange() {
+  if [ "${KUBUS_DEPLOY_TEST_MODE:-}" = 1 ] && [ "${KUBUS_TEST_RENAME_ONLY:-}" = 1 ]; then return 1; fi
+  # The operation itself is the capability probe (tool, kernel and mount).
+  if mv --help 2>&1 | grep -q -- '--exchange'; then
+    if mv -T --exchange "$1" "$2"; then return 0; fi
+  fi
+  [ "$(uname -s)" = Linux ] && command -v python3 >/dev/null || return 1
+  python3 - "$1" "$2" <<'PY'
+import ctypes, os, sys
+rename = getattr(ctypes.CDLL(None), "renameat2", None)
+if rename is None:
+    sys.exit(1)
+# AT_FDCWD, RENAME_EXCHANGE. Failure leaves both names untouched.
+sys.exit(0 if rename(-100, os.fsencode(sys.argv[1]), -100, os.fsencode(sys.argv[2]), 2) == 0 else 1)
+PY
+}
+
+stage() {
+  [ ! -e "$pending" ] || die "another promotion needs recovery"
   verify_prepared_release "$RELEASE_DIR"
-  if [ -f "$LIVE_DIR/kubus-web-revision.txt" ] \
-    && [ "$(tr -d '\r\n' < "$LIVE_DIR/kubus-web-revision.txt")" = "$SOURCE_SHA" ]; then
-    verify_prepared_release "$LIVE_DIR"
+  [ "$(stat -c %d "$LIVE_DIR")" = "$(stat -c %d "$RELEASE_ROOT")" ] &&
+    [ "$(stat -c %d "$LIVE_DIR")" = "$(stat -c %d "$INCOMING_DIR")" ] &&
+    [ "$(stat -c %d "$LIVE_DIR")" = "$(stat -c %d "$(dirname "$LIVE_DIR")")" ] ||
+    die "promotion requires one filesystem"
+  if [ -f "$LIVE_DIR/kubus-web-revision.txt" ] &&
+      [ "$(cat "$LIVE_DIR/kubus-web-revision.txt")" = "$SOURCE_SHA" ]; then
+    [ "$attempt" != manual ] || die "revision is already live"
+    verify_live_copy
+    identity "$LIVE_DIR" > "$INCOMING_DIR/unchanged"
     return
   fi
-  [ ! -e "$rollback_dir" ] && [ ! -e "$candidate_dir" ] \
-    || die "rollback or candidate directory already exists; refusing overwrite"
-  cp -a "$RELEASE_DIR" "$candidate_dir"
-  # Preserve host-owned certificate and domain validation files.
-  if [ -e "$LIVE_DIR/.well-known" ]; then
-    [ -d "$LIVE_DIR/.well-known" ] && [ ! -L "$LIVE_DIR/.well-known" ] \
-      || die "host validation directory is unsafe"
-    mkdir -p "$candidate_dir/.well-known"
-    # Carry host-owned files over, but never let a stale live copy replace a
-    # file the artifact ships itself (for example assetlinks.json): the new
-    # release must be able to change it.
-    # The lists are read from files so the loops run in this shell: a failed
-    # mkdir or cp must stop the promotion rather than ship a partial copy.
-    host_dirs="$(mktemp)"
-    host_files="$(mktemp)"
-    (cd "$LIVE_DIR/.well-known" && find . -type d) > "$host_dirs"
-    (cd "$LIVE_DIR/.well-known" && find . \( -type f -o -type l \)) > "$host_files"
-    while IFS= read -r host_dir; do
-      mkdir -p "$candidate_dir/.well-known/$host_dir"
-    done < "$host_dirs"
-    while IFS= read -r host_file; do
-      if [ ! -e "$candidate_dir/.well-known/$host_file" ] \
-        && [ ! -L "$candidate_dir/.well-known/$host_file" ]; then
-        cp -a "$LIVE_DIR/.well-known/$host_file" "$candidate_dir/.well-known/$host_file"
-      fi
-    done < "$host_files"
-    rm -f "$host_dirs" "$host_files"
+  [ ! -e "$rollback_dir" ] && [ ! -L "$rollback_dir" ] &&
+    [ ! -e "$next_dir" ] && [ ! -L "$next_dir" ] ||
+    die "rollback or candidate directory already exists; refusing overwrite"
+  if [ -f "$LIVE_DIR/kubus-web-revision.txt" ] || [ -f "$LIVE_DIR/SHA256SUMS" ]; then
+    (
+      SOURCE_SHA="$(cat "$LIVE_DIR/kubus-web-revision.txt")"
+      printf '%s' "$SOURCE_SHA" | grep -Eq '^[0-9a-f]{40}$' || die "invalid predecessor revision"
+      case "$DEPLOYMENT_ENVIRONMENT" in
+        production) verify_artifact_release "$LIVE_DIR" ;;
+        development) verify_prepared_release "$LIVE_DIR" ;;
+      esac
+    )
   fi
+  inventory "$LIVE_DIR" > "$INCOMING_DIR/predecessor.files"
+  candidate_dir="$INCOMING_DIR/staged"
+  rm -rf "$candidate_dir"
+  cp -a "$RELEASE_DIR" "$candidate_dir"
+  retain_previous_assets
   find "$candidate_dir" -type d -exec chmod 755 {} +
   find "$candidate_dir" -type f -exec chmod 644 {} +
   verify_prepared_release "$candidate_dir"
-  mv "$LIVE_DIR" "$rollback_dir"
-  if ! mv "$candidate_dir" "$LIVE_DIR"; then
-    mv "$rollback_dir" "$LIVE_DIR" \
-      || die "promotion failed and the previous document root could not be restored"
-    die "promotion failed; restored the previous document root"
-  fi
-  if ! (verify_prepared_release "$LIVE_DIR"); then
-    failed_dir="$(next_failed_path)"
-    mv "$LIVE_DIR" "$failed_dir"
-    mv "$rollback_dir" "$LIVE_DIR" \
-      || die "post-promotion verification failed and previous document root could not be restored"
-    die "post-promotion verification failed; restored previous document root"
+  before="$(identity "$LIVE_DIR")"
+  after="$(identity "$candidate_dir")"
+  printf '%s %s %s\n' "$attempt" "$before" "$after" > "$INCOMING_DIR/stage"
+  checkpoint staged
+}
+
+verify_live_copy() {
+  cmp -s "$RELEASE_DIR/SHA256SUMS" "$LIVE_DIR/SHA256SUMS" || die "live manifest differs"
+  verify_prepared_release "$LIVE_DIR"
+}
+
+check_unchanged() {
+  [ ! -e "$pending" ] && [ "$(identity "$LIVE_DIR")" = "$(cat "$1")" ] || die "live deployment changed"
+}
+
+arm_watchdog() {
+  # Arm an independent lease before moving anything. The runner may disappear
+  # completely during a switch or smoke test. Never inherit the deployment lock.
+  if [ "${KUBUS_DEPLOY_TEST_MODE:-}" != 1 ] || [ -n "${KUBUS_TEST_LEASE:-}" ]; then
+    mkdir -p "$RELEASE_ROOT/host-scripts"
+    helper="$RELEASE_ROOT/host-scripts/$SOURCE_SHA.sh"
+    [ ! -L "$helper" ] || die "unsafe release helper"
+    if [ -e "$helper" ]; then
+      [ -f "$helper" ] && cmp -s "$0" "$helper" || die "existing release helper differs"
+    else
+      cp "$0" "$INCOMING_DIR/helper.tmp"
+      chmod 700 "$INCOMING_DIR/helper.tmp"
+      stat -c '%d:%i' "$INCOMING_DIR/helper.tmp" > "$INCOMING_DIR/helper.id"
+      mv "$INCOMING_DIR/helper.tmp" "$helper"
+    fi
+    checkpoint helper
+    nohup sh "$helper" watch "$attempt" 9>&- </dev/null > "$journal.watch" 2>&1 &
+    watcher=$!
+    sleep 1
+    kill -0 "$watcher" || die "unable to arm promotion watchdog"
   fi
 }
 
-rollback() {
-  rollback_dir="$RELEASE_ROOT/rollback-$SOURCE_SHA"
-  failed_dir="$(next_failed_path)"
-  [ -d "$rollback_dir" ] && [ ! -L "$rollback_dir" ] || die "rollback state is missing"
-  [ "$(tr -d '\r\n' < "$LIVE_DIR/kubus-web-revision.txt")" = "$SOURCE_SHA" ] \
-    || die "current release changed after promotion; refusing stale rollback"
-  mv "$LIVE_DIR" "$failed_dir"
-  if ! mv "$rollback_dir" "$LIVE_DIR"; then
-    mv "$failed_dir" "$LIVE_DIR" \
-      || die "rollback failed and the current document root could not be restored"
-    die "rollback failed; restored the current document root"
+record_pending() {
+  printf '%s %s\n' "$SOURCE_SHA" "$attempt" > "$pending.new"
+  mv "$pending.new" "$pending"
+}
+
+read_pair() {
+  read -r owner before after < "$1" || die "missing deployment journal"
+  [ -n "$owner" ] && [ -n "$before" ] && [ -n "$after" ] && [ "$before" != "$after" ] || die "invalid deployment journal"
+}
+
+check_pair() {
+  [ "$(identity "$1")" = "$before" ] && [ "$(identity "$2")" = "$after" ] ||
+    die "deployment directory identity changed"
+}
+
+promote() {
+  [ ! -e "$pending" ] || die "another promotion needs recovery"
+  if [ "$attempt" = manual ]; then stage; fi
+  if [ -f "$INCOMING_DIR/unchanged" ]; then
+    check_unchanged "$INCOMING_DIR/unchanged"
+    verify_live_copy
+    mv "$INCOMING_DIR/unchanged" "$INCOMING_DIR/verified"
+    echo "Verified release already live, no switch required"
+    return
   fi
+  staged="$INCOMING_DIR/staged"
+  read_pair "$INCOMING_DIR/stage"
+  [ "$owner" = "$attempt" ] || die "stale staged promotion"
+  check_pair "$LIVE_DIR" "$staged"
+  [ ! -e "$rollback_dir" ] && [ ! -e "$next_dir" ] || die "unexpected promotion state"
+  cmp -s "$RELEASE_DIR/SHA256SUMS" "$staged/SHA256SUMS" || die "staged manifest changed"
+  verify_prepared_release "$staged"
+  arm_watchdog
+  trap 'rm -rf "$staged"; rm -f "$INCOMING_DIR/stage" "$INCOMING_DIR/predecessor.files" "$inventory_file.switch"' EXIT
+  inventory "$LIVE_DIR" > "$inventory_file.switch"
+  cmp -s "$INCOMING_DIR/predecessor.files" "$inventory_file.switch" ||
+    die "live inventory changed during staging, site untouched, run again"
+  for name in $challenges; do carry_challenge "$staged" "$name"; done
+  check_pair "$LIVE_DIR" "$staged"
+  rm -f "$inventory_file.switch"
+  mv "$INCOMING_DIR/predecessor.files" "$inventory_file"
+  mv "$INCOMING_DIR/stage" "$journal"
+  record_pending
+  trap 'exit 1' HUP INT TERM
+  trap 'exec 9>&-; sh "$0" recover "$attempt"' EXIT
+  touch "$INCOMING_DIR/switch-started"
+  mv "$INCOMING_DIR/staged" "$next_dir"
+  checkpoint recorded
+  if exchange "$LIVE_DIR" "$next_dir"; then
+    checkpoint exchanged
+    mv "$next_dir" "$rollback_dir"
+  else
+    [ "$(identity "$LIVE_DIR")" = "$before" ] || die "exchange outcome uncertain"
+    # The fallback gap contains only the two renames. No journal I/O here.
+    mv "$LIVE_DIR" "$rollback_dir"
+    checkpoint moved_old
+    mv "$next_dir" "$LIVE_DIR"
+  fi
+  checkpoint switched
+  verify_prepared_release "$LIVE_DIR"
+  checkpoint verified
+  trap - EXIT HUP INT TERM
+}
+
+owns_pending() {
+  [ -f "$pending" ] || return 1
+  read -r revision owner < "$pending" || return 1
+  [ "$SOURCE_SHA" = "$revision" ] && [ "$owner" = "$attempt" ] || return 1
+  read_pair "$journal"
+  [ "$owner" = "$attempt" ]
+}
+
+lease_active() {
+  last="$(stat -c %Y "$pending")" || return 1
+  now="$(date +%s)" || return 1
+  [ "$((now - last))" -lt "$lease" ]
+}
+
+check_rollback() {
+  read_pair "$journal"
+  check_pair "$rollback_dir" "$LIVE_DIR"
+  [ "$(cat "$LIVE_DIR/kubus-web-revision.txt")" = "$SOURCE_SHA" ] || die "refusing stale rollback"
+  verify_previous "$rollback_dir"
+}
+
+manual_rollback() {
+  [ ! -e "$pending" ] || die "deployment still pending"
+  check_rollback
+  arm_watchdog
+  printf '%s %s %s\n' "$attempt" "$before" "$after" > "$journal.new"
+  mv "$journal.new" "$journal"
+  record_pending
+  recover
+}
+
+recover() {
+  if ! owns_pending; then
+    [ "$mode" = recover ] || die "no matching pending deployment"
+    return 0
+  fi
+  current=missing
+  if [ -e "$LIVE_DIR" ]; then current="$(identity "$LIVE_DIR")"; fi
+  failed_dir="$(next_failed_path)"
+  if [ "$current" != "$before" ]; then
+    [ "$current" = missing ] || [ "$current" = "$after" ] || die "refusing stale rollback"
+    prior="$rollback_dir"
+    if [ ! -e "$prior" ]; then prior="$next_dir"; fi
+    [ "$(identity "$prior")" = "$before" ] || die "predecessor changed"
+    if [ "$current" = missing ]; then
+      mv "$prior" "$LIVE_DIR"
+    else
+      for name in $challenges; do
+        warn_on_failure "could not restore $name" carry_challenge "$prior" "$name"
+      done
+      checkpoint challenges
+      if exchange "$LIVE_DIR" "$prior"; then
+        checkpoint exchanged_back
+      else
+        [ "$(identity "$LIVE_DIR")" = "$after" ] || die "rollback exchange outcome uncertain"
+        mv "$LIVE_DIR" "$failed_dir"
+        checkpoint removed_new
+        if ! mv "$prior" "$LIVE_DIR"; then
+          mv "$failed_dir" "$LIVE_DIR"
+          die "restore failed"
+        fi
+      fi
+    fi
+    checkpoint restored
+  fi
+  for leftover in "$rollback_dir" "$next_dir"; do
+    if [ -e "$leftover" ]; then
+      [ "$(identity "$leftover")" = "$after" ] || die "unexpected recovery directory"
+      mv "$leftover" "$failed_dir"
+    fi
+  done
+  rm -f "$pending"
+  warn_on_failure "restored predecessor inventory changed or unavailable" verify_previous "$LIVE_DIR"
 }
 
 prune_releases() {
-  kept=0
-  for candidate in $(ls -1dt "$RELEASE_ROOT"/releases/* 2>/dev/null || true); do
-    [ -d "$candidate" ] || continue
-    [ ! -L "$candidate" ] || continue
-    [ "$candidate" != "$RELEASE_DIR" ] || continue
-    release_name="$(basename "$candidate")"
-    printf '%s' "$release_name" | grep -Eq '^[0-9a-f]{40}$' || continue
-    kept=$((kept + 1))
-    if [ "$kept" -gt "$RETAIN_RELEASE_COUNT" ]; then
-      rm -rf -- "$candidate"
-      rm -f "$RELEASE_ROOT/host-policy/$release_name"
-    fi
-  done
-  # Physical predecessors and failed attempts consume the same hosting quota
-  # as immutable releases. Keep the active rollback and a bounded history.
-  for category in rollback failed; do
-    snapshot_kept=0
-    for snapshot in $(ls -1dt "$RELEASE_ROOT"/"$category"-* 2>/dev/null || true); do
-      [ -d "$snapshot" ] && [ ! -L "$snapshot" ] || continue
-      snapshot_name="$(basename "$snapshot")"
-      printf '%s' "$snapshot_name" | grep -Eq "^$category-[0-9a-f]{40}(\\.retry-[0-9]+)?$" || continue
-      [ "$snapshot" != "$RELEASE_ROOT/rollback-$SOURCE_SHA" ] || continue
-      snapshot_kept=$((snapshot_kept + 1))
-      if [ "$snapshot_kept" -gt "$RETAIN_RELEASE_COUNT" ]; then
-        rm -rf -- "$snapshot"
+  previous=''
+  if [ -f "$rollback_dir/kubus-web-revision.txt" ]; then
+    previous="$(cat "$rollback_dir/kubus-web-revision.txt")"
+    printf '%s' "$previous" | grep -Eq '^[0-9a-f]{40}$' || die "invalid previous revision"
+  fi
+  # Filter complete basenames before sorting. Only reconstruct absolute
+  # children of the selected physical parent, even when cwd is RELEASE_ROOT.
+  for category in releases rollback failed; do
+    parent="$RELEASE_ROOT"
+    prefix="$category-"
+    suffix=''
+    case "$category" in
+      releases) parent="$RELEASE_ROOT/releases"; prefix='' ;;
+      failed) suffix='(\.retry-[0-9]+)?' ;;
+    esac
+    [ ! -L "$parent" ] || die "unsafe history directory"
+    list="$INCOMING_DIR/history"
+    find "$parent" -mindepth 1 -maxdepth 1 -regextype posix-extended -type d \
+      -regex ".*/$prefix[0-9a-f]{40}$suffix" -printf '%T@ %f\n' > "$list"
+    sort -rn "$list" > "$list.sorted"
+    kept=0
+    if [ "$category" != failed ] && [ -n "$previous" ] && [ -d "$parent/$prefix$previous" ]; then kept=1; fi
+    while read -r stamp name; do
+      path="$parent/$name"
+      if [ "$category" != failed ]; then
+        [ "$path" != "$parent/$prefix$SOURCE_SHA" ] && [ "$path" != "$parent/$prefix$previous" ] || continue
       fi
-    done
+      kept=$((kept + 1))
+      [ "$kept" -gt "$RETAIN_RELEASE_COUNT" ] || continue
+      [ "${path%/*}" = "$parent" ] && [ -d "$path" ] && [ ! -L "$path" ] || die "unsafe history path"
+      rm -rf -- "$path"
+      case "$category" in
+        releases) rm -f "$RELEASE_ROOT/host-policy/$name" ;;
+        rollback|failed)
+          rev="${name#*-}"
+          rev="${rev%%.*}"
+          [ "$rev" != "$SOURCE_SHA" ] && [ ! -d "$RELEASE_ROOT/rollback-$rev" ] || continue
+          for snapshot in "$RELEASE_ROOT/failed-$rev" "$RELEASE_ROOT/failed-$rev.retry-"*; do
+            if [ -d "$snapshot" ]; then continue 2; fi
+          done
+          retired="$RELEASE_ROOT/promotion-$rev"
+          rm -f "$retired" "$retired.files" "$retired.watch" "$retired.files.check" "$retired.files.tmp" ;;
+      esac
+    done < "$list.sorted"
+    rm -f "$list" "$list.sorted"
+  done
+  # Sweep old or failed attempts too, including helpers orphaned before this
+  # policy existed. Leave operator files and links outside the managed set.
+  for helper in "$RELEASE_ROOT"/host-scripts/*.sh; do
+    [ -f "$helper" ] && [ ! -L "$helper" ] || continue
+    revision="${helper##*/}"
+    revision="${revision%.sh}"
+    printf '%s' "$revision" | grep -Eq '^[0-9a-f]{40}$' || continue
+    [ "$revision" != "$SOURCE_SHA" ] && [ "$revision" != "$previous" ] || continue
+    [ ! -d "$RELEASE_ROOT/rollback-$revision" ] || continue
+    rm -f -- "$helper"
   done
 }
 
 finalize() {
-  [ "$(tr -d '\r\n' < "$LIVE_DIR/kubus-web-revision.txt")" = "$SOURCE_SHA" ] \
-    || die "requested release is not current; refusing finalization"
+  if [ -f "$INCOMING_DIR/verified" ]; then
+    verify_prepared_release "$RELEASE_DIR"
+    check_unchanged "$INCOMING_DIR/verified"
+    verify_live_copy
+    warn_on_failure "kept rollback is unusable" check_rollback
+    return
+  fi
+  owns_pending && lease_active || die "no matching unexpired deployment"
+  touch -c "$pending"
+  check_pair "$rollback_dir" "$LIVE_DIR"
   verify_prepared_release "$RELEASE_DIR"
-  verify_prepared_release "$LIVE_DIR"
-  prune_releases
+  verify_live_copy
+  verify_previous "$rollback_dir"
+  lease_active || die "deployment expired during verification"
+  rm -f "$pending"
+  warn_on_failure "history pruning incomplete" prune_releases
+}
+
+# These receipts describe the original objects before their same-filesystem
+# renames. A retry that reused an immutable release has no receipt for it.
+created_here() {
+  [ -f "$INCOMING_DIR/$1.id" ] && [ -e "$2" ] && [ ! -L "$2" ] &&
+    [ "$(stat -c '%d:%i' "$2")" = "$(cat "$INCOMING_DIR/$1.id")" ]
+}
+
+discard_upload() {
+  [ "$attempt" != manual ] || die "cleanup requires a run attempt"
+  [ -d "$INCOMING_DIR" ] || return 0
+  discard_shared
+  rm -rf "$INCOMING_DIR"
+}
+
+discard_shared() {
+  if [ -e "$pending" ]; then
+    read -r revision owner < "$pending"
+    [ "$revision" != "$SOURCE_SHA" ] || return 0
+  fi
+  if [ -f "$LIVE_DIR/kubus-web-revision.txt" ]; then
+    live="$(cat "$LIVE_DIR/kubus-web-revision.txt")"
+    printf '%s' "$live" | grep -Eq '^[0-9a-f]{40}$' || die "invalid live revision"
+    [ "$live" != "$SOURCE_SHA" ] || return 0
+    previous="$RELEASE_ROOT/rollback-$live/kubus-web-revision.txt"
+    if [ -f "$previous" ]; then
+      prior="$(cat "$previous")"
+      printf '%s' "$prior" | grep -Eq '^[0-9a-f]{40}$' || die "invalid previous revision"
+      [ "$prior" != "$SOURCE_SHA" ] || return 0
+    elif [ -f "$RELEASE_ROOT/rollback-$live/SHA256SUMS" ]; then
+      die "missing previous revision"
+    fi
+  elif [ -f "$LIVE_DIR/SHA256SUMS" ]; then
+    die "missing live revision"
+  fi
+
+  # Keep rollback evidence and any shared objects a same-SHA retry may use.
+  for other in "$RELEASE_ROOT/incoming-$SOURCE_SHA-"*; do
+    if [ "$other" != "$INCOMING_DIR" ] && [ -d "$other" ]; then return 0; fi
+  done
+  if [ ! -e "$INCOMING_DIR/switch-started" ] && [ ! -e "$rollback_dir" ]; then
+    for parent in releases host-policy host-scripts; do
+      [ ! -L "$RELEASE_ROOT/$parent" ] || die "unsafe cleanup directory"
+    done
+    helper="$RELEASE_ROOT/host-scripts/$SOURCE_SHA.sh"
+    policy="$RELEASE_ROOT/host-policy/$SOURCE_SHA"
+    if created_here helper "$helper"; then rm -f "$helper"; fi
+    if created_here release "$RELEASE_DIR"; then
+      mv "$RELEASE_DIR" "$INCOMING_DIR/payload"
+      if created_here policy "$policy"; then rm -f "$policy"; fi
+    fi
+  fi
 }
 
 mode="${1:-}"
@@ -434,12 +725,60 @@ mode="${1:-}"
 : "${INCOMING_DIR:?INCOMING_DIR is required}"
 : "${RELEASE_DIR:?RELEASE_DIR is required}"
 : "${RETAIN_RELEASE_COUNT:=5}"
-validate_contract
+attempt="${2:-manual}"
+if [ -n "${CLEANUP_ATTEMPT:-}" ]; then
+  mode=discard
+  attempt="$CLEANUP_ATTEMPT"
+fi
+case "$attempt" in manual) ;; *) printf '%s' "$attempt" | grep -Eq '^[0-9]+-[0-9]+$' || die "invalid deployment attempt" ;; esac
+pending="$RELEASE_ROOT/promotion.pending"
+journal="$RELEASE_ROOT/promotion-$SOURCE_SHA"
+inventory_file="$journal.files"
+rollback_dir="$RELEASE_ROOT/rollback-$SOURCE_SHA"
+next_dir="$LIVE_DIR.next-$SOURCE_SHA"
 
+validate_contract
+# Serialize against a delayed SSH process or watchdog, including after SIGKILL.
+lock_promotion() {
+  if [ "${KUBUS_DEPLOY_TEST_MODE:-}" = 1 ] && ! command -v flock >/dev/null; then return; fi
+  case "$mode" in
+    recover|watch) exec 9<"$RELEASE_ROOT/promotion.lock" ;;
+    *) exec 9>>"$RELEASE_ROOT/promotion.lock" ;;
+  esac
+  flock -w 120 9
+}
+
+lease=1200
+if [ "${KUBUS_DEPLOY_TEST_MODE:-}" = 1 ]; then lease="${KUBUS_TEST_LEASE:-1200}"; fi
+if [ "$mode" = watch ]; then
+  # Only the matching runner touches the pending file. Check its host time
+  # under the same lock as renewal and keep that lock through recovery.
+  while :; do
+    sleep 5
+    lock_promotion || { exec 9>&-; continue; }
+    owns_pending || exit 0
+    if ! lease_active; then
+      recover
+      exit 0
+    fi
+    exec 9>&-
+  done
+fi
+lock_promotion
 case "$mode" in
+  discard) discard_upload ;;
   prepare) prepare ;;
+  stage) stage ;;
   promote) promote ;;
-  rollback) rollback ;;
+  heartbeat)
+    if [ -f "$INCOMING_DIR/verified" ]; then check_unchanged "$INCOMING_DIR/verified"; exit; fi
+    owns_pending && lease_active || {
+      echo "atomic web release: no matching pending deployment" >&2
+      exit 42
+    }
+    touch -c "$pending" ;;
+  rollback) if [ "$attempt" = manual ]; then manual_rollback; else recover; fi ;;
+  recover) recover ;;
   finalize) finalize ;;
-  *) die "usage: atomic_web_release.sh <prepare|promote|rollback|finalize>" ;;
+  *) die "usage: atomic_web_release.sh <prepare|stage|promote|heartbeat|recover|rollback|finalize> [run-attempt]" ;;
 esac

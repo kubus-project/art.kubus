@@ -17,6 +17,8 @@ import '../../community/community_post_text_limits.dart';
 import '../../community/community_upload_feedback.dart';
 import '../../widgets/community/community_composer_character_counter.dart';
 import '../../widgets/community/community_composer_media_tray.dart';
+import '../../widgets/community/community_composer_controls.dart';
+import '../../widgets/community/community_composer_layout.dart';
 import '../../models/community_group.dart';
 import '../../models/community_subject.dart';
 import '../../providers/app_refresh_provider.dart';
@@ -32,8 +34,6 @@ import '../../services/backend_api_service.dart';
 import '../../services/community_post_save_controller.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/profile_package_mutation_tracker.dart';
-import '../../utils/app_animations.dart';
-import '../../utils/app_color_utils.dart';
 import '../../utils/community_screen_utils.dart';
 import '../../utils/community_subject_navigation.dart';
 import '../../utils/media_url_resolver.dart';
@@ -45,6 +45,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/keyboard_inset_padding.dart';
 import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/community/community_post_card.dart';
 import '../../widgets/community/community_post_options_sheet.dart';
 import '../../widgets/community/community_subject_picker.dart';
@@ -56,6 +57,9 @@ import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/common/kubus_problem_line.dart';
+import '../../widgets/common/kubus_send_hold.dart';
+import '../../widgets/creator/flat/unsaved_guard.dart';
 import '../../widgets/common/kubus_title_ramp.dart' show KubusSlant;
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/states/kubus_product_states.dart';
@@ -96,6 +100,8 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   bool _membershipInFlight = false;
   final TextEditingController _composerController = TextEditingController();
   bool _posting = false;
+  bool _membershipRequiredToPost = false;
+  String? _composerFailureMessage;
   late final CommunityComposerMediaController _composerMedia;
   final Set<String> _deleteDialogOpenPostIds = <String>{};
   final Set<String> _deleteInFlightPostIds = <String>{};
@@ -116,6 +122,8 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       _composerMedia.clear(accountChanged: true);
       _membershipInFlight = false;
       _posting = false;
+      _membershipRequiredToPost = false;
+      _composerFailureMessage = null;
     });
   }
 
@@ -153,34 +161,56 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
           final groupTitle = summary.name.trim().isEmpty
               ? AppLocalizations.of(context)!.commonGroup
               : summary.name.trim();
-          return KubusPage(
-            title: groupTitle,
-            place: KubusPlace.community,
-            slant: KubusSlant.rising,
-            actions: HomeSquare(
-              KubusGlyph.more,
-              AppLocalizations.of(context)!.commonMore,
-              _showGroupActions,
-            ),
-            onBack: () => Navigator.of(context).maybePop(),
-            embedded: _embedded,
-            shellMenu: _embedded,
-            island: _hasPhoneIslandProvider(),
-            holdSide: true,
-            contentReach: CommunityPostCard.flatActionReach,
-            side: _buildGroupSide(summary, hub, isMember),
-            slivers: _buildGroupSlivers(
-              summary,
-              posts,
-              loading,
-              error,
-              hub,
-              isMember,
-            ),
-            onRefresh: () => hub.loadGroupPosts(
-              summary.id,
-              refresh: true,
-              loadMore: false,
+          // Words and pictures typed here live only on this page, so leaving
+          // asks first, and the page stays while they are being sent.
+          return KubusSendHold(
+            busy: _posting,
+            builder: (context, held) => ListenableBuilder(
+              listenable: Listenable.merge(
+                  <Listenable>[_composerController, _composerMedia]),
+              builder: (context, child) => CreatorUnsavedGuard(
+                dirty: isMember &&
+                    (_composerController.text.trim().isNotEmpty ||
+                        _composerMedia.isNotEmpty ||
+                        hub.draft.subjects.isNotEmpty ||
+                        hub.draft.location != null ||
+                        hub.draft.locationLabel != null ||
+                        hub.draft.tags.isNotEmpty ||
+                        hub.draft.mentions.isNotEmpty),
+                busy: held,
+                child: child!,
+              ),
+              child: KubusPage(
+                title: groupTitle,
+                place: KubusPlace.community,
+                slant: KubusSlant.rising,
+                actions: HomeSquare(
+                  KubusGlyph.more,
+                  AppLocalizations.of(context)!.commonMore,
+                  _showGroupActions,
+                ),
+                onBack: () => Navigator.of(context).maybePop(),
+                backHeld: held,
+                embedded: _embedded,
+                shellMenu: _embedded,
+                island: _hasPhoneIslandProvider(),
+                holdSide: true,
+                contentReach: CommunityPostCard.flatActionReach,
+                side: _buildGroupSide(summary, hub, isMember),
+                slivers: _buildGroupSlivers(
+                  summary,
+                  posts,
+                  loading,
+                  error,
+                  hub,
+                  isMember,
+                ),
+                onRefresh: () => hub.loadGroupPosts(
+                  summary.id,
+                  refresh: true,
+                  loadMore: false,
+                ),
+              ),
             ),
           );
         },
@@ -454,7 +484,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
               style: KubusFamilyType.of(context).heading),
           const SizedBox(height: KubusSpace.s8),
         ],
-        Text(
+        KubusFamilyBrandText(
           summary.description?.trim().isNotEmpty == true
               ? summary.description!.trim()
               : l10n.communityGroupNoDescription,
@@ -529,6 +559,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     final isSignedIn = profileProvider.isSignedIn;
     final isMember = summary.isMember || _isGroupOwner(summary);
     final draft = hub.draft;
+    final wide = MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom;
 
     if (!isSignedIn) {
       return HomeMessage(
@@ -559,72 +590,125 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       );
     }
 
-    final colors = KubusFamilyColors.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: KubusSpace.s13),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: _composerController,
-            minLines: 2,
-            maxLines: 5,
-            decoration: InputDecoration(
-              hintText: l10n.communityComposerTextHint,
-              filled: false,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.zero,
-                borderSide: BorderSide(color: colors.ink),
+      child: CommunityComposerFormBody(
+        target: Row(
+          children: [
+            const KubusIcon(KubusGlyph.community, size: 24),
+            const SizedBox(width: KubusSpace.s13),
+            // Neither the words nor the name is cut on a narrow phone.
+            Expanded(
+              child: Wrap(
+                spacing: KubusSpace.s8,
+                children: [
+                  Text(l10n.communityComposerTargetGroupLabel,
+                      style: KubusFamilyType.of(context).body),
+                  Text(summary.name, style: KubusFamilyType.of(context).body),
+                ],
               ),
-            ),
-          ),
-          CommunityComposerCharacterCounter(controller: _composerController),
-          if (_composerMedia.isNotEmpty ||
-              _composerMedia.publishError != null) ...[
-            const SizedBox(height: KubusSpacing.md),
-            CommunityComposerMediaTray(
-              controller: _composerMedia,
-              onAddPhotos: _pickComposerPhotos,
-              onAddVideo: _pickComposerVideo,
-              showAddActions: false,
-              thumbnailSize: 80,
             ),
           ],
-          const SizedBox(height: KubusSpacing.md),
-          _buildComposerSubjectSelector(draft, hub),
-          const SizedBox(height: KubusSpacing.md),
-          Row(
-            children: [
-              IconButton(
-                tooltip: l10n.commonImage,
-                onPressed: _posting ? null : _pickComposerPhotos,
-                icon: const KubusIcon(KubusGlyph.camera),
-              ),
-              IconButton(
-                tooltip: l10n.communityComposerMediaAddVideo,
-                onPressed: _posting ? null : _pickComposerVideo,
-                icon: const KubusIcon(KubusGlyph.video),
-              ),
-              const Spacer(),
-              TextButton(
-                style: TextButton.styleFrom(
-                    backgroundColor: colors.ink,
-                    foregroundColor: colors.ground,
-                    textStyle: KubusFamilyType.of(context).control,
-                    shape: const RoundedRectangleBorder()),
-                onPressed:
-                    _posting ? null : () => _submitGroupPost(summary, hub),
-                child: _posting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: InlineLoading(tileSize: 4),
-                      )
-                    : Text(l10n.commonPost),
-              ),
-            ],
+        ),
+        category: CommunityComposerCategorySelector(
+          options: buildCommunityComposerCategoryOptions(
+            l10n: l10n,
+            variant: wide
+                ? CommunityComposerCategoryLabelVariant.desktop
+                : CommunityComposerCategoryLabelVariant.mobile,
           ),
-        ],
+          selectedValue: draft.category,
+          variant: wide
+              ? CommunityComposerCategorySelectorVariant.desktop
+              : CommunityComposerCategorySelectorVariant.mobile,
+          onSelected: hub.setDraftCategory,
+        ),
+        textField: CommunityComposerTextField(
+          label: l10n.communityComposerTextLabel,
+          hint: l10n.communityComposerTextHint,
+          controller: _composerController,
+          enabled: !_posting,
+          onChanged: (_) => setState(() {}),
+          maxLines: 5,
+          counter: CommunityComposerCharacterCounter(
+            controller: _composerController,
+          ),
+        ),
+        attachments: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CommunityComposerAddActions(
+              children: [
+                CommunityComposerMediaAddAction(
+                  controller: _composerMedia,
+                  glyph: KubusGlyph.camera,
+                  label: l10n.communityComposerMediaAddPhotos,
+                  onPressed: _posting ? null : _pickComposerPhotos,
+                ),
+                CommunityComposerMediaAddAction(
+                  controller: _composerMedia,
+                  glyph: KubusGlyph.video,
+                  label: l10n.communityComposerMediaAddVideo,
+                  onPressed: _posting ? null : _pickComposerVideo,
+                ),
+                CommunityComposerAddAction(
+                  glyph: KubusGlyph.link,
+                  label: l10n.communitySubjectSelectPrompt,
+                  onPressed: _posting
+                      ? null
+                      : () => _selectComposerSubject(draft, hub),
+                ),
+                CommunityComposerAddAction(
+                  glyph: KubusGlyph.locate,
+                  label: l10n.desktopCommunityComposerAddLocationTooltip,
+                  onPressed: _posting ? null : () => _pickComposerLocation(hub),
+                ),
+              ],
+            ),
+            _buildComposerSubjectSelector(draft, hub),
+            CommunityComposerLocationControl(
+              locationName: draft.locationLabel ?? draft.location?.name,
+              removeLabel: l10n.commonRemove,
+              onRemove: _posting ? null : () => hub.setDraftLocation(null),
+            ),
+          ],
+        ),
+        media: CommunityComposerMediaTray(
+          controller: _composerMedia,
+          showFailure: false,
+        ),
+        metadata: _buildComposerMetadata(draft, hub),
+        failure: _membershipRequiredToPost
+            ? HomeMessage(
+                summary.isPublic
+                    ? l10n.groupFeedJoinToPostLabel
+                    : l10n.communityCreateGroupPrivateHint,
+                action: summary.isPublic
+                    ? HomeLink(
+                        l10n.commonJoin,
+                        () => _handleMembershipTap(
+                          hub,
+                          summary.copyWith(isMember: false, isOwner: false),
+                        ),
+                      )
+                    : null,
+              )
+            : _composerFailureMessage == null
+                ? null
+                : KubusProblemLine(
+                    _composerFailureMessage!,
+                    retryLabel: l10n.commonRetry,
+                    onRetry:
+                        _posting ? null : () => _submitGroupPost(summary, hub),
+                  ),
+        action: CommunityComposerSubmitAction(
+          label: l10n.communityComposerSubmitPostButton,
+          isLoading: _posting,
+          width: MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom
+              ? 208
+              : null,
+          onPressed: _posting ? null : () => _submitGroupPost(summary, hub),
+        ),
       ),
     );
   }
@@ -704,7 +788,11 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     }
 
     final session = hub.session;
-    setState(() => _posting = true);
+    setState(() {
+      _posting = true;
+      _membershipRequiredToPost = false;
+      _composerFailureMessage = null;
+    });
     try {
       final api = BackendApiService();
       final draft = hub.draft;
@@ -715,28 +803,38 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
           metadata: {'scope': 'group_post', 'groupId': summary.id},
           isCurrentSession: isCurrentSession,
         ),
-        submit: (mediaUrls) => hub.session != session
-            ? Future<Object?>.value()
-            : hub.submitGroupPost(
-                summary.id,
-                idempotencyKey: _composerMedia.submissionKey,
-                content: typedContent.isNotEmpty
-                    ? typedContent
-                    : communityComposerMediaFallbackCaption(
-                        l10n,
-                        hasImages: _composerMedia.hasImages,
-                        hasVideos: _composerMedia.hasVideos,
-                      ),
-                mediaUrls: mediaUrls.isEmpty ? null : mediaUrls,
-                postType: communityComposerPostType(
-                  hasImage: _composerMedia.hasImages,
-                  hasVideo: _composerMedia.hasVideos,
-                ),
-                artworkId: draft.artwork?.id,
-                subjectType: draft.subjectType,
-                subjectId: draft.subjectId,
-                subjects: draft.subjects,
-              ),
+        submit: (mediaUrls) async {
+          if (hub.session != session) return null;
+          final created = await hub.submitGroupPost(
+            summary.id,
+            idempotencyKey: _composerMedia.submissionKey,
+            content: typedContent.isNotEmpty
+                ? typedContent
+                : communityComposerMediaFallbackCaption(
+                    l10n,
+                    hasImages: _composerMedia.hasImages,
+                    hasVideos: _composerMedia.hasVideos,
+                  ),
+            mediaUrls: mediaUrls.isEmpty ? null : mediaUrls,
+            postType: communityComposerPostType(
+              hasImage: _composerMedia.hasImages,
+              hasVideo: _composerMedia.hasVideos,
+            ),
+            artworkId: draft.artwork?.id,
+            subjectType: draft.subjectType,
+            subjectId: draft.subjectId,
+            subjects: draft.subjects,
+            category: draft.category,
+            tags: draft.tags,
+            mentions: draft.mentions,
+            location: draft.location,
+            locationLabel: draft.locationLabel,
+          );
+          if (created == null) {
+            throw StateError('Group post creation failed');
+          }
+          return created;
+        },
       );
 
       if (!mounted || session != hub.session) return;
@@ -747,6 +845,13 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       });
       hub.setDraftSubject();
       hub.setDraftArtwork(null);
+      hub.setDraftLocation(null);
+      for (final tag in draft.tags) {
+        hub.removeTag(tag);
+      }
+      for (final mention in draft.mentions) {
+        hub.removeMention(mention);
+      }
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(l10n.communityComposerPostCreatedToast),
@@ -755,22 +860,21 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       );
     } catch (e) {
       if (!mounted || session != hub.session) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(communityGroupPostMembershipRequired(e)
-              ? (summary.isPublic
-                  ? l10n.groupFeedJoinToPostLabel
-                  : l10n.communityCreateGroupPrivateHint)
-              : communityComposerFailureMessage(
-                  l10n,
-                  e,
-                  unuploadedMediaCount: _composerMedia.hasFailedUploads
-                      ? _composerMedia.unuploadedCount
-                      : null,
-                )),
-          duration: const Duration(seconds: 3),
-        ),
-      );
+      final membershipRequired = communityGroupPostMembershipRequired(e);
+      setState(() {
+        _membershipRequiredToPost = membershipRequired;
+        _composerFailureMessage = membershipRequired
+            ? (summary.isPublic
+                ? l10n.groupFeedJoinToPostLabel
+                : l10n.communityCreateGroupPrivateHint)
+            : communityComposerFailureMessage(
+                l10n,
+                e,
+                unuploadedMediaCount: _composerMedia.hasFailedUploads
+                    ? _composerMedia.unuploadedCount
+                    : null,
+              );
+      });
     } finally {
       if (mounted) {
         setState(() => _posting = false);
@@ -785,6 +889,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       return;
     }
     final session = hub.session;
+    final joining = !group.isMember;
     setState(() => _membershipInFlight = true);
     try {
       if (group.isMember) {
@@ -795,6 +900,10 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       if (!mounted || hub.session != session) return;
       setState(() {
         _group = _resolveGroup(hub);
+        if (joining) {
+          _membershipRequiredToPost = false;
+          _composerFailureMessage = null;
+        }
       });
     } catch (e) {
       if (kDebugMode) {
@@ -832,10 +941,8 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
 
   Widget _buildComposerSubjectSelector(
       CommunityPostDraft draft, CommunityHubProvider hub) {
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final subjectProvider = context.read<CommunitySubjectProvider>();
-    final animationTheme = context.animationTheme;
 
     CommunitySubjectPreview? preview;
     final type = (draft.subjectType ?? '').trim();
@@ -854,148 +961,143 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     }
 
     final previewValue = preview;
-    final bool hasSubject = previewValue != null;
-    final subjectCount = draft.subjects.length;
-    final String label;
-    final String title;
-    final IconData subjectIcon;
-    final String? imageUrl;
-    if (previewValue == null) {
-      label = l10n.communitySubjectSelectPrompt;
-      title = l10n.communitySubjectSelectTitle;
-      subjectIcon = Icons.link;
-      imageUrl = null;
-    } else {
-      final linkedLabel = l10n.communitySubjectLinkedLabel(
-        _subjectTypeLabel(l10n, previewValue.ref.normalizedType),
-      );
-      label =
-          subjectCount > 1 ? '$linkedLabel +${subjectCount - 1}' : linkedLabel;
-      title = previewValue.title;
-      subjectIcon = _subjectTypeIcon(previewValue.ref.normalizedType);
-      imageUrl = previewValue.imageUrl;
-    }
+    final resolvedImage = previewValue == null
+        ? null
+        : MediaUrlResolver.resolveDisplayUrl(previewValue.imageUrl);
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(18),
-      onTap: () async {
-        final selection = await CommunitySubjectPicker.pick(context,
-            initialType: draft.subjectType);
-        if (selection == null) return;
-        if (selection.cleared) {
-          hub.setDraftSubject();
-          hub.setDraftArtwork(null);
-          return;
-        }
-        final selected = selection.preview;
-        if (selected == null) return;
-        subjectProvider.upsertPreview(selected);
-        hub.setDraftSubject(
-            type: selected.ref.normalizedType, id: selected.ref.id);
-        if (selected.ref.normalizedType == 'artwork') {
-          hub.setDraftArtwork(
-            CommunityArtworkReference(
-              id: selected.ref.id,
-              title: selected.title,
-              imageUrl: selected.imageUrl,
-            ),
-          );
-        } else {
-          hub.setDraftArtwork(null);
-        }
-      },
-      child: AnimatedContainer(
-        duration: animationTheme.short,
-        curve: animationTheme.defaultCurve,
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        decoration: BoxDecoration(
-          border: Border.all(
-            color: hasSubject ? scheme.primary : scheme.outline,
-          ),
-        ),
-        child: Row(
-          children: [
-            if (previewValue != null && imageUrl != null && imageUrl.isNotEmpty)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-                child: Image.network(
-                  imageUrl,
-                  width: 44,
-                  height: 44,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Icon(
-                    subjectIcon,
-                    color: scheme.onSurface,
-                  ),
+    return CommunityComposerSubjectControl(
+      linkLabel: l10n.communitySubjectSelectPrompt,
+      removeLabel: l10n.commonRemove,
+      title: previewValue?.title,
+      kind: previewValue == null
+          ? null
+          : communitySubjectTypeLabel(l10n, previewValue.ref.normalizedType),
+      more: draft.subjects.length - 1,
+      picture: resolvedImage == null
+          ? null
+          : Image.network(
+              resolvedImage,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => ColoredBox(
+                color: KubusFamilyColors.of(context).offset,
+                child: const Center(
+                  child: KubusIcon(KubusGlyph.nopicture, size: 24),
                 ),
-              )
-            else
-              Icon(
-                subjectIcon,
-                color: scheme.onSurface,
-              ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: KubusTypography.inter(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    label,
-                    style: KubusTypography.inter(
-                      fontSize: 12,
-                      color: scheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ],
               ),
             ),
-            Icon(
-              Icons.chevron_right,
-              color: scheme.onSurface.withValues(alpha: 0.5),
-            ),
-          ],
-        ),
-      ),
+      showLink: false,
+      onLink: () => _selectComposerSubject(draft, hub),
+      onRemove: () {
+        hub.setDraftSubject();
+        hub.setDraftArtwork(null);
+      },
     );
   }
 
-  String _subjectTypeLabel(AppLocalizations l10n, String type) {
-    switch (type.toLowerCase()) {
-      case 'artwork':
-        return l10n.commonArtwork;
-      case 'exhibition':
-        return l10n.commonExhibition;
-      case 'collection':
-        return l10n.commonCollection;
-      case 'institution':
-        return l10n.commonInstitution;
-      default:
-        return l10n.commonDetails;
+  Future<void> _selectComposerSubject(
+    CommunityPostDraft draft,
+    CommunityHubProvider hub,
+  ) async {
+    final fence = CommunitySessionFence(hub);
+    final selection = await CommunitySubjectPicker.pick(
+      context,
+      initialType: draft.subjectType,
+    );
+    if (!mounted || selection == null || !fence.isCurrent) return;
+    if (selection.cleared) {
+      hub.setDraftSubject();
+      hub.setDraftArtwork(null);
+      return;
+    }
+    final selected = selection.preview;
+    if (selected == null) return;
+    context.read<CommunitySubjectProvider>().upsertPreview(selected);
+    hub.setDraftSubject(
+      type: selected.ref.normalizedType,
+      id: selected.ref.id,
+    );
+    if (selected.ref.normalizedType == 'artwork') {
+      hub.setDraftArtwork(
+        CommunityArtworkReference(
+          id: selected.ref.id,
+          title: selected.title,
+          imageUrl: selected.imageUrl,
+        ),
+      );
+    } else {
+      hub.setDraftArtwork(null);
     }
   }
 
-  IconData _subjectTypeIcon(String type) {
-    switch (type.toLowerCase()) {
-      case 'artwork':
-        return Icons.view_in_ar;
-      case 'exhibition':
-        return AppColorUtils.exhibitionIcon;
-      case 'collection':
-        return Icons.collections_bookmark_outlined;
-      case 'institution':
-        return Icons.apartment_outlined;
-      default:
-        return Icons.info_outline;
+  Future<void> _pickComposerLocation(CommunityHubProvider hub) async {
+    final fence = CommunitySessionFence(hub);
+    final controller = TextEditingController(
+      text: hub.draft.locationLabel ?? hub.draft.location?.name ?? '',
+    );
+    final result = await showKubusDialog<String>(
+      context: context,
+      builder: (context) {
+        final l10n = AppLocalizations.of(context)!;
+        return KubusAlertDialog(
+          title: Text(l10n.desktopCommunityTagLocationDialogTitle),
+          content: TextField(
+            controller: controller,
+            decoration: InputDecoration(
+              hintText: l10n.desktopCommunityLocationSearchHint,
+            ),
+            autofocus: true,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(l10n.commonCancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, controller.text.trim()),
+              child: Text(l10n.commonSave),
+            ),
+          ],
+        );
+      },
+    );
+    controller.dispose();
+    if (!mounted || !fence.isCurrent || result == null || result.isEmpty) {
+      return;
     }
+    hub.setDraftLocation(null, label: result);
   }
+
+  Widget _buildComposerMetadata(
+    CommunityPostDraft draft,
+    CommunityHubProvider hub,
+  ) {
+    final tokens = <Widget>[
+      for (final tag in draft.tags)
+        _buildComposerToken('#$tag', () => hub.removeTag(tag)),
+      for (final mention in draft.mentions)
+        _buildComposerToken('@$mention', () => hub.removeMention(mention)),
+    ];
+    if (tokens.isEmpty) return const SizedBox.shrink();
+    return Wrap(
+      spacing: KubusSpace.s13,
+      runSpacing: KubusSpace.s8,
+      children: tokens,
+    );
+  }
+
+  Widget _buildComposerToken(String text, VoidCallback onRemove) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(text, style: KubusFamilyType.of(context).body),
+          IconButton(
+            tooltip: AppLocalizations.of(context)!.commonRemove,
+            onPressed: _posting ? null : onRemove,
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            padding: EdgeInsets.zero,
+            icon: const KubusIcon(KubusGlyph.close, size: 18),
+          ),
+        ],
+      );
 
   Widget _buildGroupPostCard(CommunityPost post, {bool phone = false}) {
     final themeProvider = Provider.of<ThemeProvider>(context, listen: false);

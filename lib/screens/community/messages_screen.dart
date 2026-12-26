@@ -46,6 +46,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 
 Future<bool> uploadCreatedConversationAvatarWithRetry({
   required ChatProvider chatProvider,
@@ -1594,14 +1595,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
           ),
         );
       } else {
-        titleWidget = Text(
+        titleWidget = KubusFamilyBrandText(
           titleText.isNotEmpty
               ? titleText
               : l10n.messagesFallbackConversationTitle,
         );
       }
     } else {
-      titleWidget = Text(titleText);
+      titleWidget = KubusFamilyBrandText(titleText);
     }
     return InboxRow(
       id: c.id,

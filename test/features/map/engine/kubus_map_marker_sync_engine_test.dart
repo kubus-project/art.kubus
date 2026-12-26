@@ -6,12 +6,14 @@ import 'package:art_kubus/features/map/controller/kubus_map_controller.dart';
 import 'package:art_kubus/features/map/engine/kubus_map_marker_sync_engine.dart';
 import 'package:art_kubus/features/map/engine/kubus_marker_cover_loader.dart';
 import 'package:art_kubus/features/map/map_layers_manager.dart';
+import 'package:art_kubus/features/map/shared/gang_presence.dart';
 import 'package:art_kubus/features/map/nearby/public_programme_flags.dart';
 import 'package:art_kubus/features/map/shared/map_marker_lod.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/map_marker_overview.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/services/settings_service.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/map_marker_icon_ids.dart';
 import 'package:art_kubus/widgets/map/marker_model.dart';
@@ -139,6 +141,19 @@ class _FakeMapController implements ml.MapLibreMapController {
 class _FakeLayersManager implements MapLayersManager {
   final List<Map<String, dynamic>> markerCollections = <Map<String, dynamic>>[];
 
+  final List<Map<String, dynamic>> gangCollections = <Map<String, dynamic>>[];
+
+  @override
+  Future<bool> syncGangPresence({
+    required int styleEpoch,
+    required Map<String, dynamic> featureCollection,
+    required Map<String, Uint8List> images,
+    required ml.SymbolLayerProperties properties,
+  }) async {
+    gangCollections.add(featureCollection);
+    return true;
+  }
+
   @override
   Future<bool> upsertMarkerData(Map<String, dynamic> collection) async {
     markerCollections.add(collection);
@@ -179,6 +194,8 @@ class _FakeMapState implements KubusMapController {
   KubusMapTapConfig get tapConfig => const KubusMapTapConfig();
   @override
   MapLayersManager? get layersManager => manager;
+  @override
+  double Function()? get viewPixelRatio => null;
   @override
   int get styleEpoch => epoch;
   @override
@@ -229,6 +246,8 @@ class _FakeHost implements KubusMapMarkerSyncHost {
   bool mounted = true;
   double zoom = 13;
 
+  @override
+  MapLayersManager? get layersManager => mapState.manager;
   @override
   ml.MapLibreMapController? get mapController => _mapController;
   @override
@@ -399,6 +418,57 @@ Widget _testApp(ThemeProvider theme, ValueChanged<BuildContext> onBuild) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+      'the gang is reported only on the venue it is drawn on, and not at all '
+      'when switched off', (tester) async {
+    addTearDown(() => SettingsService.showAnimals.value = true);
+    final today = DateTime.now();
+    // A venue whose share of today is Billy alone.
+    final venueId = <String>[for (var i = 0; i < 400; i++) 'venue-$i']
+        .firstWhere((id) => gangShareSlotForVenue(id, today) < 7);
+    final manager = _FakeLayersManager();
+    final state = _FakeMapState(
+      registeredMapImages: <String>{},
+      manager: manager,
+    );
+    state.rendered
+      ..clear()
+      ..addAll(_rendered(
+        id: 'venue-marker',
+        type: ArtMarkerType.institution,
+        metadata: <String, dynamic>{
+          'subjectId': venueId,
+          'subjectType': 'institution',
+          'subjectCategory': 'museum',
+        },
+      ));
+    final host = _FakeHost(
+      mapController: _FakeMapController(),
+      mapState: state,
+    )..zoom = 18;
+    final theme = ThemeProvider();
+    addTearDown(theme.dispose);
+    await tester.pumpWidget(_testApp(theme, (value) => host.context = value));
+    // Built inside runAsync: the engine's completers belong to the real zone,
+    // where the image decoding of the animal runs.
+    late final _BlockingFeatureEngine engine;
+    await tester.runAsync(() async {
+      engine = _BlockingFeatureEngine(host)..releaseFeature.complete();
+      await engine.syncMarkers(themeProvider: theme);
+    });
+    addTearDown(engine.dispose);
+    final shown = engine.gangPresence.value;
+    expect(shown?.markerId, 'venue-marker');
+    expect(shown?.venueId, venueId);
+    expect(shown?.animals, const <GangAnimal>[GangAnimal.billy]);
+    expect(manager.gangCollections.last['features'], hasLength(1));
+
+    SettingsService.showAnimals.value = false;
+    await tester.runAsync(() => engine.syncMarkers(themeProvider: theme));
+    expect(engine.gangPresence.value, isNull);
+    expect(manager.gangCollections.last['features'], isEmpty);
+  });
 
   testWidgets(
       'street image slots wait for measured viewport and include selection',

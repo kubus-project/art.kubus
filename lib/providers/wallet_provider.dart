@@ -324,6 +324,11 @@ class WalletProvider extends ChangeNotifier {
   Completer<void>? _initializeCompleter;
   Future<ManagedWalletReconnectOutcome>? _managedReconnectInFlight;
   EncryptedWalletBackupDefinition? _encryptedWalletBackupDefinition;
+  List<WalletBackupPasskeyDefinition> _walletRecoveryPasskeys = const [];
+  String? _walletRecoveryPasskeyWallet;
+  Object? _walletRecoveryPasskeyError;
+  bool _walletRecoveryPasskeyLoading = false;
+  int _walletRecoveryPasskeyRequestEpoch = 0;
   bool _encryptedWalletBackupLoading = false;
   bool _walletBackupRecoveryInProgress = false;
   String? _encryptedWalletBackupError;
@@ -1331,6 +1336,21 @@ class WalletProvider extends ChangeNotifier {
   List<WalletBackupPasskeyDefinition> get encryptedWalletBackupPasskeys =>
       _encryptedWalletBackupDefinition?.passkeys ??
       const <WalletBackupPasskeyDefinition>[];
+  List<WalletBackupPasskeyDefinition> get walletRecoveryPasskeys {
+    final currentWallet = (_currentWalletAddress ?? '').trim();
+    if (currentWallet.isEmpty ||
+        !WalletUtils.equals(_walletRecoveryPasskeyWallet, currentWallet)) {
+      return const <WalletBackupPasskeyDefinition>[];
+    }
+    return _walletRecoveryPasskeys;
+  }
+
+  bool get hasWalletRecoveryPasskeyLoadError =>
+      _walletRecoveryPasskeyError != null &&
+      (_currentWalletAddress ?? '').trim().isNotEmpty &&
+      WalletUtils.equals(_walletRecoveryPasskeyWallet, _currentWalletAddress);
+
+  bool get isWalletRecoveryPasskeyListLoading => _walletRecoveryPasskeyLoading;
   bool get hasEncryptedWalletBackupPasskey =>
       encryptedWalletBackupPasskeys.isNotEmpty;
 
@@ -1427,6 +1447,15 @@ class WalletProvider extends ChangeNotifier {
     _walletBackupRecoveryInProgress = false;
     _encryptedWalletBackupError = null;
     _encryptedWalletBackupStatusKnown = false;
+    _clearWalletRecoveryPasskeyState();
+  }
+
+  void _clearWalletRecoveryPasskeyState() {
+    _walletRecoveryPasskeyRequestEpoch += 1;
+    _walletRecoveryPasskeys = const <WalletBackupPasskeyDefinition>[];
+    _walletRecoveryPasskeyWallet = null;
+    _walletRecoveryPasskeyError = null;
+    _walletRecoveryPasskeyLoading = false;
   }
 
   Future<_WalletImportRollbackSnapshot> _captureWalletImportSnapshot(
@@ -2553,6 +2582,76 @@ class WalletProvider extends ChangeNotifier {
     return WalletPasskeyRecoveryStatus.fromJson(status);
   }
 
+  Future<List<WalletBackupPasskeyDefinition>> getWalletRecoveryPasskeys({
+    String? walletAddress,
+  }) async {
+    final requestEpoch = ++_walletRecoveryPasskeyRequestEpoch;
+    _walletRecoveryPasskeyLoading = true;
+    final currentWallet = (_currentWalletAddress ?? '').trim();
+    if (currentWallet.isNotEmpty) {
+      _walletRecoveryPasskeyWallet = currentWallet;
+    }
+    notifyListeners();
+
+    if (_reportWalletUnavailable()) {
+      _walletRecoveryPasskeys = const [];
+      _walletRecoveryPasskeyError = null;
+      _walletRecoveryPasskeyLoading = false;
+      notifyListeners();
+      return const [];
+    }
+
+    String? targetWallet;
+    try {
+      targetWallet = (await _resolveBackupWalletAddress(
+                walletAddress: walletAddress,
+              ) ??
+              '')
+          .trim();
+      if (targetWallet.isEmpty) {
+        if (requestEpoch == _walletRecoveryPasskeyRequestEpoch) {
+          _walletRecoveryPasskeyWallet = null;
+          _walletRecoveryPasskeys = const [];
+          _walletRecoveryPasskeyError = null;
+        }
+        return const [];
+      }
+
+      _walletRecoveryPasskeyWallet = targetWallet;
+      final passkeys = await _apiService.getWalletRecoveryPasskeys(
+        walletAddress: targetWallet,
+      );
+      if (requestEpoch != _walletRecoveryPasskeyRequestEpoch ||
+          !WalletUtils.equals(targetWallet, _currentWalletAddress)) {
+        return const [];
+      }
+      _walletRecoveryPasskeys = passkeys;
+      _walletRecoveryPasskeyError = null;
+      return passkeys;
+    } catch (error) {
+      final stillAsked = requestEpoch == _walletRecoveryPasskeyRequestEpoch &&
+          (targetWallet == null ||
+              WalletUtils.equals(targetWallet, _currentWalletAddress));
+      // The server does not offer this list to the session (switched off, or a
+      // sign-in without the wallet's signature): there is nothing to manage and
+      // nothing failed.
+      if (error is BackendApiRequestException && error.statusCode == 403) {
+        if (stillAsked) {
+          _walletRecoveryPasskeys = const [];
+          _walletRecoveryPasskeyError = null;
+        }
+        return const [];
+      }
+      if (stillAsked) _walletRecoveryPasskeyError = error;
+      rethrow;
+    } finally {
+      if (requestEpoch == _walletRecoveryPasskeyRequestEpoch) {
+        _walletRecoveryPasskeyLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
   Future<List<WalletBackupPasskeyDefinition>>
       revokeEncryptedWalletBackupPasskey(
     String passkeyId, {
@@ -2604,11 +2703,22 @@ class WalletProvider extends ChangeNotifier {
         );
       }
 
-      final refreshed = await refreshEncryptedWalletBackupStatus(
-        walletAddress: targetWallet,
-        notify: false,
-      );
-      return refreshed?.passkeys ?? encryptedWalletBackupPasskeys;
+      try {
+        await refreshEncryptedWalletBackupStatus(
+          walletAddress: targetWallet,
+          notify: false,
+        );
+      } catch (_) {
+        // Keep the successful delete. The definition refresh owns its error
+        // state and must not prevent the independent credential-list refresh.
+      }
+      try {
+        await getWalletRecoveryPasskeys(walletAddress: targetWallet);
+      } catch (_) {
+        // The deletion succeeded. A later list read has its own visible retry
+        // state and must not turn a completed removal into a failed removal.
+      }
+      return walletRecoveryPasskeys;
     } catch (e) {
       _encryptedWalletBackupError = e.toString();
       rethrow;
@@ -5343,6 +5453,7 @@ class WalletProvider extends ChangeNotifier {
     _tokens.clear();
     _transactions.clear();
     _achievementTokenTotal = 0.0;
+    _clearWalletRecoveryPasskeyState();
   }
 
   /// Ends the in-memory account session after the backend ended it (a suspended

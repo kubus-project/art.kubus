@@ -504,7 +504,10 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   }
 
   void _openComposeDialog() {
-    _applyState(() => _showComposeDialog = true);
+    _applyState(() {
+      _composerFailureMessage = null;
+      _showComposeDialog = true;
+    });
     _focusComposer();
   }
 

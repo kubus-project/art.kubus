@@ -2,7 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/providers/community_hub_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/community/community_screen.dart';
@@ -13,16 +18,26 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
+import 'package:art_kubus/widgets/community/community_composer_layout.dart';
+import 'package:art_kubus/widgets/community/community_composer_controls.dart';
+import 'package:art_kubus/widgets/community/community_post_card.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
+import 'package:art_kubus/widgets/common/kubus_square_button.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OffsetLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 // ignore: depend_on_referenced_packages
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/product_surface_harness.dart';
 import '../support/product_v5_qa_fixtures.dart';
+import '../support/account_session_fixture.dart';
+import '../support/qa_font_loader.dart';
 import '../helpers/secure_storage_absent.dart';
 
 /// Mock-authenticated integration test of the real mobile Community composer.
@@ -97,6 +112,11 @@ class _Api {
   int limitedAttempts = 0;
   int createFailures = 0;
   Completer<void>? holdCreate;
+  bool alreadyCommitted = false;
+  bool groupMembershipRequired = false;
+  bool seedRepostPost = false;
+  int repostCalls = 0;
+  Completer<void>? holdRepost;
   final List<String> uploads = <String>[];
   final List<Map<String, dynamic>> creates = <Map<String, dynamic>>[];
   int created = 0;
@@ -104,7 +124,7 @@ class _Api {
   http.StreamedResponse _json(int status, Object body) => http.StreamedResponse(
         Stream.value(utf8.encode(jsonEncode(body))),
         status,
-        headers: const {'content-type': 'application/json'},
+        headers: const {'content-type': 'application/json; charset=utf-8'},
       );
 
   Future<http.StreamedResponse> handle(
@@ -113,6 +133,50 @@ class _Api {
   ) async {
     final path = request.url.path;
     final bytes = await body.toBytes();
+    if (request.method == 'GET' &&
+        path == '/api/community/posts' &&
+        seedRepostPost) {
+      return _json(200, {
+        'success': true,
+        'data': [
+          {
+            'id': 'repost-source-1',
+            'content': 'Original post for repost.',
+            'postType': 'text',
+            'mediaUrls': <String>[],
+            'createdAt': DateTime(2026, 12, 8).toIso8601String(),
+            'author': {
+              'walletAddress': '0x0000000000000000000000000000000000000003',
+              'username': 'ana',
+              'displayName': 'Ana Kos',
+            },
+            'stats': <String, dynamic>{},
+          },
+        ],
+      });
+    }
+    if (request.method == 'POST' && path == '/api/community/posts/repost') {
+      repostCalls++;
+      await holdRepost?.future;
+      final payload = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+      return _json(201, {
+        'success': true,
+        'data': {
+          'id': 'repost-created-1',
+          'content': (payload['content'] as String?) ?? 'Repost',
+          'postType': 'repost',
+          'originalPostId': payload['originalPostId'],
+          'mediaUrls': <String>[],
+          'createdAt': DateTime(2026, 12, 8).toIso8601String(),
+          'author': {
+            'walletAddress': _wallet,
+            'username': 'ana_kovac',
+            'displayName': 'Ana Kovač',
+          },
+          'stats': <String, dynamic>{},
+        },
+      });
+    }
     if (request.method == 'POST' && path == '/api/upload') {
       final text = latin1.decode(bytes);
       final match = RegExp(r'filename="([^"]+)"').firstMatch(text);
@@ -127,7 +191,10 @@ class _Api {
               'retryAfterSeconds': 45,
             }))),
             429,
-            headers: {'content-type': 'application/json', 'retry-after': '45'});
+            headers: {
+              'content-type': 'application/json; charset=utf-8',
+              'retry-after': '45',
+            });
       }
       final remaining = failUpload[name] ?? 0;
       if (remaining > 0) {
@@ -143,9 +210,23 @@ class _Api {
     if (request.method == 'POST' &&
         (path == '/api/community/posts' ||
             path.endsWith('/posts') && path.startsWith('/api/groups/'))) {
+      if (groupMembershipRequired &&
+          path.startsWith('/api/groups/') &&
+          path.endsWith('/posts')) {
+        return _json(403, {
+          'success': false,
+          'error': 'Join the group before posting.',
+        });
+      }
       final payload = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
       creates.add(payload);
       await holdCreate?.future;
+      if (alreadyCommitted) {
+        return _json(409, {
+          'success': false,
+          'errorCode': 'COMMUNITY_POST_ALREADY_COMMITTED',
+        });
+      }
       if (createFailures > 0) {
         createFailures--;
         return _json(500, {'success': false, 'error': 'create failed'});
@@ -172,20 +253,71 @@ class _Api {
   }
 }
 
+/// A session whose profile is known to be usable but is not in hand.
+class _ProfileNotLoaded extends ProfileProvider {
+  @override
+  bool get hasUsablePublicProfile => true;
+
+  @override
+  UserProfile? get currentUser => null;
+
+  @override
+  Future<void> loadAuthenticatedProfile() async {}
+}
+
 Future<void> _settle(WidgetTester tester, [int steps = 20]) async {
   for (var i = 0; i < steps; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
 
+/// Scrolls to a control as a person would, then presses it.
+Future<void> _press(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pump();
+  await tester.tap(finder);
+}
+
+/// A picture of the real screen, for review.
+Future<void> _frame(WidgetTester tester, String name) async {
+  final boundary = tester.binding.rootElement!.renderObject!;
+  final layer = boundary.debugLayer! as OffsetLayer;
+  await tester.runAsync(() async {
+    final image = await layer.toImage(boundary.paintBounds);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    Directory('output/qa/community-composer').createSync(recursive: true);
+    File('output/qa/community-composer/$name.png')
+        .writeAsBytesSync(data!.buffer.asUint8List());
+  });
+}
+
+Finder _postPageTitle([AppLocalizations? l10n]) => find.byWidgetPredicate(
+      (widget) =>
+          widget is KubusSquareTitle &&
+          widget.title == (l10n ?? _l10n).communityComposerPageTitle,
+      description: 'KubusSquareTitle(post page)',
+      // The page scrolls, so its title may stand above the view.
+      skipOffstage: false,
+    );
+
 void main() {
   installEmptySecureStorage();
+  // Real letters for the pictures, when they are asked for.
+  if (Platform.environment['KUBUS_COMMUNITY_S1_FRAMES'] == '1') {
+    setUpAll(QaFontLoader.ensureLoaded);
+  }
   for (final surface in ['mobile', 'inline', 'dialog', 'group']) {
     group(surface, () {
       late _Api api;
       late _FakePicker picker;
 
-      Future<void> openComposer(WidgetTester tester, int photoCount) async {
+      Future<void> openComposer(WidgetTester tester, int photoCount,
+          {Size? size,
+          double textScale = 1,
+          Locale? locale,
+          Brightness brightness = Brightness.light,
+          ProfileProvider? profileProvider}) async {
+        final l10n = lookupAppLocalizations(locale ?? const Locale('en'));
         picker.files = <XFile>[
           for (var i = 0; i < photoCount; i++)
             XFile.fromData(
@@ -210,45 +342,84 @@ void main() {
               : surface == 'mobile'
                   ? const CommunityScreen()
                   : const DesktopCommunityScreen(),
-          size: surface == 'mobile'
-              ? const Size(390, 844)
-              : const Size(1440, 1000),
-          signedInProfile: qaOwner(),
+          size: size ??
+              (surface == 'mobile'
+                  ? const Size(390, 844)
+                  : const Size(1440, 1000)),
+          locale: locale ?? const Locale('en'),
+          brightness: brightness,
+          textScale: textScale,
+          signedInProfile: profileProvider == null ? qaOwner() : null,
+          profileProvider: profileProvider,
         );
         // The harness collects render errors; restore the handler so a failing
         // expect reports instead of hanging the test.
         FlutterError.onError = prior;
         if (surface == 'mobile') {
           // The phone Feed's "+" replaced the floating button.
-          await tester.tap(find.byTooltip(_l10n.communityFabNewPost));
+          await tester.tap(find.byTooltip(l10n.communityFabNewPost));
         } else if (surface == 'dialog') {
-          await tester.tap(find.byTooltip(_l10n.communityFabNewPost));
+          await tester.tap(find.byTooltip(l10n.communityFabNewPost));
         } else if (surface == 'inline') {
-          await tester.tap(find.text(_l10n.communityFeedComposerEntry).first);
+          await tester.tap(find.text(l10n.communityFeedComposerEntry).first);
         }
         await _settle(tester);
         if (surface == 'mobile') {
-          expect(find.text(_l10n.communityComposerTitle), findsOneWidget);
+          // The word alone is also the chosen kind and the action.
+          expect(_postPageTitle(l10n), findsOneWidget);
         }
-        final add = surface == 'mobile'
-            ? find.text(_l10n.communityComposerMediaAddPhotos).first
-            : surface == 'dialog'
-                ? find.byTooltip(_l10n.desktopCommunityComposerAddImageTooltip)
-                : surface == 'inline'
-                    ? find.byTooltip(_l10n.desktopCommunityComposerPhotoLabel)
-                    : find.byTooltip(_l10n.commonImage);
-        await tester.ensureVisible(add);
-        await tester.tap(add);
+        final add = find.byTooltip(l10n.communityComposerMediaAddPhotos);
+        await _press(tester, add);
         await _settle(tester);
       }
 
-      Finder postButton() => find
-          .widgetWithText(
-              surface == 'group' ? TextButton : ElevatedButton,
-              surface == 'mobile'
-                  ? _l10n.communityComposerSubmitPostButton
-                  : _l10n.commonPost)
-          .last;
+      Future<void> openRepostComposer(WidgetTester tester,
+          {required bool desktop}) async {
+        // Keep account-scoped reads left on an earlier test's fake clock out
+        // of this session, as the visual test does.
+        AccountIdentity.resetForTesting();
+        AccountIdentity.notifyListenersChanged();
+        BackendApiService().resetCredentialStoreForTesting();
+        api.seedRepostPost = true;
+        final prior = FlutterError.onError;
+        await pumpProductSurface(
+          tester,
+          child: desktop
+              ? const DesktopCommunityScreen()
+              : const CommunityScreen(),
+          size: desktop ? const Size(1440, 900) : const Size(390, 844),
+          signedInProfile: qaOwner(),
+        );
+        // As in openComposer: a failing expect must report, not hang.
+        FlutterError.onError = prior;
+        await _settle(tester, 10);
+        // The feed's read finishes in real time, not on the test clock.
+        final source = find.textContaining('Original post for repost');
+        for (var i = 0; i < 30 && source.evaluate().isEmpty; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(source, findsOneWidget);
+        final card = find.byType(CommunityPostCard).first;
+        final repost = find.descendant(
+          of: card,
+          matching: find.bySemanticsLabel(_l10n.communityRepostButtonLabel),
+        );
+        await _press(tester, repost);
+        await _settle(tester, 12);
+        if (desktop) {
+          await _press(
+              tester, find.text(_l10n.communityRepostWithCommentAction));
+          await _settle(tester, 12);
+        }
+        expect(find.byType(CommunityComposerFormBody), findsOneWidget);
+      }
+
+      Finder postButton() => find.byKey(
+            const ValueKey<String>('community_composer_submit'),
+          );
 
       setUp(() {
         SharedPreferences.setMockInitialValues(
@@ -284,7 +455,7 @@ void main() {
         await openComposer(tester, 10);
         expect(find.text('10 of 10 selected'), findsWidgets);
 
-        await tester.tap(postButton());
+        await _press(tester, postButton());
         await _settle(tester, 60);
 
         expect(api.creates, hasLength(1));
@@ -299,6 +470,173 @@ void main() {
           skip: _skipUnlessMulti,
           timeout: const Timeout(Duration(seconds: 120)));
 
+      testWidgets('all post writers use the shared body and labelled field',
+          (tester) async {
+        await openComposer(tester, 0);
+
+        expect(find.byType(CommunityComposerFormBody), findsOneWidget,
+            reason: '$surface must use the one shared post form body');
+        expect(find.byType(CommunityComposerTextField), findsOneWidget,
+            reason: '$surface must use the labelled square family field');
+        expect(
+            find.descendant(
+              of: find.byType(CommunityComposerTextField),
+              matching: find.byType(CreatorTextBox),
+            ),
+            findsOneWidget,
+            reason: '$surface must paint the family field used by creators');
+        await flush(tester);
+      }, timeout: const Timeout(Duration(seconds: 120)));
+
+      for (final language in const ['en', 'sl']) {
+        testWidgets('R74 kind is one accessible choice in $language',
+            (tester) async {
+          final locale = Locale(language);
+          final l10n = lookupAppLocalizations(locale);
+          await openComposer(tester, 0, locale: locale);
+          final form = find.byType(CommunityComposerFormBody);
+
+          expect(
+              find.descendant(
+                  of: form, matching: find.byType(RadioGroup<String>)),
+              findsOneWidget,
+              reason: 'R74 exposes the kind as one screen-reader choice');
+          expect(
+              find.descendant(
+                  of: form,
+                  matching: find.text(l10n.communityComposerKindLabel)),
+              findsOneWidget);
+          expect(
+              find.descendant(
+                  of: form,
+                  matching:
+                      find.text(l10n.communityComposerCategoryArtDropLabel)),
+              findsOneWidget,
+              reason: 'R74 keeps Share artwork / Deli umetnino on every form');
+          expect(
+              find.descendant(
+                  of: form, matching: find.textContaining('Art drop')),
+              findsNothing,
+              reason: 'R74 removes the old category wording');
+          expect(
+            tester.getSemantics(
+              find.descendant(
+                of: find.byType(RadioGroup<String>),
+                matching: find
+                    .bySemanticsLabel(l10n.communityComposerCategoryPostLabel),
+              ),
+            ),
+            isSemantics(
+              hasCheckedState: true,
+              isChecked: true,
+              isInMutuallyExclusiveGroup: true,
+            ),
+          );
+          await flush(tester);
+        }, timeout: const Timeout(Duration(seconds: 120)));
+      }
+
+      testWidgets('R74 gives Tags and Mentions one label with Search',
+          (tester) async {
+        await openComposer(tester, 0);
+        final form = find.byType(CommunityComposerFormBody);
+        expect(
+            find.descendant(
+              of: form,
+              matching: find.text(_l10n.communityComposerTagsLabel),
+            ),
+            findsOneWidget,
+            reason: 'R74 keeps one visible label over each field');
+        expect(
+            find.descendant(
+              of: form,
+              matching: find.text(_l10n.communityComposerMentionsLabel),
+            ),
+            findsOneWidget,
+            reason: 'R74 removes the duplicate label above the tag editor');
+        expect(
+            find.descendant(of: form, matching: find.text(_l10n.commonSearch)),
+            findsNWidgets(2),
+            reason: 'R74 puts Search at the right end of each label line');
+        await flush(tester);
+      },
+          skip: surface == 'group',
+          timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets('R74 keeps the 208 px action at the form right edge',
+          (tester) async {
+        await openComposer(tester, 0, size: const Size(1440, 900));
+        final form = find.byType(CommunityComposerFormBody);
+        final action = postButton();
+        expect(tester.getSize(action).width, 208);
+        expect(tester.getBottomRight(action).dx,
+            closeTo(tester.getBottomRight(form).dx, 0.1));
+        await flush(tester);
+      },
+          skip:
+              surface != 'inline' && surface != 'dialog' && surface != 'group',
+          timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets('a signed-in account without a loaded profile gets R74 Retry',
+          (tester) async {
+        final profile = _ProfileNotLoaded();
+        addTearDown(profile.dispose);
+        await openComposer(tester, 0, profileProvider: profile);
+        final field = find.descendant(
+          of: find.byType(CommunityComposerTextField),
+          matching: find.byType(EditableText),
+        );
+        await tester.ensureVisible(field);
+        await tester.enterText(
+            field, 'Keep these words until the profile loads');
+        // A focused field scrolls itself into view on the next frame.
+        await tester.pump(const Duration(milliseconds: 300));
+        await _press(tester, postButton());
+        await _settle(tester);
+
+        expect(find.text(_l10n.commonDidNotLoad), findsOneWidget,
+            reason: 'R74 shows the profile read failure in the form');
+        expect(find.text(_l10n.commonRetry), findsOneWidget);
+        expect(api.uploads, isEmpty);
+        expect(api.creates, isEmpty);
+        expect(find.text('Keep these words until the profile loads'),
+            findsOneWidget);
+
+        await _press(tester, find.text(_l10n.commonRetry));
+        await _settle(tester);
+        expect(find.text(_l10n.commonDidNotLoad), findsOneWidget);
+        expect(find.text('Keep these words until the profile loads'),
+            findsOneWidget);
+        await flush(tester);
+      },
+          skip: surface != 'inline' && surface != 'dialog',
+          timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets('R74 real phone form keeps one measured left edge',
+          (tester) async {
+        await openComposer(tester, 0, size: const Size(390, 844));
+        final title = _postPageTitle();
+        final category = find.byType(RadioGroup<String>);
+        final field = find.byType(CommunityComposerTextField);
+        final links = find.byType(CommunityComposerAddActions);
+        final media = find.byType(CommunityComposerMediaTray);
+        final leftEdges = <double>[
+          // The title is as wide as the page; its drawing starts at its gutter.
+          tester.getTopLeft(title).dx +
+              tester.widget<KubusSquareTitle>(title).gutter,
+          tester.getTopLeft(category).dx,
+          tester.getTopLeft(field).dx,
+          tester.getTopLeft(links).dx,
+          tester.getTopLeft(media).dx,
+        ];
+        expect(leftEdges, everyElement(closeTo(21, 0.5)),
+            reason:
+                'R74 aligns the actual phone title, field, links and pictures');
+        await flush(tester);
+      },
+          skip: surface != 'mobile',
+          timeout: const Timeout(Duration(seconds: 120)));
+
       testWidgets('a walletless signed-in account posts as itself',
           (tester) async {
         // Email or Google account: nothing stored under a wallet key, only the
@@ -309,7 +647,7 @@ void main() {
         BackendApiService().setAuthTokenForTesting(_walletlessJwt());
         await openComposer(tester, 1);
 
-        await tester.tap(postButton());
+        await _press(tester, postButton());
         await _settle(tester, 60);
 
         expect(find.text(_l10n.communityPostingNeedsWalletToast), findsNothing);
@@ -322,9 +660,7 @@ void main() {
           'mixed media reorders, removes and publishes the visible order',
           (tester) async {
         await openComposer(tester, 3);
-        final video = surface == 'mobile'
-            ? find.text(_l10n.communityComposerMediaAddVideo).first
-            : find.byTooltip(_l10n.communityComposerMediaAddVideo).last;
+        final video = find.byTooltip(_l10n.communityComposerMediaAddVideo);
         await tester.ensureVisible(video);
         await tester.tap(video);
         await _settle(tester);
@@ -338,8 +674,7 @@ void main() {
                 of: tray(),
                 matching: find.byTooltip(_l10n.communityComposerMediaMoveLater))
             .first;
-        await tester.ensureVisible(move);
-        await tester.tap(move);
+        await _press(tester, move);
         await _settle(tester);
         expect(controller.items.map((i) => i.name),
             ['photo-1.png', 'photo-0.png', 'photo-2.png', 'clip.mp4']);
@@ -347,12 +682,11 @@ void main() {
             .descendant(
                 of: tray(), matching: find.byTooltip(_l10n.commonRemove))
             .first;
-        await tester.ensureVisible(remove);
-        await tester.tap(remove);
+        await _press(tester, remove);
         await _settle(tester);
         expect(controller.items.map((i) => i.name),
             ['photo-0.png', 'photo-2.png', 'clip.mp4']);
-        await tester.tap(postButton());
+        await _press(tester, postButton());
         await _settle(tester, 60);
         expect(api.creates, hasLength(1));
         expect(api.creates.single['mediaUrls'], [
@@ -382,18 +716,18 @@ void main() {
             1000; // the client retries 5xx, so fail persistently
         await openComposer(tester, 5);
 
-        await tester.tap(postButton());
+        await _press(tester, postButton());
         await _settle(tester, 60);
 
         expect(api.uploads, ['photo-0.png', 'photo-1.png']);
         expect(api.creates, isEmpty);
         expect(find.text('5 of 10 selected'), findsWidgets);
         if (surface == 'mobile') {
-          expect(find.text(_l10n.communityComposerTitle), findsOneWidget);
+          expect(_postPageTitle(), findsOneWidget);
         }
 
         api.failUpload.clear();
-        await tester.tap(postButton());
+        await _press(tester, postButton());
         await _settle(tester, 60);
 
         expect(api.uploads, [for (var i = 0; i < 5; i++) 'photo-$i.png'],
@@ -415,7 +749,7 @@ void main() {
           ..holdCreate = Completer<void>();
         await openComposer(tester, 3);
 
-        await tester.tap(postButton());
+        await _press(tester, postButton());
         await _settle(tester, 30);
 
         // Uploads done, create pending: the tray is locked.
@@ -433,6 +767,11 @@ void main() {
 
         expect(find.text('3 of 10 selected'), findsWidgets,
             reason: 'the draft survives a failed create');
+        expect(
+            find.text(_l10n.communityComposerSendFailedInline), findsOneWidget,
+            reason: 'the failed send is stated in the composer');
+        expect(find.text(_l10n.commonRetry), findsOneWidget,
+            reason: 'one visible Retry is available on the composer');
         final unlocked = tester.widgetList<IconButton>(
           find.descendant(of: tray, matching: find.byType(IconButton)),
         );
@@ -444,7 +783,7 @@ void main() {
         api
           ..holdCreate = null
           ..createFailures = 0;
-        await tester.tap(postButton());
+        await _press(tester, find.text(_l10n.commonRetry));
         await _settle(tester, 60);
 
         expect(api.uploads, hasLength(3), reason: 'no upload is repeated');
@@ -462,7 +801,7 @@ void main() {
           (tester) async {
         api.rateLimited = true;
         await openComposer(tester, 2);
-        await tester.tap(postButton());
+        await _press(tester, postButton());
         for (var i = 0; i < 60 && api.limitedAttempts == 0; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
@@ -475,7 +814,7 @@ void main() {
         await _settle(tester, 50);
         expect(api.limitedAttempts, 1);
         api.rateLimited = false;
-        await tester.tap(postButton());
+        await _press(tester, postButton());
         await _settle(tester, 60);
         expect(api.created, 1);
         expect(api.uploads, hasLength(2));
@@ -488,7 +827,7 @@ void main() {
           (tester) async {
         await openComposer(tester, 2);
 
-        await tester.tap(postButton());
+        await _press(tester, postButton());
         await tester.tap(postButton(), warnIfMissed: false);
         await _settle(tester, 60);
 
@@ -510,10 +849,11 @@ void main() {
           expect(tray.isNotEmpty, isTrue);
           if (sending) {
             api.holdCreate = Completer<void>();
-            await tester.tap(postButton());
+            await _press(tester, postButton());
             await _settle(tester, 30);
             expect(api.creates, hasLength(1));
           }
+          AccountSessionFixture.start(accountId: 'next-user');
           AccountIdentity.setAccountKey('next-user');
           AccountIdentity.notifyListenersChanged();
           final stillVisible = tray.isNotEmpty;
@@ -524,64 +864,491 @@ void main() {
           await flush(tester);
         });
       }
-      testWidgets('mobile closing a draft requires explicit discard',
-          (tester) async {
+      testWidgets('mobile Back asks before discarding a draft', (tester) async {
         await openComposer(tester, 2);
-        await tester.tap(find.byTooltip(_l10n.commonClose));
+        await _press(
+            tester, find.byTooltip(_l10n.commonBack, skipOffstage: false));
         await _settle(tester);
         expect(find.text(_l10n.communityComposerDiscardDraft), findsOneWidget);
         await tester.tap(find.text(_l10n.commonCancel));
         await _settle(tester);
         expect(find.text('2 of 10 selected'), findsWidgets);
-        await tester.tap(find.byTooltip(_l10n.commonClose));
+        await _press(
+            tester, find.byTooltip(_l10n.commonBack, skipOffstage: false));
         await _settle(tester);
         await tester.tap(find.text(_l10n.commonContinue));
         await _settle(tester);
-        expect(find.text(_l10n.communityComposerTitle), findsNothing);
+        expect(_postPageTitle(), findsNothing);
         await flush(tester);
       },
           skip: _skipUnlessMulti || surface != 'mobile',
           timeout: const Timeout(Duration(seconds: 120)));
-      testWidgets('the sheet closes when idle and stays open while publishing',
+
+      testWidgets('Back asks before it loses a tag that is only typed',
+          (tester) async {
+        await openComposer(tester, 0);
+        final tagField = find.descendant(
+          of: find.byWidgetPredicate((widget) =>
+              widget is CreatorTextBox &&
+              widget.label == _l10n.communityComposerTagsLabel),
+          matching: find.byType(EditableText),
+        );
+        await tester.ensureVisible(tagField);
+        await tester.enterText(tagField, 'half a tag');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+        await _press(
+            tester, find.byTooltip(_l10n.commonBack, skipOffstage: false));
+        await _settle(tester);
+        expect(find.text(_l10n.communityComposerDiscardDraft), findsOneWidget);
+        await tester.tap(find.text(_l10n.commonCancel).last);
+        await _settle(tester);
+        expect(find.text('half a tag'), findsOneWidget);
+        await flush(tester);
+      },
+          skip: _skipUnlessMulti || surface != 'mobile',
+          timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets(
+          'an open post keeps text and picture across the phone and desktop shell',
+          (tester) async {
+        picker.files = <XFile>[
+          XFile.fromData(
+            File('test/fixtures/community/photo-0.png').readAsBytesSync(),
+            path: 'resize-photo.png',
+            mimeType: 'image/png',
+          ),
+        ];
+        final l10n = lookupAppLocalizations(const Locale('en'));
+        final prior = FlutterError.onError;
+        await pumpProductSurface(
+          tester,
+          child: LayoutBuilder(
+            builder: (context, constraints) => constraints.maxWidth >= 900
+                ? const DesktopCommunityScreen()
+                : const CommunityScreen(),
+          ),
+          size: const Size(390, 844),
+          signedInProfile: qaOwner(),
+        );
+        // A failing expect must report, not hang.
+        FlutterError.onError = prior;
+        await tester.tap(find.byTooltip(l10n.communityFabNewPost));
+        await _settle(tester);
+        await _press(
+          tester,
+          find.byTooltip(l10n.communityComposerMediaAddPhotos),
+        );
+        await _settle(tester);
+
+        final textField = find
+            .descendant(
+              of: find.byType(CommunityComposerTextField),
+              matching: find.byType(EditableText),
+            )
+            .first;
+        await tester.enterText(textField, 'A draft across both shells.');
+        await _settle(tester);
+        expect(
+          tester
+              .widget<CommunityComposerMediaTray>(
+                find.byType(CommunityComposerMediaTray),
+              )
+              .controller
+              .items
+              .map((item) => item.name),
+          ['resize-photo.png'],
+        );
+        final tagField = find.descendant(
+          of: find.byWidgetPredicate((widget) =>
+              widget is CreatorTextBox &&
+              widget.label == l10n.communityComposerTagsLabel),
+          matching: find.byType(EditableText),
+        );
+        await tester.ensureVisible(tagField);
+        await tester.enterText(tagField, 'transport');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _settle(tester);
+        expect(find.text('#transport'), findsOneWidget);
+
+        tester.view.physicalSize = const Size(1440, 900);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.text('A draft across both shells.'), findsOneWidget);
+        expect(find.text('#transport'), findsOneWidget);
+        expect(
+          tester
+              .widget<CommunityComposerMediaTray>(
+                find.byType(CommunityComposerMediaTray),
+              )
+              .controller
+              .items
+              .map((item) => item.name),
+          ['resize-photo.png'],
+        );
+
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.text('A draft across both shells.'), findsOneWidget);
+        expect(find.text('#transport'), findsOneWidget);
+        expect(
+          tester
+              .widget<CommunityComposerMediaTray>(
+                find.byType(CommunityComposerMediaTray),
+              )
+              .controller
+              .items
+              .map((item) => item.name),
+          ['resize-photo.png'],
+        );
+
+        await _press(tester, postButton());
+        await _settle(tester, 60);
+        expect(api.creates, hasLength(1));
+        expect(api.created, 1);
+        expect(api.creates.single['tags'], ['transport']);
+        await flush(tester);
+      },
+          skip: surface != 'mobile',
+          timeout: const Timeout(Duration(seconds: 120)));
+      testWidgets('Back stays held while publishing and leaves when idle',
           (tester) async {
         api.holdCreate = Completer<void>();
         await openComposer(tester, 2);
 
-        await tester.tap(postButton());
+        await _press(tester, postButton());
         await _settle(tester, 30);
         expect(api.creates, hasLength(1), reason: 'create is pending');
 
-        await tester.tap(find.byTooltip(_l10n.commonClose));
+        await _press(
+            tester, find.byTooltip(_l10n.commonBack, skipOffstage: false));
         await _settle(tester);
-        expect(find.text(_l10n.communityComposerTitle), findsOneWidget,
-            reason: 'close is refused while the post is being sent');
+        expect(_postPageTitle(), findsOneWidget,
+            reason: 'Back is refused while the post is being sent');
 
         api.holdCreate!.complete();
         await _settle(tester, 60);
         expect(api.created, 1);
-        expect(find.text(_l10n.communityComposerTitle), findsNothing,
-            reason: 'the sheet closes itself after a successful post');
+        expect(_postPageTitle(), findsNothing,
+            reason: 'the page closes itself after a successful post');
 
         await tester.tap(find.byTooltip(_l10n.communityFabNewPost));
         await _settle(tester);
         if (surface == 'mobile') {
-          expect(find.text(_l10n.communityComposerTitle), findsOneWidget);
+          expect(_postPageTitle(), findsOneWidget);
         }
-        await tester.tap(find.byTooltip(_l10n.commonClose));
+        await _press(
+            tester, find.byTooltip(_l10n.commonBack, skipOffstage: false));
         await _settle(tester);
-        expect(find.text(_l10n.communityComposerTitle), findsNothing,
+        expect(_postPageTitle(), findsNothing,
             reason: 'an idle composer can always be closed');
         await flush(tester);
       },
           skip: _skipUnlessMulti || surface != 'mobile',
           timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets('R74 repost sends once and holds Back while publishing',
+          (tester) async {
+        api.holdRepost = Completer<void>();
+        final desktop = surface == 'inline';
+        await openRepostComposer(tester, desktop: desktop);
+        // The server takes the person's own words only on a repost.
+        final form = find.byType(CommunityComposerFormBody);
+        for (final absent in [
+          find.byType(CommunityComposerAddActions),
+          find.byType(CommunityComposerMediaTray),
+          find.byType(CommunityComposerCategorySelector),
+          find.byType(CommunityComposerGroupTarget),
+          find.text(_l10n.communityComposerTagsLabel),
+          find.text(_l10n.communityComposerMentionsLabel),
+        ]) {
+          expect(find.descendant(of: form, matching: absent), findsNothing);
+        }
+        final field = find
+            .descendant(
+              of: find.byType(CommunityComposerTextField),
+              matching: find.byType(EditableText),
+            )
+            .first;
+        await tester.enterText(field, 'A thought added to this post.');
+        // A focused field scrolls itself into view on the next frame.
+        await tester.pump(const Duration(milliseconds: 300));
+        await _press(tester, postButton());
+        await _settle(tester, 20);
+        expect(api.repostCalls, 1);
+
+        await tester.binding.handlePopRoute();
+        await _settle(tester);
+        expect(find.byType(CommunityComposerFormBody), findsOneWidget,
+            reason: 'R74 keeps Back held until the repost request settles');
+        await tester.tap(postButton(), warnIfMissed: false);
+        await tester.pump();
+        expect(api.repostCalls, 1,
+            reason: 'R74 does not replay a pending repost');
+
+        api.holdRepost!.complete();
+        await _settle(tester, 40);
+        expect(api.repostCalls, 1);
+        expect(find.byType(CommunityComposerFormBody), findsNothing,
+            reason: 'the successful repost closes its form');
+        await flush(tester);
+      },
+          skip: surface != 'mobile' && surface != 'inline',
+          timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets(
+          'typed reposts ask before Cancel and system Back on both surfaces',
+          (tester) async {
+        final desktop = surface == 'inline';
+        await openRepostComposer(tester, desktop: desktop);
+        final field = find
+            .descendant(
+              of: find.byType(CommunityComposerTextField),
+              matching: find.byType(EditableText),
+            )
+            .first;
+        await tester.enterText(field, 'Keep these repost words.');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+
+        Future<void> stayAfterLeaveQuestion() async {
+          expect(
+              find.text(_l10n.communityComposerDiscardDraft), findsOneWidget);
+          await _press(tester, find.text(_l10n.commonCancel).last);
+          await _settle(tester);
+          expect(find.text('Keep these repost words.'), findsOneWidget);
+        }
+
+        await _press(tester, find.text(_l10n.commonCancel).first);
+        await _settle(tester);
+        await stayAfterLeaveQuestion();
+
+        await tester.binding.handlePopRoute();
+        await _settle(tester);
+        await stayAfterLeaveQuestion();
+        expect(api.repostCalls, 0);
+        await flush(tester);
+      },
+          skip: surface != 'mobile' && surface != 'inline',
+          timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets('a repost with no words closes at once', (tester) async {
+        final desktop = surface == 'inline';
+        await openRepostComposer(tester, desktop: desktop);
+        await _press(tester, find.text(_l10n.commonCancel).first);
+        await _settle(tester);
+        expect(find.byType(CommunityComposerFormBody), findsNothing);
+        expect(find.text(_l10n.communityComposerDiscardDraft), findsNothing);
+
+        await openRepostComposer(tester, desktop: desktop);
+        await tester.binding.handlePopRoute();
+        await _settle(tester);
+        expect(find.byType(CommunityComposerFormBody), findsNothing);
+        expect(find.text(_l10n.communityComposerDiscardDraft), findsNothing);
+        await flush(tester);
+      },
+          skip: surface != 'mobile' && surface != 'inline',
+          timeout: const Timeout(Duration(seconds: 120)));
+      testWidgets('Post is locked while the post is being sent',
+          (tester) async {
+        api.holdCreate = Completer<void>();
+        await openComposer(tester, 1);
+        await _press(tester, postButton());
+        await _settle(tester, 30);
+        expect(api.creates, hasLength(1));
+        expect(
+            tester.widget<KubusSquareButton>(postButton()).onPressed, isNull);
+        for (final label in [
+          _l10n.communityComposerMediaAddPhotos,
+          _l10n.communityComposerMediaAddVideo,
+        ]) {
+          final addAction = find.ancestor(
+            of: find.text(label),
+            matching: find.bySubtype<TextButton>(),
+          );
+          expect(tester.widget<TextButton>(addAction).onPressed, isNull,
+              reason: '$label is disabled while the post is being sent');
+        }
+        api.holdCreate!.complete();
+        await _settle(tester, 60);
+        await flush(tester);
+      }, timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets('a held Back is released after 90 seconds', (tester) async {
+        api.holdCreate = Completer<void>();
+        await openComposer(tester, 1);
+        await _press(tester, postButton());
+        await _settle(tester, 30);
+        Future<void> leave() async {
+          if (surface == 'group') {
+            await tester.binding.handlePopRoute();
+          } else {
+            await _press(
+                tester,
+                surface == 'mobile'
+                    ? find.byTooltip(_l10n.commonBack, skipOffstage: false)
+                    : find.byTooltip(_l10n.commonClose).last);
+          }
+          await _settle(tester);
+        }
+
+        // The question a composer with a picture asks when it is left.
+        final question = find.text(switch (surface) {
+          'dialog' => _l10n.communityComposerLeaveBody,
+          'group' => _l10n.creatorLeaveTitle,
+          _ => _l10n.communityComposerDiscardDraft,
+        });
+        await leave();
+        expect(question, findsNothing, reason: 'held while sending');
+        await tester.pump(const Duration(seconds: 90));
+        await leave();
+        expect(question, findsOneWidget, reason: 'released after 90 s');
+        api.holdCreate!.complete();
+        await _settle(tester, 30);
+        await flush(tester);
+      },
+          skip: surface == 'inline',
+          timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets('a tag entered from the keyboard is added', (tester) async {
+        await openComposer(tester, 0);
+        final field = find.descendant(
+            of: find.byWidgetPredicate((w) =>
+                w is CreatorTextBox &&
+                w.label == _l10n.communityComposerTagsLabel),
+            matching: find.byType(EditableText));
+        await tester.ensureVisible(field);
+        await tester.pump();
+        await tester.enterText(field, 'tram');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _settle(tester, 3);
+        expect(find.text('#tram'), findsOneWidget);
+        await flush(tester);
+      },
+          skip: surface != 'mobile' && surface != 'dialog',
+          timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets('a post the server already holds offers the feed',
+          (tester) async {
+        api.alreadyCommitted = true;
+        await openComposer(tester, 1);
+        await _press(tester, postButton());
+        await _settle(tester, 60);
+        expect(find.text(_l10n.communityComposerCheckFeed), findsOneWidget);
+        await flush(tester);
+      }, timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets(
+          'a group membership refusal offers Join without losing the text',
+          (tester) async {
+        api.groupMembershipRequired = true;
+        await openComposer(tester, 0);
+        final field = find
+            .descendant(
+              of: find.byType(CommunityComposerTextField),
+              matching: find.byType(EditableText),
+            )
+            .first;
+        await tester.enterText(field, 'Please keep this group draft.');
+        await _press(tester, postButton());
+        await _settle(tester, 60);
+
+        expect(find.text(_l10n.groupFeedJoinToPostLabel), findsOneWidget);
+        expect(find.text(_l10n.commonJoin), findsOneWidget);
+        expect(find.text(_l10n.commonRetry), findsNothing);
+        expect(find.text('Please keep this group draft.'), findsOneWidget);
+      },
+          skip: surface != 'group',
+          timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets('further linked subjects are counted beside the first',
+          (tester) async {
+        await openComposer(tester, 0);
+        final hub = Provider.of<CommunityHubProvider>(
+            tester.element(find.byType(CommunityComposerFormBody)),
+            listen: false);
+        if (surface == 'mobile') {
+          // The phone's page keeps the draft it was opened with, so a prepared
+          // post is asked for the way a record page does it.
+          await _press(
+              tester, find.byTooltip(_l10n.commonBack, skipOffstage: false));
+          await _settle(tester);
+        }
+        hub.setDraftSubject(type: 'artwork', id: 'art-a');
+        hub.setDraftSubject(type: 'artwork', id: 'art-b');
+        hub.setDraftArtwork(
+            const CommunityArtworkReference(id: 'art-a', title: 'Old quay'));
+        if (surface == 'mobile') {
+          hub.requestComposerOpen();
+          await _settle(tester);
+        }
+        await _settle(tester, 3);
+        expect(find.textContaining('+1'), findsOneWidget);
+        await flush(tester);
+      }, timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets('the real page does not overflow at 320 px and text size 2',
+          (tester) async {
+        await openComposer(tester, 2, size: const Size(320, 844), textScale: 2);
+        final hub = Provider.of<CommunityHubProvider>(
+            tester.element(find.byType(CommunityComposerFormBody)),
+            listen: false);
+        hub.addTag('a-rather-long-tag-name');
+        hub.addMention('somebody_with_a_long_name');
+        hub.setDraftSubject(type: 'artwork', id: 'art-a');
+        hub.setDraftArtwork(const CommunityArtworkReference(
+            id: 'art-a', title: 'Old quay by the river'));
+        hub.setDraftLocation(null, label: 'Old quay by the river');
+        await _settle(tester, 3);
+        final page = find
+            .ancestor(
+                of: find.byType(CommunityComposerFormBody),
+                matching: find.byType(Scrollable))
+            .first;
+        // Painted through from the top, so an overflow anywhere is reported.
+        await tester.drag(page, const Offset(0, 4000));
+        await _settle(tester, 3);
+        for (var i = 0; i < 7; i++) {
+          if (Platform.environment['KUBUS_COMMUNITY_S1_FRAMES'] == '1') {
+            await _frame(tester, 's5r-real-phone-320-textscale2-$i');
+          }
+          await tester.drag(page, const Offset(0, -400));
+          await _settle(tester, 3);
+        }
+        expect(tester.takeException(), isNull);
+        await flush(tester);
+      },
+          skip: surface != 'mobile',
+          timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets('leaving the group page with words typed asks first',
+          (tester) async {
+        await openComposer(tester, 0);
+        await tester.enterText(
+            find.descendant(
+                of: find.byType(CommunityComposerTextField),
+                matching: find.byType(EditableText)),
+            'Half a thought');
+        await _settle(tester, 3);
+        await tester.binding.handlePopRoute();
+        await _settle(tester);
+        expect(find.text(_l10n.creatorLeaveTitle), findsOneWidget);
+        await _press(tester, find.text(_l10n.creatorKeepEditing));
+        await _settle(tester);
+        expect(find.text('Half a thought'), findsOneWidget);
+        await flush(tester);
+      },
+          skip: surface != 'group',
+          timeout: const Timeout(Duration(seconds: 120)));
+
       testWidgets(
           'with multi-media off, one attachment publishes and a second is refused',
           (tester) async {
         await openComposer(tester, 3);
         expect(find.text('1 of 1 selected'), findsWidgets);
 
-        await tester.tap(postButton());
+        await _press(tester, postButton());
         await _settle(tester, 60);
 
         expect(api.created, 1);

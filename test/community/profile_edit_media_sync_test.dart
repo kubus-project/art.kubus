@@ -22,6 +22,7 @@ import '../support/account_session_fixture.dart';
 
 class _FakeProfileApi implements ProfileBackendApi {
   Map<String, dynamic>? nextSaveResponse;
+  Map<String, dynamic>? lastSavedProfile;
 
   @override
   String get baseUrl => 'https://api.kubus.site';
@@ -48,6 +49,7 @@ class _FakeProfileApi implements ProfileBackendApi {
   Future<Map<String, dynamic>> saveProfile(
     Map<String, dynamic> profileData,
   ) async {
+    lastSavedProfile = Map<String, dynamic>.from(profileData);
     return nextSaveResponse ??
         <String, dynamic>{
           'walletAddress': profileData['walletAddress'],
@@ -139,6 +141,7 @@ class _ProfileEditTestProvider extends ProfileProvider {
   String? lastError;
   String? savedAvatar;
   String? savedCover;
+  Map<String, Object?>? lastProfileSaveFields;
   int loadProfileCalls = 0;
 
   @override
@@ -205,6 +208,19 @@ class _ProfileEditTestProvider extends ProfileProvider {
     final current = currentUser ?? _initialProfile;
     savedAvatar = avatar;
     savedCover = coverImage;
+    lastProfileSaveFields = <String, Object?>{
+      if (username != null) 'username': username,
+      if (displayName != null) 'displayName': displayName,
+      if (bio != null) 'bio': bio,
+      if (avatar != null) 'avatar': avatar,
+      if (coverImage != null) 'coverImage': coverImage,
+      if (social != null) 'social': social,
+      if (fieldOfWork != null) 'fieldOfWork': fieldOfWork,
+      if (yearsActive != null) 'yearsActive': yearsActive,
+      if (isArtist != null) 'isArtist': isArtist,
+      if (isInstitution != null) 'isInstitution': isInstitution,
+      if (preferences != null) 'preferences': preferences,
+    };
     setCurrentUser(
       current.copyWith(
         username: username ?? current.username,
@@ -355,6 +371,113 @@ void main() {
         tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
     expect(portrait.isInstitution, isFalse);
     expect(portrait.subjectId, isNot('anonymous'));
+  });
+
+  test('cover-only save sends no cached identity and keeps omitted fields',
+      () async {
+    final api = _FakeProfileApi();
+    final provider = await _seedProfile(api);
+    provider.setCurrentUser(
+      provider.currentUser!.copyWith(
+        social: const <String, String>{
+          'twitter': 'old-handle',
+          'discord': 'old-community',
+          'website': 'https://old.example',
+        },
+        isArtist: true,
+        isInstitution: true,
+        artistInfo: ArtistInfo(
+          specialty: const <String>['Painting'],
+          yearsActive: 8,
+        ),
+      ),
+    );
+    api.nextSaveResponse = <String, dynamic>{
+      'walletAddress': 'ArtistWallet111111111111111111111111111111111',
+      'coverImage': '/uploads/profiles/cover/changed.png',
+    };
+
+    final saved = await provider.saveProfile(
+      walletAddress: 'ArtistWallet111111111111111111111111111111111',
+      coverImage: '/uploads/profiles/cover/changed.png',
+      reloadStats: false,
+    );
+
+    expect(saved, isTrue);
+    expect(api.lastSavedProfile, <String, dynamic>{
+      'walletAddress': 'ArtistWallet111111111111111111111111111111111',
+      'coverImage': '/uploads/profiles/cover/changed.png',
+    });
+    expect(provider.currentUser?.username, 'artist_user');
+    expect(provider.currentUser?.displayName, 'Artist User');
+    expect(provider.currentUser?.bio, 'Initial bio');
+    expect(provider.currentUser?.social['twitter'], 'old-handle');
+    expect(provider.currentUser?.social['discord'], 'old-community');
+    expect(provider.currentUser?.social['website'], 'https://old.example');
+    expect(provider.currentUser?.isArtist, isTrue);
+    expect(provider.currentUser?.isInstitution, isTrue);
+    expect(provider.currentUser?.artistInfo?.specialty, <String>['Painting']);
+    expect(provider.currentUser?.artistInfo?.yearsActive, 8);
+    expect(
+      provider.currentUser?.coverImage,
+      '/uploads/profiles/cover/changed.png',
+    );
+  });
+
+  test('social save sends only the supplied keys and keeps the rest in view',
+      () async {
+    final api = _FakeProfileApi();
+    final provider = await _seedProfile(api);
+    provider.setCurrentUser(
+      provider.currentUser!.copyWith(
+        social: const <String, String>{
+          'twitter': 'old-handle',
+          'website': 'https://kept.example',
+        },
+      ),
+    );
+    api.nextSaveResponse = <String, dynamic>{
+      'walletAddress': 'ArtistWallet111111111111111111111111111111111',
+      'social': <String, String>{'twitter': 'new-handle'},
+    };
+
+    final saved = await provider.saveProfile(
+      walletAddress: 'ArtistWallet111111111111111111111111111111111',
+      social: const <String, String>{'twitter': 'new-handle'},
+      reloadStats: false,
+    );
+
+    expect(saved, isTrue);
+    expect(api.lastSavedProfile, <String, dynamic>{
+      'walletAddress': 'ArtistWallet111111111111111111111111111111111',
+      'social': <String, String>{'twitter': 'new-handle'},
+    });
+    expect(provider.currentUser?.social['twitter'], 'new-handle');
+    expect(provider.currentUser?.social['website'], 'https://kept.example');
+  });
+
+  testWidgets('mobile profile save omits fields the person did not change',
+      (tester) async {
+    final provider = _ProfileEditTestProvider();
+    await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
+
+    final state =
+        tester.state(find.byType(mobile.ProfileEditScreen)) as dynamic;
+    await state.debugSaveProfileForTesting();
+
+    expect(provider.lastProfileSaveFields, isEmpty);
+  });
+
+  testWidgets('desktop profile save omits fields the person did not change',
+      (tester) async {
+    final provider = _ProfileEditTestProvider();
+    await _pumpEditScreen(tester, provider, const desktop.ProfileEditScreen());
+
+    final state =
+        tester.state(find.byType(desktop.ProfileEditScreen)) as dynamic;
+    await state.debugSaveProfileForTesting();
+
+    expect(provider.lastProfileSaveFields, isEmpty);
   });
 
   testWidgets('desktop edit profile listener clears provider-cleared media',

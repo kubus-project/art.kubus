@@ -1,4 +1,5 @@
 <!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
   <!--
     If you are serving your web app in a path other than the root, change the
     href value below to reflect the base path you are serving from.
@@ -16,10 +17,22 @@
   <!-- Start the app download while the Flutter loader initializes. Execution
        still belongs to the loader. Public entity HTML has its own takeover. -->
   <link rel="preload" href="main.dart.js" as="script">
-  <link rel="stylesheet" href="family/tokens-member-colours.css">
+  <style>
+:root {
+  --k-member-kubus: #12897b;
+  --k-member-art: #ed1c24;
+  --k-member-node: #0a579a;
+  --k-member-app: #92278f;
+}
+html.dark {
+  --k-member-kubus: #4ecdc4;
+  --k-member-art: #ff6b6b;
+  --k-member-node: #3f83ff;
+  --k-member-app: #c77dd0;
+}
+  </style>
   <script type="module" src="family/app-cursor.js"></script>
 
-  <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Permissions-Policy" content="identity-credentials-get=(self &quot;https://accounts.google.com&quot;)">
@@ -30,7 +43,68 @@
 
   <!-- google_sign_in_web loads the SDK once, including on slow connections. -->
 
-  <script src="/takeover_capability.js"></script>
+  <script id="kubus-capability">
+(function () {
+  var root = document.documentElement;
+
+  // Flutter's engine reads navigator.language before app initialization. Keep
+  // this parser-blocking handshake ahead of the engine on both the normal app
+  // shell and the server-rendered takeover shell.
+  try {
+    var nav = window.navigator;
+    if (nav) {
+      function normalizeLanguage(value) {
+        if (value == null) return null;
+        var normalized = String(value).trim();
+        if (!normalized) return null;
+        var lower = normalized.toLowerCase();
+        if (lower === "undefined" || lower === "null") return null;
+        try {
+          if (typeof Intl === "undefined" || typeof Intl.Locale !== "function") {
+            return null;
+          }
+          new Intl.Locale(normalized);
+        } catch (_) {
+          return null;
+        }
+        return normalized;
+      }
+
+      var rawLanguages = [];
+      try {
+        if (Array.isArray(nav.languages)) rawLanguages = nav.languages.slice();
+      } catch (_) {}
+      if (!rawLanguages.length) rawLanguages = [nav.language];
+
+      var sanitized = rawLanguages
+        .map(normalizeLanguage)
+        .filter(function (value) { return !!value; });
+      if (!sanitized.length) sanitized = ["en-US", "en"];
+
+      var primary = sanitized[0];
+      try {
+        Object.defineProperty(nav, "language", {
+          configurable: true,
+          get: function () { return primary; },
+        });
+      } catch (_) {}
+      try {
+        Object.defineProperty(nav, "languages", {
+          configurable: true,
+          get: function () { return sanitized.slice(); },
+        });
+      } catch (_) {}
+
+      var htmlLanguage = normalizeLanguage(root.lang);
+      if (!htmlLanguage) {
+        root.lang = (primary.split("-")[0] || "en").toLowerCase();
+      }
+    }
+  } catch (_) {}
+
+  root.classList.add("kubus-takeover-capable");
+})();
+  </script>
 
   <link rel="canonical" href="https://app.kubus.site/">
   <link rel="alternate" hreflang="en" href="https://app.kubus.site/en">
@@ -278,76 +352,39 @@
     }
   </script>
 
-  <!-- Dev helper: Unregister service workers + clear Flutter caches on local dev only.
-       This is intentionally conservative so it will NOT run on production hosts.
-       It only acts when running on localhost/127.0.0.1/::1 or when a port is present
-       (typical dev servers). It only removes caches that look like Flutter caches
-       to avoid deleting unrelated site caches. -->
-  <script>
-    (function() {
-      try {
-        var hostname = location.hostname || '';
-        var qs = (location.search || '').toLowerCase();
-        // Opt-in escape hatch for production deployments: append `?clear_sw=1`
-        // to clear the Flutter service worker + caches and force a clean reload.
-        // This is intentionally NOT automatic in production.
-        var forceClear = qs.indexOf('clear_sw=1') !== -1 || qs.indexOf('clear-sw=1') !== -1;
-
-        var isLocalHost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || location.port !== '';
-        if (!isLocalHost && !forceClear) return;
-
-        if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.getRegistrations()
-            .then(function(regs) {
-              regs.forEach(function(r) {
-                try { if (isLocalHost) console.info('Dev helper: unregistering service worker at', r.scope); } catch(e) {}
-                r.unregister();
-              });
-            })
-            .catch(function(e) { console.warn('Dev helper: getRegistrations failed', e); });
-        }
-
-        if (window.caches && caches.keys) {
-          caches.keys()
-            .then(function(names) {
-              names.forEach(function(name) {
-                try {
-                  var n = (name || '').toLowerCase();
-                  // Only delete caches that look like Flutter-generated caches
-                  if (n.indexOf('flutter') !== -1 || n.indexOf('flutter-app-manifest') !== -1 || n.indexOf('flutter-temp-cache') !== -1) {
-                    caches.delete(name);
-                    try { if (isLocalHost) console.info('Dev helper: deleted cache', name); } catch(e) {}
-                  }
-                } catch (e) { /* ignore individual cache errors */ }
-              });
-            })
-            .catch(function(e) { console.warn('Dev helper: caches.keys failed', e); });
-        }
-
-        // If this was a forced production clear, reload once without the flag.
-        if (forceClear) {
-          try {
-            var url = new URL(location.href);
-            url.searchParams.delete('clear_sw');
-            url.searchParams.delete('clear-sw');
-            // Also drop the raw query token variants.
-            var cleaned = url.toString().replace(/([?&])clear_sw=1(&|$)/, '$1').replace(/([?&])clear-sw=1(&|$)/, '$1');
-            // Normalize any trailing ? or &
-            cleaned = cleaned.replace(/[?&]$/, '');
-            location.replace(cleaned);
-          } catch (e) {
-            location.reload();
+  <!-- Production cleanup is opt-in. Let every worker and cache operation settle before navigating. -->
+  <script id="kubus-worker-cleanup">
+    (async function () {
+      const url = new URL(location.href);
+      const flags = ["clear_sw", "clear-sw"];
+      const forced = flags.some(key => url.searchParams.getAll(key).includes("1"));
+      if (!forced && !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) && !location.port) return;
+      window.kubusClearingWorker = forced;
+      async function unregister() {
+        if (!navigator.serviceWorker) return;
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.allSettled(registrations.map(async registration => {
+          const worker = registration.active || registration.waiting || registration.installing;
+          if (worker && new URL(worker.scriptURL).pathname === "/flutter_service_worker.js") {
+            await registration.unregister();
           }
-        }
-      } catch (e) {
-        console.warn('Dev helper: unregister script failed', e);
+        }));
+      }
+      async function clearCaches() {
+        if (!window.caches) return;
+        const names = await caches.keys();
+        await Promise.allSettled(names.filter(name => /^flutter-(app-cache|app-manifest|temp-cache)$/.test(name))
+          .map(async name => caches.delete(name)));
+      }
+      await Promise.allSettled([unregister(), clearCaches()]);
+      if (forced) {
+        flags.forEach(key => url.searchParams.delete(key));
+        location.replace(url.href);
       }
     })();
   </script>
-  <!-- This script adds the flutter initialization JS code -->
   <script src="community_slider_accessibility.js" defer></script>
-  <script src="flutter_bootstrap.js" async></script>
-  
+
   <style id="splash-screen-style">
     html {
       height: 100%
@@ -388,6 +425,42 @@
       background-color: var(--kubus-boot-ground) !important;
     }
 
+    #kubus-start {
+      position: fixed;
+      top: 12px;
+      top: max(12px, env(safe-area-inset-top, 0px));
+      left: 0;
+      right: 0;
+      z-index: 2147483647;
+      padding: 0 16px;
+      color: var(--kubus-boot-ink);
+      font: 1.125rem/1.5 system-ui, sans-serif;
+      text-align: center;
+      pointer-events: none;
+    }
+    #kubus-start:not([hidden]) { display: grid; justify-items: center; }
+    @media (min-height: 520px) {
+      #kubus-start.waiting { top: calc(50% + 72px); }
+      #kubus-start.recovery { top: 32%; }
+    }
+    #kubus-start-message { margin: 0; }
+    #kubus-start-retry {
+      pointer-events: auto;
+      justify-self: center;
+      min-height: 44px;
+      min-width: 44px;
+      margin-top: 8px;
+      padding: 6px 12px;
+      border: 0;
+      border-radius: 0;
+      background: none;
+      color: var(--kubus-boot-focus);
+      font: inherit;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+    #kubus-start-retry:focus-visible { outline: 2px solid currentColor; }
     .center {
       margin: 0;
       position: absolute;
@@ -548,11 +621,15 @@
       });
     }
 
+    // Keep the splash and startup recovery at ES2015 even when Flutter cannot parse.
+    function removeShellElement(id) {
+      var element = document.getElementById(id);
+      if (element) element.remove();
+    }
+
     function removeSplashFromWeb() {
       document.documentElement.setAttribute("data-kubus-drawn", "");
-      document.getElementById("splash")?.remove();
-      document.getElementById("splash-branding")?.remove();
-      document.getElementById("kubus-home-links")?.remove();
+      ["splash", "splash-branding", "kubus-home-links"].forEach(removeShellElement);
       document.body.style.background = "transparent";
     }
 
@@ -611,6 +688,97 @@
       sources[1].media = theme === "dark" ? "all" : "not all";
     })();
   </script>
-  
-
+  <div id="kubus-start" hidden>
+    <p id="kubus-start-message" role="status"></p>
+    <button id="kubus-start-retry" type="button" hidden></button>
+  </div>
+  <script id="kubus-start-watch">
+    // Independent of the bootstrap request. The public entity document has its own controller.
+    (function () {
+      const panel = document.getElementById("kubus-start");
+      const message = document.getElementById("kubus-start-message");
+      const retry = document.getElementById("kubus-start-retry");
+      const sl = document.documentElement.lang === "sl";
+      const loading = sl ? "Še nalagam…" : "Still loading…";
+      retry.hidden = true;
+      retry.textContent = sl ? "Poskusi znova" : "Try again";
+      const reset = () => { retry.disabled = false; };
+      retry.onclick = () => {
+        if (retry.disabled) return;
+        retry.disabled = true;
+        setTimeout(reset, 4000);
+        location.reload();
+      };
+      // Give feedback early. At 4x CPU on slow 4G a measured start took ~56 s.
+      // Keep loading even beyond the ceiling so a real late first frame still wins.
+      let slow, ceiling;
+      let drawn = false;
+      function clearDeadlines() {
+        clearTimeout(slow);
+        clearTimeout(ceiling);
+      }
+      function startWaiting() {
+        clearDeadlines();
+        if (document.hidden || !retry.hidden) return;
+        panel.hidden = true;
+        panel.className = "";
+        slow = setTimeout(() => {
+          panel.className = "waiting";
+          panel.hidden = false;
+          message.textContent = loading;
+        }, 8000);
+        ceiling = setTimeout(() => offerRetry(loading), 90000);
+      }
+      function resume(event) {
+        reset();
+        if (event.persisted && retry.hidden) startWaiting();
+      }
+      // Disarm before freezing so an overdue timer cannot beat pageshow.
+      document.addEventListener("visibilitychange", startWaiting);
+      window.addEventListener("pagehide", clearDeadlines);
+      window.addEventListener("pageshow", resume);
+      startWaiting();
+      function stop() {
+        clearDeadlines();
+        document.removeEventListener("visibilitychange", startWaiting);
+        window.removeEventListener("pagehide", clearDeadlines);
+        window.removeEventListener("error", scriptError, true);
+      }
+      function offerRetry(text) {
+        clearDeadlines();
+        removeShellElement("splash");
+        document.documentElement.removeAttribute("data-kubus-app-route");
+        panel.className = "recovery";
+        panel.hidden = false;
+        message.textContent = text;
+        retry.hidden = false;
+      }
+      function fail() {
+        if (drawn) return;
+        stop();
+        offerRetry(sl ? "Tega ni bilo mogoče naložiti." : "This did not load.");
+      }
+      function scriptError(event) {
+        const file = event.target && event.target.tagName === "SCRIPT" ? event.target.src : event.filename;
+        if (file && /^\/(flutter_bootstrap\.js|main\.dart\.js|canvaskit\/.*\.js)$/.test(new URL(file, location.href).pathname)) fail();
+      }
+      if (typeof WebAssembly === "undefined") {
+        stop();
+        offerRetry(sl ? "V tem brskalniku aplikacije ni mogoče zagnati." : "This browser can’t run the app.");
+        retry.hidden = true;
+        window.removeEventListener("pageshow", resume);
+        return;
+      }
+      window.kubusStart = { fail };
+      window.addEventListener("error", scriptError, true);
+      window.addEventListener("flutter-first-frame", () => {
+        drawn = true;
+        stop();
+        window.removeEventListener("pageshow", resume);
+        panel.remove();
+        delete window.kubusStart;
+      }, { once: true });
+    })();
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
 </body></html>

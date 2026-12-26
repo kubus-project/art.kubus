@@ -28,6 +28,7 @@ import '../features/map/telemetry/map_engagement_tracker.dart';
 import '../features/map/shared/map_marker_overlay_actions.dart';
 import '../features/map/shared/map_marker_chrome_occlusion_plan.dart';
 import '../features/map/shared/map_marker_overlay_presentation.dart';
+import '../features/map/shared/gang_venue.dart';
 import '../features/map/shared/map_marker_selection_resolver.dart';
 import '../features/map/shared/map_overlay_sizing.dart';
 import '../features/map/shared/map_marker_overlay_viewport_planner.dart';
@@ -121,6 +122,7 @@ import '../features/map/navigation/walking_navigation_map_coordinator.dart';
 import '../features/map/map_layers_manager.dart';
 import '../features/map/map_overlay_stack.dart';
 import '../widgets/map/marker_selection_detail.dart';
+import '../widgets/map/gang_tip_overlay.dart';
 import '../features/map/controller/kubus_map_controller.dart';
 import '../features/map/controller/kubus_map_marker_creation_coordinator.dart';
 import '../features/map/controller/map_marker_linked_subject_coordinator.dart';
@@ -488,6 +490,8 @@ class _MapScreenState extends State<MapScreen>
   );
   int? _scheduledChromeMeasurementRevision;
   Rect? _latestMarkerCardRect;
+  final ValueNotifier<GangTipOverlayCardLayout?> _gangTipCardLayout =
+      ValueNotifier<GangTipOverlayCardLayout?>(null);
 
   bool _pendingSafeSetState = false;
   int _debugMarkerTapCount = 0;
@@ -497,6 +501,8 @@ class _MapScreenState extends State<MapScreen>
   // --- KubusMapMarkerSyncHost ---------------------------------------------
   @override
   ml.MapLibreMapController? get mapController => _mapController;
+  @override
+  MapLayersManager? get layersManager => _layersManager;
   @override
   bool get styleInitialized => _styleInitialized;
   @override
@@ -2835,6 +2841,7 @@ class _MapScreenState extends State<MapScreen>
     _walkingNavigationMapCoordinator?.dispose();
     _nearbySheetExtentNotifier.dispose();
     _markerChromeOcclusionNotifier.dispose();
+    _gangTipCardLayout.dispose();
     _mapBackdropHostController.dispose();
     LargeCanvasHold.holders.removeListener(_handleLargeCanvasHold);
     WidgetsBinding.instance.removeObserver(this);
@@ -4691,6 +4698,7 @@ class _MapScreenState extends State<MapScreen>
     _kubusMapController.resetMarkerOverlayComposition();
     _scheduledChromeMeasurementRevision = null;
     _latestMarkerCardRect = null;
+    _gangTipCardLayout.value = null;
     final visible = MapMarkerChromeOcclusionPlan.visible(revision: 0);
     if (_markerChromeOcclusionNotifier.value != visible) {
       _markerChromeOcclusionNotifier.value = visible;
@@ -4770,6 +4778,19 @@ class _MapScreenState extends State<MapScreen>
       resolvedLayout.anchorPreference.name,
     ].join(':');
     _publishMarkerChromeOcclusion(paintedCardRect);
+    // Chrome that the card has put away leaves its room to the tip.
+    final hidden = _markerChromeOcclusionNotifier.value;
+    _gangTipCardLayout.value = GangTipOverlayCardLayout(
+      selectionToken: selection.selectionToken,
+      // The card's lifted cover is part of the card.
+      rect: paintedCardRect,
+      blockedRects: <Rect?>[
+        if (!hidden.searchOccluded) _rectInMapViewport(_searchSurfaceKey),
+        if (!hidden.discoveryOccluded) _rectInMapViewport(_discoveryCardKey),
+        if (!hidden.controlsOccluded) _rectInMapViewport(_primaryControlsKey),
+        if (!hidden.nearbyOccluded) _rectInMapViewport(_nearbyPeekKey),
+      ].nonNulls.toList(growable: false),
+    );
     final media = resolvedLayout.mediaQuery;
     final cameraMotion = KubusMapMotion.fromMediaQuery(
       animationTheme: context.animationTheme,
@@ -6053,6 +6074,30 @@ class _MapScreenState extends State<MapScreen>
   Future<void> _syncMapMarkers({required ThemeProvider themeProvider}) =>
       _markerSyncEngine.syncMarkers(themeProvider: themeProvider);
 
+  final MapVenueFacts _venueFacts = MapVenueFacts();
+
+  void _onVenueLoaded() {
+    if (mounted) setState(() {});
+  }
+
+  String? _venueFactTextForMarker(ArtMarker marker) =>
+      _venueFacts.factText(context, marker, onLoaded: _onVenueLoaded);
+
+  Widget _buildSelectedGangTip(ArtMarker marker, int selectionToken) =>
+      _venueFacts.tip(
+        presence: _markerSyncEngine.gangPresence,
+        marker: marker,
+        selectionToken: selectionToken,
+        onLoaded: _onVenueLoaded,
+        buildingHeight: () => MapMarkerStyleConfig.symbolSquareWidthPx(
+          _lastZoom,
+          institution: true,
+          pitched: _renderCoordinator.cubeLayerVisible,
+        ),
+        anchor: _selectedMarkerAnchorNotifier,
+        cardLayout: _gangTipCardLayout,
+      );
+
   Widget _buildMarkerOverlay(
     ThemeProvider themeProvider,
     MapMarkerSelectionState selection,
@@ -6082,15 +6127,22 @@ class _MapScreenState extends State<MapScreen>
       anchorListenable: _selectedMarkerAnchorNotifier,
       contentKey: animationKey,
       onDismiss: _dismissSelectedMarker,
-      underlay: marker != null && mapMotion.markerSelect.allowsSpatialTransform
-          ? MarkerSelectionDetail(
-              marker: _markerSyncEngine.modelRecord(marker),
-              pitched: () => _renderCoordinator.cubeLayerVisible,
-              anchor: _selectedMarkerAnchorNotifier,
-              color: _resolveArtMarkerColor(marker, themeProvider),
-              zoom: () => _lastZoom,
-            )
-          : null,
+      underlay: marker == null
+          ? null
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                if (mapMotion.markerSelect.allowsSpatialTransform)
+                  MarkerSelectionDetail(
+                    marker: _markerSyncEngine.modelRecord(marker),
+                    pitched: () => _renderCoordinator.cubeLayerVisible,
+                    anchor: _selectedMarkerAnchorNotifier,
+                    color: _resolveArtMarkerColor(marker, themeProvider),
+                    zoom: () => _lastZoom,
+                  ),
+                _buildSelectedGangTip(marker, selection.selectionToken),
+              ],
+            ),
       // Do not block map gestures with a full-screen backdrop; it feels like
       // the map "freezes" on marker tap. The card itself uses MapOverlayBlocker.
       blockMapGestures: false,
@@ -6171,6 +6223,7 @@ class _MapScreenState extends State<MapScreen>
             marker: selectedMarker,
             distance: _distanceCalculator,
           ),
+          venueFactText: _venueFactTextForMarker(selectedMarker),
           canPresentExhibition:
               KubusMarkerOverlayHelpers.canPresentExhibitionForMarker(
             marker: selectedMarker,
@@ -6320,6 +6373,7 @@ class _MapScreenState extends State<MapScreen>
         baseColor: pageBaseColor,
         canPresentExhibition: canPresentExhibition,
         distanceText: pageDistanceText,
+        venueFactText: _venueFactTextForMarker(pageMarker),
         onClose: _dismissSelectedMarker,
         onOpenDetails: openDetails,
         nearbyCount: nearbyOthersCount(

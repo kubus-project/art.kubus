@@ -63,19 +63,16 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
     if (!allowed || !mounted || !fence.isCurrent) return;
     _applyState(() {
       beforeOpen?.call();
+      _composerFailureMessage = null;
       _isComposerExpanded = true;
       if (_feedScroll.hasClients) _feedScroll.jumpTo(0);
     });
   }
 
   Widget _buildExpandedComposer(
-    ThemeProvider themeProvider,
-    dynamic user,
     CommunityHubProvider hub,
   ) {
-    final remainingChars = kCommunityPostMaxCharacters -
-        communityPostCharacterCount(_composeController.text);
-    final onPrimary = Theme.of(context).colorScheme.onPrimary;
+    final l10n = AppLocalizations.of(context)!;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -84,253 +81,78 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
           height: 1,
           color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.1),
         ),
-
-        // Category selector
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-          child: _buildCategorySelector(themeProvider),
-        ),
-
-        // Text input
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-          child: TextField(
-            controller: _composeController,
-            maxLines: 4,
-            minLines: 2,
-            onChanged: (_) => _applyState(() {}),
-            decoration: InputDecoration(
-              hintText: AppLocalizations.of(context)!
-                  .desktopCommunityComposerPromptHint,
-              hintStyle: KubusTextStyles.navLabel.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.4),
+          padding: const EdgeInsets.all(KubusSpace.s21),
+          child: CommunityComposerFormBody(
+            target: _buildGroupAttachmentCard(hub),
+            textField: CommunityComposerTextField(
+              label: l10n.communityComposerTextLabel,
+              hint: l10n.desktopCommunityComposerPromptHint,
+              controller: _composeController,
+              maxLines: 4,
+              onChanged: (_) => _applyState(() {}),
+              counter: CommunityComposerCharacterCounter(
+                controller: _composeController,
+                alwaysVisible: true,
               ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-                borderSide: BorderSide.none,
-              ),
-              filled: true,
-              fillColor: Theme.of(context)
-                  .colorScheme
-                  .primaryContainer
-                  .withValues(alpha: 0.3),
-              contentPadding: const EdgeInsets.all(KubusSpacing.md),
             ),
-            style: KubusTextStyles.detailBody.copyWith(
-              color: Theme.of(context).colorScheme.onSurface,
-              height: 1.4,
-            ),
-          ),
-        ),
-
-        // Tags and mentions
-        if (hub.draft.tags.isNotEmpty || hub.draft.mentions.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                ...hub.draft.tags
-                    .map((tag) => _buildMiniChip('#$tag', themeProvider, () {
-                          hub.removeTag(tag);
-                          _applyState(() {});
-                        })),
-                ...hub.draft.mentions
-                    .map((m) => _buildMiniChip('@$m', themeProvider, () {
-                          hub.removeMention(m);
-                          _applyState(() {});
-                        })),
-              ],
-            ),
-          ),
-
-        // What the post would carry besides its words and pictures. Shown
-        // here too, so nothing is posted unseen.
-        if (hub.draft.targetGroup != null ||
-            communityDraftSubjectRef(hub.draft) != null ||
-            _composerPlace != null)
-          Padding(
-            key: const Key('desktop-inline-attachments'),
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-            child: Column(
+            attachments: Column(
+              key: const Key('desktop-inline-attachments'),
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: KubusSpace.s8,
               children: [
-                if (hub.draft.targetGroup != null)
-                  _buildGroupAttachmentCard(themeProvider, hub),
-                if (communityDraftSubjectRef(hub.draft) != null)
-                  _buildSubjectAttachmentCard(themeProvider, hub),
-                if (_composerPlace != null)
-                  _buildLocationAttachmentCard(themeProvider, hub),
+                CommunityComposerAddActions(
+                  children: [
+                    CommunityComposerMediaAddAction(
+                      controller: _composerMedia,
+                      glyph: KubusGlyph.camera,
+                      label: l10n.communityComposerMediaAddPhotos,
+                      onPressed: _isPosting ? null : _pickPhotos,
+                    ),
+                    CommunityComposerMediaAddAction(
+                      controller: _composerMedia,
+                      glyph: KubusGlyph.video,
+                      label: l10n.communityComposerMediaAddVideo,
+                      onPressed: _isPosting ? null : _pickVideo,
+                    ),
+                    CommunityComposerAddAction(
+                      glyph: KubusGlyph.link,
+                      label: l10n.communitySubjectSelectPrompt,
+                      onPressed: _isPosting ? null : () => _pickSubject(hub),
+                    ),
+                    CommunityComposerAddAction(
+                      glyph: KubusGlyph.locate,
+                      label: l10n.desktopCommunityComposerAddLocationTooltip,
+                      onPressed: _isPosting ? null : _pickLocation,
+                    ),
+                  ],
+                ),
+                _buildSubjectAttachmentCard(hub, showLink: false),
+                _buildLocationAttachmentCard(hub),
               ],
             ),
-          ),
-
-        // Selected media tray
-        if (_composerMedia.isNotEmpty || _composerMedia.publishError != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-            child: CommunityComposerMediaTray(
+            media: CommunityComposerMediaTray(
               controller: _composerMedia,
-              onAddPhotos: _pickPhotos,
-              onAddVideo: _pickVideo,
-              showAddActions: false,
-              thumbnailSize: 72,
+              showFailure: false,
             ),
-          ),
-
-        // Action bar
-        Padding(
-          padding: const EdgeInsets.all(KubusSpacing.sm + KubusSpacing.xs),
-          child: Wrap(
-            alignment: WrapAlignment.end,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: KubusSpacing.xs,
-            runSpacing: KubusSpacing.xs,
-            children: [
-              _buildCompactActionButton(
-                Icons.image_outlined,
-                AppLocalizations.of(context)!
-                    .desktopCommunityComposerPhotoLabel,
-                themeProvider,
-                onTap: _pickPhotos,
-              ),
-              _buildCompactActionButton(
-                Icons.videocam_outlined,
-                AppLocalizations.of(context)!.communityComposerMediaAddVideo,
-                themeProvider,
-                onTap: _pickVideo,
-              ),
-              _buildCompactActionButton(
-                Icons.location_on_outlined,
-                AppLocalizations.of(context)!
-                    .desktopCommunityComposerLocationLabel,
-                themeProvider,
-                onTap: _pickLocation,
-              ),
-              _buildCompactActionButton(
-                Icons.tag,
-                AppLocalizations.of(context)!.desktopCommunityComposerTagLabel,
-                themeProvider,
-                onTap: () => _showAddTagDialog(hub),
-              ),
-              _buildCompactActionButton(
-                Icons.alternate_email_outlined,
-                AppLocalizations.of(context)!
-                    .desktopCommunityComposerMentionLabel,
-                themeProvider,
-                onTap: () => _showMentionPicker(hub),
-              ),
-              // Character count
-              Text(
-                '$remainingChars',
-                style: KubusTextStyles.navMetaLabel.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: remainingChars < 0
-                      ? Theme.of(context).colorScheme.error
-                      : remainingChars < 20
-                          ? KubusColorRoles.of(context).warningAction
-                          : Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.4),
-                ),
-              ),
-              const SizedBox(width: 12),
-              // Post button
-              ElevatedButton(
-                onPressed: !_canSubmitComposer || _isPosting
-                    ? null
-                    : _submitInlinePost,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: themeProvider.accentColor,
-                  foregroundColor: onPrimary,
-                  disabledBackgroundColor:
-                      themeProvider.accentColor.withValues(alpha: 0.4),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  minimumSize: const Size(60, 32),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(KubusRadius.lg),
+            category: _buildCategorySelector(),
+            metadata: _buildTagMentionRow(),
+            failure: _composerFailureMessage == null
+                ? null
+                : KubusProblemLine(
+                    _composerFailureMessage!,
+                    retryLabel: l10n.commonRetry,
+                    onRetry: _isPosting ? null : _retryProfileThenInlinePost,
                   ),
-                ),
-                child: _isPosting
-                    ? SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: InlineLoading(tileSize: 4, color: onPrimary),
-                      )
-                    : Text(
-                        AppLocalizations.of(context)!.commonPost,
-                        style: KubusTextStyles.navLabel.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: onPrimary,
-                        ),
-                      ),
-              ),
-            ],
+            action: CommunityComposerSubmitAction(
+              label: l10n.communityComposerSubmitPostButton,
+              isLoading: _isPosting,
+              width: 208,
+              onPressed:
+                  !_canSubmitComposer || _isPosting ? null : _submitInlinePost,
+            ),
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildMiniChip(
-      String label, ThemeProvider themeProvider, VoidCallback onRemove) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: themeProvider.accentColor.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: KubusTextStyles.navMetaLabel.copyWith(
-              color: themeProvider.accentColor,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(width: 4),
-          GestureDetector(
-            onTap: onRemove,
-            child:
-                Icon(Icons.close, size: 12, color: themeProvider.accentColor),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCompactActionButton(
-    IconData icon,
-    String tooltip,
-    ThemeProvider themeProvider, {
-    required VoidCallback onTap,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(KubusRadius.sm),
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Icon(
-              icon,
-              size: 18,
-              color: themeProvider.accentColor,
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -389,6 +211,159 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
         );
       },
     );
+  }
+
+  Future<void> _showTagSearch(CommunityHubProvider hub) async {
+    final fence = CommunitySessionFence(hub);
+    final controller = TextEditingController();
+    List<String> results = <String>[];
+    bool isLoading = false;
+    String? errorMessage;
+
+    String? selected;
+    try {
+      selected = await showKubusDialog<String>(
+        context: context,
+        builder: (dialogContext) {
+          final l10n = AppLocalizations.of(dialogContext)!;
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              Future<void> search() async {
+                final query = controller.text.trim();
+                if (query.isEmpty) return;
+                setDialogState(() {
+                  isLoading = true;
+                  errorMessage = null;
+                  results = <String>[];
+                });
+                try {
+                  final response = await _backendApi.search(
+                    query: query,
+                    type: 'tags',
+                    limit: 12,
+                  );
+                  if (!context.mounted) return;
+                  final root = response['results'] ?? response['data'];
+                  final dynamic entries = root is Map
+                      ? root['tags'] ?? root['results'] ?? root['items']
+                      : root;
+                  final found = <String>[];
+                  if (entries is List) {
+                    for (final entry in entries) {
+                      final raw = entry is String
+                          ? entry
+                          : entry is Map
+                              ? entry['tag'] ?? entry['name'] ?? entry['value']
+                              : null;
+                      final value = raw?.toString().trim() ?? '';
+                      if (value.isNotEmpty && !found.contains(value)) {
+                        found.add(value);
+                      }
+                    }
+                  }
+                  setDialogState(() {
+                    results = found;
+                    isLoading = false;
+                    errorMessage = response['success'] == false
+                        ? l10n.desktopCommunitySearchFailedTryAgain
+                        : null;
+                  });
+                } catch (_) {
+                  if (!context.mounted) return;
+                  setDialogState(() {
+                    isLoading = false;
+                    results = <String>[];
+                    errorMessage = l10n.desktopCommunitySearchFailedTryAgain;
+                  });
+                }
+              }
+
+              return KubusAlertDialog(
+                title: Text(l10n.communityPopularTagsTitle),
+                content: SizedBox(
+                  width: 420,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        controller: controller,
+                        autofocus: true,
+                        style: KubusFamilyType.of(context).body,
+                        decoration: InputDecoration(
+                          hintText: l10n.desktopCommunityAddTagDialogHint,
+                        ),
+                        onChanged: (_) => setDialogState(() {}),
+                        onSubmitted: (_) => unawaited(search()),
+                      ),
+                      if (isLoading)
+                        Padding(
+                          padding: const EdgeInsets.only(top: KubusSpace.s13),
+                          child: InlineLoading.square(
+                            size: 32,
+                            tileSize: 5,
+                            color: KubusFamilyColors.of(context).active,
+                          ),
+                        ),
+                      if (errorMessage != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: KubusSpace.s13),
+                          child: Text(
+                            errorMessage!,
+                            style: KubusFamilyType.of(context).body,
+                          ),
+                        ),
+                      if (!isLoading &&
+                          errorMessage == null &&
+                          results.isEmpty &&
+                          controller.text.trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: KubusSpace.s13),
+                          child: Text(
+                            l10n.desktopCommunitySearchNoResults,
+                            style: KubusFamilyType.of(context).body,
+                          ),
+                        ),
+                      for (final tag in results)
+                        TextButton(
+                          onPressed: () => Navigator.pop(context, tag),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(44, 44),
+                            alignment: AlignmentDirectional.centerStart,
+                          ),
+                          child: Text(
+                            '#$tag',
+                            style: KubusFamilyType.of(context).body,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(l10n.commonCancel),
+                  ),
+                  TextButton(
+                    onPressed: controller.text.trim().isEmpty
+                        ? null
+                        : () => Navigator.pop(context, controller.text.trim()),
+                    child: Text(l10n.commonAdd),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      controller.dispose();
+    }
+    if (!mounted || !fence.isCurrent || selected == null || selected.isEmpty) {
+      return;
+    }
+    hub.addTag(selected);
+    _applyState(() {});
   }
 
   Future<void> _openUserProfile({

@@ -49,6 +49,7 @@ import 'package:art_kubus/widgets/glass_components.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 
 // Use AvatarWidget from widgets to render avatars safely
 
@@ -1504,7 +1505,7 @@ class _ConversationScreenState extends State<ConversationScreen>
                     overflow: TextOverflow.ellipsis,
                     style: type.smallStrong,
                   ),
-                  Text(
+                  KubusFamilyBrandText(
                     _replyingTo!.message,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -2920,7 +2921,7 @@ class _ConversationScreenState extends State<ConversationScreen>
   /// Selectable for a mouse; for touch a long press on the words opens the
   /// options instead. The right button opens them in both.
   Widget _buildWords(ChatMessage message, TextStyle style) {
-    if (!_mouse) return Text(message.message, style: style);
+    if (!_mouse) return KubusFamilyBrandText(message.message, style: style);
     var secondary = false;
     return Listener(
       onPointerDown: (event) =>
@@ -2933,9 +2934,8 @@ class _ConversationScreenState extends State<ConversationScreen>
         canRequestFocus: false,
         skipTraversal: true,
         descendantsAreTraversable: false,
-        child: SelectableText(
-          message.message,
-          style: style,
+        child: SelectableText.rich(
+          KubusFamilyBrandText.span(message.message, style: style),
           cursorWidth: 0,
           contextMenuBuilder: (_, __) => const SizedBox.shrink(),
         ),

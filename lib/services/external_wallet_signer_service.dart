@@ -11,6 +11,12 @@ import 'browser_solana_wallet_service.dart';
 import 'external_wallet_chain_state.dart';
 import 'external_wallet_modal_connector.dart';
 import 'external_wallet_reown_connector.dart' deferred as reown_connector;
+import 'wallet_reload.dart';
+
+/// A deferred web library can belong to a newer deployment.
+class WalletReloadRequired implements Exception {
+  const WalletReloadRequired();
+}
 
 class ExternalWalletConnectionResult {
   const ExternalWalletConnectionResult({
@@ -193,9 +199,12 @@ class ExternalWalletSignerService extends ChangeNotifier {
     if (existing != null) return existing;
     try {
       await (_connectorLibraryLoad ??= reown_connector.loadLibrary());
-    } catch (e) {
+    } catch (error) {
       _connectorLibraryLoad = null;
-      throw StateError('Wallet connector failed to load: $e');
+      if (kIsWeb && await walletReloadRequired(error)) {
+        throw const WalletReloadRequired();
+      }
+      rethrow;
     }
     return _modalConnector ??= reown_connector.createReownConnector();
   }

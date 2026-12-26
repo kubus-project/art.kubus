@@ -78,7 +78,7 @@ class KubusGreetingIdentityBlock extends StatelessWidget {
                     maxLines: maxNameLines,
                     compact: compact,
                   );
-                  return Text(
+                  return KubusFamilyBrandText(
                     displayName,
                     style: resolvedNameStyle,
                     maxLines: effectiveLines,
@@ -120,15 +120,11 @@ class KubusHeaderTitleBlock extends StatelessWidget {
     this.maxTitleLines = 2,
     this.maxSubtitleLines = 2,
     this.minHeight,
-    this.brandTitle = false,
   });
 
   final String title;
   final String? subtitle;
 
-  /// Styles kubus-family names in [title]. Only set this for authored brand
-  /// copy; titles can carry user content, which must stay plain text.
-  final bool brandTitle;
   final bool compact;
   final Color? titleColor;
   final Color? subtitleColor;
@@ -184,20 +180,12 @@ class KubusHeaderTitleBlock extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (brandTitle)
-                  KubusFamilyBrandText(
-                    title,
-                    style: resolvedTitleStyle,
-                    maxLines: effectiveTitleLines,
-                    overflow: TextOverflow.ellipsis,
-                  )
-                else
-                  Text(
-                    title,
-                    style: resolvedTitleStyle,
-                    maxLines: effectiveTitleLines,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                KubusFamilyBrandText(
+                  title,
+                  style: resolvedTitleStyle,
+                  maxLines: effectiveTitleLines,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 if (resolvedSubtitle != null &&
                     resolvedSubtitle.isNotEmpty) ...[
                   SizedBox(
@@ -205,7 +193,7 @@ class KubusHeaderTitleBlock extends StatelessWidget {
                         ? KubusHeaderMetrics.sectionSubtitleGap
                         : KubusHeaderMetrics.subtitleGap,
                   ),
-                  Text(
+                  KubusFamilyBrandText(
                     resolvedSubtitle,
                     style: resolvedSubtitleStyle,
                     maxLines: maxSubtitleLines,
@@ -234,14 +222,11 @@ class KubusHeaderText extends StatelessWidget {
     this.subtitleStyle,
     this.maxTitleLines = 2,
     this.maxSubtitleLines = 2,
-    this.brandTitle = false,
   });
 
   final String title;
   final String? subtitle;
 
-  /// See [KubusHeaderTitleBlock.brandTitle].
-  final bool brandTitle;
   final KubusHeaderKind kind;
   final bool compact;
   final Color? titleColor;
@@ -263,7 +248,6 @@ class KubusHeaderText extends StatelessWidget {
     return KubusHeaderTitleBlock(
       title: title,
       subtitle: subtitle,
-      brandTitle: brandTitle,
       compact: compact || isSection,
       titleColor: titleColor,
       subtitleColor: subtitleColor,
@@ -363,14 +347,11 @@ class KubusScreenHeaderBar extends StatelessWidget {
     this.subtitleStyle,
     this.titleColor,
     this.subtitleColor,
-    this.brandTitle = false,
   });
 
   final String title;
   final String? subtitle;
 
-  /// See [KubusHeaderTitleBlock.brandTitle].
-  final bool brandTitle;
   final Widget? leading;
   final double leadingGap;
   final List<Widget>? actions;
@@ -406,7 +387,6 @@ class KubusScreenHeaderBar extends StatelessWidget {
               subtitleStyle: subtitleStyle,
               titleColor: titleColor,
               subtitleColor: subtitleColor,
-              brandTitle: brandTitle,
             ),
           ),
           if (actions != null && actions!.isNotEmpty) ...[

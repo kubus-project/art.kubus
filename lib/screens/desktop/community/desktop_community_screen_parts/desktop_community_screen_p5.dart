@@ -274,6 +274,9 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     }
   }
 
+  Future<void> _retryProfileThenInlinePost() =>
+      _retryProfileThenSubmit(_submitInlinePost);
+
   Future<void> _runInlinePost(CommunitySessionFence fence) async {
     if (communityPostExceedsLimit(_composeController.text)) {
       _showComposerTextLimitToast(AppLocalizations.of(context)!);
@@ -289,18 +292,12 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
       sourceScreen: 'desktop_community_screen',
     );
     if (!canPost || !mounted || !fence.isCurrent) return;
-    // A signed-in account posts with or without a wallet. Only a session with
-    // no identity at all stops here, keeping the draft in the composer.
-    if (!context.read<ProfileProvider>().isSignedIn) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(
-              AppLocalizations.of(context)!.communityPostingNeedsWalletToast),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
+    // A signed-in account posts with or without a wallet. While its profile has
+    // not loaded the draft stays in the composer and says so.
+    final profile = context.read<ProfileProvider>();
+    if (profile.currentUser == null) {
+      _applyState(() => _composerFailureMessage =
+          AppLocalizations.of(context)!.commonDidNotLoad);
       return;
     }
     if (!mounted) return;
@@ -320,7 +317,11 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     final l10n = AppLocalizations.of(context)!;
     final interactions = context.read<CommunityInteractionsProvider>();
     _postingBackMessageShown = false;
-    _applyState(() => _isPosting = true);
+    _applyState(() {
+      _isPosting = true;
+      _composerFailureMessage = null;
+    });
+    _startBackHold();
 
     try {
       final hub = Provider.of<CommunityHubProvider>(context, listen: false);
@@ -429,6 +430,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
 
         _applyState(() {
           _isPosting = false;
+          _composerFailureMessage = null;
           if (submittedDraftCleared) _isComposerExpanded = false;
         });
 
@@ -460,28 +462,22 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     } catch (e) {
       if (!fence.isCurrent) return;
       if (mounted) {
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(
-            // A stale stored wallet can pass the pre-check; the backend's
-            // WALLET_REQUIRED answer still gets the actionable message.
-            content: Text(isCommunityWalletRequiredError(e)
-                ? AppLocalizations.of(context)!.communityPostingNeedsWalletToast
+        final l10n = AppLocalizations.of(context)!;
+        _applyState(() => _composerFailureMessage =
+            AppConfig.web3Enabled && isCommunityWalletRequiredError(e)
+                ? l10n.communityPostingNeedsWalletToast
                 : communityComposerFailureMessage(
-                    AppLocalizations.of(context)!,
+                    l10n,
                     e,
                     unuploadedMediaCount: _composerMedia.hasFailedUploads
                         ? _composerMedia.unuploadedCount
                         : null,
-                    fallback: AppLocalizations.of(context)!
-                        .desktopCommunityPostPublishFailedToast,
-                  )),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+                    fallback: l10n.communityComposerSendFailedInline,
+                  ));
       }
     } finally {
       if (mounted && fence.isCurrent) {
+        _endBackHold();
         _applyState(() => _isPosting = false);
       }
     }
@@ -785,7 +781,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
       _closing ??= _askAndClose().whenComplete(() => _closing = null);
 
   Future<bool> _askAndClose() async {
-    if (_isPosting) {
+    if (_holdsBack) {
       _showCreatorStillSaving();
       return false;
     }
@@ -796,7 +792,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     }
     // Gone meanwhile: nothing is left to close, and the answer stands.
     if (!mounted) return true;
-    if (_isPosting) {
+    if (_holdsBack) {
       _showCreatorStillSaving();
       return false;
     }
@@ -817,7 +813,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
   Future<bool>? _askBeforeDeparture() {
     if (!mounted) return null;
     final open = _showComposeDialog || _isComposerExpanded;
-    if (open && _isPosting) {
+    if (open && _holdsBack) {
       _showCreatorStillSaving();
       return Future.value(false);
     }
@@ -837,12 +833,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
   }
 
   Widget _buildComposeDialog(ThemeProvider themeProvider) {
-    final profileProvider = Provider.of<ProfileProvider>(context);
-    final user = profileProvider.currentUser;
-    final remainingChars = kCommunityPostMaxCharacters -
-        communityPostCharacterCount(_composeController.text);
     final hub = Provider.of<CommunityHubProvider>(context);
-    final onPrimary = Theme.of(context).colorScheme.onPrimary;
 
     return GestureDetector(
       onTap: _closeComposer,
@@ -879,173 +870,97 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                 leading: IconButton(
                   onPressed: _closeComposer,
                   color: Theme.of(context).colorScheme.onSurface,
-                  icon: const Icon(Icons.close),
+                  icon: const KubusIcon(KubusGlyph.close, size: 24),
                   tooltip: AppLocalizations.of(context)!.commonClose,
-                ),
-                trailing: ElevatedButton(
-                  onPressed:
-                      !_canSubmitComposer || _isPosting ? null : _submitPost,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: themeProvider.accentColor,
-                    foregroundColor: onPrimary,
-                    disabledBackgroundColor:
-                        themeProvider.accentColor.withValues(alpha: 0.4),
-                    disabledForegroundColor: onPrimary.withValues(alpha: 0.7),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 10,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(KubusRadius.xl),
-                    ),
-                  ),
-                  child: _isPosting
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: InlineLoading(tileSize: 4, color: onPrimary),
-                        )
-                      : Text(
-                          AppLocalizations.of(context)!.commonPost,
-                          style: KubusTextStyles.navLabel.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: onPrimary,
-                          ),
-                        ),
                 ),
               ),
               bodyPadding: const EdgeInsets.all(KubusSpacing.lg),
-              body: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildCategorySelector(themeProvider),
-                  const SizedBox(height: 12),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      KubusIdentityAvatar(
-                        avatarUrl: user?.avatar,
-                        wallet: user?.walletAddress ?? '',
-                        isArtist: user?.isArtist ?? false,
-                        isInstitution: user?.isInstitution ?? false,
-                        radius: 24,
-                        allowFabricatedFallback: true,
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: TextField(
-                          controller: _composeController,
-                          maxLines: null,
-                          minLines: 3,
-                          onChanged: (_) => _applyState(() {}),
-                          decoration: InputDecoration(
-                            hintText: AppLocalizations.of(context)!
-                                .desktopCommunityComposerWhatsHappeningHint,
-                            hintStyle: KubusTextStyles.sectionTitle.copyWith(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurface
-                                  .withValues(alpha: 0.4),
-                            ),
-                            border: InputBorder.none,
-                          ),
-                          style: KubusTextStyles.sectionTitle.copyWith(
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    ],
+              body: CommunityComposerFormBody(
+                category: _buildCategorySelector(),
+                target: _buildGroupAttachmentCard(hub),
+                textField: CommunityComposerTextField(
+                  label:
+                      AppLocalizations.of(context)!.communityComposerTextLabel,
+                  hint: AppLocalizations.of(context)!
+                      .desktopCommunityComposerWhatsHappeningHint,
+                  controller: _composeController,
+                  maxLines: 5,
+                  onChanged: (_) => _applyState(() {}),
+                  counter: CommunityComposerCharacterCounter(
+                    controller: _composeController,
+                    alwaysVisible: true,
                   ),
-                  const SizedBox(height: 12),
-                  _buildTagMentionRow(themeProvider, inset: false),
-                  const SizedBox(height: 16),
-                  _buildGroupAttachmentCard(themeProvider, hub),
-                  const SizedBox(height: 12),
-                  _buildSubjectAttachmentCard(themeProvider, hub),
-                  const SizedBox(height: 12),
-                  _buildLocationAttachmentCard(themeProvider, hub),
-                  const SizedBox(height: 16),
-                  CommunityComposerMediaSection(
-                    showPreview: _composerMedia.isNotEmpty,
-                    sectionKey: 'desktop_composer_media',
-                    preview: CommunityComposerMediaTray(
-                      controller: _composerMedia,
-                      onAddPhotos: _pickPhotos,
-                      onAddVideo: _pickVideo,
-                      showAddActions: false,
-                    ),
-                    actions: CommunityComposerActionRow(
-                      border: Border(
-                        top: BorderSide(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .outline
-                              .withValues(alpha: 0.1),
+                ),
+                metadata: _buildTagMentionRow(),
+                attachments: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    CommunityComposerAddActions(
+                      children: [
+                        CommunityComposerMediaAddAction(
+                          controller: _composerMedia,
+                          glyph: KubusGlyph.camera,
+                          label: AppLocalizations.of(context)!
+                              .communityComposerMediaAddPhotos,
+                          onPressed: _isPosting ? null : _pickPhotos,
                         ),
-                      ),
-                      actions: [
-                        IconButton(
-                          onPressed: _pickPhotos,
-                          icon: Icon(Icons.image_outlined,
-                              color: themeProvider.accentColor),
-                          tooltip: AppLocalizations.of(context)!
-                              .desktopCommunityComposerAddImageTooltip,
-                        ),
-                        IconButton(
-                          onPressed: _pickVideo,
-                          icon: Icon(Icons.videocam_outlined,
-                              color: themeProvider.accentColor),
-                          tooltip: AppLocalizations.of(context)!
+                        CommunityComposerMediaAddAction(
+                          controller: _composerMedia,
+                          glyph: KubusGlyph.video,
+                          label: AppLocalizations.of(context)!
                               .communityComposerMediaAddVideo,
+                          onPressed: _isPosting ? null : _pickVideo,
                         ),
-                        IconButton(
-                          onPressed: _showARAttachmentInfo,
-                          icon: Icon(Icons.view_in_ar,
-                              color: themeProvider.accentColor),
-                          tooltip: AppLocalizations.of(context)!
-                              .desktopCommunityComposerAddArContentTooltip,
+                        CommunityComposerAddAction(
+                          glyph: KubusGlyph.link,
+                          label: AppLocalizations.of(context)!
+                              .communitySubjectSelectPrompt,
+                          onPressed:
+                              _isPosting ? null : () => _pickSubject(hub),
                         ),
-                        IconButton(
-                          onPressed: _pickLocation,
-                          icon: Icon(Icons.location_on_outlined,
-                              color: themeProvider.accentColor),
-                          tooltip: AppLocalizations.of(context)!
+                        CommunityComposerAddAction(
+                          glyph: KubusGlyph.locate,
+                          label: AppLocalizations.of(context)!
                               .desktopCommunityComposerAddLocationTooltip,
+                          onPressed: _isPosting ? null : _pickLocation,
                         ),
-                        IconButton(
-                          onPressed: () => _showMentionPicker(
-                            Provider.of<CommunityHubProvider>(context,
-                                listen: false),
-                          ),
-                          icon: Icon(Icons.alternate_email_outlined,
-                              color: themeProvider.accentColor),
-                          tooltip: AppLocalizations.of(context)!
-                              .desktopCommunityComposerMentionUserTooltip,
+                        CommunityComposerAddAction(
+                          glyph: KubusGlyph.ar,
+                          label: AppLocalizations.of(context)!
+                              .desktopCommunityComposerAddArContentTooltip,
+                          onPressed: _isPosting ? null : _showARAttachmentInfo,
                         ),
-                        IconButton(
-                          onPressed: _showEmojiPicker,
-                          icon: Icon(Icons.emoji_emotions_outlined,
-                              color: themeProvider.accentColor),
-                          tooltip: AppLocalizations.of(context)!
+                        CommunityComposerAddAction(
+                          glyph: KubusGlyph.star,
+                          label: AppLocalizations.of(context)!
                               .desktopCommunityComposerAddEmojiTooltip,
+                          onPressed: _isPosting ? null : _showEmojiPicker,
                         ),
                       ],
-                      trailing: Text(
-                        '$remainingChars',
-                        style: KubusTextStyles.navLabel.copyWith(
-                          color: remainingChars < 0
-                              ? Theme.of(context).colorScheme.error
-                              : remainingChars < 20
-                                  ? KubusColorRoles.of(context).warningAction
-                                  : Theme.of(context)
-                                      .colorScheme
-                                      .onSurface
-                                      .withValues(alpha: 0.5),
-                        ),
-                      ),
                     ),
-                  ),
-                ],
+                    _buildSubjectAttachmentCard(hub, showLink: false),
+                    _buildLocationAttachmentCard(hub),
+                  ],
+                ),
+                media: CommunityComposerMediaTray(
+                  controller: _composerMedia,
+                  showFailure: false,
+                ),
+                failure: _composerFailureMessage == null
+                    ? null
+                    : KubusProblemLine(
+                        _composerFailureMessage!,
+                        retryLabel: AppLocalizations.of(context)!.commonRetry,
+                        onRetry: _isPosting ? null : _retryProfileThenPost,
+                      ),
+                action: CommunityComposerSubmitAction(
+                  label: AppLocalizations.of(context)!
+                      .communityComposerSubmitPostButton,
+                  isLoading: _isPosting,
+                  width: 208,
+                  onPressed:
+                      !_canSubmitComposer || _isPosting ? null : _submitPost,
+                ),
               ),
             ),
           ),

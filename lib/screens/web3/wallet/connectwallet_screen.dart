@@ -2641,7 +2641,12 @@ class _ConnectWalletState extends State<ConnectWallet>
           _isLoading = false;
         });
         if (!isCalledOffByPerson(e)) {
-          _fail(messenger, l10n.connectWalletWalletConnectFailedToast);
+          _fail(
+            messenger,
+            e is WalletReloadRequired
+                ? l10n.walletReloadRequired
+                : l10n.connectWalletWalletConnectFailedToast,
+          );
         }
       }
     } finally {

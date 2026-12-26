@@ -17,6 +17,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../../utils/share_deep_link_navigation.dart';
 import '../common/kubus_flat_tap.dart';
+import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/programme_cover_fallback.dart';
 import '../community/community_post_card.dart';
@@ -651,7 +652,7 @@ class _PostEntry extends StatelessWidget {
           Flexible(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(identity.label,
+              KubusFamilyBrandText(identity.label,
                   style: type.rowTitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis),
@@ -688,7 +689,7 @@ class _PostEntry extends StatelessWidget {
                   ),
                 if (hasWords)
                   ExcludeSemantics(
-                    child: Text(words,
+                    child: KubusFamilyBrandText(words,
                         style: type.body,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis),

@@ -106,7 +106,6 @@ void main() {
       home: Scaffold(
         body: KubusScreenHeaderBar(
           title: 'art.kubus',
-          brandTitle: true,
           compact: true,
           titleStyle: KubusTextStyles.screenTitle,
         ),
@@ -120,15 +119,25 @@ void main() {
     expect(rich.text.toPlainText(), 'art.kubus');
   });
 
-  testWidgets('without brandTitle the header bar title stays plain',
+  testWidgets('a header names kubus the same way in what a person wrote',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
-        body: KubusScreenHeaderBar(title: 'art.kubus', compact: true),
+        body: KubusScreenHeaderBar(
+          title: 'Friends of kubus',
+          subtitle: 'Write to hello@kubus.site about kubus',
+          compact: true,
+        ),
       ),
     ));
-    final rich = tester.widget<RichText>(find.byType(RichText).first);
-    expect(brandRuns(rich.text), isEmpty);
+    final lines = tester.widgetList<RichText>(find.byType(RichText)).toList();
+    final title =
+        lines.singleWhere((r) => r.text.toPlainText() == 'Friends of kubus');
+    final subtitle = lines.singleWhere(
+        (r) => r.text.toPlainText() == 'Write to hello@kubus.site about kubus');
+    expect(brandRuns(title.text), hasLength(1));
+    // The address keeps its own letters.
+    expect(brandRuns(subtitle.text), hasLength(1));
   });
 
   testWidgets(

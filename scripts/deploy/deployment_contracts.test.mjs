@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { hasFlutterBootstrap } from '../qa/lib/flutter_shell.mjs';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import http from 'node:http';
@@ -46,6 +47,9 @@ test('artifact preparation isolates staging indexing policy from production', as
     await writeFile(path.join(directory, '.htaccess'), '<IfModule mod_rewrite.c>\nRewriteEngine On\n</IfModule>\n');
     await run(process.execPath, [path.join(scriptDir, 'prepare_web_artifact.mjs'), '--environment', environment, '--source-sha', sha, '--directory', directory]);
     assert.equal((await readFile(path.join(directory, 'kubus-web-revision.txt'), 'utf8')).trim(), sha);
+    for (const name of ['index.html', 'index.en.html', 'index.sl.html']) {
+      assert.ok(hasFlutterBootstrap(await readFile(path.join(directory, name), 'utf8')), name);
+    }
     const htaccess = await readFile(path.join(directory, '.htaccess'), 'utf8');
     if (environment === 'development') {
       assert.match(htaccess, /X-Robots-Tag "noindex, nofollow, noarchive"/);
@@ -87,6 +91,7 @@ test('deployment target validation rejects host confusion and emits safe SHA pat
   const common = {
     DEPLOYMENT_ENVIRONMENT: 'development',
     ENVIRONMENT_NAME: 'development',
+    DEPLOY_ATTEMPT: '123-2',
     SOURCE_SHA: '0123456789abcdef0123456789abcdef01234567',
     SFTP_SERVER: '89.58.21.59',
     SFTP_USERNAME: 'hosting249437',
@@ -102,14 +107,15 @@ test('deployment target validation rejects host confusion and emits safe SHA pat
   };
   await run(bash, [path.join(scriptDir, 'validate_deployment_target.sh')], common);
   const emitted = await readFile(output, 'utf8');
-  assert.match(emitted, /incoming-0123456789abcdef0123456789abcdef01234567/);
+  assert.match(emitted, /incoming-0123456789abcdef0123456789abcdef01234567-123-2/);
+  await assert.rejects(run(bash, [path.join(scriptDir, 'validate_deployment_target.sh')], { ...common, DEPLOY_ATTEMPT: '../123-2' }));
   await assert.rejects(run(bash, [path.join(scriptDir, 'validate_deployment_target.sh')], { ...common, EXPECTED_DEPLOYMENT_HOST: 'production-upload.example.net', GITHUB_OUTPUT: path.join(temp, 'bad-output') }));
   await assert.rejects(run(bash, [path.join(scriptDir, 'validate_deployment_target.sh')], { ...common, WEB_SERVER_DIR: '/tmp/unsafe', GITHUB_OUTPUT: path.join(temp, 'bad-path-output') }));
 });
 
 test('development smoke validates Basic Auth, revision, routes, and noindex without credentials in URLs', async () => {
   const username = 'stage-user';
-  const password = 'stage-password';
+  const password = 'fake staging password';
   const sha = '89abcdef0123456789abcdef0123456789abcdef';
   const expectedAuth = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;
   const bypassToken = 'ci-waf-bypass-token';
@@ -133,7 +139,7 @@ test('development smoke validates Basic Auth, revision, routes, and noindex with
       response.end('User-agent: *\nDisallow: /\n');
     } else if (request.url === '/en' || request.url === '/sl') {
       response.writeHead(200, { ...headers, 'Content-Type': 'text/html' });
-      response.end('<html><link rel="canonical" href="https://app.kubus.site/en"></html>');
+      response.end('<html><link rel="canonical" href="https://app.kubus.site/en"><script src="flutter_bootstrap.js" async></script></html>');
     } else {
       response.writeHead(404, headers);
       response.end('missing');
@@ -222,7 +228,7 @@ test('production smoke contract preserves routing, SEO, revision, takeover, and 
   const source = await readFile(path.join(scriptDir, 'smoke_production_web.sh'), 'utf8');
   for (const required of [
     'root did not boot the Flutter application',
-    'for route in onboarding register',
+    'for route in app onboarding register support en sl',
     'does not serve the Flutter application',
     'kubus-web-revision.txt',
     'production robots.txt lacks the production sitemap',
@@ -379,7 +385,7 @@ test('production smoke sends the bypass header on every request and clears the W
     assert.ok(error, 'smoke must still fail on the broken /app response');
     // Root boot passed (the WAF was cleared); the failure is the app.
     assert.doesNotMatch(error.message, /root did not boot the Flutter application/);
-    assert.match(error.message, /\/app compatibility entry does not serve Flutter/);
+    assert.match(error.message, /\/app does not serve the Flutter application/);
     assert.doesNotMatch(error.message, new RegExp(token));
     // Both the root probe and the /app request carried the header.
     assert.ok(seen.some((r) => r.url === '/' && r.header === token));
@@ -500,7 +506,7 @@ test('production smoke routes every request through SMOKE_SOCKS_PROXY when set',
     assert.ok(error, 'smoke still fails on the broken /app response');
     // Root boot passed *through the tunnel*; failure is the app.
     assert.doesNotMatch(error.message, /root did not boot the Flutter application/);
-    assert.match(error.message, /\/app compatibility entry does not serve Flutter/);
+    assert.match(error.message, /\/app does not serve the Flutter application/);
     // Proof the curl requests egressed through the SOCKS proxy to the origin.
     assert.ok(
       socks.connects.some((c) => c.port === origin.port),

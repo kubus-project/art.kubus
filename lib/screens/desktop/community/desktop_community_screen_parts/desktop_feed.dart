@@ -45,8 +45,10 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           ConstrainedBox(
               constraints: BoxConstraints(
-                  maxHeight: box.maxHeight *
-                      (narrow || _isComposerExpanded ? .8 : .5)),
+                  // Someone writing gets the page; the feed waits below.
+                  maxHeight: _isComposerExpanded
+                      ? box.maxHeight
+                      : box.maxHeight * (narrow ? .8 : .5)),
               child: SingleChildScrollView(
                   controller: _feedScroll,
                   child: Padding(
@@ -444,8 +446,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                       showStatusIndicator: false),
               onComposer: _toggleComposerExpansion),
           if (_isComposerExpanded)
-            _buildExpandedComposer(
-                theme, user, context.read<CommunityHubProvider>()),
+            _buildExpandedComposer(context.read<CommunityHubProvider>()),
         ]);
   }
 
@@ -502,9 +503,9 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                Text(title, style: type.rowTitle),
+                KubusFamilyBrandText(title, style: type.rowTitle),
                 if (detail.isNotEmpty)
-                  Text(detail,
+                  KubusFamilyBrandText(detail,
                       style: type.small,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis)

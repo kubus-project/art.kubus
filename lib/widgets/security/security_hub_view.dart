@@ -85,6 +85,29 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   String? _statusError;
   String? _inlineError;
   AccountPasskeyStatus _accountPasskeyStatus = AccountPasskeyStatus.empty;
+  WalletProvider? _wallet;
+  String _shownWallet = '';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final wallet = Provider.of<WalletProvider>(context, listen: false);
+    if (identical(wallet, _wallet)) return;
+    _wallet?.removeListener(_walletChanged);
+    _wallet = wallet..addListener(_walletChanged);
+    _shownWallet = wallet.currentWalletAddress ?? '';
+  }
+
+  /// Another wallet while the page is open: its state is read, the held one was
+  /// dropped with the wallet it belonged to.
+  void _walletChanged() {
+    final wallet = _wallet?.currentWalletAddress ?? '';
+    if (!mounted || wallet == _shownWallet) return;
+    _shownWallet = wallet;
+    scheduleMicrotask(() {
+      if (mounted) unawaited(_refresh());
+    });
+  }
 
   @override
   void initState() {
@@ -96,6 +119,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
 
   @override
   void dispose() {
+    _wallet?.removeListener(_walletChanged);
     _pinController.dispose();
     _confirmController.dispose();
     super.dispose();
@@ -144,6 +168,14 @@ class _SecurityHubViewState extends State<SecurityHubView> {
               .timeout(const Duration(seconds: 5));
         } catch (_) {
           statusError ??= l10n.securityHubEncryptedBackupStatusRefreshFailed;
+        }
+      }
+      if (isSignedIn && AppConfig.isFeatureEnabled('walletBackupPasskeyWeb')) {
+        try {
+          await walletProvider.getWalletRecoveryPasskeys();
+        } catch (_) {
+          // WalletProvider owns this read error so the passkey row can show the
+          // required failed-read state and retry action without exposing it.
         }
       }
       passkeysSupported =
@@ -610,10 +642,20 @@ class _SecurityHubViewState extends State<SecurityHubView> {
 
   Future<void> _showWalletRecoveryPasskeys() async {
     final l10n = AppLocalizations.of(context)!;
+    final wallet = context.read<WalletProvider>().currentWalletAddress;
+    var closing = false;
     await showKubusDialog<void>(
       context: context,
       builder: (dialogContext) {
         final scheme = Theme.of(dialogContext).colorScheme;
+        final current = dialogContext
+            .select<WalletProvider, String?>((w) => w.currentWalletAddress);
+        if (current != wallet && !closing) {
+          closing = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+          });
+        }
         return KubusAlertDialog(
           title: Text(
             l10n.securityHubManageWalletRecoveryPasskeys,
@@ -622,7 +664,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
             constraints: const BoxConstraints(maxWidth: 560),
             child: Consumer<WalletProvider>(
               builder: (context, walletProvider, _) {
-                final passkeys = walletProvider.encryptedWalletBackupPasskeys;
+                final passkeys = walletProvider.walletRecoveryPasskeys;
                 if (passkeys.isEmpty) {
                   return Text(
                     l10n.securityHubNoWalletRecoveryPasskeys,
@@ -677,6 +719,9 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final recoveryMaterial = passkey.hasEncryptedRecoveryKey
         ? l10n.securityHubRecoveryMaterialEncrypted
         : l10n.securityHubNoEncryptedRecoveryMaterial;
+    final canOpenBackup = passkey.prfSupported &&
+        passkey.hasEncryptedRecoveryKey &&
+        (passkey.wrappingAlgorithm ?? '').trim().isNotEmpty;
 
     return Container(
       key: ValueKey<String>(
@@ -729,6 +774,15 @@ class _SecurityHubViewState extends State<SecurityHubView> {
                         height: 1.28,
                       ),
                 ),
+                if (!canOpenBackup) ...[
+                  const SizedBox(height: KubusSpacing.xs),
+                  Text(
+                    l10n.securityHubWalletRecoveryPasskeyUnfinished,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurface.withValues(alpha: 0.78),
+                        ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1058,7 +1112,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final authority = walletProvider.authority;
     final l10n = AppLocalizations.of(context)!;
     final accountPasskeys = _accountPasskeyStatus.passkeys.length;
-    final walletPasskeys = walletProvider.encryptedWalletBackupPasskeys.length;
+    final walletPasskeys = walletProvider.walletRecoveryPasskeys.length;
     return [
       SecuritySummaryCard(
         title: l10n.walletSecurityWalletAddressLabel,
@@ -1204,9 +1258,17 @@ class _SecurityHubViewState extends State<SecurityHubView> {
         AppConfig.isFeatureEnabled('walletBackupPasskeyWeb');
     final walletBackupReady =
         backupFeatureEnabled && walletProvider.hasEncryptedWalletBackup;
-    final recoveryPasskeys = passkeyRecoveryFeatureEnabled && walletBackupReady
-        ? walletProvider.encryptedWalletBackupPasskeys
+    final recoveryPasskeys = passkeyRecoveryFeatureEnabled
+        ? walletProvider.walletRecoveryPasskeys
         : const <WalletBackupPasskeyDefinition>[];
+    final usableRecoveryPasskeys = recoveryPasskeys
+        .where(
+          (passkey) =>
+              passkey.prfSupported &&
+              passkey.hasEncryptedRecoveryKey &&
+              (passkey.wrappingAlgorithm ?? '').trim().isNotEmpty,
+        )
+        .length;
     final accountPasskeys = _accountPasskeyStatus.passkeys;
     final passkeyEnabled = _passkeyProtectionService.isAvailable &&
         context.watch<ProfileProvider>().isSignedIn;
@@ -1464,46 +1526,72 @@ class _SecurityHubViewState extends State<SecurityHubView> {
         ],
       ),
       const SizedBox(height: KubusSpacing.sm),
-      SecurityMethodRow(
-        title: l10n.securityHubWalletRecoveryPasskey,
-        description: l10n.securityHubWalletRecoveryPasskeyDescription,
-        icon: Icons.settings_backup_restore_rounded,
-        status: recoveryPasskeys.isNotEmpty
-            ? SecurityHubStatus.secured
-            : passkeyRecoveryFeatureEnabled &&
-                    _passkeysSupported &&
-                    walletBackupReady
-                ? SecurityHubStatus.available
-                : SecurityHubStatus.recommended,
-        statusLabel: recoveryPasskeys.isNotEmpty
-            ? l10n.securityHubRegisteredCount(recoveryPasskeys.length)
-            : passkeyRecoveryFeatureEnabled &&
-                    _passkeysSupported &&
-                    walletBackupReady
-                ? l10n.walletSecurityAvailable
-                : !passkeyRecoveryFeatureEnabled
-                    ? l10n.commonDisabled
-                    : l10n.securityHubSetUpBackupFirst,
-        helper: passkeyRecoveryFeatureEnabled && !_passkeysSupported && kIsWeb
-            ? l10n.securityHubPrfUnsupportedBrowser
-            : null,
-        actions: [
-          if (recoveryPasskeys.isNotEmpty)
-            SecurityMethodAction(
-              label: l10n.securityHubManageWalletRecoveryPasskeys,
-              icon: Icons.manage_accounts_outlined,
-              onPressed: _busy ? null : _showWalletRecoveryPasskeys,
-            ),
-          if (passkeyRecoveryFeatureEnabled &&
-              _passkeysSupported &&
-              walletBackupReady)
-            SecurityMethodAction(
-              label: l10n.securityHubAddWalletRecoveryPasskey,
-              icon: Icons.add_rounded,
-              onPressed: _busy ? null : _createWalletRecoveryPasskey,
-            ),
-        ],
-      ),
+      if (passkeyRecoveryFeatureEnabled &&
+          walletProvider.hasWalletRecoveryPasskeyLoadError)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
+          child: Row(
+            children: [
+              Expanded(child: Text(l10n.stateReadFailedTitle)),
+              TextButton(
+                onPressed:
+                    _busy || walletProvider.isWalletRecoveryPasskeyListLoading
+                        ? null
+                        : () => unawaited(_refresh()),
+                child: Text(l10n.commonRetry),
+              ),
+            ],
+          ),
+        )
+      else if (passkeyRecoveryFeatureEnabled &&
+          walletProvider.isWalletRecoveryPasskeyListLoading)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
+          child: Text(l10n.commonLoading),
+        )
+      else
+        SecurityMethodRow(
+          title: l10n.securityHubWalletRecoveryPasskey,
+          description: l10n.securityHubWalletRecoveryPasskeyDescription,
+          icon: Icons.settings_backup_restore_rounded,
+          status: usableRecoveryPasskeys > 0
+              ? SecurityHubStatus.secured
+              : recoveryPasskeys.isNotEmpty
+                  ? SecurityHubStatus.recommended
+                  : passkeyRecoveryFeatureEnabled &&
+                          _passkeysSupported &&
+                          walletBackupReady
+                      ? SecurityHubStatus.available
+                      : SecurityHubStatus.recommended,
+          statusLabel: recoveryPasskeys.isNotEmpty
+              ? l10n.securityHubRegisteredCount(recoveryPasskeys.length)
+              : passkeyRecoveryFeatureEnabled &&
+                      _passkeysSupported &&
+                      walletBackupReady
+                  ? l10n.walletSecurityAvailable
+                  : !passkeyRecoveryFeatureEnabled
+                      ? l10n.commonDisabled
+                      : l10n.securityHubSetUpBackupFirst,
+          helper: passkeyRecoveryFeatureEnabled && !_passkeysSupported && kIsWeb
+              ? l10n.securityHubPrfUnsupportedBrowser
+              : null,
+          actions: [
+            if (recoveryPasskeys.isNotEmpty)
+              SecurityMethodAction(
+                label: l10n.securityHubManageWalletRecoveryPasskeys,
+                icon: Icons.manage_accounts_outlined,
+                onPressed: _busy ? null : _showWalletRecoveryPasskeys,
+              ),
+            if (passkeyRecoveryFeatureEnabled &&
+                _passkeysSupported &&
+                walletBackupReady)
+              SecurityMethodAction(
+                label: l10n.securityHubAddWalletRecoveryPasskey,
+                icon: Icons.add_rounded,
+                onPressed: _busy ? null : _createWalletRecoveryPasskey,
+              ),
+          ],
+        ),
     ];
 
     final dangerRows = <SecurityMethodRow>[

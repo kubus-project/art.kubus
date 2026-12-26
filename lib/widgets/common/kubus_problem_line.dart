@@ -26,36 +26,55 @@ class KubusProblemLine extends StatelessWidget {
     // The square stands on the centre of the first line at any text size.
     final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) *
         (style.height ?? 1.2);
+    // On a narrow screen with large text Retry would squeeze the sentence into
+    // single letters, so it stands under it. Read from the screen, not the
+    // constraints: a dialog asks this line for its intrinsic width.
+    final stacked = MediaQuery.sizeOf(context).width <
+        MediaQuery.textScalerOf(context).scale(300);
+    final retry = onRetry == null || retryLabel == null
+        ? null
+        : TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(44, 44),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              retryLabel!,
+              style: KubusFamilyType.of(context)
+                  .link
+                  .copyWith(decoration: TextDecoration.underline),
+            ),
+          );
+    final sentence = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding:
+              EdgeInsets.only(top: math.max(0, (line - KubusSpace.s13) / 2)),
+          child: ColoredBox(
+            color: KubusColorRoles.of(context).destructive,
+            child: const SizedBox.square(dimension: KubusSpace.s13),
+          ),
+        ),
+        const SizedBox(width: KubusSpace.s8),
+        Expanded(child: KubusFamilyBrandText(text, style: style)),
+        if (retry != null && !stacked) ...[
+          const SizedBox(width: KubusSpace.s8),
+          retry,
+        ],
+      ],
+    );
     return Semantics(
       container: true,
       liveRegion: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding:
-                EdgeInsets.only(top: math.max(0, (line - KubusSpace.s13) / 2)),
-            child: ColoredBox(
-              color: KubusColorRoles.of(context).destructive,
-              child: const SizedBox.square(dimension: KubusSpace.s13),
+      child: retry == null || !stacked
+          ? sentence
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [sentence, retry],
             ),
-          ),
-          const SizedBox(width: KubusSpace.s8),
-          Expanded(child: KubusFamilyBrandText(text, style: style)),
-          if (onRetry != null && retryLabel != null) ...[
-            const SizedBox(width: KubusSpace.s8),
-            TextButton(
-              onPressed: onRetry,
-              style: TextButton.styleFrom(
-                minimumSize: const Size(44, 44),
-                padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Text(retryLabel!, style: KubusFamilyType.of(context).link),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }

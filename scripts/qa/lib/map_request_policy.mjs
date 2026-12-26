@@ -3,7 +3,7 @@
  *
  * MapLibre cancels in-flight vector-tile fetches when the camera moves or the
  * zoom changes (it aborts the AbortController of tiles that have left the
- * cover). The browser reports those as `net::ERR_ABORTED`. That is a
+ * cover). Chromium and Firefox use different error codes. This is a
  * legitimate cancellation, but only while the map still shows content. This
  * module therefore tolerates exactly one class of failure: an aborted
  * OpenFreeMap vector TILE request, and only when the smoke has separately
@@ -17,8 +17,7 @@
 
 export const OPENFREEMAP_HOST = 'tiles.openfreemap.org';
 
-/** Chromium's text for a fetch that was cancelled (AbortController, teardown). */
-export const CANCELLED_REQUEST_ERROR = 'net::ERR_ABORTED';
+const cancellationCodes = new Set(['net::ERR_ABORTED', 'NS_BINDING_ABORTED']);
 
 // OpenFreeMap planet tiles: /planet/<tileset version>/<z>/<x>/<y>.pbf (or .mvt).
 const TILE_PATH = /^\/planet\/[^/]+\/(\d{1,2})\/(\d+)\/(\d+)\.(?:pbf|mvt)$/;
@@ -77,7 +76,7 @@ export function classifyRequestFailure(failure) {
   if (failure.method && failure.method.toUpperCase() !== 'GET') {
     return fail(`tile request method ${failure.method}`);
   }
-  if (failure.errorText !== CANCELLED_REQUEST_ERROR) {
+  if (!cancellationCodes.has(failure.errorText)) {
     return fail(`tile failed with ${failure.errorText || 'no error text'}, not a cancellation`);
   }
   if (failure.resourceType && !TILE_RESOURCE_TYPES.has(failure.resourceType)) {

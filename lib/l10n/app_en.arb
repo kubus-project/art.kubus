@@ -3078,6 +3078,7 @@
   },
   "connectWalletWalletConnectConnectionErrorToast": "Connection error. Please try again.",
   "connectWalletWalletConnectWaitingApprovalToast": "Waiting for external wallet approval…",
+  "walletReloadRequired": "A newer version is ready. Reload to continue.",
   "connectWalletWalletConnectFailedToast": "Failed to connect external wallet",
   "walletHomeTitle": "Wallet",
   "walletHomeLoadingLabel": "Loading your wallet…",
@@ -4671,6 +4672,9 @@
   "communityPopularTagsTitle": "Popular tags",
   "communitySuggestionsTitle": "Suggestions",
   "communityComposerTitle": "Compose",
+  "communityComposerTextLabel": "Your post",
+  "communityComposerPageTitle": "Post",
+  "communityComposerSendFailedInline": "Post could not be sent. Your draft is still here.",
   "communityComposerTextHint": "Share what you are discovering, making, documenting, or discussing...",
   "communityComposerTagsLabel": "Tags",
   "communityComposerTagsHint": "Add topic (e.g. public-art, archive)",
@@ -4690,7 +4694,7 @@
     }
   },
   "communityComposerCurrentLocationLabel": "Current location",
-  "communityComposerTargetGroupLabel": "Target group",
+  "communityComposerTargetGroupLabel": "Post in a group",
   "communityComposerGroupOptionalHelper": "Optional - Join a group to unlock focused community discussions.",
   "communityComposerPostingInGroupHelper": "Posting in {groupName}. Tap to change or clear.",
   "@communityComposerPostingInGroupHelper": {
@@ -4728,6 +4732,7 @@
   "communityComposerCategoryEventLabel": "Event",
   "communityComposerCategoryEventDescription": "Announce an exhibition, workshop, or public event",
   "communityComposerCategoryQuestionLabel": "Question",
+  "communityComposerKindLabel": "Kind",
   "communityComposerCategoryQuestionDescription": "Ask the community",
   "communityGroupFeedEmptyTitle": "No posts in this group yet",
   "communityGroupFeedEmptyDescription": "Be the first to start the conversation.",
@@ -4804,11 +4809,11 @@
   "@communityUploadRateLimitedGeneric": {
     "description": "0.8.2 community media"
   },
-  "communityComposerMediaAddPhotos": "Add photos",
+  "communityComposerMediaAddPhotos": "Photos",
   "@communityComposerMediaAddPhotos": {
     "description": "0.8.2 community media"
   },
-  "communityComposerMediaAddVideo": "Add video",
+  "communityComposerMediaAddVideo": "Video",
   "@communityComposerMediaAddVideo": {
     "description": "0.8.2 community media"
   },
@@ -5443,6 +5448,7 @@
   "securityHubPrfNotSupported": "PRF not supported",
   "securityHubRecoveryMaterialEncrypted": "Recovery material encrypted",
   "securityHubNoEncryptedRecoveryMaterial": "No encrypted recovery material",
+  "securityHubWalletRecoveryPasskeyUnfinished": "This passkey was not finished and cannot open the backup.",
   "securityHubSignInRecoverySeparate": "Sign-in and wallet recovery are managed separately",
   "securityHubPrfUnsupportedBrowser": "This browser does not expose wallet-recovery PRF support.",
   "securityHubThisDeviceCanSign": "This device can sign wallet actions.",
@@ -5772,7 +5778,7 @@
     }
   },
   "communitySubjectSelectTitle": "Link a subject",
-  "communitySubjectSelectPrompt": "Choose what this post references",
+  "communitySubjectSelectPrompt": "Link a subject",
   "communitySubjectRemoveTooltip": "Remove subject",
   "communitySubjectNoneLabel": "No subject",
   "communitySubjectPickerTitle": "Select subject",
@@ -11321,5 +11327,15 @@
   "@eventDetailRegister": {"description": "Event registration button."},
   "eventDetailRegisterOpens": "Opens {host}",
   "@eventDetailRegisterOpens": {"placeholders": {"host": {"type": "String"}}},
-  "introActionBeforeMethod": "What you started is kept. It goes on once you have an account."
+  "introActionBeforeMethod": "What you started is kept. It goes on once you have an account.",
+  "gangTipBillyClosedMonday": "Closed on Mondays. Finally, an institution with values.",
+  "gangTipBillyHasLift": "There's a lift. I have three legs. I notice these things.",
+  "gangTipBillyOpen": "It's open. I'll be right here. I'm always right here.",
+  "gangTipBillyNoHours": "No opening hours yet. I'm closed most days myself.",
+  "gangTipRolliOpenMonday": "Open on a Monday. Don't tell Billy.",
+  "gangTipRolliClosed": "Closed today. We'll wait. We're good at it.",
+  "gangTipRolliFreeEntry": "Free entry. Even Billy can afford it.",
+  "gangTipRolliNoHours": "No opening hours yet. I'd ask, but I've just sat down.",
+  "gangTipBothLastEntrySoon": "Last entry in twenty minutes. For Billy that's a sprint.",
+  "gangTipBothJustOpened": "The door is open. Billy, act employed."
 }

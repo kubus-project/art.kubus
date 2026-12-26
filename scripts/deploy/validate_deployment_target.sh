@@ -9,6 +9,7 @@ die() {
 : "${DEPLOYMENT_ENVIRONMENT:?DEPLOYMENT_ENVIRONMENT is required}"
 : "${ENVIRONMENT_NAME:?ENVIRONMENT_NAME is required}"
 : "${SOURCE_SHA:?SOURCE_SHA is required}"
+[[ ${DEPLOY_ATTEMPT:-} =~ ^[0-9]+-[0-9]+$ ]] || die "invalid deployment attempt"
 : "${SFTP_SERVER:?SFTP_SERVER is required}"
 : "${SFTP_USERNAME:?SFTP_USERNAME is required}"
 : "${SFTP_PRIVATE_KEY:?SFTP_PRIVATE_KEY is required}"
@@ -63,7 +64,7 @@ fi
 {
   echo "live_dir=$live_dir"
   echo "release_root=$release_root"
-  echo "incoming_dir=$release_root/incoming-$SOURCE_SHA"
+  echo "incoming_dir=$release_root/incoming-$SOURCE_SHA-$DEPLOY_ATTEMPT"
   echo "release_dir=$release_root/releases/$SOURCE_SHA"
   echo "smoke_url=$WEB_SMOKE_URL"
   echo "retained_releases=$RETAIN_RELEASE_COUNT"

@@ -72,13 +72,13 @@ sh "$release_script" promote >/dev/null
 [ -d "$LIVE_DIR" ] && [ ! -L "$LIVE_DIR" ]
 [ "$(cat "$LIVE_DIR/kubus-web-revision.txt")" = "$SOURCE_SHA" ]
 [ -d "$RELEASE_ROOT/rollback-$SOURCE_SHA" ]
-sh "$release_script" rollback >/dev/null
+sh "$release_script" recover >/dev/null
 [ "$(cat "$LIVE_DIR/index.html")" = 'previous placeholder' ]
 # Repeating a failed smoke on the same immutable SHA must always restore live.
 sh "$release_script" promote >/dev/null
 [ "$(cat "$LIVE_DIR/.well-known/acme-challenge/token")" = 'host-owned validation' ]
 [ "$(cat "$LIVE_DIR/.well-known/assetlinks.json")" = 'artifact association' ]
-sh "$release_script" rollback >/dev/null
+sh "$release_script" recover >/dev/null
 [ "$(cat "$LIVE_DIR/index.html")" = 'previous placeholder' ]
 [ -d "$RELEASE_ROOT/failed-$SOURCE_SHA.retry-1" ]
 
@@ -126,7 +126,7 @@ fi
 sh "$release_script" rollback >/dev/null
 [ "$(cat "$LIVE_DIR/index.html")" = 'previous placeholder' ]
 sh "$release_script" promote >/dev/null
-sh "$release_script" rollback >/dev/null
+sh "$release_script" recover >/dev/null
 [ "$(cat "$LIVE_DIR/index.html")" = 'previous placeholder' ]
 
 echo 'Netcup physical release, private auth, checksum and rollback tests passed.'

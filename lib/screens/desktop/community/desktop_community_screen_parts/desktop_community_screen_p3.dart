@@ -320,7 +320,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
                       ),
                     ),
                     const SizedBox(height: KubusSpacing.xxs),
-                    Text(
+                    KubusFamilyBrandText(
                       comment.content,
                       style: KubusTextStyles.sectionSubtitle.copyWith(
                         color: scheme.onSurface.withValues(alpha: 0.82),
@@ -650,67 +650,145 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
   ) async {
     final controller = TextEditingController();
     bool isSubmitting = false;
+    String? failure;
 
     await showKubusDialog(
       context: context,
-      barrierDismissible: !isSubmitting,
+      barrierDismissible: false,
       builder: (dialogContext) {
         final l10n = AppLocalizations.of(dialogContext)!;
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return KubusAlertDialog(
-              title: Text(l10n.communityRepostWithCommentAction),
-              content: SizedBox(
-                width: 520,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextField(
-                      controller: controller,
-                      maxLines: 3,
-                      decoration: InputDecoration(
-                        hintText: l10n.communityRepostWithCommentHint,
-                        border: const OutlineInputBorder(),
+        return KubusAccountBound(
+          enabled: true,
+          child: StatefulBuilder(
+            builder: (context, setDialogState) {
+              Future<void> submit() async {
+                if (isSubmitting || !fence.isCurrent) return;
+                if (context.read<ProfileProvider>().currentUser == null) {
+                  setDialogState(() {
+                    failure = l10n.commonDidNotLoad;
+                  });
+                  return;
+                }
+                setDialogState(() {
+                  isSubmitting = true;
+                  failure = null;
+                });
+                final success = await _createRepost(
+                  post,
+                  fence: fence,
+                  comment: controller.text.trim(),
+                  showFailureToast: false,
+                );
+                if (!mounted || !fence.isCurrent) return;
+                if (!dialogContext.mounted ||
+                    !kubusRouteIsOpen(dialogContext)) {
+                  // Left after the hold ran out: a failure is still said.
+                  if (!success) {
+                    ScaffoldMessenger.of(this.context).showKubusSnackBar(
+                      SnackBar(content: Text(l10n.postDetailRepostFailedToast)),
+                    );
+                  }
+                  return;
+                }
+                if (success) {
+                  closeKubusRoute(dialogContext);
+                } else {
+                  setDialogState(() {
+                    isSubmitting = false;
+                    failure = l10n.communityComposerSendFailedInline;
+                  });
+                }
+              }
+
+              Future<void> requestLeaveRepost() async {
+                if (isSubmitting || !fence.isCurrent) return;
+                if (controller.text.trim().isNotEmpty) {
+                  final discard =
+                      await confirmCommunityComposerLeave(dialogContext);
+                  if (!discard || !dialogContext.mounted || !fence.isCurrent) {
+                    return;
+                  }
+                }
+                if (dialogContext.mounted && fence.isCurrent) {
+                  closeKubusRoute(dialogContext);
+                }
+              }
+
+              Future<void> retryProfileAndSubmit() async {
+                final profile = context.read<ProfileProvider>();
+                if (profile.currentUser == null) {
+                  try {
+                    await profile.loadAuthenticatedProfile();
+                  } catch (_) {
+                    // The form's retry line owns the profile read failure.
+                  }
+                }
+                if (!mounted || !fence.isCurrent || !dialogContext.mounted) {
+                  return;
+                }
+                if (profile.currentUser == null) {
+                  setDialogState(() {
+                    failure = l10n.commonDidNotLoad;
+                  });
+                  return;
+                }
+                await submit();
+              }
+
+              return KubusSendHold(
+                busy: isSubmitting,
+                builder: (context, held) => PopScope(
+                  canPop: false,
+                  onPopInvokedWithResult: (didPop, result) {
+                    if (!didPop && !held) {
+                      unawaited(requestLeaveRepost());
+                    }
+                  },
+                  child: KubusAlertDialog(
+                    title: Text(l10n.communityRepostWithCommentAction),
+                    content: SizedBox(
+                      width: 520,
+                      child: SingleChildScrollView(
+                        child: CommunityComposerFormBody(
+                          textField: CommunityComposerTextField(
+                            label: l10n.communityRepostWithCommentAction,
+                            hint: l10n.communityRepostWithCommentHint,
+                            controller: controller,
+                            enabled: !isSubmitting,
+                            maxLines: 3,
+                          ),
+                          attachments: _buildRepostPreview(post),
+                          failure: failure == null
+                              ? null
+                              : KubusProblemLine(
+                                  failure!,
+                                  retryLabel: l10n.commonRetry,
+                                  onRetry: isSubmitting
+                                      ? null
+                                      : () =>
+                                          unawaited(retryProfileAndSubmit()),
+                                ),
+                          action: CommunityComposerSubmitAction(
+                            label: l10n.communityRepostButtonLabel,
+                            isLoading: isSubmitting,
+                            width: 208,
+                            onPressed:
+                                isSubmitting ? null : () => unawaited(submit()),
+                          ),
+                        ),
                       ),
                     ),
-                    _buildRepostPreview(post),
-                  ],
+                    actions: [
+                      TextButton(
+                        onPressed: held ? null : () => requestLeaveRepost(),
+                        child: Text(AppLocalizations.of(context)!.commonCancel),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isSubmitting
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(),
-                  child: Text(AppLocalizations.of(context)!.commonCancel),
-                ),
-                FilledButton(
-                  onPressed: isSubmitting
-                      ? null
-                      : () async {
-                          if (!fence.isCurrent) return;
-                          setDialogState(() => isSubmitting = true);
-                          final success = await _createRepost(post,
-                              fence: fence, comment: controller.text.trim());
-                          if (!mounted || !fence.isCurrent) return;
-                          if (!dialogContext.mounted) return;
-                          setDialogState(() => isSubmitting = false);
-                          if (success) closeKubusRoute(dialogContext);
-                        },
-                  child: isSubmitting
-                      ? SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: InlineLoading(
-                              tileSize: 4,
-                              color: KubusFamilyColors.of(context).ink),
-                        )
-                      : Text(l10n.communityRepostButtonLabel),
-                ),
-              ],
-            );
-          },
+              );
+            },
+          ),
         );
       },
     );
@@ -721,6 +799,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     CommunityPost post, {
     required CommunitySessionFence fence,
     String? comment,
+    bool showFailureToast = true,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
@@ -749,9 +828,11 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     } catch (e) {
       if (!fence.isCurrent || e is CommunitySessionChanged) return false;
       if (!mounted) return false;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.postDetailRepostFailedToast)),
-      );
+      if (showFailureToast) {
+        messenger.showKubusSnackBar(
+          SnackBar(content: Text(l10n.postDetailRepostFailedToast)),
+        );
+      }
       return false;
     }
   }
@@ -795,7 +876,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
             ],
           ),
           const SizedBox(height: 4),
-          Text(
+          KubusFamilyBrandText(
             displayPost.content,
             style: KubusTextStyles.detailBody.copyWith(
               color: scheme.onSurface.withValues(alpha: 0.8),

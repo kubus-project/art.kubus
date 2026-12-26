@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../community/community_composer_media.dart';
 import '../../l10n/app_localizations.dart';
-import '../../utils/app_animations.dart';
 import '../../utils/community_screen_utils.dart';
-import '../../utils/design_tokens.dart';
-import '../common/kubus_focus_ring.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_square_button.dart';
+import '../creator/flat/creator_fields.dart';
 
 enum CommunityComposerCategorySelectorVariant {
   mobile,
@@ -23,6 +25,374 @@ class CommunityComposerCategoryOption {
     required this.icon,
     this.description,
   });
+}
+
+/// A labelled square family field with the composer's code point counter.
+class CommunityComposerTextField extends StatelessWidget {
+  const CommunityComposerTextField({
+    super.key,
+    required this.label,
+    required this.hint,
+    required this.controller,
+    this.onChanged,
+    this.enabled = true,
+    this.maxLines = 5,
+    this.counter,
+  });
+
+  final String label;
+  final String hint;
+  final TextEditingController controller;
+  final ValueChanged<String>? onChanged;
+  final bool enabled;
+  final int maxLines;
+  final Widget? counter;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CreatorTextBox(
+            label: label,
+            controller: controller,
+            hint: hint,
+            enabled: enabled,
+            maxLines: maxLines,
+            textInputAction: TextInputAction.newline,
+            onChanged: onChanged,
+          ),
+          if (counter != null) counter!,
+        ],
+      );
+}
+
+/// Large text on a narrow screen: a "Remove" beside a name would break the
+/// name into pieces, so it stands under it.
+bool _stacksRemove(BuildContext context) =>
+    MediaQuery.sizeOf(context).width <
+    MediaQuery.textScalerOf(context).scale(300);
+
+Widget _withRemove(BuildContext context, List<Widget> subject, Widget remove) =>
+    _stacksRemove(context)
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [Row(children: subject), remove],
+          )
+        : Row(children: [...subject, remove]);
+
+/// The link remains words with its glyph. A linked subject gets one square
+/// picture, its name and kind, and a words-only Remove action.
+class CommunityComposerSubjectControl extends StatelessWidget {
+  const CommunityComposerSubjectControl({
+    super.key,
+    required this.linkLabel,
+    required this.removeLabel,
+    required this.onLink,
+    this.title,
+    this.kind,
+    this.more = 0,
+    this.picture,
+    this.onRemove,
+    this.showLink = true,
+  });
+
+  final String linkLabel;
+  final String removeLabel;
+  final VoidCallback onLink;
+  final String? title;
+  final String? kind;
+
+  /// Further linked subjects the post carries besides the one drawn.
+  final int more;
+  final Widget? picture;
+  final VoidCallback? onRemove;
+  final bool showLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final linkStyle = KubusFamilyType.of(context)
+        .link
+        .copyWith(decoration: TextDecoration.underline);
+    final title = this.title;
+    if (title == null) {
+      if (!showLink) return const SizedBox.shrink();
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          onPressed: onLink,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(44, 44),
+            padding: EdgeInsets.zero,
+          ),
+          icon: KubusIcon(
+            KubusGlyph.link,
+            size: 20,
+            color: KubusFamilyColors.of(context).active,
+          ),
+          label: Text(linkLabel, style: linkStyle),
+        ),
+      );
+    }
+
+    return _withRemove(
+      context,
+      [
+        SizedBox.square(
+          dimension: 48,
+          child: ClipRect(
+            child: picture ??
+                ColoredBox(
+                  color: KubusFamilyColors.of(context).offset,
+                  child: const Center(
+                    child: KubusIcon(KubusGlyph.nopicture, size: 24),
+                  ),
+                ),
+          ),
+        ),
+        const SizedBox(width: KubusSpace.s13),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: KubusFamilyType.of(context).body),
+              if (kind != null)
+                Text(more > 0 ? '$kind +$more' : kind!,
+                    style: KubusFamilyType.of(context).small),
+            ],
+          ),
+        ),
+      ],
+      TextButton(
+        onPressed: onRemove,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(44, 44),
+          padding: EdgeInsets.zero,
+        ),
+        child: Text(removeLabel, style: linkStyle),
+      ),
+    );
+  }
+}
+
+/// A blue, words-first action in the composer's one wrapping add block.
+class CommunityComposerAddAction extends StatelessWidget {
+  const CommunityComposerAddAction({
+    super.key,
+    required this.glyph,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final KubusGlyph glyph;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: label,
+        child: TextButton.icon(
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(44, 44),
+            padding: EdgeInsets.zero,
+            alignment: AlignmentDirectional.centerStart,
+          ),
+          icon: KubusIcon(
+            glyph,
+            size: 20,
+            color: KubusFamilyColors.of(context).active,
+          ),
+          label: Text(
+            label,
+            style: KubusFamilyType.of(context)
+                .link
+                .copyWith(decoration: TextDecoration.underline),
+          ),
+        ),
+      );
+}
+
+/// Add photos or add video: unavailable while the media is being sent and once
+/// the post holds all it can.
+class CommunityComposerMediaAddAction extends StatelessWidget {
+  const CommunityComposerMediaAddAction({
+    super.key,
+    required this.controller,
+    required this.glyph,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final CommunityComposerMediaController controller;
+  final KubusGlyph glyph;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => CommunityComposerAddAction(
+          glyph: glyph,
+          label: label,
+          onPressed:
+              controller.isLocked || controller.isFull ? null : onPressed,
+        ),
+      );
+}
+
+/// Keeps every attachment action in one block below the post field.
+class CommunityComposerAddActions extends StatelessWidget {
+  const CommunityComposerAddActions({
+    super.key,
+    required this.children,
+  });
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+        spacing: KubusSpace.s13,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: children,
+      );
+}
+
+/// The selected place row. The action that opens the picker lives in the
+/// composer's shared add block.
+class CommunityComposerLocationControl extends StatelessWidget {
+  const CommunityComposerLocationControl({
+    super.key,
+    required this.removeLabel,
+    required this.onRemove,
+    this.locationName,
+  });
+
+  final String removeLabel;
+  final VoidCallback? onRemove;
+  final String? locationName;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = locationName;
+    if (name == null || name.trim().isEmpty) return const SizedBox.shrink();
+    final linkStyle = KubusFamilyType.of(context)
+        .link
+        .copyWith(decoration: TextDecoration.underline);
+    return _withRemove(
+      context,
+      [
+        const KubusIcon(KubusGlyph.locate, size: 24),
+        const SizedBox(width: KubusSpace.s13),
+        Expanded(child: Text(name, style: KubusFamilyType.of(context).body)),
+      ],
+      TextButton(
+        onPressed: onRemove,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(44, 44),
+          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s8),
+        ),
+        child: Text(removeLabel, style: linkStyle),
+      ),
+    );
+  }
+}
+
+class CommunityComposerGroupTarget extends StatelessWidget {
+  const CommunityComposerGroupTarget({
+    super.key,
+    required this.label,
+    required this.removeLabel,
+    required this.onSelect,
+    this.groupName,
+    this.onRemove,
+  });
+
+  final String label;
+  final String removeLabel;
+  final VoidCallback onSelect;
+  final String? groupName;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final linkStyle = KubusFamilyType.of(context)
+        .link
+        .copyWith(decoration: TextDecoration.underline);
+    final name = groupName;
+    if (name == null) {
+      // The glyph takes its own line before a word would have to break.
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton(
+          onPressed: onSelect,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(44, 44),
+            padding: EdgeInsets.zero,
+          ),
+          child: Wrap(
+            spacing: KubusSpace.s8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              KubusIcon(
+                KubusGlyph.community,
+                size: 20,
+                color: KubusFamilyColors.of(context).active,
+              ),
+              Text(label, style: linkStyle),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: KubusSpace.s13,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        const KubusIcon(KubusGlyph.community, size: 24),
+        Text(name, style: KubusFamilyType.of(context).body),
+        TextButton(
+          onPressed: onRemove,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(44, 44),
+            padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s8),
+          ),
+          child: Text(removeLabel, style: linkStyle),
+        ),
+      ],
+    );
+  }
+}
+
+class CommunityComposerSubmitAction extends StatelessWidget {
+  const CommunityComposerSubmitAction({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.isLoading = false,
+    this.width,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool isLoading;
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = KubusSquareButton(
+      key: const ValueKey<String>('community_composer_submit'),
+      label: label,
+      onPressed: onPressed,
+      isLoading: isLoading,
+    );
+    final width = this.width;
+    if (width == null) return SizedBox(width: double.infinity, child: button);
+    return Align(
+      alignment: AlignmentDirectional.centerEnd,
+      child: SizedBox(width: width, child: button),
+    );
+  }
 }
 
 List<CommunityComposerCategoryOption> buildCommunityComposerCategoryOptions({
@@ -53,205 +423,24 @@ class CommunityComposerCategorySelector extends StatelessWidget {
     super.key,
     required this.options,
     required this.selectedValue,
-    required this.accentColor,
-    required this.animationTheme,
     required this.variant,
     required this.onSelected,
   });
 
   final List<CommunityComposerCategoryOption> options;
   final String selectedValue;
-  final Color accentColor;
-  final AppAnimationTheme animationTheme;
   final CommunityComposerCategorySelectorVariant variant;
   final ValueChanged<String> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isMobile = variant == CommunityComposerCategorySelectorVariant.mobile;
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: EdgeInsets.only(bottom: isMobile ? KubusSpacing.sm : 0),
-      child: Row(
-        children: options.map((option) {
-          final selected = selectedValue == option.value;
-          final labelColor =
-              scheme.onSurface.withValues(alpha: selected ? 0.96 : 0.74);
-          final iconColor =
-              scheme.onSurface.withValues(alpha: selected ? 0.96 : 0.68);
-          final chip = ChoiceChip(
-            label: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  option.icon,
-                  size: KubusHeaderMetrics.actionIcon - 4,
-                  color: iconColor,
-                ),
-                const SizedBox(width: KubusSpacing.xs + KubusSpacing.xxs),
-                Text(
-                  option.label,
-                  style: KubusTextStyles.navLabel.copyWith(
-                    fontSize: KubusChromeMetrics.navMetaLabel + 1,
-                    fontWeight: selected
-                        ? FontWeight.w600
-                        : (isMobile ? FontWeight.w400 : FontWeight.w500),
-                    color: labelColor,
-                  ),
-                ),
-              ],
-            ),
-            selected: selected,
-            showCheckmark: false,
-            onSelected: (_) => onSelected(option.value),
-            selectedColor:
-                accentColor.withValues(alpha: isMobile ? 0.15 : 0.14),
-            backgroundColor: scheme.surfaceContainerHighest.withValues(
-              alpha: isMobile ? 1 : 0.5,
-            ),
-            side: BorderSide(
-              color: isMobile
-                  ? Colors.transparent
-                  : selected
-                      ? accentColor.withValues(alpha: 0.5)
-                      : Colors.transparent,
-            ),
-            labelStyle: KubusTextStyles.navLabel.copyWith(
-              fontSize: KubusChromeMetrics.navMetaLabel + 1,
-              fontWeight: selected
-                  ? FontWeight.w600
-                  : (isMobile ? FontWeight.w400 : FontWeight.w500),
-              color: labelColor,
-            ),
-          );
-
-          return Padding(
-            padding: EdgeInsets.only(
-              right: isMobile
-                  ? KubusSpacing.sm + KubusSpacing.xxs
-                  : KubusSpacing.sm,
-            ),
-            child: isMobile
-                ? AnimatedScale(
-                    duration: animationTheme.short,
-                    curve: animationTheme.emphasisCurve,
-                    scale: selected ? 1 : 0.95,
-                    child: AnimatedOpacity(
-                      duration: animationTheme.short,
-                      opacity: selected ? 1 : 0.85,
-                      child: chip,
-                    ),
-                  )
-                : chip,
-          );
-        }).toList(),
-      ),
-    );
-  }
-}
-
-class CommunityComposerAttachmentCard extends StatelessWidget {
-  const CommunityComposerAttachmentCard({
-    super.key,
-    required this.onTap,
-    required this.leading,
-    required this.title,
-    required this.subtitle,
-    required this.trailing,
-    required this.backgroundColor,
-    required this.borderColor,
-    required this.duration,
-    required this.curve,
-    this.foregroundColor,
-    this.borderRadius = KubusRadius.lg,
-    this.padding = const EdgeInsets.all(KubusSpacing.md),
-    this.titleMaxLines = 1,
-    this.subtitleMaxLines = 2,
-  });
-
-  final VoidCallback onTap;
-  final Widget leading;
-  final String title;
-  final String subtitle;
-  final Widget trailing;
-  final Color backgroundColor;
-  final Color borderColor;
-  final Duration duration;
-  final Curve curve;
-  final Color? foregroundColor;
-  final double borderRadius;
-  final EdgeInsetsGeometry padding;
-  final int titleMaxLines;
-  final int subtitleMaxLines;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final effectiveForeground = foregroundColor ?? scheme.onSurface;
-
-    return KubusFocusRing(
-      borderRadius: BorderRadius.circular(borderRadius),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(borderRadius),
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: duration,
-            curve: curve,
-            padding: padding,
-            decoration: BoxDecoration(
-              color: backgroundColor,
-              borderRadius: BorderRadius.circular(borderRadius),
-              border: Border.all(color: borderColor),
-            ),
-            child: IconTheme.merge(
-              data: IconThemeData(color: effectiveForeground),
-              child: DefaultTextStyle.merge(
-                style: KubusTextStyles.navMetaLabel.copyWith(
-                  color: effectiveForeground,
-                ),
-                child: Row(
-                  children: [
-                    leading,
-                    const SizedBox(width: KubusSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: KubusTextStyles.sectionTitle.copyWith(
-                              fontSize: KubusChromeMetrics.navLabel + 1,
-                              fontWeight: FontWeight.w600,
-                              color: effectiveForeground,
-                            ),
-                            maxLines: titleMaxLines,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: KubusSpacing.xs),
-                          Text(
-                            subtitle,
-                            style: KubusTextStyles.navMetaLabel.copyWith(
-                              color: effectiveForeground.withValues(alpha: 0.6),
-                            ),
-                            maxLines: subtitleMaxLines,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: KubusSpacing.md),
-                    trailing,
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return CreatorChoice<String>(
+      label: AppLocalizations.of(context)!.communityComposerKindLabel,
+      options: [for (final option in options) (option.value, option.label)],
+      selected: selectedValue,
+      onSelected: onSelected,
+      style: CreatorChoiceStyle.markerLayer,
+      wide: variant == CommunityComposerCategorySelectorVariant.desktop,
     );
   }
 }

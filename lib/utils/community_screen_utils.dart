@@ -67,57 +67,18 @@ String communityComposerCategoryLabel(
   CommunityComposerCategoryKey key, {
   required CommunityComposerCategoryLabelVariant variant,
 }) {
-  switch ((variant, key)) {
-    case (
-        CommunityComposerCategoryLabelVariant.mobile,
-        CommunityComposerCategoryKey.post,
-      ):
+  // R74 uses one shared row and the same words on phone and desktop.
+  switch (key) {
+    case CommunityComposerCategoryKey.post:
       return l10n.communityComposerCategoryPostLabel;
-    case (
-        CommunityComposerCategoryLabelVariant.mobile,
-        CommunityComposerCategoryKey.artDrop,
-      ):
+    case CommunityComposerCategoryKey.artDrop:
       return l10n.communityComposerCategoryArtDropLabel;
-    case (
-        CommunityComposerCategoryLabelVariant.mobile,
-        CommunityComposerCategoryKey.artReview,
-      ):
+    case CommunityComposerCategoryKey.artReview:
       return l10n.communityComposerCategoryArtReviewLabel;
-    case (
-        CommunityComposerCategoryLabelVariant.mobile,
-        CommunityComposerCategoryKey.event,
-      ):
+    case CommunityComposerCategoryKey.event:
       return l10n.communityComposerCategoryEventLabel;
-    case (
-        CommunityComposerCategoryLabelVariant.mobile,
-        CommunityComposerCategoryKey.question,
-      ):
+    case CommunityComposerCategoryKey.question:
       return l10n.communityComposerCategoryQuestionLabel;
-    case (
-        CommunityComposerCategoryLabelVariant.desktop,
-        CommunityComposerCategoryKey.post,
-      ):
-      return l10n.desktopCommunityComposerTypePostLabel;
-    case (
-        CommunityComposerCategoryLabelVariant.desktop,
-        CommunityComposerCategoryKey.artDrop,
-      ):
-      return l10n.desktopCommunityComposerTypeArtDropLabel;
-    case (
-        CommunityComposerCategoryLabelVariant.desktop,
-        CommunityComposerCategoryKey.artReview,
-      ):
-      return l10n.desktopCommunityComposerTypeArtReviewLabel;
-    case (
-        CommunityComposerCategoryLabelVariant.desktop,
-        CommunityComposerCategoryKey.event,
-      ):
-      return l10n.desktopCommunityComposerTypeEventLabel;
-    case (
-        CommunityComposerCategoryLabelVariant.desktop,
-        CommunityComposerCategoryKey.question,
-      ):
-      return l10n.desktopCommunityComposerTypeQuestionLabel;
   }
 }
 

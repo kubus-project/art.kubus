@@ -13,20 +13,13 @@
   </FilesMatch>
 
   # --- Caching ---------------------------------------------------------------
-  # Set explicit caching rules for consistent behavior across shared hosts.
-  #
-  # App entry points + version manifests must ALWAYS revalidate so a new deploy
-  # is picked up immediately (prevents the classic "stale main.dart.js after
-  # release" bug). These are cheap 304s, and the Flutter service worker still
-  # serves them offline.
-  <FilesMatch "(^index\.html$|^flutter_bootstrap\.js$|^flutter_service_worker\.js$|^main\.dart\.js$|^public_flutter_takeover\.js$|^takeover_capability\.js$|\.json$)">
+  # Stable Flutter paths can change in place. Revalidate the locale documents,
+  # revision and boot dependencies, including CanvasKit and Flutter manifests.
+  # The icon font is subset for each build and must match its code.
+  <FilesMatch "^(index(?:\.(?:en|sl))?\.html|kubus-web-revision\.txt|.*\.(?:js|mjs|css|json|bin|wasm|frag|ttf|otf|woff2?))$">
     Header set Cache-Control "no-cache, max-age=0, must-revalidate"
   </FilesMatch>
-
-  # Static media / fonts / wasm change rarely; allow public caching so repeat
-  # visits (and any future CDN) can serve them without a round-trip. The Flutter
-  # service worker handles content-hash cache-busting on top of this.
-  <FilesMatch "\.(ttf|otf|woff2?|png|jpe?g|webp|svg|gif|ico|wasm)$">
+  <FilesMatch "\.(?:png|jpe?g|webp|svg|gif|ico)$">
     Header set Cache-Control "public, max-age=86400"
   </FilesMatch>
 

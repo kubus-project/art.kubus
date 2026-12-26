@@ -896,6 +896,7 @@ class KubusMarkerOverlayHelpers {
     required double cardWidth,
     double textScale = 1.0,
     String? distanceText,
+    String? venueFactText,
     bool canPresentExhibition = false,
     bool hasSecondaryActions = false,
     int stackCount = 1,
@@ -911,6 +912,7 @@ class KubusMarkerOverlayHelpers {
       hasSecondaryActions: hasSecondaryActions,
       stackCount: stackCount,
       isCompactWidth: isCompactWidth,
+      venueFactText: venueFactText,
     );
     final composition = MarkerOverlayCardMetrics.resolveComposition(
       spec: spec,
@@ -1071,6 +1073,7 @@ class KubusMarkerOverlayHelpers {
     required Color baseColor,
     required bool canPresentExhibition,
     required String? distanceText,
+    String? venueFactText,
     required VoidCallback onClose,
     required VoidCallback onOpenDetails,
     VoidCallback? onNearby,
@@ -1124,7 +1127,10 @@ class KubusMarkerOverlayHelpers {
       ),
       linkedSubjectTitle: presentation.linkedSubject.title,
       linkedSubjectSubtitle: presentation.linkedSubject.subtitle,
-      placeText: presentation.placeText,
+      placeText: MarkerOverlayCardMetrics.placeLine(
+        presentation.placeText,
+        venueFactText,
+      ),
       onClose: onClose,
       onPrimaryAction: !ar
           ? onOpenDetails

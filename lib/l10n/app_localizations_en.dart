@@ -7168,6 +7168,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Waiting for external wallet approval…';
 
   @override
+  String get walletReloadRequired =>
+      'A newer version is ready. Reload to continue.';
+
+  @override
   String get connectWalletWalletConnectFailedToast =>
       'Failed to connect external wallet';
 
@@ -11044,6 +11048,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityComposerTitle => 'Compose';
 
   @override
+  String get communityComposerTextLabel => 'Your post';
+
+  @override
+  String get communityComposerPageTitle => 'Post';
+
+  @override
+  String get communityComposerSendFailedInline =>
+      'Post could not be sent. Your draft is still here.';
+
+  @override
   String get communityComposerTextHint =>
       'Share what you are discovering, making, documenting, or discussing...';
 
@@ -11074,7 +11088,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityComposerCurrentLocationLabel => 'Current location';
 
   @override
-  String get communityComposerTargetGroupLabel => 'Target group';
+  String get communityComposerTargetGroupLabel => 'Post in a group';
 
   @override
   String get communityComposerGroupOptionalHelper =>
@@ -11158,6 +11172,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityComposerCategoryQuestionLabel => 'Question';
+
+  @override
+  String get communityComposerKindLabel => 'Kind';
 
   @override
   String get communityComposerCategoryQuestionDescription =>
@@ -11283,10 +11300,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Too many uploads right now. Wait a moment and try again.';
 
   @override
-  String get communityComposerMediaAddPhotos => 'Add photos';
+  String get communityComposerMediaAddPhotos => 'Photos';
 
   @override
-  String get communityComposerMediaAddVideo => 'Add video';
+  String get communityComposerMediaAddVideo => 'Video';
 
   @override
   String communityComposerMediaLimitReached(int max) {
@@ -12668,6 +12685,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'No encrypted recovery material';
 
   @override
+  String get securityHubWalletRecoveryPasskeyUnfinished =>
+      'This passkey was not finished and cannot open the backup.';
+
+  @override
   String get securityHubSignInRecoverySeparate =>
       'Sign-in and wallet recovery are managed separately';
 
@@ -13292,7 +13313,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communitySubjectSelectTitle => 'Link a subject';
 
   @override
-  String get communitySubjectSelectPrompt => 'Choose what this post references';
+  String get communitySubjectSelectPrompt => 'Link a subject';
 
   @override
   String get communitySubjectRemoveTooltip => 'Remove subject';
@@ -23686,4 +23707,41 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get introActionBeforeMethod =>
       'What you started is kept. It goes on once you have an account.';
+
+  @override
+  String get gangTipBillyClosedMonday =>
+      'Closed on Mondays. Finally, an institution with values.';
+
+  @override
+  String get gangTipBillyHasLift =>
+      'There\'s a lift. I have three legs. I notice these things.';
+
+  @override
+  String get gangTipBillyOpen =>
+      'It\'s open. I\'ll be right here. I\'m always right here.';
+
+  @override
+  String get gangTipBillyNoHours =>
+      'No opening hours yet. I\'m closed most days myself.';
+
+  @override
+  String get gangTipRolliOpenMonday => 'Open on a Monday. Don\'t tell Billy.';
+
+  @override
+  String get gangTipRolliClosed =>
+      'Closed today. We\'ll wait. We\'re good at it.';
+
+  @override
+  String get gangTipRolliFreeEntry => 'Free entry. Even Billy can afford it.';
+
+  @override
+  String get gangTipRolliNoHours =>
+      'No opening hours yet. I\'d ask, but I\'ve just sat down.';
+
+  @override
+  String get gangTipBothLastEntrySoon =>
+      'Last entry in twenty minutes. For Billy that\'s a sprint.';
+
+  @override
+  String get gangTipBothJustOpened => 'The door is open. Billy, act employed.';
 }

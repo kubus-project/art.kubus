@@ -1,3 +1,5 @@
+import 'package:art_kubus/widgets/community/community_composer_controls.dart';
+import 'package:art_kubus/widgets/community/community_composer_layout.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/community_group.dart';
 import 'package:art_kubus/community/community_interactions.dart';
@@ -229,7 +231,12 @@ void main() {
     final joined = tester.getRect(find.ancestor(
         of: find.text(l10n.commonJoined),
         matching: find.byWidgetPredicate((w) => w is TextButton)));
-    final field = tester.getRect(find.byType(TextField).first);
+    // The form begins with the kind of post, the field stands under it.
+    final form = tester.getRect(find.byType(CommunityComposerFormBody));
+    final field = tester.getRect(find.descendant(
+      of: find.byType(CommunityComposerTextField),
+      matching: find.byType(TextFormField),
+    ));
     expect(joined.left, 21);
     expect(field.left, 21);
     expect(joined.width, 168);
@@ -243,7 +250,7 @@ void main() {
         KubusFamilyColors.of(tester.element(find.byType(GroupFeedScreen)));
     expect(style.backgroundColor!.resolve({}), colors.ground);
     expect(style.side!.resolve({})!.color, colors.ink);
-    expect(field.top - joined.bottom, 34);
+    expect(form.top - joined.bottom, 34);
   });
 
   testWidgets('group title falls back when the name is blank', (tester) async {
@@ -392,7 +399,11 @@ void main() {
     final l10n =
         AppLocalizations.of(tester.element(find.byType(GroupFeedScreen)))!;
     await tester.enterText(find.byType(TextField).first, 'A saved draft');
-    await tester.tap(find.text(l10n.commonPost));
+    final send =
+        find.byKey(const ValueKey<String>('community_composer_submit'));
+    await tester.ensureVisible(send);
+    await tester.pumpAndSettle();
+    await tester.tap(send);
     await tester.pumpAndSettle();
 
     expect(find.text(l10n.communityOfflinePosting), findsOneWidget);

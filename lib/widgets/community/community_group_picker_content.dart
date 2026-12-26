@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/community_group.dart';
 import '../../utils/design_tokens.dart';
+import '../common/kubus_family_brand.dart';
 
 class CommunityGroupPickerContent extends StatelessWidget {
   const CommunityGroupPickerContent({
@@ -78,14 +79,14 @@ class CommunityGroupPickerContent extends StatelessWidget {
               final group = groups[index];
               return ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(
+                title: KubusFamilyBrandText(
                   group.name,
                   style: KubusTypography.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: scheme.onSurface,
                   ),
                 ),
-                subtitle: Text(
+                subtitle: KubusFamilyBrandText(
                   subtitleBuilder(group),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,

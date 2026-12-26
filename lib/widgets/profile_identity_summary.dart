@@ -5,6 +5,7 @@ import '../utils/design_tokens.dart';
 import '../utils/profile_package_prefetcher.dart';
 import '../utils/user_profile_navigation.dart';
 import 'avatar_widget.dart';
+import 'common/kubus_family_brand.dart';
 import 'common/kubus_flat_tap.dart';
 import 'identity/kubus_identity_avatar.dart';
 
@@ -244,7 +245,7 @@ class _IdentityTextBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = Text(
+    final title = KubusFamilyBrandText(
       label,
       maxLines: wrapTitle ? 2 : 1,
       overflow: TextOverflow.ellipsis,

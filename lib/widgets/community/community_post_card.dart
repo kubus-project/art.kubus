@@ -30,6 +30,7 @@ import '../../models/pending_action_intent.dart';
 import '../../providers/pending_action_provider.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import 'post_like_settlement.dart';
+import '../common/kubus_family_brand.dart';
 
 part 'community_post_card_flat.dart';
 part 'community_post_card_interactions.dart';

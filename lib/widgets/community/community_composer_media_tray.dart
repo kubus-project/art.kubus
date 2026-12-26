@@ -8,31 +8,27 @@ import '../../community/community_upload_feedback.dart';
 import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
 import '../inline_loading.dart';
+import '../common/kubus_icon.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 
 /// Ordered thumbnails for the Community composer, shared by mobile and desktop.
 ///
-/// Shows the running count, the add-photos and add-video actions, and a strip
-/// of items that can be dragged, nudged with the move buttons, or removed.
-/// Nothing is shown for an empty composer beyond its actions.
+/// Shows a count after the first item, then a strip of items that can be
+/// dragged, nudged with the move buttons, or removed. Add actions live in the
+/// shared attachment block above this tray.
 class CommunityComposerMediaTray extends StatelessWidget {
   const CommunityComposerMediaTray({
     super.key,
     required this.controller,
-    required this.onAddPhotos,
-    required this.onAddVideo,
     this.thumbnailSize = 96,
-    this.showAddActions = true,
+    this.showFailure = true,
   });
 
   final CommunityComposerMediaController controller;
-  final VoidCallback onAddPhotos;
-  final VoidCallback onAddVideo;
   final double thumbnailSize;
-
-  /// Hide the in-tray add buttons when the host already offers them.
-  final bool showAddActions;
+  final bool showFailure;
 
   @override
   Widget build(BuildContext context) {
@@ -43,13 +39,14 @@ class CommunityComposerMediaTray extends StatelessWidget {
         final scheme = Theme.of(context).colorScheme;
         final items = controller.items;
         final locked = controller.isLocked;
-        final canAdd = !locked && !controller.isFull;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (controller.publishError != null) ...[
+            if (items.isNotEmpty || controller.publishError != null)
+              const SizedBox(height: KubusSpace.s13),
+            if (showFailure && controller.publishError != null) ...[
               Semantics(
                 liveRegion: true,
                 child: Text(
@@ -65,61 +62,46 @@ class CommunityComposerMediaTray extends StatelessWidget {
                       ),
                 ),
               ),
-              if (communityPostAlreadyCommitted(controller.publishError!))
-                TextButton.icon(
-                  onPressed: () => launchUrl(
-                    Uri.parse(AppConfig.appBaseUrl).resolve('/community'),
-                    webOnlyWindowName: '_blank',
-                  ),
-                  icon: const Icon(Icons.open_in_new, size: 18),
-                  label: Text(l10n.communityComposerCheckFeed),
-                ),
               const SizedBox(height: KubusSpacing.xs),
             ],
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: KubusSpacing.xs,
-              runSpacing: KubusSpacing.xs,
-              children: [
-                Text(
-                  l10n.communityComposerMediaCount(
-                    controller.length,
-                    controller.maxItems,
-                  ),
-                  style: KubusTypography.inter(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurface,
-                  ),
+            // Offered also where the host says the failure itself: the post may
+            // already be there.
+            if (controller.publishError != null &&
+                communityPostAlreadyCommitted(controller.publishError!))
+              TextButton.icon(
+                onPressed: () => launchUrl(
+                  Uri.parse(AppConfig.appBaseUrl).resolve('/community'),
+                  webOnlyWindowName: '_blank',
                 ),
-                if (showAddActions)
-                  TextButton.icon(
-                    onPressed: canAdd ? onAddPhotos : null,
-                    icon: const Icon(Icons.photo_library_outlined, size: 18),
-                    label: Text(l10n.communityComposerMediaAddPhotos),
-                  ),
-                if (showAddActions)
-                  TextButton.icon(
-                    onPressed: canAdd ? onAddVideo : null,
-                    icon: const Icon(Icons.videocam_outlined, size: 18),
-                    label: Text(l10n.communityComposerMediaAddVideo),
-                  ),
-              ],
-            ),
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text(l10n.communityComposerCheckFeed),
+              ),
+            if (items.isNotEmpty)
+              Text(
+                l10n.communityComposerMediaCount(
+                  controller.length,
+                  controller.maxItems,
+                ),
+                style: KubusTypography.inter(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
+                ),
+              ),
             if (controller.isFull)
               Padding(
                 padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
                 child: Text(
                   l10n.communityComposerMediaLimitReached(controller.maxItems),
                   style: KubusTypography.inter(
-                    fontSize: 12,
+                    fontSize: 15,
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
               ),
             if (items.isNotEmpty)
               SizedBox(
-                height: thumbnailSize,
+                height: thumbnailSize + (items.length > 1 ? 44 : 0),
                 child: ReorderableListView.builder(
                   scrollDirection: Axis.horizontal,
                   buildDefaultDragHandles: false,
@@ -203,84 +185,80 @@ class _CommunityComposerMediaThumbnail extends StatelessWidget {
           : '$typeLabel, $positionLabel',
       child: SizedBox(
         width: size,
-        height: size,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(KubusRadius.md),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: failed ? KubusColors.error : Colors.transparent,
-                width: failed ? 2 : 0,
-              ),
-              borderRadius: BorderRadius.circular(KubusRadius.md),
-            ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _buildPreview(context),
-                if (uploading)
-                  ColoredBox(
-                    color: scheme.surface.withValues(alpha: 0.6),
-                    child: Center(
-                      child: SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: InlineLoading(
-                          tileSize: 4,
-                          color: scheme.primary,
-                        ),
-                      ),
+        height: size + (total > 1 ? 44 : 0),
+        child: Column(
+          children: [
+            SizedBox.square(
+              dimension: size,
+              child: ClipRect(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: failed ? KubusColors.error : Colors.transparent,
+                      width: failed ? 2 : 0,
                     ),
                   ),
-                if (failed)
-                  ColoredBox(
-                    color: scheme.surface.withValues(alpha: 0.6),
-                    child: Center(
-                      child: Icon(
-                        Icons.error_outline,
-                        color: KubusColors.error,
-                        size: 24,
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  top: KubusSpacing.xxs,
-                  left: KubusSpacing.xxs,
-                  child: _PositionBadge(label: '$position'),
-                ),
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  child: _TileIconButton(
-                    tooltip: l10n.commonRemove,
-                    icon: Icons.close,
-                    onPressed: locked ? null : onRemove,
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Stack(
+                    fit: StackFit.expand,
                     children: [
-                      _TileIconButton(
-                        tooltip: l10n.communityComposerMediaMoveEarlier,
-                        icon: Icons.chevron_left,
-                        onPressed:
-                            locked || !canMoveEarlier ? null : onMoveEarlier,
-                      ),
-                      _TileIconButton(
-                        tooltip: l10n.communityComposerMediaMoveLater,
-                        icon: Icons.chevron_right,
-                        onPressed: locked || !canMoveLater ? null : onMoveLater,
+                      _buildPreview(context),
+                      if (uploading)
+                        ColoredBox(
+                          color: scheme.surface.withValues(alpha: 0.6),
+                          child: Center(
+                            child: SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: InlineLoading(
+                                tileSize: 4,
+                                color: scheme.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (failed)
+                        ColoredBox(
+                          color: scheme.surface.withValues(alpha: 0.6),
+                          child: Center(
+                            child: Icon(
+                              Icons.error_outline,
+                              color: KubusColors.error,
+                              size: 24,
+                            ),
+                          ),
+                        ),
+                      Positioned(
+                        top: 0,
+                        right: 0,
+                        child: _TileIconButton(
+                          tooltip: l10n.commonRemove,
+                          glyph: KubusGlyph.close,
+                          onPressed: locked ? null : onRemove,
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
+            if (total > 1)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _TileIconButton(
+                    tooltip: l10n.communityComposerMediaMoveEarlier,
+                    glyph: KubusGlyph.back,
+                    onPressed: locked || !canMoveEarlier ? null : onMoveEarlier,
+                  ),
+                  _TileIconButton(
+                    tooltip: l10n.communityComposerMediaMoveLater,
+                    glyph: KubusGlyph.back,
+                    reverse: true,
+                    onPressed: locked || !canMoveLater ? null : onMoveLater,
+                  ),
+                ],
+              ),
+          ],
         ),
       ),
     );
@@ -289,7 +267,7 @@ class _CommunityComposerMediaThumbnail extends StatelessWidget {
   Widget _buildPreview(BuildContext context) {
     final bytes = item.imageBytes;
     if (item.isImage && bytes != null) {
-      return Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true);
+      return Image.memory(bytes, fit: BoxFit.contain, gaplessPlayback: true);
     }
     final typed = _buildTypedTile(context);
     if (item.isVideo) {
@@ -314,8 +292,8 @@ class _CommunityComposerMediaThumbnail extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              item.isVideo ? Icons.videocam_outlined : Icons.image_outlined,
+            KubusIcon(
+              item.isVideo ? KubusGlyph.video : KubusGlyph.camera,
               size: 28,
               color: scheme.primary,
             ),
@@ -326,7 +304,7 @@ class _CommunityComposerMediaThumbnail extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: KubusTypography.inter(
-                fontSize: 11,
+                fontSize: 15,
                 color: scheme.onSurface,
               ),
             ),
@@ -337,65 +315,44 @@ class _CommunityComposerMediaThumbnail extends StatelessWidget {
   }
 }
 
-class _PositionBadge extends StatelessWidget {
-  const _PositionBadge({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
-      child: Container(
-        constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
-        padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.xs),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: scheme.surface.withValues(alpha: 0.9),
-          borderRadius: BorderRadius.circular(KubusRadius.pill),
-        ),
-        child: Text(
-          label,
-          style: KubusTypography.inter(
-            fontSize: KubusSizes.badgeCountFontSize,
-            fontWeight: FontWeight.w700,
-            color: scheme.onSurface,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _TileIconButton extends StatelessWidget {
   const _TileIconButton({
     required this.tooltip,
-    required this.icon,
+    required this.glyph,
     required this.onPressed,
+    this.reverse = false,
   });
 
   final String tooltip;
-  final IconData icon;
+  final KubusGlyph glyph;
   final VoidCallback? onPressed;
+  final bool reverse;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final family = KubusFamilyColors.of(context);
     return IconButton(
       tooltip: tooltip,
-      visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
       padding: EdgeInsets.zero,
       style: IconButton.styleFrom(
-        minimumSize: const Size(30, 30),
-        maximumSize: const Size(30, 30),
+        minimumSize: const Size(44, 44),
+        maximumSize: const Size(44, 44),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        backgroundColor: scheme.surface.withValues(alpha: 0.85),
-        foregroundColor: scheme.onSurface,
-        disabledForegroundColor: scheme.onSurface.withValues(alpha: 0.3),
+        backgroundColor: family.ground,
+        foregroundColor: family.ink,
+        disabledForegroundColor: family.ink.withValues(alpha: 0.3),
+        shape: const RoundedRectangleBorder(),
       ),
       onPressed: onPressed,
-      icon: Icon(icon, size: 18),
+      icon: RotatedBox(
+        quarterTurns: reverse ? 2 : 0,
+        child: KubusIcon(
+          glyph,
+          size: 24,
+          color: onPressed == null ? family.ink.withValues(alpha: 0.3) : null,
+        ),
+      ),
     );
   }
 }
@@ -414,12 +371,11 @@ class _ComposerVideoPoster extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true),
+          Image.memory(bytes, fit: BoxFit.contain, gaplessPlayback: true),
           Center(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: roles.surfaceOverlay,
-                borderRadius: BorderRadius.circular(KubusRadius.control),
                 border: Border.all(
                   color: roles.ruleStrong,
                   width: KubusSizes.hairline,

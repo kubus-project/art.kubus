@@ -273,7 +273,7 @@ extension _Conversation on _ArtworkDetailState {
                     spacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(comment.userName,
+                      KubusFamilyBrandText(comment.userName,
                           key: ValueKey('work-author-${comment.id}'),
                           style:
                               type.body.copyWith(fontWeight: FontWeight.w800)),
@@ -289,7 +289,7 @@ extension _Conversation on _ArtworkDetailState {
                             () => _showCommentOptions(
                                 comment: comment, provider: provider))
                     ]),
-                Text(comment.content,
+                KubusFamilyBrandText(comment.content,
                     key: ValueKey('work-message-${comment.id}'),
                     style: type.body),
                 const SizedBox(height: 8),

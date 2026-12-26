@@ -40,6 +40,17 @@ abstract class MapLayersController {
     ml.SymbolLayerProperties properties,
   );
 
+  /// Adds a paint-only symbol layer that must not receive map presses.
+  ///
+  /// Test controllers can keep the default implementation; the production
+  /// MapLibre adapter explicitly disables feature interaction.
+  Future<void> addDecorativeSymbolLayer(
+    String sourceId,
+    String layerId,
+    ml.SymbolLayerProperties properties,
+  ) =>
+      addSymbolLayer(sourceId, layerId, properties);
+
   Future<void> addCircleLayer(
     String sourceId,
     String layerId,
@@ -129,6 +140,20 @@ class MapLibreLayersController implements MapLayersController {
     ml.SymbolLayerProperties properties,
   ) {
     return _controller.addSymbolLayer(sourceId, layerId, properties);
+  }
+
+  @override
+  Future<void> addDecorativeSymbolLayer(
+    String sourceId,
+    String layerId,
+    ml.SymbolLayerProperties properties,
+  ) {
+    return _controller.addSymbolLayer(
+      sourceId,
+      layerId,
+      properties,
+      enableInteraction: false,
+    );
   }
 
   @override
@@ -915,6 +940,9 @@ class _MarkerSourceWriteQueue {
 /// Note: This manager currently installs the same set of layers/sources that
 /// were previously duplicated in `MapScreen` and `DesktopMapScreen`.
 class MapLayersManager {
+  static const String gangPresenceSourceId = 'kubus_gang_presence_source';
+  static const String gangPresenceLayerId = 'kubus_gang_presence_layer';
+
   MapLayersManager({
     required MapLayersController controller,
     required MapLayersIds ids,
@@ -1378,6 +1406,159 @@ class MapLayersManager {
       await _controller.setGeoJsonSource(sourceId, featureCollection);
     } catch (_) {
       // Best-effort.
+    }
+  }
+
+  /// Size, step and fade of the animals. The layer is added once; everything
+  /// that changes travels in the feature, and the camera zoom stays the input
+  /// of top-level interpolations, as MapLibre requires.
+  static ml.SymbolLayerProperties gangSymbolProperties() {
+    double width(double zoom) =>
+        MapMarkerStyleConfig.symbolSquareWidthPx(zoom, institution: true);
+    final stops = <double>[
+      for (final (zoom, _) in MapMarkerStyleConfig.symbolScaleStops) zoom,
+    ];
+    // The zooms where a flat or pitched marker is 60 and 68 px wide.
+    double zoomAt(double target) {
+      var low = stops.first, high = stops.last;
+      for (var i = 0; i < 40; i++) {
+        final middle = (low + high) / 2;
+        width(middle) < target ? low = middle : high = middle;
+      }
+      return high;
+    }
+
+    final fadeStops = <double>{
+      ...stops,
+      for (final scale in <double>[1, MapMarkerStyleConfig.pitchedSymbolScale])
+        for (final px in <double>[60, 68]) zoomAt(px / scale),
+    }.toList()
+      ..sort();
+    return ml.SymbolLayerProperties(
+      iconImage: const <Object>['get', 'icon'],
+      iconSize: <Object>[
+        'interpolate',
+        <Object>['linear'],
+        <Object>['zoom'],
+        for (final zoom in stops) ...<Object>[
+          zoom,
+          <Object>[
+            '*',
+            width(zoom),
+            <Object>['get', 'gangSizePerPx'],
+          ],
+        ],
+      ],
+      iconOpacity: <Object>[
+        'interpolate',
+        <Object>['linear'],
+        <Object>['zoom'],
+        for (final zoom in fadeStops) ...<Object>[
+          zoom,
+          <Object>[
+            'max',
+            0,
+            <Object>[
+              'min',
+              1,
+              <Object>[
+                '/',
+                <Object>[
+                  '-',
+                  <Object>[
+                    '*',
+                    width(zoom),
+                    <Object>['get', 'gangPitchScale'],
+                  ],
+                  60,
+                ],
+                8,
+              ],
+            ],
+          ],
+        ],
+      ],
+      iconOffset: const <Object>['get', 'gangOffset'],
+      iconAnchor: 'bottom',
+      iconAllowOverlap: true,
+      iconIgnorePlacement: true,
+      iconPitchAlignment: 'viewport',
+      iconRotationAlignment: 'viewport',
+    );
+  }
+
+  /// Paints the single selected-or-nearest gang presence through the shared
+  /// marker manager. The source is independent of marker hitboxes and the
+  /// decorative symbol layer never receives a press.
+  ///
+  /// True only when the collection is on the style and the layer is visible.
+  Future<bool> syncGangPresence({
+    required int styleEpoch,
+    required Map<String, dynamic> featureCollection,
+    required Map<String, Uint8List> images,
+    required ml.SymbolLayerProperties properties,
+  }) async {
+    if (_initializedForStyleEpoch != styleEpoch) return false;
+    try {
+      for (final entry in images.entries) {
+        if (_registeredImages.contains(entry.key)) continue;
+        await _controller.addImage(entry.key, entry.value);
+        if (_initializedForStyleEpoch != styleEpoch) return false;
+        _registeredImages.add(entry.key);
+        _registeredMapImagesOut?.add(entry.key);
+      }
+
+      if (!hasSource(gangPresenceSourceId)) {
+        await _controller.addGeoJsonSource(
+          gangPresenceSourceId,
+          featureCollection,
+        );
+        if (_initializedForStyleEpoch != styleEpoch) return false;
+        _sourceIds.add(gangPresenceSourceId);
+        _managedSourceIdsOut?.add(gangPresenceSourceId);
+        _addSourceCalls += 1;
+        _sourceFingerprints[gangPresenceSourceId] =
+            jsonEncode(featureCollection);
+      } else {
+        final next = jsonEncode(featureCollection);
+        if (_sourceFingerprints[gangPresenceSourceId] == next) {
+          _sourceUpdateSkips += 1;
+        } else {
+          await _controller.setGeoJsonSource(
+            gangPresenceSourceId,
+            featureCollection,
+          );
+          if (_initializedForStyleEpoch != styleEpoch) return false;
+          _sourceFingerprints[gangPresenceSourceId] = next;
+          _sourceUpdateCalls += 1;
+        }
+      }
+
+      if (!hasLayer(gangPresenceLayerId)) {
+        await _controller.addDecorativeSymbolLayer(
+          gangPresenceSourceId,
+          gangPresenceLayerId,
+          properties,
+        );
+        if (_initializedForStyleEpoch != styleEpoch) return false;
+        _layerIds.add(gangPresenceLayerId);
+        _managedLayerIdsOut?.add(gangPresenceLayerId);
+        _addLayerCalls += 1;
+      }
+      if (_initializedForStyleEpoch != styleEpoch) return false;
+      await _controller.setLayerVisibility(gangPresenceLayerId, true);
+      return true;
+    } catch (_) {
+      // The public markers remain usable if an optional decorative asset fails.
+      if (_initializedForStyleEpoch == styleEpoch &&
+          hasLayer(gangPresenceLayerId)) {
+        try {
+          await _controller.setLayerVisibility(gangPresenceLayerId, false);
+        } catch (_) {
+          // A failed decorative layer must not interfere with map interaction.
+        }
+      }
+      return false;
     }
   }
 

@@ -47,7 +47,9 @@ test('iOS installed branding and foreground location purpose are configured', ()
   const purpose = plistString(plist, 'NSLocationWhenInUseUsageDescription');
   assert.match(purpose, /location/i);
   assert.match(purpose, /nearby artworks/i);
-  assert.doesNotMatch(plist, /NSLocationAlways(?:AndWhenInUse)?UsageDescription/);
+  // A linked plugin names the combined key (scripts/ci/ios_store_contract.test.mjs).
+  // Asking for the location in the background alone stays forbidden.
+  assert.doesNotMatch(plist, /NSLocationAlwaysUsageDescription/);
 });
 
 test('iOS Google sign-in client and callback configuration remain connected', () => {

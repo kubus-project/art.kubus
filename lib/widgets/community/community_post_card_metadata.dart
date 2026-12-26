@@ -241,7 +241,7 @@ class _PostMetadataSection extends StatelessWidget {
                   ),
                   const SizedBox(width: KubusSpacing.sm),
                   Flexible(
-                    child: Text(
+                    child: KubusFamilyBrandText(
                       post.group!.name,
                       style: KubusTextStyles.navMetaLabel.copyWith(
                         fontWeight: FontWeight.w500,
@@ -328,7 +328,7 @@ class _SubjectPreviewChip extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    KubusFamilyBrandText(
                       preview.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

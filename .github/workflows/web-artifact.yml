@@ -52,7 +52,7 @@ env:
 
 jobs:
   build:
-    name: Build and locally smoke exact web artifact
+    name: Build and seal exact web artifact
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     outputs:
@@ -149,6 +149,7 @@ jobs:
             --build-name="${{ steps.metadata.outputs.version }}" \
             --build-number="${{ steps.metadata.outputs.build_number }}" \
             --dart-define=PUBLIC_FLUTTER_TAKEOVER_ENABLED=true \
+            --dart-define=KUBUS_WEB_REVISION=${{ inputs.source_sha }} \
             --dart-define=SEO_PUBLIC_PAGES_ENABLED=true \
             --dart-define-from-file=.dart_tool/public-build-defines.json
 
@@ -178,54 +179,6 @@ jobs:
             sha256sum -c SHA256SUMS
           )
 
-      - name: Install web smoke harness
-        run: npm --prefix scripts/qa ci --no-audit --no-fund
-
-      - name: Resolve Playwright version
-        id: playwright_version
-        shell: bash
-        env:
-          BROWSER_SET: ${{ inputs.browser_set }}
-        run: |
-          set -euo pipefail
-          echo "version=$(node -p "require('./scripts/qa/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
-          # The cache action refuses a key that contains a comma.
-          echo "browsers=${BROWSER_SET//,/-}" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Playwright browser binaries
-        id: playwright_cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright_version.outputs.version }}-${{ steps.playwright_version.outputs.browsers }}
-
-      - name: Install Chromium
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "${{ inputs.browser_set }}" = chromium ] && [ "${{ steps.playwright_cache.outputs.cache-hit }}" = true ]; then
-            npm --prefix scripts/qa exec -- playwright install-deps chromium
-          else
-            browsers="${{ inputs.browser_set }}"
-            npm --prefix scripts/qa exec -- playwright install --with-deps ${browsers//,/ }
-          fi
-
-      - name: Run local browser smoke against exact bundle
-        env:
-          QA_ARTIFACT_DIR: output/playwright/artifacts/web-${{ inputs.source_sha }}
-          QA_MATRIX: ${{ inputs.full_browser_matrix && 'full' || 'default' }}
-          QA_BROWSERS: ${{ inputs.browser_set }}
-        run: npm run qa:web
-
-      - name: Upload browser diagnostics on failure
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: web-smoke-diagnostics-${{ inputs.source_sha }}
-          path: output/playwright/artifacts
-          if-no-files-found: warn
-          retention-days: 3
-
       - name: Resolve immutable artifact name
         id: artifact
         shell: bash
@@ -239,3 +192,105 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
+
+  browsers:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ${{ fromJSON(inputs.deployment_environment == 'production' && '["chromium","firefox","webkit"]' || '["configured"]') }}
+    env:
+      BROWSER_SET: ${{ matrix.browser == 'configured' && inputs.browser_set || matrix.browser }}
+    steps:
+      - name: Checkout exact smoke harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          package-manager-cache: false
+          cache-dependency-path: scripts/qa/package-lock.json
+
+      - name: Download sealed artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: build/web
+
+      - name: Verify the exact bundle before browser QA
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          cd build/web
+          test "$(cat kubus-web-revision.txt)" = "$SOURCE_SHA"
+          sha256sum -c SHA256SUMS
+
+      - name: Install web smoke harness
+        run: |
+          npm install --global "npm@${NPM_VERSION}"
+          npm --prefix scripts/qa ci --no-audit --no-fund
+
+      - name: Resolve Playwright version
+        id: playwright_version
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "version=$(node -p "require('./scripts/qa/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+          # The cache action refuses a key that contains a comma.
+          echo "browsers=${BROWSER_SET//,/-}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browser binaries
+        id: playwright_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright_version.outputs.version }}-${{ steps.playwright_version.outputs.browsers }}
+
+      - name: Install selected Playwright engines
+        shell: bash
+        run: |
+          set -euo pipefail
+          IFS=, read -ra browsers <<< "$BROWSER_SET"
+          if [ "${{ steps.playwright_cache.outputs.cache-hit }}" = true ]; then
+            npm --prefix scripts/qa exec -- playwright install-deps "${browsers[@]}"
+          else
+            npm --prefix scripts/qa exec -- playwright install --with-deps "${browsers[@]}"
+          fi
+
+      - name: Run local browser smoke against exact bundle
+        env:
+          QA_ARTIFACT_DIR: output/playwright/artifacts/web-${{ inputs.source_sha }}
+          QA_MATRIX: ${{ inputs.full_browser_matrix && 'full' || 'default' }}
+          QA_BROWSERS: ${{ matrix.browser == 'configured' && inputs.browser_set || matrix.browser }}
+        run: npm run qa:web
+
+      - name: Check production titles after a usable first frame
+        if: inputs.deployment_environment == 'production'
+        env:
+          BROWSERS: ${{ matrix.browser }}
+          WEB_URL: http://127.0.0.1:8090
+        run: |
+          set -euo pipefail
+          node scripts/qa/dev_spa_proxy.mjs &
+          proxy=$!
+          trap 'kill "$proxy" 2>/dev/null || true' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS "$WEB_URL/kubus-web-revision.txt" | grep -Fx "${{ inputs.source_sha }}"
+          kill -0 "$proxy"
+          node scripts/qa/document_title_browser_qa.mjs
+
+      - name: Upload browser diagnostics on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-smoke-diagnostics-${{ matrix.browser }}-${{ inputs.source_sha }}
+          path: output/playwright/artifacts
+          if-no-files-found: warn
+          retention-days: 3

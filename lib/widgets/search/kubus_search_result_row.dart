@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_family_brand.dart';
 import '../common/kubus_pressable.dart';
 
 /// The one search result row: a square picture, the kind or detail over the
@@ -37,9 +38,11 @@ class KubusSearchResultRow extends StatelessWidget {
     final facts = Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
       if (color != null)
         ColoredBox(color: color!, child: const SizedBox.square(dimension: 13)),
-      Flexible(child: byline ?? Text(detail, style: type.small))
+      Flexible(
+        child: byline ?? KubusFamilyBrandText(detail, style: type.small),
+      )
     ]);
-    final name = Text(title, style: type.rowTitle);
+    final name = KubusFamilyBrandText(title, style: type.rowTitle);
     final large = MediaQuery.textScalerOf(context).scale(15) > 19;
     return KubusPressable(
         label: [
