@@ -127,10 +127,12 @@ class HomeLink extends StatelessWidget {
 }
 
 class HomeMessage extends StatelessWidget {
-  const HomeMessage(this.text, {super.key, this.retry, this.action});
+  const HomeMessage(this.text,
+      {super.key, this.retry, this.action, this.retryInk});
   final String text;
   final VoidCallback? retry;
   final HomeLink? action;
+  final bool? retryInk;
   @override
   Widget build(BuildContext context) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -140,8 +142,28 @@ class HomeMessage extends StatelessWidget {
             if (action != null) action!,
             if (retry != null)
               HomeLink(AppLocalizations.of(context)!.commonRetry, retry!,
-                  ink: true),
+                  ink: retryInk ?? HomeRetryStyle.retryInkOf(context)),
           ]);
+}
+
+/// A desktop home lead owns the page's ink action. Failed reads elsewhere
+/// keep their Retry controls as text links while phone Home stays unchanged.
+class HomeRetryStyle extends InheritedWidget {
+  const HomeRetryStyle({
+    super.key,
+    required this.retryInk,
+    required super.child,
+  });
+
+  final bool retryInk;
+
+  static bool retryInkOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HomeRetryStyle>()?.retryInk ??
+      true;
+
+  @override
+  bool updateShouldNotify(HomeRetryStyle oldWidget) =>
+      retryInk != oldWidget.retryInk;
 }
 
 /// Keep the 44 px action box within the heading and the air above it.

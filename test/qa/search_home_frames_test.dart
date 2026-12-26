@@ -1046,7 +1046,7 @@ void _review3() {
             brightness: brightness,
             extra: [ChangeNotifierProvider.value(value: links)]);
         await _pumps(tester);
-        tester.widget<HomeHeader>(find.byType(HomeHeader)).search();
+        await tester.tap(find.byKey(const Key('desktop-home-search-field')));
         await _pumps(tester);
         await tester.enterText(find.byType(TextField), 'river');
         await _pumps(tester);
