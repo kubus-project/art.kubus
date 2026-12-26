@@ -353,9 +353,14 @@ class HomeEntry {
 }
 
 class HomeRow extends StatelessWidget {
-  const HomeRow(this.entry,
-      {super.key, this.arrow = false, this.height = 56, this.inset = false})
-      : programme = null;
+  const HomeRow(
+    this.entry, {
+    super.key,
+    this.arrow = false,
+    this.height = 56,
+    this.inset = false,
+    this.trailingControl,
+  }) : programme = null;
 
   /// The entry keeps its complete spoken date. The visual date sits beside
   /// the title, leaving the full column below it for the venue and time.
@@ -365,12 +370,14 @@ class HomeRow extends StatelessWidget {
     required this.programme,
     this.arrow = false,
     this.height = 76,
+    this.trailingControl,
   }) : inset = false;
 
   final ({String caption, String day, String? year, String detail})? programme;
   final HomeEntry entry;
   final bool arrow;
   final double height;
+  final Widget? trailingControl;
 
   /// Keeps the room of a leading drawing when there is none. Without it the
   /// words start on the line of the heading above.
@@ -390,7 +397,7 @@ class HomeRow extends StatelessWidget {
           return KubusPressable(
             key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
             label: entry.label,
-            onPressed: entry.press,
+            onPressed: entry.inert ? null : entry.press,
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: height),
               child: Row(
@@ -455,6 +462,16 @@ class HomeRow extends StatelessWidget {
                   else if (arrow)
                     const KubusIcon(KubusGlyph.chevron,
                         size: 16, quarterTurns: 3),
+                  if (trailingControl != null) ...[
+                    const SizedBox(width: KubusSpace.s13),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: rowBox.maxWidth * .4,
+                        minHeight: 44,
+                      ),
+                      child: trailingControl!,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -468,7 +485,7 @@ class HomeRow extends StatelessWidget {
         return KubusPressable(
             key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
             label: entry.label,
-            onPressed: entry.press,
+            onPressed: entry.inert ? null : entry.press,
             // The frame reaches out past words that stand on the edge.
             focusGap: flush ? KubusSpace.s13 : KubusPressable.defaultFocusGap,
             child: ConstrainedBox(
@@ -500,7 +517,17 @@ class HomeRow extends StatelessWidget {
                     const SizedBox(width: KubusSpace.s13),
                     const KubusIcon(KubusGlyph.chevron,
                         size: 16, quarterTurns: 3)
-                  ]
+                  ],
+                  if (trailingControl != null) ...[
+                    const SizedBox(width: KubusSpace.s13),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: rowBox.maxWidth * .4,
+                        minHeight: 44,
+                      ),
+                      child: trailingControl!,
+                    ),
+                  ],
                 ])));
       });
 }

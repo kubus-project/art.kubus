@@ -4,12 +4,12 @@ import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/collectible.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/collectibles_provider.dart';
+import 'package:art_kubus/providers/navigation_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_wallet_screen.dart';
 import 'package:art_kubus/widgets/wallet_custody_status_panel.dart';
-import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -38,6 +38,9 @@ class _WalletWithIdentity extends WalletProvider {
 
   @override
   String? get currentWalletAddress => address;
+
+  @override
+  String get currentSolanaNetwork => 'devnet';
 
   // The fixture is a restored, linked wallet. Without this, the session phase
   // defaults to idle, which the presentation resolver (#400) correctly maps to
@@ -114,6 +117,9 @@ void main() {
         MultiProvider(
           providers: [
             ChangeNotifierProvider<ThemeProvider>.value(value: theme),
+            ChangeNotifierProvider<NavigationProvider>(
+              create: (_) => NavigationProvider(),
+            ),
             ChangeNotifierProvider<ProfileProvider>(
               create: (_) => ProfileProvider(),
             ),
@@ -151,39 +157,9 @@ void main() {
         ),
         findsNothing,
       );
-      expect(find.text('${l10n.settingsNetworkDevnetTitle}: Devnet'),
-          findsOneWidget);
-      expect(
-        find.text(l10n.settingsNetworkDevnetSubtitle, findRichText: true),
-        findsOneWidget,
-      );
-      final brandSubtitle = find.byWidgetPredicate(
-        (widget) =>
-            widget is KubusFamilyBrandText &&
-            widget.data == l10n.settingsNetworkDevnetSubtitle,
-      );
-      expect(brandSubtitle, findsOneWidget);
-      final spans = <TextSpan>[];
-      KubusFamilyBrandText.span(l10n.settingsNetworkDevnetSubtitle)
-          .visitChildren((span) {
-        if (span is TextSpan && span.text?.toLowerCase() == 'kubus') {
-          spans.add(span);
-        }
-        return true;
-      });
-      expect(spans, hasLength(1));
-      expect(spans.single.style?.fontWeight, FontWeight.w800);
-      expect(spans.single.style?.fontStyle, FontStyle.italic);
-
-      await tester.drag(
-        find.byType(CustomScrollView),
-        const Offset(0, -600),
-      );
-      await tester.pump();
-
-      expect(find.text(l10n.walletHomeDesktopTabNfts), findsOneWidget);
-      expect(find.text(l10n.walletHomeDesktopTabStaking), findsNothing);
-      expect(find.text(l10n.walletHomeStakeAction), findsNothing);
+      expect(find.text(l10n.walletHomeTestNetworkLabel), findsOneWidget);
+      expect(find.text(l10n.walletHomeEditionsAction), findsOneWidget);
+      expect(find.text(l10n.walletHomeDigitalEditionsLabel), findsOneWidget);
       expect(find.byType(WalletCustodyStatusPanel), findsOneWidget);
     });
   }
