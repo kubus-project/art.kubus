@@ -98,6 +98,29 @@ function requiredJobContext(tier) {
 }
 const deployAction = () => readFileSync(resolve(repositoryRoot, '.github/actions/deploy-web-artifact/action.yml'), 'utf8');
 
+test('web tools precede capability probes, bootstrap and live access on the pinned host', () => {
+  const action = deployAction();
+  let last = -1;
+  for (const token of ['package_web_tools.sh', 'id: upload_tools', 'Verify remote physical deployment capabilities',
+    'sh "$installer" install-tools', 'probe="$RELEASE_ROOT/', 'Upload approved bootstrap helper', 'id: incoming', 'id: promote']) {
+    const index = action.indexOf(token);
+    assert.ok(index > last, token);
+    last = index;
+  }
+  const upload = action.split('id: upload_tools')[1].split('    - name:')[0];
+  assert.match(upload, /appleboy\/scp-action@[a-f0-9]{40}/);
+  assert.match(upload, /fingerprint: .*inputs.sftp_host_fingerprint/);
+  assert.match(upload, /\/tools\/\.upload-.*inputs.source_sha.*github.run_id.*github.run_attempt/);
+  assert.doesNotMatch(upload, /overwrite: true/);
+  assert.match(action, /WEB_HELPER_SHA256.*installer.*sha256sum -c -/);
+  for (const name of ['Verify remote physical', 'Bootstrap atomic', 'Prepare versioned incoming', 'Finalize successful']) {
+    const step = action.split('    - name: ' + name)[1].split('    - name:')[0];
+    assert.ok(step.includes('. "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh"'), name);
+  }
+  assert.match(action, /web_tools_only=1\s+\. "[^"]+"\s+if ! cmp -s/);
+  assert.match(action, /Amazon regions.*us-east-1.*us-west-2.*Rerun the failed job.*Azure/);
+});
+
 test('successful web release retains its host-side rollback command outside httpdocs', () => {
   const action = deployAction();
   assert.match(action, /\$RELEASE_ROOT\/host-scripts\/\$SOURCE_SHA\.sh/);

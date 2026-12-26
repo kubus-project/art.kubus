@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-script="$(cd "$(dirname "$0")" && pwd)/atomic_web_release.sh"
+scripts_dir="$(cd "$(dirname "$0")" && pwd)"
+script="$scripts_dir/atomic_web_release.sh"
 root="$(mktemp -d /tmp/kubus-netcup-test-XXXXXX)"
 trap 'rm -rf "$root"' EXIT
 export KUBUS_DEPLOY_TEST_MODE=1 DEPLOYMENT_ENVIRONMENT=production
 export SOURCE_SHA=89abcdef0123456789abcdef0123456789abcdef
 export RELEASE_ROOT="$root/releases-root" LIVE_DIR="$root/current"
+source "$scripts_dir/web_tools_fixture.sh"
 export RELEASE_DIR="$RELEASE_ROOT/releases/$SOURCE_SHA" INCOMING_DIR="$RELEASE_ROOT/incoming-$SOURCE_SHA"
 old="$RELEASE_ROOT/rollback-$SOURCE_SHA"
 mkdir -p "$INCOMING_DIR" "$root/new/assets" "$LIVE_DIR/assets"
@@ -89,7 +91,7 @@ STUB
 # A long smoke keeps its own attempt alive past the first expiry. When the
 # runner loses contact, the last successful heartbeat must age out.
 (
-  source "$(dirname "$script")/with_web_heartbeat.sh"
+  source "$scripts_dir/with_web_heartbeat.sh"
   mkdir "$INCOMING_DIR-71-3"
   run_release stage 71-3
   KUBUS_TEST_LEASE=6 run_release promote 71-3
@@ -191,6 +193,12 @@ KUBUS_TEST_LEASE=5 run_release promote 71-1
 if run_release heartbeat 70-1 2>/dev/null; then echo 'stale heartbeat accepted'; exit 1; else test "$?" = 42; fi
 run_release recover 70-1
 test "$(cat "$LIVE_DIR/index.html")" = "$root/new"
+if [[ -v KUBUS_TEST_BUSYBOX ]]; then
+  # Discard can race the sleeping watchdog after runner cancellation.
+  INCOMING_DIR="$INCOMING_DIR-71-1" CLEANUP_ATTEMPT=71-1 sh < "$script"
+  test ! -e "$INCOMING_DIR-71-1"
+  test -x "$RELEASE_ROOT/tools/$SOURCE_SHA/busybox"
+fi
 : > "$LIVE_DIR/kubus-web-revision.txt"
 for _ in {1..25}; do
   if [[ ! -e "$RELEASE_ROOT/promotion.pending" ]]; then break; fi
@@ -238,4 +246,11 @@ run_release recover
 test "$(cat "$LIVE_DIR/index.html")" = "$root/new"
 run_release rollback
 assert_old
+if [[ -v KUBUS_TEST_BUSYBOX ]]; then
+  run_release promote
+  run_release finalize
+  rm -r "$INCOMING_DIR"
+  sh "$RELEASE_ROOT/host-scripts/$SOURCE_SHA.sh" rollback
+  assert_old
+fi
 echo 'Interrupted physical web promotions and verified recovery passed.'
