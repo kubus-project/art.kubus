@@ -59,6 +59,16 @@ class _SupportCenterScreenState extends State<SupportCenterScreen>
       ? '/support'
       : '/support?section=${_section.name}';
 
+  @override
+  bool showAddress(Uri uri) {
+    if (!super.showAddress(uri)) return false;
+    final section =
+        SupportSection.values.asNameMap()[uri.queryParameters['section']] ??
+            SupportSection.faq;
+    if (section != _section) _go(section);
+    return true;
+  }
+
   final _formKey = GlobalKey<FormState>();
   final _subject = SupportInput('subject');
   final _message = SupportInput('message');
