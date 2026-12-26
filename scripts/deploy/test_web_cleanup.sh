@@ -5,6 +5,7 @@ root="$(mktemp -d /tmp/kubus-netcup-test-XXXXXX)"
 trap 'rm -rf "$root"' EXIT
 export KUBUS_DEPLOY_TEST_MODE=1 DEPLOYMENT_ENVIRONMENT=production
 export RELEASE_ROOT="$root/releases-root" LIVE_DIR="$root/current"
+source "$(dirname "$script")/web_tools_fixture.sh"
 mkdir -p "$LIVE_DIR" "$root/new"
 echo old > "$LIVE_DIR/index.html"
 echo new > "$root/new/index.html"

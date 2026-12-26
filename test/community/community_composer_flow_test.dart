@@ -409,11 +409,10 @@ void main() {
         );
         await _press(tester, repost);
         await _settle(tester, 12);
-        if (desktop) {
-          await _press(
-              tester, find.text(_l10n.communityRepostWithCommentAction));
-          await _settle(tester, 12);
-        }
+        // One choice on every screen: at once, or with words of one's own.
+        expect(find.text(_l10n.communityQuickRepostAction), findsOneWidget);
+        await _press(tester, find.text(_l10n.communityRepostWithCommentAction));
+        await _settle(tester, 12);
         expect(find.byType(CommunityComposerFormBody), findsOneWidget);
       }
 

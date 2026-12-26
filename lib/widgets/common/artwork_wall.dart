@@ -8,6 +8,7 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/family_picture_variant.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../inline_loading.dart';
+import 'kubus_family_brand.dart';
 import 'kubus_cached_image.dart';
 import 'kubus_pressable.dart';
 
@@ -715,9 +716,10 @@ class _WallTileState extends State<_WallTile> {
               ),
               if (title.isNotEmpty) ...[
                 const SizedBox(height: KubusSpace.s8),
-                Text(title, style: type.rowTitle),
+                KubusFamilyBrandText(title, style: type.rowTitle),
               ],
-              if (credit.isNotEmpty) Text(credit, style: type.small),
+              if (credit.isNotEmpty)
+                KubusFamilyBrandText(credit, style: type.small),
             ],
           ),
         ),

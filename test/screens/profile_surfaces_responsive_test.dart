@@ -495,8 +495,12 @@ void main() {
           final identity = tester.getRect(_openingIdentity);
           final geometry = ProfileOpeningGeometry.desktop(width: 1024);
           expect(avatar.left, closeTo(geometry.contentLeft, 0.5));
-          // R76: a drawn portrait starts 78 down on the 899 master.
-          expect(avatar.top, closeTo(78 * geometry.scale, 0.5));
+          // It stands 34 above the opening's foot, as wide as the room beside
+          // the upright menu allows, and never higher than 78 on the master.
+          expect(avatar.bottom, closeTo(geometry.coverHeight - 34, 0.5));
+          expect(avatar.width, closeTo(avatar.height, 0.5));
+          expect(avatar.right, closeTo(geometry.coverWidth - 34, 0.5));
+          expect(avatar.top, greaterThanOrEqualTo(78 * geometry.scale - 0.5));
           expect(identity.left, closeTo(geometry.personLeft, 0.5));
           expect(identity.right, closeTo(984, 0.5));
           final follow = tester.getRect(find.byKey(_followKey));
@@ -516,6 +520,21 @@ void main() {
         expect(identity.right, closeTo(984, 0.5));
         expectNoUnexpectedRenderErrors();
       }
+    });
+
+    testWidgets('a drawn portrait starts 78 down on the 899 master', (
+      tester,
+    ) async {
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.desktopPublic,
+        size: const Size(1440, 1000),
+      );
+      final avatar = tester.getRect(_publicAvatar);
+      final geometry = ProfileOpeningGeometry.desktop(width: 1440);
+      expect(avatar.top, closeTo(78 * geometry.scale, 0.5));
+      expect(avatar.bottom, closeTo(geometry.coverHeight - 34, 0.5));
+      expectNoUnexpectedRenderErrors();
     });
 
     testWidgets('desktop page actions meet the 44px target without Close', (

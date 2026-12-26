@@ -34,10 +34,12 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../providers/community_comments_provider.dart';
 import '../../providers/community_hub_provider.dart';
 import '../../providers/community_interactions_provider.dart';
+import '../../providers/community_session.dart';
 import '../../providers/community_subject_provider.dart';
 import '../../providers/pending_action_provider.dart';
 import '../../services/pending_action_executor.dart';
 import '../../widgets/community/community_likes_sheet.dart';
+import '../../widgets/community/community_repost_flow.dart';
 import '../../widgets/community/post_like_settlement.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../providers/themeprovider.dart';
@@ -1400,7 +1402,46 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     );
   }
 
-  void _showRepostModal() {
+  Future<void> _showRepostModal() async {
+    final post = _post;
+    if (post == null || !mounted) return;
+    await showCommunityRepostFlow(
+      context,
+      onQuickRepost: () => _quickRepost(post),
+      onWriteRepost: _showWriteRepostModal,
+    );
+  }
+
+  Future<void> _quickRepost(CommunityPost post) async {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    final fence =
+        CommunitySessionFence(context.read<CommunityInteractionsProvider>());
+    try {
+      await BackendApiService().createRepost(
+        originalPostId: post.id,
+        content: null,
+      );
+      if (!mounted || !fence.isCurrent) return;
+      if (widget.postId != null) {
+        await _fetchPost(widget.postId!);
+        if (!mounted || !fence.isCurrent) return;
+      }
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+        SnackBar(content: Text(l10n.postDetailRepostSuccessToast)),
+      );
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint('PostDetailScreen: quick repost failed: $error');
+      }
+      if (!mounted || !fence.isCurrent) return;
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+        SnackBar(content: Text(l10n.postDetailRepostFailedToast)),
+      );
+    }
+  }
+
+  void _showWriteRepostModal() {
     if (_post == null || !mounted) return;
     final theme = Theme.of(context);
     final repostContentController = TextEditingController();

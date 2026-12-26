@@ -5,6 +5,13 @@ source "$scripts/with_web_heartbeat.sh"
 root="$(mktemp -d /tmp/kubus-netcup-test-XXXXXX)"
 trap 'rm -rf "$root"' EXIT
 export root
+if [[ -v KUBUS_TEST_BUSYBOX ]]; then
+  export KUBUS_DEPLOY_TEST_MODE=1 RELEASE_ROOT="$root/releases-root"
+  export SOURCE_SHA=89abcdef0123456789abcdef0123456789abcdef
+  script="$scripts/atomic_web_release.sh"
+  source "$scripts/web_tools_fixture.sh"
+  web_tools_only=1 source "$script"
+fi
 echo 'echo checked >> "$root/result"' > "$root/pass"
 echo 'exit 37' > "$root/fail"
 

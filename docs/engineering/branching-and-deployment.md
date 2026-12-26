@@ -121,6 +121,8 @@ CI failures must be investigated. Do not bypass a required check, convert failur
 
 ## Staging deployment
 
+Both web environments verify a pinned static Linux amd64 BusyBox on the runner and again under the private release root. Before bootstrap or live access, the action publishes a complete `tools/<SHA>` directory and checks the combined PATH with host commands first. The retained helper and watchdog select the same tools independently. Discard leaves them intact. Finalization removes unused versions only after checking retained rollbacks, uploads and active locks.
+
 `deploy-development.yml` runs on every push to `dev` and can also be dispatched manually on the exact `dev` head. It builds web from that SHA, adds `kubus-web-revision.txt`, creates per-file checksums, applies staging-only noindex/robots policy, validates locally, and uploads a versioned release. The deploy action checks the remote `dev` SHA before remote changes and again immediately before switching. A superseded attempt fails without promotion.
 
 The privileged job uses only the `development-web` environment. Promotion is serialized by `deploy-development` with cancellation disabled. An unauthenticated smoke requires the configured protected response and authentication challenge. Authenticated smoke checks `/app`, localized routes, the revision, `X-Robots-Tag`, and the deny-all `robots.txt`. If smoke fails after promotion, the previous physical document root is restored automatically.

@@ -10,9 +10,11 @@ import '../../services/share/share_types.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/programme_cover_fallback.dart';
 import 'exhibition_workspace_heading.dart';
 import '../../widgets/common/subject_options_sheet.dart';
@@ -146,8 +148,9 @@ class _ExhibitionListScreenState extends State<ExhibitionListScreen> {
         size: KubusDialogSize.compact,
         backgroundColor: scheme.surfaceContainerHighest,
         title: Text(l10n.exhibitionDetailDeleteDialogTitle),
-        content:
-            Text(l10n.exhibitionDetailDeleteDialogContent(exhibition.title)),
+        content: KubusFamilyBrandText(
+          l10n.exhibitionDetailDeleteDialogContent(exhibition.title),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -255,12 +258,49 @@ class _ExhibitionListScreenState extends State<ExhibitionListScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     if (!AppConfig.isFeatureEnabled('exhibitions')) {
+      final type = KubusFamilyType.of(context);
+      final colors = KubusFamilyColors.of(context);
       return Center(
-          child: ListTile(
-        leading: const Icon(AppColorUtils.exhibitionIcon),
-        title: Text(l10n.exhibitionListDisabledTitle),
-        subtitle: Text(l10n.exhibitionListDisabledSubtitle),
-      ));
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: KubusSpace.s55),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox.square(
+                  dimension: KubusSpace.s55,
+                  child: ColoredBox(
+                    color: colors.offset,
+                    child: Icon(
+                      AppColorUtils.exhibitionIcon,
+                      size: 20,
+                      color: colors.secondary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: KubusSpace.s13),
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.exhibitionListDisabledTitle,
+                        style: type.rowTitle.copyWith(color: colors.ink),
+                      ),
+                      Text(
+                        l10n.exhibitionListDisabledSubtitle,
+                        style: type.small.copyWith(color: colors.secondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
     }
 
     final provider = context.watch<ExhibitionsProvider>();
@@ -578,7 +618,7 @@ class _ShowRow extends StatelessWidget {
                                       height: 19 / 15,
                                       color: scheme.onSurfaceVariant))),
                         ]),
-                        Text(exhibition.title,
+                        KubusFamilyBrandText(exhibition.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: KubusTypography.content(

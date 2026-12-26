@@ -4,14 +4,19 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/artwork.dart';
 import '../../models/event.dart';
+import '../../models/exhibition.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/collab_provider.dart';
 import '../../providers/events_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../utils/wallet_utils.dart';
 import '../../utils/artwork_author_key.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/glass_components.dart'
     show showKubusDialog, KubusAlertDialog;
+import '../../widgets/common/kubus_check_square.dart';
+import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/common/kubus_pressable.dart';
 import '../../widgets/kubus_snackbar.dart';
 
 /// The picker proposes only eligible records. The API authorizes the link.
@@ -38,6 +43,22 @@ Future<List<KubusEvent>> pickExhibitionEvents(BuildContext context,
       emptyMessage: l10n.exhibitionCreatorNoEventsToLink,
       id: (e) => e.id,
       label: (e) => e.title);
+}
+
+/// Exhibitions to link to an event, chosen from [candidates].
+Future<List<Exhibition>> pickEventExhibitions(BuildContext context,
+    {required List<Exhibition> candidates,
+    bool opaque = false,
+    void Function(Route<dynamic>?)? onRouteOpened}) {
+  final l10n = AppLocalizations.of(context)!;
+  return _pickMany(context,
+      onRouteOpened: onRouteOpened,
+      opaque: opaque,
+      candidates: candidates,
+      title: l10n.selectExhibitionsDialogTitle,
+      emptyMessage: l10n.eventCreatorNoExhibitionsToLink,
+      id: (exhibition) => exhibition.id,
+      label: (exhibition) => exhibition.title);
 }
 
 Future<List<Artwork>> pickExhibitionArtworks(BuildContext context,
@@ -107,6 +128,7 @@ Future<List<T>> _pickMany<T>(BuildContext context,
     required String Function(T) id,
     required String Function(T) label,
     String Function(T)? subtitle,
+    bool opaque = false,
     void Function(Route<dynamic>?)? onRouteOpened}) async {
   if (candidates.isEmpty) {
     ScaffoldMessenger.of(context)
@@ -117,10 +139,12 @@ Future<List<T>> _pickMany<T>(BuildContext context,
   final selected = <String>{};
   final confirmed = await showKubusDialog<bool>(
       context: context,
+      useBackdropFilterOverride: !opaque,
       builder: (dialogContext) {
         onRouteOpened?.call(ModalRoute.of(dialogContext));
         return StatefulBuilder(
             builder: (context, update) => KubusAlertDialog(
+                    opaque: opaque,
                     title: Text(title),
                     content: SizedBox(
                         width: 520,
@@ -130,21 +154,75 @@ Future<List<T>> _pickMany<T>(BuildContext context,
                             itemBuilder: (_, index) {
                               final item = candidates[index], itemId = id(item);
                               final detail = subtitle?.call(item);
-                              return CheckboxListTile(
-                                  value: selected.contains(itemId),
-                                  title: Text(label(item)),
-                                  subtitle: detail == null || detail.isEmpty
-                                      ? null
-                                      : Text(detail),
-                                  controlAffinity:
-                                      ListTileControlAffinity.leading,
-                                  onChanged: (checked) => update(() {
-                                        if (checked == true) {
-                                          selected.add(itemId);
-                                        } else {
-                                          selected.remove(itemId);
-                                        }
-                                      }));
+                              final isSelected = selected.contains(itemId);
+                              final type = KubusFamilyType.of(context);
+                              final colors = KubusFamilyColors.of(context);
+                              void toggle() => update(() {
+                                    if (isSelected) {
+                                      selected.remove(itemId);
+                                    } else {
+                                      selected.add(itemId);
+                                    }
+                                  });
+                              return KubusPressable(
+                                label: [
+                                  label(item),
+                                  if (detail != null && detail.isNotEmpty)
+                                    detail,
+                                ].join(', '),
+                                selected: isSelected,
+                                onPressed: toggle,
+                                focusGap: 0,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: KubusSpace.s55,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: KubusSpace.s8,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        ExcludeSemantics(
+                                          child: KubusCheckSquare(
+                                            value: isSelected,
+                                          ),
+                                        ),
+                                        const SizedBox(width: KubusSpace.s13),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              KubusFamilyBrandText(
+                                                label(item),
+                                                style: type.rowTitle.copyWith(
+                                                  color: colors.ink,
+                                                ),
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                              if (detail != null &&
+                                                  detail.isNotEmpty)
+                                                KubusFamilyBrandText(
+                                                  detail,
+                                                  style: type.small.copyWith(
+                                                    color: colors.secondary,
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
                             })),
                     actions: [
                       TextButton(

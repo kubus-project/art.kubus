@@ -8,6 +8,7 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/community/community_group_card.dart';
+import 'package:art_kubus/widgets/community/community_group_picker_content.dart';
 import 'package:art_kubus/widgets/community/community_group_sections.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:flutter/material.dart';
@@ -206,6 +207,51 @@ void main() {
         findsOneWidget,
       );
     }
+  });
+
+  testWidgets('writing group picker filters flat rows with a full press target',
+      (tester) async {
+    CommunityGroupSummary group(String id, String name) =>
+        CommunityGroupSummary(
+          id: id,
+          name: name,
+          description: 'Shared work and conversation.',
+          isPublic: true,
+          ownerWallet: '',
+          memberCount: 3,
+          isMember: true,
+          isOwner: false,
+        );
+
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: SizedBox(
+          height: 520,
+          child: CommunityGroupPickerContent(
+            groups: [group('g1', 'Writing group'), group('g2', 'Print group')],
+            subtitleBuilder: (value) => value.description ?? '',
+            onSelect: (_) {},
+          ),
+        ),
+      ),
+    ));
+
+    expect(find.text('Writing group'), findsOneWidget);
+    final row = find.byType(KubusPressable);
+    expect(row, findsNWidgets(2));
+    expect(tester.getSize(row.first).height, greaterThanOrEqualTo(48));
+    expect(find.byType(ListTile), findsNothing);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('community-group-picker-search')),
+      'print',
+    );
+    await tester.pump();
+    expect(find.text('Print group'), findsOneWidget);
+    expect(find.text('Writing group'), findsNothing);
   });
 
   testWidgets('a member reads what is new, a visitor what the group is about',

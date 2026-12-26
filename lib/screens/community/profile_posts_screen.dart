@@ -18,6 +18,7 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/community/community_post_card.dart';
 import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/empty_state_card.dart';
 import '../../widgets/home/home_parts.dart' show HomeMessage;
 import '../../widgets/inline_loading.dart';
@@ -172,7 +173,10 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (name.isNotEmpty)
-            Semantics(header: true, child: Text(name, style: titleStyle)),
+            Semantics(
+              header: true,
+              child: KubusFamilyBrandText(name, style: titleStyle),
+            ),
           if (name.isNotEmpty) const SizedBox(height: KubusSpacing.lg),
           Semantics(
             header: true,

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show SemanticsAction;
 
+import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
@@ -918,7 +919,7 @@ void main() {
     final titleFinder =
         find.byKey(const ValueKey<String>('public-event-title'));
     expect(titleFinder, findsOneWidget);
-    final titleWidget = tester.widget<Text>(titleFinder);
+    final titleWidget = tester.widget<KubusFamilyBrandText>(titleFinder);
     expect(titleWidget.data, title);
     expect(titleWidget.maxLines, isNull);
     expect(titleWidget.style?.fontFamily, 'Sofia Sans');
@@ -1412,7 +1413,7 @@ void main() {
     final unavailable = find.byType(UnavailableEntityScaffold);
     expect(
         tester.widget<EventDetailScreen>(_detail).initialEvent?.title, _title);
-    expect(tester.widget<Text>(title).data, _title);
+    expect(tester.widget<KubusFamilyBrandText>(title).data, _title);
     expect(unavailable, findsNothing);
     expect(requests.where((uri) => uri.path == '/api/events/event-1'),
         hasLength(1));
@@ -1452,7 +1453,7 @@ void main() {
     await _openProgrammeDetail(tester);
     final events = tester.element(_detail).read<EventsProvider>();
     final title = find.byKey(const ValueKey<String>('public-event-title'));
-    expect(tester.widget<Text>(title).data, _title);
+    expect(tester.widget<KubusFamilyBrandText>(title).data, _title);
 
     laterResponses.add(Future.value(
         _jsonResponse({'success': false, 'error': 'Not found'}, 404)));

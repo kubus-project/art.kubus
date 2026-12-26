@@ -16,6 +16,7 @@ import 'package:art_kubus/screens/web3/artist/artwork_ar_manager_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/artwork_detail/artwork_detail_page.dart';
 import 'package:art_kubus/widgets/collaboration_panel.dart';
+import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
@@ -1169,7 +1170,8 @@ void main() {
         await showWork(tester, size, name: name, extras: n);
         // R77.4: 44 beside the picture and 34 on the phone, one step smaller
         // past two lines.
-        expect(tester.widget<Text>(part('name')).style!.fontSize,
+        expect(
+            tester.widget<KubusFamilyBrandText>(part('name')).style!.fontSize,
             n < 2 ? (desktop ? 44 : 34) : (desktop ? 34 : 29));
         expect(find.text(name), findsOneWidget);
         for (int i = 1; i <= 3; i++) {

@@ -16,6 +16,7 @@ trap 'rm -rf "$root"' EXIT
 export KUBUS_DEPLOY_TEST_MODE=1 DEPLOYMENT_ENVIRONMENT=production
 export SOURCE_SHA=89abcdef0123456789abcdef0123456789abcdef
 export RELEASE_ROOT="$root/releases-root" LIVE_DIR="$root/current"
+source "$here/web_tools_fixture.sh"
 export RELEASE_DIR="$RELEASE_ROOT/releases/$SOURCE_SHA" INCOMING_DIR="$RELEASE_ROOT/incoming-$SOURCE_SHA"
 old="$RELEASE_ROOT/rollback-$SOURCE_SHA"
 mkdir -p "$INCOMING_DIR" "$root/new/assets" "$LIVE_DIR/assets"

@@ -403,7 +403,8 @@ void main() {
       final large = tester
           .getSize(find.byKey(const ValueKey<String>('record-opening-square')));
       expect(large.width, large.height);
-      // Its size is the room left of the column at this width.
+      // Its size is the room beside the column. This window has no upright
+      // menu to keep clear of.
       expect(large.width, closeTo(188.86, .01));
       await tester.drag(
         find.byType(CustomScrollView).first,

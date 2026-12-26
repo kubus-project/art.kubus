@@ -21,6 +21,7 @@ import 'exhibition_workspace_role.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/creator_shell_navigation.dart';
@@ -618,7 +619,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                          Text(event.title,
+                          KubusFamilyBrandText(event.title,
                               maxLines: 2, overflow: TextOverflow.ellipsis),
                           if (relation != 'program')
                             Text(localizedEventRelationTypeLabel(

@@ -30,6 +30,7 @@ import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/glass_components.dart';
 import '../../../widgets/common/kubus_entity_card.dart';
 import '../../../widgets/common/kubus_cached_image.dart';
+import '../../../widgets/common/kubus_family_brand.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/common/kubus_pressable.dart';
 import '../../../widgets/common/artwork_wall.dart';
@@ -795,7 +796,9 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
           if (!mounted) return;
           messenger.showKubusSnackBar(
             SnackBar(
-              content: Text(l10n.artistGalleryDeletedToast(artwork.title)),
+              content: KubusFamilyBrandText(
+                l10n.artistGalleryDeletedToast(artwork.title),
+              ),
             ),
           );
         } catch (_) {
@@ -931,7 +934,9 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         return KubusAlertDialog(
           size: KubusDialogSize.compact,
           title: Text(l10n.artistGalleryDeleteArtworkTitle),
-          content: Text(l10n.artistGalleryDeleteConfirmBody(title)),
+          content: KubusFamilyBrandText(
+            l10n.artistGalleryDeleteConfirmBody(title),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),

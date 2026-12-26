@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -33,14 +34,32 @@ void main() {
     expect(phone.plateTop, closeTo(208.75, 0.01));
   });
 
-  test('a wide window keeps the page, a narrow desktop keeps the word clear',
-      () {
+  test('a wide window keeps the page, a narrow desktop clears the menu', () {
     expect(ProfileOpeningGeometry.desktop(width: 1900).coverWidth,
         closeTo(899, 0.01));
     final narrow = ProfileOpeningGeometry.desktop(width: 1024);
-    expect(narrow.plateLeft, closeTo(101.2, 0.1));
-    expect(narrow.contentLeft, closeTo(322.2, 0.1));
+    expect(
+        narrow.plateLeft,
+        closeTo(
+            KubusIslandMetrics.uprightRailLeft(1024) +
+                KubusIslandMetrics.thickness +
+                8 +
+                21,
+            0.1));
+    expect(
+        narrow.contentLeft, closeTo(narrow.plateLeft + narrow.plate + 21, 0.1));
     expect(narrow.personLeft, closeTo(652.9, 0.1));
+  });
+
+  test('only a window with the upright menu makes room for it', () {
+    for (final width in [761.0, 899.0]) {
+      final g = ProfileOpeningGeometry.desktop(width: width);
+      expect(g.scale, closeTo(g.coverWidth / 899, 0.0001));
+      expect(g.masterTop, closeTo(0, 0.01));
+    }
+    final upright = ProfileOpeningGeometry.desktop(width: 900);
+    expect(
+        upright.plateLeft, closeTo(KubusIslandMetrics.uprightInset(900), 0.01));
   });
 
   test('the portrait covers the same part of the picture on every width', () {
@@ -57,7 +76,7 @@ void main() {
               zoom: zoom,
               focus: focus);
           for (final g in [
-            for (final w in [1024.0, 1300.0])
+            for (final w in [761.0, 900.0, 1024.0, 1300.0])
               ProfileOpeningGeometry.desktop(width: w, coverRatio: saved),
             for (final w in [320.0, 390.0, 534.0])
               ProfileOpeningGeometry.phone(width: w, coverRatio: saved),
@@ -79,6 +98,8 @@ void main() {
       final ratio = source.width / source.height;
       for (final g in [
         ProfileOpeningGeometry.desktop(width: 1440, coverRatio: ratio),
+        ProfileOpeningGeometry.desktop(width: 1024, coverRatio: ratio),
+        ProfileOpeningGeometry.desktop(width: 761, coverRatio: ratio),
         ProfileOpeningGeometry.phone(width: 320, coverRatio: ratio),
         ProfileOpeningGeometry.phone(width: 390, coverRatio: ratio),
       ]) {

@@ -157,12 +157,8 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                                 )
                               : ListView.separated(
                                   itemCount: results.length,
-                                  separatorBuilder: (_, __) => Divider(
-                                    height: 1,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .outlineVariant,
-                                  ),
+                                  separatorBuilder: (_, __) =>
+                                      const SizedBox(height: KubusSpace.s8),
                                   itemBuilder: (_, index) {
                                     final profile = results[index];
                                     final wallet = (profile['wallet_address'] ??
@@ -187,39 +183,52 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                                       );
                                     }
 
-                                    return ListTile(
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                              vertical: 6),
-                                      title: ProfileIdentitySummary(
-                                        identity: profileIdentity,
-                                        layout: ProfileIdentityLayout.row,
-                                        avatarRadius: 20,
-                                        allowFabricatedFallback: true,
-                                        onTap: selectProfile,
-                                        titleStyle:
-                                            KubusTextStyles.navLabel.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurface,
+                                    final type = KubusFamilyType.of(context);
+                                    final colors =
+                                        KubusFamilyColors.of(context);
+                                    return KubusPressable(
+                                      label: [
+                                        profileIdentity.label,
+                                        if (profileIdentity.username != null)
+                                          profileIdentity.username!,
+                                      ].join(', '),
+                                      onPressed: selectProfile,
+                                      focusGap: 0,
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          minHeight: KubusSpace.s55,
                                         ),
-                                        subtitleStyle: KubusTextStyles
-                                            .navMetaLabel
-                                            .copyWith(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurface
-                                              .withValues(alpha: 0.6),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: KubusSpace.s8,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: ProfileIdentitySummary(
+                                                  identity: profileIdentity,
+                                                  layout:
+                                                      ProfileIdentityLayout.row,
+                                                  avatarRadius: KubusSpace.s21,
+                                                  allowFabricatedFallback: true,
+                                                  titleStyle: type.rowTitle,
+                                                  subtitleStyle:
+                                                      type.smallStrong.copyWith(
+                                                    color: colors.secondary,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(
+                                                  width: KubusSpace.s13),
+                                              Icon(
+                                                Icons.person_add_alt_1_outlined,
+                                                size: 18,
+                                                color: colors.secondary,
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
-                                      trailing: Icon(
-                                          Icons.person_add_alt_1_outlined,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurface
-                                              .withValues(alpha: 0.4)),
-                                      onTap: selectProfile,
                                     );
                                   },
                                 ),

@@ -886,8 +886,6 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setModalState) {
           final scheme = Theme.of(context).colorScheme;
-          final themeProvider =
-              Provider.of<ThemeProvider>(context, listen: false);
           final l10n = AppLocalizations.of(context)!;
 
           // Load suggestions on first build
@@ -1096,8 +1094,6 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
                             ? _buildSearchSuggestionsList(
                                 suggestions: suggestions,
                                 searchType: searchType,
-                                themeProvider: themeProvider,
-                                scheme: scheme,
                                 onSelect: (result) {
                                   Navigator.pop(sheetContext);
                                   onSelect(result);
@@ -1140,8 +1136,6 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
                                 : _buildSearchResultsList(
                                     results: results,
                                     searchType: searchType,
-                                    themeProvider: themeProvider,
-                                    scheme: scheme,
                                     onSelect: (result) {
                                       Navigator.pop(sheetContext);
                                       onSelect(result);

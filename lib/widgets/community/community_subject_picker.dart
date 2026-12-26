@@ -12,9 +12,12 @@ import '../../providers/wallet_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/creator_display_format.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/search_suggestions.dart';
 import '../../utils/media_url_resolver.dart';
 import '../common/keyboard_inset_padding.dart';
+import '../common/kubus_family_brand.dart';
+import '../common/kubus_pressable.dart';
 import '../inline_loading.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../glass_components.dart';
@@ -312,9 +315,9 @@ class _CommunitySubjectPickerContentState
           return _buildEmptyList(l10n.communitySubjectPickerEmptyArtwork);
         }
         return ListView.separated(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
+          padding: EdgeInsets.zero,
           itemCount: filtered.length,
-          separatorBuilder: (_, __) => const Divider(height: 1),
+          separatorBuilder: (_, __) => const SizedBox(height: KubusSpace.s8),
           itemBuilder: (ctx, index) {
             final raw = filtered[index];
             final ref = CommunitySubjectRef(
@@ -328,7 +331,7 @@ class _CommunitySubjectPickerContentState
                 raw['imageUrl'] ?? raw['coverImage'] ?? raw['cover_image'],
               ),
             );
-            return _SubjectListTile(
+            return _SubjectRow(
               preview: preview,
               onTap: () {
                 subjectProvider.upsertPreview(preview);
@@ -370,9 +373,9 @@ class _CommunitySubjectPickerContentState
       return _buildEmptyList(l10n.communitySubjectPickerEmptyExhibition);
     }
     return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
+      padding: EdgeInsets.zero,
       itemCount: filtered.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
+      separatorBuilder: (_, __) => const SizedBox(height: KubusSpace.s8),
       itemBuilder: (ctx, index) {
         final Exhibition exhibition = filtered[index];
         final preview = CommunitySubjectPreview(
@@ -381,7 +384,7 @@ class _CommunitySubjectPickerContentState
           subtitle: exhibition.locationName,
           imageUrl: MediaUrlResolver.resolveDisplayUrl(exhibition.coverUrl),
         );
-        return _SubjectListTile(
+        return _SubjectRow(
           preview: preview,
           onTap: () {
             subjectProvider.upsertPreview(preview);
@@ -412,9 +415,9 @@ class _CommunitySubjectPickerContentState
       return _buildEmptyList(l10n.communitySubjectPickerEmptyCollection);
     }
     return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
+      padding: EdgeInsets.zero,
       itemCount: filtered.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
+      separatorBuilder: (_, __) => const SizedBox(height: KubusSpace.s8),
       itemBuilder: (ctx, index) {
         final collection = filtered[index];
         final preview = CommunitySubjectPreview(
@@ -422,7 +425,7 @@ class _CommunitySubjectPickerContentState
           title: collection.name,
           imageUrl: MediaUrlResolver.resolveDisplayUrl(collection.thumbnailUrl),
         );
-        return _SubjectListTile(
+        return _SubjectRow(
           preview: preview,
           onTap: () {
             subjectProvider.upsertPreview(preview);
@@ -469,9 +472,9 @@ class _CommunitySubjectPickerContentState
           return _buildEmptyList(l10n.communitySubjectPickerEmptyInstitution);
         }
         return ListView.separated(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
+          padding: EdgeInsets.zero,
           itemCount: filtered.length,
-          separatorBuilder: (_, __) => const Divider(height: 1),
+          separatorBuilder: (_, __) => const SizedBox(height: KubusSpace.s8),
           itemBuilder: (ctx, index) {
             final profile = filtered[index];
             final wallet = (profile['walletAddress'] ?? profile['wallet'] ?? '')
@@ -498,7 +501,7 @@ class _CommunitySubjectPickerContentState
               subtitle: subtitle,
               imageUrl: MediaUrlResolver.resolveDisplayUrl(image?.toString()),
             );
-            return _SubjectListTile(
+            return _SubjectRow(
               preview: preview,
               onTap: () {
                 subjectProvider.upsertPreview(preview);
@@ -580,8 +583,8 @@ class _CommunitySubjectPickerContentState
   }
 }
 
-class _SubjectListTile extends StatelessWidget {
-  const _SubjectListTile({
+class _SubjectRow extends StatelessWidget {
+  const _SubjectRow({
     required this.preview,
     required this.onTap,
   });
@@ -591,47 +594,80 @@ class _SubjectListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
     final imageUrl = preview.imageUrl;
-    return ListTile(
-      leading: imageUrl != null && imageUrl.isNotEmpty
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(KubusRadius.sm),
-              child: Image.network(
-                imageUrl,
-                width: 48,
-                height: 48,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Icon(
-                  Icons.image_not_supported_outlined,
-                  color: scheme.onSurface.withValues(alpha: 0.5),
+    final subtitle = (preview.subtitle ?? '').trim();
+    return KubusPressable(
+      label: [preview.title, if (subtitle.isNotEmpty) subtitle].join(', '),
+      onPressed: onTap,
+      focusGap: 0,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: KubusSpace.s55),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: KubusSpace.s55,
+                child: imageUrl != null && imageUrl.isNotEmpty
+                    ? Image.network(
+                        imageUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => ColoredBox(
+                          color: colors.offset,
+                          child: Center(
+                            child: Icon(
+                              Icons.image_not_supported_outlined,
+                              size: 20,
+                              color: colors.secondary,
+                            ),
+                          ),
+                        ),
+                      )
+                    : ColoredBox(
+                        color: colors.offset,
+                        child: Center(
+                          child: Icon(
+                            Icons.insert_drive_file_outlined,
+                            size: 20,
+                            color: colors.secondary,
+                          ),
+                        ),
+                      ),
+              ),
+              const SizedBox(width: KubusSpace.s13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    KubusFamilyBrandText(
+                      preview.title,
+                      style: type.rowTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: KubusSpace.s8),
+                      KubusFamilyBrandText(
+                        subtitle,
+                        style: type.smallStrong.copyWith(
+                          color: colors.secondary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ],
                 ),
               ),
-            )
-          : Icon(
-              Icons.insert_drive_file_outlined,
-              color: scheme.onSurface.withValues(alpha: 0.5),
-            ),
-      title: Text(
-        preview.title,
-        style: KubusTypography.textTheme.bodyMedium?.copyWith(
-          fontWeight: FontWeight.w500,
-          color: scheme.onSurface,
+              const SizedBox(width: KubusSpace.s13),
+              Icon(Icons.chevron_right, size: 18, color: colors.secondary),
+            ],
+          ),
         ),
       ),
-      subtitle: (preview.subtitle ?? '').trim().isNotEmpty
-          ? Text(
-              preview.subtitle!,
-              style: KubusTextStyles.navMetaLabel.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.6),
-              ),
-            )
-          : null,
-      trailing: Icon(
-        Icons.chevron_right,
-        color: scheme.onSurface.withValues(alpha: 0.68),
-      ),
-      onTap: onTap,
     );
   }
 }

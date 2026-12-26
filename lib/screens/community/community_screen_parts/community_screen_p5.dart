@@ -21,7 +21,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
       sourceScreen: 'community_feed',
       onCreatePostRequested: () async {
         if (!mounted) return;
-        _showRepostModal(post);
+        _showRepostFlow(post);
       },
     );
   }
@@ -35,6 +35,43 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
       if (!mounted) return;
       _createNewPost(resetDraft: false);
     });
+  }
+
+  Future<void> _showRepostFlow(CommunityPost post) async {
+    if (!mounted) return;
+    await showCommunityRepostFlow(
+      context,
+      onQuickRepost: () => _quickRepost(post),
+      onWriteRepost: () => _showRepostModal(post),
+    );
+  }
+
+  Future<void> _quickRepost(CommunityPost post) async {
+    if (!mounted) return;
+    final interactions = context.read<CommunityInteractionsProvider>();
+    final fence = CommunitySessionFence(interactions);
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    try {
+      final createdRepost = await interactions.createRepost(
+        originalPost: post,
+        content: null,
+      );
+      if (!mounted || !fence.isCurrent) return;
+      _applyState(() => _communityPosts.insert(0, createdRepost));
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(l10n.postDetailRepostSuccessToast)),
+      );
+    } catch (error) {
+      if (!fence.isCurrent || error is CommunitySessionChanged) return;
+      if (kDebugMode) {
+        debugPrint('CommunityScreen: quick repost failed: $error');
+      }
+      if (!mounted) return;
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(l10n.postDetailRepostFailedToast)),
+      );
+    }
   }
 
   void _showRepostModal(CommunityPost post) {
@@ -284,19 +321,16 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     final fence = CommunitySessionFence(
       context.read<CommunityInteractionsProvider>(),
     );
-    final l10n = AppLocalizations.of(context)!;
-
-    final shouldUnrepost = await showKubusSheet<bool>(
-      context: context,
-      title: l10n.communityRepostButtonLabel,
-      builder: (sheetContext) => KubusOptionRow(
-        label: l10n.communityUnrepostAction,
-        destructive: true,
-        onTap: () => Navigator.pop(sheetContext, true),
-      ),
+    await showCommunityRepostFlow(
+      context,
+      undoOnly: true,
+      onQuickRepost: () {},
+      onWriteRepost: () {},
+      onUndo: () {
+        if (!mounted || !fence.isCurrent) return;
+        _unrepostPost(post);
+      },
     );
-    if (!mounted || !fence.isCurrent || shouldUnrepost != true) return;
-    _unrepostPost(post);
   }
 
   void _unrepostPost(CommunityPost post) async {

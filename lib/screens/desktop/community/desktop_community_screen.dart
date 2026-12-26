@@ -107,6 +107,7 @@ import 'package:art_kubus/community/art_discovery.dart';
 import 'package:art_kubus/community/art_discovery_sources.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
+import '../../../widgets/common/kubus_pressable.dart';
 import '../../../widgets/common/kubus_problem_line.dart';
 import '../../../widgets/common/kubus_send_hold.dart';
 import '../../../widgets/common/kubus_sheet.dart';
