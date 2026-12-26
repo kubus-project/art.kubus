@@ -4453,6 +4453,17 @@
   "commonReply": "Reply",
   "commonSend": "Send",
   "commonYou": "You",
+  "profilePublicViewLabel": "Public view",
+  "profilePublicViewNotice": "This is what others see.",
+  "profileExitPublicViewLabel": "Exit preview",
+  "profileAddCoverLabel": "Add a cover",
+  "profileFiguresLabel": "Figures",
+  "profileCollectionKindLine": "Collection · {count, plural, =1{1 work} other{{count} works}}",
+  "@profileCollectionKindLine": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
   "commonUnknown": "Unknown",
   "commonUnnamed": "Unnamed",
   "commonOwner": "Owner",

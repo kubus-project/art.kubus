@@ -8,6 +8,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
+import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -95,9 +96,11 @@ void main() {
       final cards = find.byWidgetPredicate((w) => w is CommunityPostCard);
       expect(cards, findsNWidgets(shown));
       for (final card in tester.widgetList<CommunityPostCard>(cards)) {
-        expect(card.flatFeed || card.desktopFeed, isTrue);
+        // R76: the one post card, in its profile row form.
+        expect(card.profileRow, isTrue);
       }
-      // The words stand on the title's edge.
+      // The words stand on the title's edge; on desktop "Posts." is in the
+      // word column and the words start where pictures start (R76).
       final title = find.byWidgetPredicate(
         (widget) =>
             widget is KubusSquareTitle &&
@@ -105,7 +108,12 @@ void main() {
       );
       expect(
         tester.getTopLeft(find.text('Door number 0')).dx,
-        closeTo(tester.getTopLeft(title).dx, 1),
+        closeTo(
+          surface == ProfileSurface.desktopOwner
+              ? ProfileOpeningGeometry.desktop(width: size.width).contentLeft
+              : tester.getTopLeft(title).dx,
+          1,
+        ),
       );
       expect(find.text(l10n.userProfileViewAllPostsLabel), findsOneWidget);
       expect(

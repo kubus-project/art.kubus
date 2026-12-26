@@ -41,6 +41,7 @@ class KubusPage extends StatefulWidget {
     this.underHighAtEnd = false,
     this.contentGap = KubusSpace.s34,
     this.headTop,
+    this.headAtWindowEdge = false,
     this.readingFromWindow = false,
     this.beside,
     this.stair = const [],
@@ -166,6 +167,10 @@ class KubusPage extends StatefulWidget {
   /// family shell position; a drawing-matched flow may pin its own head.
   final double? headTop;
 
+  /// Draws the first sliver from the window edge, behind the status area and
+  /// rail. Its own controls must respect [MediaQuery.paddingOf] separately.
+  final bool headAtWindowEdge;
+
   /// On a tablet, content starts on the window's reading edge even where the
   /// upright island has taken room from the page (R53).
   final bool readingFromWindow;
@@ -226,10 +231,12 @@ class KubusPage extends StatefulWidget {
       contentKey: contentKey,
       sideKey: sideKey,
       top: headTop ??
-          (media.padding.top +
-              (phoneIsland
-                  ? KubusSpace.s8 + (isTab ? 0 : KubusSpace.s13)
-                  : KubusFamilySquare.top)),
+          (headAtWindowEdge
+              ? 0
+              : media.padding.top +
+                  (phoneIsland
+                      ? KubusSpace.s8 + (isTab ? 0 : KubusSpace.s13)
+                      : KubusFamilySquare.top)),
       readingX: readingFromWindow && !grid.isDesktop
           ? math.max(
               grid.gutter,
@@ -367,6 +374,7 @@ class KubusPage extends StatefulWidget {
         sliver: SliverMainAxisGroup(key: contentKey, slivers: slivers),
       );
       return SafeArea(
+        top: !headAtWindowEdge,
         bottom: false,
         child: CustomScrollView(
           controller: controller,
@@ -426,11 +434,29 @@ class KubusPage extends StatefulWidget {
             child: Align(alignment: Alignment.centerLeft, child: back),
           )
         : null;
+    // Only the one-column page can draw its head across the window. The split
+    // page keeps it in the reading column, set back like every other part.
+    final edgeHead =
+        headAtWindowEdge && !split && slivers.isNotEmpty ? slivers.first : null;
+    final visibleSlivers = edgeHead != null
+        ? slivers.skip(1).toList(growable: false)
+        : headAtWindowEdge && slivers.isNotEmpty
+            ? <Widget>[
+                SliverPadding(
+                  padding: EdgeInsetsDirectional.only(start: contentReach),
+                  sliver: slivers.first,
+                ),
+                ...slivers.skip(1),
+              ]
+            : slivers;
     final content = SliverPadding(
       padding: EdgeInsets.only(
           left: split ? 0 : math.max(0, readingX - contentReach),
           right: grid.gutter),
-      sliver: SliverMainAxisGroup(key: contentKey, slivers: slivers),
+      sliver: SliverMainAxisGroup(
+        key: contentKey,
+        slivers: visibleSlivers,
+      ),
     );
     final room = SliverToBoxAdapter(child: SizedBox(height: bottom));
     final sideColumn = Column(
@@ -507,6 +533,7 @@ class KubusPage extends StatefulWidget {
         SliverToBoxAdapter(child: SizedBox(height: top)),
         if (backOver != null) SliverToBoxAdapter(child: backOver),
         SliverToBoxAdapter(child: heading),
+        if (edgeHead != null) edgeHead,
         if (side.isNotEmpty)
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: grid.gutter),

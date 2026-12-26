@@ -192,14 +192,22 @@ class GalleryPanel extends StatelessWidget {
     this.hideWhenEmpty = false,
     this.exhibitionDetail = false,
     this.worksWall = false,
+    this.showWorksHeading = true,
     this.worksCount,
     this.topGap,
     this.onRetry,
+    this.titleSquare,
   });
+
+  /// The square of the "Works." word where the host draws it smaller.
+  final double? titleSquare;
 
   /// The page's "Works." and, for a gallery nobody has curated, the family's
   /// one wall.
   final bool worksWall;
+
+  /// Profile's desktop board places the one Works word in its left column.
+  final bool showWorksHeading;
 
   /// Use the exhibition's Works heading and wall without changing curation.
   final bool exhibitionDetail;
@@ -219,6 +227,18 @@ class GalleryPanel extends StatelessWidget {
   /// Reads the host's own list of works again beside the gallery, when that
   /// one failed too: the section has one Retry for both.
   final VoidCallback? onRetry;
+
+  GalleryPanel withoutWorksHeading({Widget? fallbackOverride}) => GalleryPanel(
+        fallback: fallbackOverride ?? fallback,
+        hideWhenEmpty: hideWhenEmpty,
+        exhibitionDetail: exhibitionDetail,
+        worksWall: worksWall,
+        showWorksHeading: false,
+        worksCount: worksCount,
+        topGap: topGap,
+        onRetry: onRetry,
+        titleSquare: titleSquare,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -263,12 +283,14 @@ class GalleryPanel extends StatelessWidget {
     );
     Widget section({bool unread = false}) {
       // On a record page the word stands beside its works.
-      final head = !(exhibitionDetail || worksWall)
+      final named = exhibitionDetail || worksWall;
+      final head = !named || !showWorksHeading
           ? null
           : KubusSquareTitle(
               title: l10n.exhibitionCreatorWorksStep,
               headingLevel: 2,
               slant: KubusSlant.falling,
+              square: titleSquare,
               overLowEnd: worksWall && (worksCount != null || editor != null)
                   ? Wrap(
                       alignment: WrapAlignment.end,
@@ -288,7 +310,14 @@ class GalleryPanel extends StatelessWidget {
       final body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (head == null)
+          // The host wrote the word itself; the editor keeps the control.
+          if (named && !showWorksHeading) ...[
+            if (editor != null)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: GalleryCurateButton(controller: controller),
+              ),
+          ] else if (head == null)
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,

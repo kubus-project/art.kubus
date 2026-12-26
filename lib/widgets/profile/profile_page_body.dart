@@ -1,32 +1,41 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../community/community_interactions.dart';
 import '../../l10n/app_localizations.dart';
+import '../../models/art_marker.dart';
 import '../../screens/community/profile_section_order.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/app_color_utils.dart';
+import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/profile_showcase_normalizer.dart';
 import '../common/artwork_wall.dart';
 import '../common/kubus_cached_image.dart';
+import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
 import '../common/kubus_square_button.dart';
 import '../common/kubus_square_title.dart';
+import '../common/kubus_offset_block.dart';
 import '../common/programme_cover_fallback.dart';
 import '../common/programme_load_failure.dart';
-import '../common/programme_relation_row.dart';
+import '../detail/gallery_presentation.dart';
 import '../home/home_parts.dart';
 import '../navigation/kubus_island.dart';
 import '../states/kubus_product_states.dart';
 import '../community/community_post_card.dart';
 import 'profile_section_heading.dart';
 import 'profile_posts_preview_section.dart';
+import 'profile_desktop_board.dart';
 import 'family_page_measure.dart';
 import 'profile_facts.dart';
-import 'profile_identity_hero.dart';
+import 'profile_opening.dart';
+import 'profile_opening_geometry.dart';
+import '../user_activity_status_line.dart';
+import '../avatar_widget.dart';
 
 @immutable
 class ProfileHeadAction {
@@ -63,6 +72,7 @@ class ProfilePageBody extends StatelessWidget {
     required this.isFollowPending,
     required this.showFollow,
     required this.showMessage,
+    this.publicPreview = false,
     required this.onFollow,
     required this.onMessage,
     required this.toolbarActions,
@@ -84,6 +94,7 @@ class ProfilePageBody extends StatelessWidget {
   final bool isFollowPending;
   final bool showFollow;
   final bool showMessage;
+  final bool publicPreview;
   final VoidCallback onFollow;
   final VoidCallback onMessage;
   final List<ProfileHeadAction> toolbarActions;
@@ -93,69 +104,50 @@ class ProfilePageBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final relationshipActions = viewerIsSubject || (!showFollow && !showMessage)
-        ? null
-        : _ProfileRelationshipButtons(
-            isFollowing: isFollowing,
-            isFollowLoading: isFollowLoading,
-            isFollowPending: isFollowPending,
-            onFollow: onFollow,
-            onMessage: onMessage,
-            followLabel: l10n.userProfileFollowButton,
-            followingLabel: l10n.userProfileFollowingButton,
-            messageLabel: l10n.userProfileMessageButtonLabel,
-            showFollow: showFollow,
-            showMessage: showMessage,
-            stack: desktopSurface ||
-                MediaQuery.textScalerOf(context).scale(1) >= 1.5,
-          );
-    final cover = facts.showCover
-        ? ProfileCoverMedia(
-            cover: facts.cover,
-            semanticLabel: facts.user.name,
-            imageAspectRatio: 1.55,
-            unobstructed: true,
-          )
-        : null;
-    final toolbar = _toolbar(context, l10n);
+    final relationshipActions =
+        (viewerIsSubject && !publicPreview) || (!showFollow && !showMessage)
+            ? null
+            : _ProfileRelationshipButtons(
+                isFollowing: isFollowing,
+                isFollowLoading: isFollowLoading,
+                isFollowPending: isFollowPending,
+                onFollow: onFollow,
+                onMessage: onMessage,
+                followLabel: l10n.userProfileFollowButton,
+                followingLabel: l10n.userProfileFollowingButton,
+                messageLabel: l10n.userProfileMessageButtonLabel,
+                showFollow: showFollow,
+                showMessage: showMessage,
+                disabled: publicPreview,
+              );
 
     final body = LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
-        final grid = KubusGrid.forWidth(width);
-        final wide = desktopSurface && width >= 1200;
+        final wide = desktopSurface && width >= 1024;
         final content = _orderedSections(
           context,
           facts: facts,
           order: sectionOrder,
           sectionWidgets: sectionWidgets,
           relationshipActions: relationshipActions,
-          toolbar: toolbar,
-          cover: cover,
           wide: wide,
-          titleWidth: grid.titleWidth - grid.gap,
-          readingGap: grid.gap,
-          wideContentInset: grid.readingX - grid.titleX,
+          pageWidth: wide
+              ? math.min(width, ProfileOpeningGeometry.maxPageWidth)
+              : desktopSurface
+                  ? math.min(width, 534)
+                  : width,
         );
-
-        final horizontal = wide
-            ? EdgeInsets.only(left: grid.titleX, right: grid.gutter)
-            : desktopSurface
-                ? EdgeInsets.only(left: grid.readingX, right: grid.gutter)
-                : EdgeInsets.symmetric(horizontal: grid.gutter);
-        // A post's action row reaches past the column's edge, so its icons
-        // stand on it; every other block is set back by the same distance.
-        const reach = CommunityPostCard.flatActionReach;
         final page = SingleChildScrollView(
           key: PageStorageKey<String>('profile:${facts.user.id}'),
           controller: scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
-            horizontal.left - (wide ? 0 : reach),
-            desktopSurface ? KubusSpace.s34 : KubusSpace.s21,
-            horizontal.right,
+            0,
+            0,
+            0,
             math
                 .max(
                   KubusSpace.s89,
@@ -164,10 +156,16 @@ class ProfilePageBody extends StatelessWidget {
                 .toDouble(),
           ),
           child: Align(
-            alignment: AlignmentDirectional.topStart,
+            alignment: wide || desktopSurface
+                ? AlignmentDirectional.topCenter
+                : AlignmentDirectional.topStart,
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: wide ? 1440 : 900 + reach,
+                maxWidth: wide
+                    ? ProfileOpeningGeometry.maxPageWidth
+                    : desktopSurface
+                        ? 534
+                        : double.infinity,
               ),
               child: content,
             ),
@@ -186,172 +184,290 @@ class ProfilePageBody extends StatelessWidget {
     return desktopSurface ? FamilyPageMeasure(child: body) : body;
   }
 
-  Widget? _toolbar(BuildContext context, AppLocalizations l10n) {
-    if (!desktopSurface) return null;
-    final actions = <ProfileHeadAction>[
-      if (!railOwnsBack && onBack != null)
-        ProfileHeadAction(
-          glyph: KubusGlyph.back,
-          tooltip: l10n.commonBack,
-          onPressed: onBack!,
-          key: const Key('page_back'),
-        ),
-      ...toolbarActions,
-    ];
-    if (actions.isEmpty) return null;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var index = 0; index < actions.length; index++) ...[
-          if (index > 0) const SizedBox(width: KubusSpace.s8),
-          HomeSquare(
-            actions[index].glyph,
-            actions[index].tooltip,
-            actions[index].onPressed,
-            key: actions[index].key,
-          ),
-        ],
-      ],
-    );
-  }
-
   Widget _orderedSections(
     BuildContext context, {
     required ProfileFacts facts,
     required List<ProfileSection> order,
     required Map<ProfileSection, List<Widget>> sectionWidgets,
     required Widget? relationshipActions,
-    required Widget? toolbar,
-    required Widget? cover,
     required bool wide,
-    required double titleWidth,
-    required double readingGap,
-    required double wideContentInset,
+    required double pageWidth,
   }) {
-    final publicArtIndex = order.indexOf(ProfileSection.publicArt);
-    final activityIndex = order.indexOf(ProfileSection.activity);
-    final pairPublicArtAndPosts = wide &&
-        publicArtIndex >= 0 &&
-        activityIndex == publicArtIndex + 1 &&
-        (sectionWidgets[ProfileSection.publicArt]?.isNotEmpty ?? false) &&
-        (sectionWidgets[ProfileSection.activity]?.isNotEmpty ?? false);
-    final blocks = <Widget>[];
-    ProfileSection? previous;
-
-    for (var index = 0; index < order.length; index++) {
-      final section = order[index];
-      if (pairPublicArtAndPosts && section == ProfileSection.activity) {
-        continue;
+    final l10n = AppLocalizations.of(context)!;
+    final workItems = sectionWidgets[ProfileSection.work] ?? const <Widget>[];
+    ProfileArtworkWallSection? gallery;
+    Widget? worksWidget;
+    for (final item in workItems) {
+      if (item is ProfileArtworkWallSection && item.slantedTitle) {
+        gallery = item;
+        worksWidget = item;
+        break;
       }
-
-      late final List<Widget> items;
-      if (section == ProfileSection.identity) {
-        items = [
-          ProfileFactsIdentity(
-            facts: facts,
-            relationshipActions: relationshipActions,
-            toolbar: toolbar,
-            desktopCover: wide ? cover : null,
-            wide: wide,
-            titleWidth: titleWidth,
-            readingGap: readingGap,
-            heroTag: heroTag,
-          ),
-        ];
-      } else if (section == ProfileSection.stats) {
-        items = wide
-            ? const <Widget>[]
-            : [
-                ProfileFactsStatistics(facts: facts),
-                if (cover != null) ...[
-                  const SizedBox(height: KubusSpace.s34),
-                  cover,
-                ],
-              ];
-      } else if (pairPublicArtAndPosts && section == ProfileSection.publicArt) {
-        items = [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      if (item is GalleryPanel && worksWidget == null) {
+        worksWidget = item;
+      }
+    }
+    final hasWorks = gallery?.hasContent ?? (worksWidget != null);
+    final publicArt =
+        sectionWidgets[ProfileSection.publicArt] ?? const <Widget>[];
+    final workLists = workItems
+        .where((item) => !identical(item, worksWidget))
+        .toList(growable: false);
+    final recognition =
+        sectionWidgets[ProfileSection.recognition] ?? const <Widget>[];
+    final activityItems =
+        sectionWidgets[ProfileSection.activity] ?? const <Widget>[];
+    final listParts = <Widget>[
+      // What a host says in place of posts, such as a read that failed for
+      // the whole page, keeps a place.
+      for (final item in activityItems)
+        if (item is! ProfilePostsPreviewBlock) item,
+      if (publicArt.isNotEmpty)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: publicArt,
+        ),
+      if (workLists.isNotEmpty)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: workLists,
+        ),
+    ];
+    final columnListParts = <Widget>[...listParts, ...recognition];
+    final lists = columnListParts.isEmpty
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: sectionWidgets[ProfileSection.publicArt]!,
-                ),
-              ),
-              const SizedBox(
-                width: KubusSpace.s55 - CommunityPostCard.flatActionReach,
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: sectionWidgets[ProfileSection.activity]!,
-                ),
-              ),
+              for (var index = 0; index < columnListParts.length; index++) ...[
+                if (index > 0) const SizedBox(height: KubusSpace.s55),
+                columnListParts[index],
+              ],
             ],
-          ),
-        ];
-      } else {
-        items = sectionWidgets[section] ?? const <Widget>[];
+          );
+    ProfilePostsPreviewBlock? activity;
+    for (final item in activityItems) {
+      if (item is ProfilePostsPreviewBlock) {
+        activity = item;
+        break;
       }
+    }
 
-      if (items.isEmpty) continue;
-      if (previous != null) {
-        blocks.add(
-          SizedBox(
-            height: previous == ProfileSection.identity &&
-                    section == ProfileSection.stats
-                ? KubusSpace.s21
-                : KubusSpace.s55,
+    final opening = ProfileOpening(
+      desktop: wide,
+      portraitIsDrawing: facts.user.profileImageUrl?.trim().isNotEmpty != true,
+      coverImageUrl: facts.cover.imageUrl,
+      portraitBuilder: (side, {required onCover}) => AvatarWidget(
+        subjectId: facts.cover.subjectId,
+        isInstitution: facts.user.isInstitution,
+        wallet: facts.user.id,
+        displayName: facts.user.name,
+        avatarUrl: facts.user.profileImageUrl,
+        radius: side / 2,
+        margin: onCover ? 2 : 0,
+        borderWidth: 0,
+        borderColor: Colors.transparent,
+        enableProfileNavigation: false,
+        heroTag: heroTag,
+      ),
+      identity: ProfileOpeningIdentity(
+        name: facts.user.name,
+        handle: facts.user.username,
+        roles: <String>[
+          if (facts.user.isArtist) l10n.peopleRoleArtist,
+          if (facts.user.isInstitution) l10n.peopleRoleInstitution,
+          if (facts.placeLabel?.trim().isNotEmpty == true)
+            facts.placeLabel!.trim(),
+        ],
+        joinedDate: facts.user.joinedDate,
+        verified: facts.user.isVerified,
+        isPageTitle: true,
+      ),
+      actions: relationshipActions ?? const SizedBox.shrink(),
+      bio: _profilePractice(context, facts),
+      figures: facts.hasStatistics
+          ? ProfileFactsStatistics(facts: facts, desktop: wide)
+          : const SizedBox.shrink(),
+      tools: ({required onCover}) => _profileTools(context, onCover: onCover),
+      back: !railOwnsBack && onBack != null
+          ? ({required onCover}) => _profileBack(context, onCover: onCover)
+          : null,
+      below: wide
+          ? (context, overhang) => ProfileDesktopBoard(
+                overhang: overhang,
+                hasWorks: hasWorks,
+                works: gallery?.withoutHeading() ??
+                    (worksWidget is GalleryPanel
+                        ? worksWidget.withoutWorksHeading(
+                            fallbackOverride: worksWidget.fallback
+                                    is ProfileArtworkWallSection
+                                ? (worksWidget.fallback
+                                        as ProfileArtworkWallSection)
+                                    .withoutHeading()
+                                : null,
+                          )
+                        : worksWidget),
+                posts: activity?.hasContent == true
+                    ? activity!.withoutHeading(
+                        desktop: true,
+                        sideBySideDesktop: !hasWorks,
+                      )
+                    : null,
+                lists: lists,
+              )
+          : null,
+    );
+    if (wide) return opening;
+
+    final phoneParts = <Widget>[opening];
+    if (hasWorks && worksWidget != null) {
+      phoneParts.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+          child: worksWidget,
+        ),
+      );
+    }
+    if (listParts.isNotEmpty) {
+      if (phoneParts.length > 1) {
+        phoneParts.add(const SizedBox(height: KubusSpace.s55));
+      }
+      for (var index = 0; index < listParts.length; index++) {
+        if (index > 0) phoneParts.add(const SizedBox(height: KubusSpace.s55));
+        phoneParts.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+            child: listParts[index],
           ),
         );
       }
-      blocks.addAll(items);
-      previous = pairPublicArtAndPosts && section == ProfileSection.publicArt
-          ? ProfileSection.activity
-          : section;
     }
-    if (wide) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final block in blocks)
-            block is ProfileFactsIdentity
-                ? block
-                : Padding(
-                    padding: EdgeInsets.only(
-                      left: wideContentInset -
-                          (block is ProfilePostsPreviewBlock
-                              ? CommunityPostCard.flatActionReach
-                              : 0),
-                    ),
-                    child: Align(
-                      alignment: AlignmentDirectional.topStart,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 900),
-                        child: block,
-                      ),
-                    ),
-                  ),
-        ],
+    if (activity != null) {
+      if (phoneParts.length > 1) {
+        phoneParts.add(const SizedBox(height: KubusSpace.s55));
+      }
+      final width = math.max(
+        0.0,
+        pageWidth - 2 * KubusSpace.s21,
+      );
+      phoneParts.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+          child: ProfilePostsReach(
+            width: width,
+            child: activity.withLayout(
+              desktop: false,
+              sideBySideDesktop: false,
+              showHeading: true,
+            ),
+          ),
+        ),
+      );
+    }
+    if (recognition.isNotEmpty) {
+      if (phoneParts.length > 1) {
+        phoneParts.add(const SizedBox(height: KubusSpace.s55));
+      }
+      for (var index = 0; index < recognition.length; index++) {
+        if (index > 0) {
+          phoneParts.add(const SizedBox(height: KubusSpace.s55));
+        }
+        phoneParts.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+            child: recognition[index],
+          ),
+        );
+      }
+    }
+    final ownerTools =
+        sectionWidgets[ProfileSection.ownerTools] ?? const <Widget>[];
+    final remaining = <Widget>[
+      ...ownerTools,
+    ];
+    for (final block in remaining) {
+      phoneParts.add(const SizedBox(height: KubusSpace.s55));
+      phoneParts.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+          child: block,
+        ),
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: phoneParts,
+    );
+  }
+
+  Widget? _profileTools(BuildContext context, {required bool onCover}) {
+    if (toolbarActions.isEmpty) return null;
+    return Wrap(
+      spacing: onCover ? KubusSpace.s21 : KubusSpace.s8,
+      runSpacing: onCover ? KubusSpace.s21 : KubusSpace.s8,
       children: [
-        if (desktopSurface && toolbar != null) ...[
-          Align(alignment: AlignmentDirectional.centerEnd, child: toolbar),
-          const SizedBox(height: KubusSpace.s21),
-        ],
-        for (final block in blocks)
-          block is ProfilePostsPreviewBlock
-              ? block
-              : Padding(
-                  padding: const EdgeInsets.only(
-                    left: CommunityPostCard.flatActionReach,
+        for (final action in toolbarActions)
+          onCover
+              ? KubusOffsetBlock(
+                  child: HomeSquare(
+                    action.glyph,
+                    action.tooltip,
+                    action.onPressed,
+                    key: action.key,
                   ),
-                  child: block,
+                )
+              : HomeSquare(
+                  action.glyph,
+                  action.tooltip,
+                  action.onPressed,
+                  key: action.key,
                 ),
+      ],
+    );
+  }
+
+  Widget _profileBack(BuildContext context, {required bool onCover}) {
+    final action = HomeSquare(
+      KubusGlyph.back,
+      AppLocalizations.of(context)!.commonBack,
+      onBack!,
+      key: const Key('page_back'),
+    );
+    return onCover ? KubusOffsetBlock(child: action) : action;
+  }
+
+  Widget _profilePractice(BuildContext context, ProfileFacts facts) {
+    final user = facts.user;
+    final trimmedBio = user.bio.trim();
+    final hasFields = user.isArtist &&
+        ProfilePracticeFacts.hasAny(user.fieldOfWork, user.yearsActive);
+    final hasStatus = user.messagingWallet != null;
+    if (trimmedBio.isEmpty && !hasFields && !hasStatus) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (trimmedBio.isNotEmpty)
+          KubusFamilyBrandText(
+            trimmedBio,
+            style: profileBioStyle(context),
+          ),
+        if (hasFields) ...[
+          if (trimmedBio.isNotEmpty) const SizedBox(height: KubusSpace.s13),
+          ProfilePracticeFacts(
+            fieldOfWork: user.fieldOfWork,
+            yearsActive: user.yearsActive,
+          ),
+        ],
+        if (hasStatus)
+          UserActivityStatusLine(
+            walletAddress: user.messagingWallet!,
+            textStyle: ProfilePracticeFacts.style(context),
+            padding: EdgeInsets.only(
+              top: trimmedBio.isNotEmpty || hasFields ? KubusSpace.s13 : 0,
+            ),
+          ),
       ],
     );
   }
@@ -369,7 +485,7 @@ class _ProfileRelationshipButtons extends StatelessWidget {
     required this.messageLabel,
     required this.showFollow,
     required this.showMessage,
-    required this.stack,
+    required this.disabled,
   });
 
   final bool isFollowing;
@@ -382,33 +498,43 @@ class _ProfileRelationshipButtons extends StatelessWidget {
   final String messageLabel;
   final bool showFollow;
   final bool showMessage;
-  final bool stack;
+  final bool disabled;
 
   @override
   Widget build(BuildContext context) {
     if (!showFollow && !showMessage) return const SizedBox.shrink();
-    final follow = KubusSquareButton(
-      key: const ValueKey<String>('profile-follow-button'),
-      label: isFollowing ? followingLabel : followLabel,
-      onPressed: isFollowLoading || isFollowPending ? null : onFollow,
-      outlined: isFollowing,
-      isLoading: isFollowLoading,
-      icon: isFollowing ? KubusGlyph.check : KubusGlyph.add,
-    );
-    final message = KubusSquareButton(
-      key: const ValueKey<String>('profile-message-button'),
-      label: messageLabel,
-      onPressed: isFollowLoading ? null : onMessage,
-      outlined: true,
-      icon: KubusGlyph.comment,
-    );
+    final disabledLabel = AppLocalizations.of(context)!.commonDisabled;
+    final follow = Semantics(
+        enabled: !disabled,
+        label: disabled ? '$followLabel, $disabledLabel' : null,
+        child: KubusSquareButton(
+          key: const ValueKey<String>('profile-follow-button'),
+          label: isFollowing ? followingLabel : followLabel,
+          onPressed:
+              disabled || isFollowLoading || isFollowPending ? null : onFollow,
+          outlined: isFollowing,
+          isLoading: isFollowLoading,
+          icon: isFollowing ? KubusGlyph.check : KubusGlyph.add,
+          minHeight: 55,
+        ));
+    final message = Semantics(
+        enabled: !disabled,
+        label: disabled ? '$messageLabel, $disabledLabel' : null,
+        child: KubusSquareButton(
+          key: const ValueKey<String>('profile-message-button'),
+          label: messageLabel,
+          onPressed: disabled || isFollowLoading ? null : onMessage,
+          outlined: true,
+          icon: KubusGlyph.comment,
+          minHeight: 55,
+        ));
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         if (!showMessage) return SizedBox(width: width, child: follow);
         if (!showFollow) return SizedBox(width: width, child: message);
-        if (stack) {
+        if (width < 254 * MediaQuery.textScalerOf(context).scale(1)) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -440,10 +566,13 @@ class ProfileArtworkWallSection extends StatelessWidget {
     this.title,
     this.subtitle,
     this.countLabel,
+    this.totalCount,
     this.slantedTitle = true,
     this.isLoading = false,
     this.loadFailed = false,
     this.onRetry,
+    this.showHeading = true,
+    this.onViewAll,
   });
 
   final List<Map<String, dynamic>> items;
@@ -453,15 +582,36 @@ class ProfileArtworkWallSection extends StatelessWidget {
 
   /// Known number of works. A slanted heading leaves it to the figures above.
   final String? countLabel;
+  final int? totalCount;
   final bool slantedTitle;
   final bool isLoading;
   final bool loadFailed;
   final VoidCallback? onRetry;
+  final bool showHeading;
+  final VoidCallback? onViewAll;
+
+  bool get hasContent => isLoading || loadFailed || items.isNotEmpty;
+
+  ProfileArtworkWallSection withoutHeading() => ProfileArtworkWallSection(
+        items: items,
+        onOpen: onOpen,
+        title: title,
+        subtitle: subtitle,
+        countLabel: countLabel,
+        totalCount: totalCount,
+        slantedTitle: slantedTitle,
+        isLoading: isLoading,
+        loadFailed: loadFailed,
+        onRetry: onRetry,
+        showHeading: false,
+        onViewAll: onViewAll,
+      );
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final wallItems = <ArtworkWallItem>[];
+    final publicRows = <Widget>[];
     for (final item in items) {
       final work = ProfileArtworkShowcaseData.fromMap(
         item,
@@ -470,6 +620,14 @@ class ProfileArtworkWallSection extends StatelessWidget {
       );
       final id = work.id;
       if (id == null || id.trim().isEmpty) continue;
+      if (!slantedTitle) {
+        final row = buildProfilePublicArtworkRelationRow(
+          context,
+          item,
+          onOpen: onOpen,
+        );
+        if (row != null) publicRows.add(row);
+      }
       wallItems.add(
         ArtworkWallItem(
           id: id,
@@ -482,33 +640,60 @@ class ProfileArtworkWallSection extends StatelessWidget {
     }
 
     final heading = title ?? l10n.exhibitionCreatorWorksStep;
-    if (!isLoading && !loadFailed && items.isEmpty && countLabel == null) {
+    if (!isLoading &&
+        !loadFailed &&
+        items.isEmpty &&
+        countLabel == null &&
+        (totalCount == null || totalCount == 0)) {
       return const SizedBox.shrink();
     }
 
+    if (!slantedTitle) {
+      final rows = publicRows.take(3).toList(growable: false);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ProfileSectionHeading(
+            heading,
+            action: (publicRows.length > 3 || (totalCount ?? 0) > 3) &&
+                    onViewAll != null
+                ? l10n.commonViewAll
+                : null,
+            onAction: (publicRows.length > 3 || (totalCount ?? 0) > 3)
+                ? onViewAll
+                : null,
+          ),
+          const SizedBox(height: KubusSpace.s13),
+          if (isLoading)
+            const KubusSectionLoading(rows: 2, rowHeight: 55)
+          else if (loadFailed) ...[
+            ProgrammeLoadFailure(
+              message: l10n.commonDidNotLoad,
+              onRetry: onRetry,
+            ),
+            if (rows.isNotEmpty) ...[
+              const SizedBox(height: KubusSpace.s13),
+              for (var index = 0; index < rows.length; index++) ...[
+                if (index > 0) const SizedBox(height: KubusSpace.s13),
+                rows[index],
+              ],
+            ],
+          ] else
+            for (var index = 0; index < rows.length; index++) ...[
+              if (index > 0) const SizedBox(height: KubusSpace.s13),
+              rows[index],
+            ],
+        ],
+      );
+    }
+
     final children = <Widget>[
-      if (slantedTitle)
+      if (showHeading)
         KubusSquareTitle(
           title: heading,
           slant: KubusSlant.falling,
           headingLevel: 2,
-        )
-      else
-        Text.rich(
-          TextSpan(
-            text: heading,
-            children: [
-              if (countLabel != null)
-                TextSpan(
-                  text: '\u00a0\u00a0$countLabel',
-                  style: KubusFamilyType.of(context).small,
-                ),
-            ],
-          ),
-          style: KubusTypography.content(
-            fontSize: 21,
-            fontWeight: FontWeight.w600,
-          ).copyWith(height: 26 / 21),
+          square: 8,
         ),
       if (subtitle != null) ...[
         const SizedBox(height: KubusSpace.s8),
@@ -525,13 +710,129 @@ class ProfileArtworkWallSection extends StatelessWidget {
         ),
       ],
       if (wallItems.isNotEmpty) ...[
-        const SizedBox(height: KubusSpace.s21),
-        ArtworkWall(items: wallItems),
+        if (showHeading) const SizedBox(height: KubusSpace.s34),
+        ArtworkWall(items: wallItems, profileLayout: true),
       ],
     ];
     return Column(
+      key: const ValueKey<String>('profile-opening-works'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
+    );
+  }
+}
+
+ProfilePublicArtworkRelationRow? buildProfilePublicArtworkRelationRow(
+  BuildContext context,
+  Map<String, dynamic> item, {
+  required void Function(String artworkId) onOpen,
+}) {
+  final l10n = AppLocalizations.of(context)!;
+  final work = ProfileArtworkShowcaseData.fromMap(
+    item,
+    fallbackTitle: l10n.commonUntitled,
+    fallbackSubtitle: l10n.commonDigital,
+  );
+  final id = work.id;
+  if (id == null || id.trim().isEmpty) return null;
+  final markerType =
+      (item['markerType'] ?? item['marker_type'] ?? item['type'] ?? '')
+          .toString();
+  final markerKind = ArtMarker.parseMarkerType(markerType, item);
+  final kind = switch (markerKind) {
+    ArtMarkerType.artwork => l10n.mapMarkerSubjectTypeArtwork,
+    ArtMarkerType.streetArt => l10n.mapMarkerSubjectTypeStreetArt,
+    ArtMarkerType.institution => l10n.mapMarkerSubjectTypeInstitution,
+    ArtMarkerType.event => l10n.mapMarkerSubjectTypeEvent,
+    ArtMarkerType.exhibition => l10n.mapMarkerSubjectTypeExhibition,
+    ArtMarkerType.residency ||
+    ArtMarkerType.drop ||
+    ArtMarkerType.experience ||
+    ArtMarkerType.other =>
+      l10n.mapMarkerSubjectTypeMisc,
+  };
+  return ProfilePublicArtworkRelationRow(
+    title: work.title,
+    kind: kind,
+    detail: work.maker?.trim().isNotEmpty == true
+        ? work.maker!.trim()
+        : l10n.commonUnknownArtist,
+    imageUrl: work.imageUrl,
+    recordId: id,
+    kindColor: AppColorUtils.markerSubjectColor(
+      markerType: markerType,
+      metadata: item,
+      scheme: Theme.of(context).colorScheme,
+      roles: KubusColorRoles.of(context),
+    ),
+    onOpen: () => onOpen(id),
+  );
+}
+
+/// A public contribution row keeps its marker kind beside the picture and its
+/// credited artist on the last line.
+class ProfilePublicArtworkRelationRow extends StatelessWidget {
+  const ProfilePublicArtworkRelationRow({
+    super.key,
+    required this.title,
+    required this.kind,
+    required this.detail,
+    required this.imageUrl,
+    required this.recordId,
+    required this.kindColor,
+    required this.onOpen,
+  });
+
+  final String title;
+  final String kind;
+  final String detail;
+  final String? imageUrl;
+  final String recordId;
+  final Color kindColor;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    return KubusPressable(
+      label: '$kind, $title, $detail',
+      onPressed: onOpen,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox.square(
+            dimension: KubusSpace.s55,
+            child: _ProfileRelationPicture(
+              imageUrl: imageUrl,
+              fallback: (_) => ArtworkWallDrawing(
+                recordId: recordId,
+                width: KubusSpace.s55,
+                height: KubusSpace.s55,
+              ),
+            ),
+          ),
+          const SizedBox(width: KubusSpace.s13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    ColoredBox(
+                      color: kindColor,
+                      child: const SizedBox.square(dimension: 13),
+                    ),
+                    const SizedBox(width: KubusSpace.s8),
+                    Expanded(child: Text(kind, style: type.small)),
+                  ],
+                ),
+                Text(title, style: type.rowTitle),
+                Text(detail, style: type.small),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -542,64 +843,79 @@ class ProfileCollectionRelationRow extends StatelessWidget {
   const ProfileCollectionRelationRow({
     super.key,
     required this.title,
-    required this.countLabel,
+    required this.count,
+    this.recordId,
+    this.description,
     this.imageUrl,
     required this.onOpen,
   });
 
   final String title;
-  final String? countLabel;
+
+  /// Null while the number of works is not known; it is never shown as zero.
+  final int? count;
+
+  /// Seeds the drawing that stands for a collection without a picture.
+  final String? recordId;
+  final String? description;
   final String? imageUrl;
   final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
-    final label = [title, if (countLabel != null) countLabel!].join(', ');
+    final l10n = AppLocalizations.of(context)!;
+    final kindLine = count == null
+        ? l10n.commonCollection
+        : l10n.profileCollectionKindLine(count!);
+    final label = [
+      title,
+      kindLine,
+      if (description?.trim().isNotEmpty == true) description!.trim(),
+    ].join(', ');
     return KubusPressable(
       label: label,
       onPressed: onOpen,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 77),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            SizedBox.square(
-              dimension: 55,
-              child: _ProfileRelationPicture(
-                imageUrl: imageUrl,
-                fallback: (context) => ColoredBox(
-                  color: KubusFamilyColors.of(context).photo,
-                  child: Center(
-                    child: KubusIcon(
-                      KubusGlyph.folder,
-                      size: 55,
-                      color: KubusFamilyColors.of(context).ink,
-                    ),
-                  ),
-                ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox.square(
+            dimension: 55,
+            child: _ProfileRelationPicture(
+              imageUrl: imageUrl,
+              fallback: (_) => ArtworkWallDrawing(
+                recordId: recordId?.isNotEmpty == true ? recordId! : title,
+                width: 55,
+                height: 55,
               ),
             ),
-            const SizedBox(width: KubusSpace.s13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(title, style: type.rowTitle),
-                  if (countLabel != null) ...[
-                    const SizedBox(height: KubusSpace.s8),
-                    Text(countLabel!, style: type.small),
-                  ],
-                ],
-              ),
+          ),
+          const SizedBox(width: KubusSpace.s13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(kindLine, style: type.small),
+                Text(title, style: type.rowTitle),
+                if (description?.trim().isNotEmpty == true)
+                  Text(description!.trim(), style: type.small),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
+
+/// The day of an event on a profile row: "27 December", with the year only
+/// where it is not this one.
+String profileEventDayLabel(DateTime day, String locale) =>
+    (day.year == DateTime.now().year
+            ? DateFormat.MMMMd(locale)
+            : DateFormat.yMMMMd(locale))
+        .format(day);
 
 /// A profile event uses the same relation row as a venue programme.
 class ProfileEventRelationRow extends StatelessWidget {
@@ -622,26 +938,54 @@ class ProfileEventRelationRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lines = <String>[
-      if (dateLabel != null && dateLabel!.trim().isNotEmpty) dateLabel!,
-      if (location != null && location!.trim().isNotEmpty) location!,
-    ];
-    return ProgrammeRelationRow(
-      leading: SizedBox.square(
-        dimension: ProgrammeRelationRow.leadingWidth,
-        child: _ProfileRelationPicture(
-          imageUrl: imageUrl,
-          fallback: (context) => ProgrammeCoverFallback(
-            kind: ProgrammeCoverKind.event,
-            recordId: recordId,
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    final place = location?.trim() ?? '';
+    final date = dateLabel?.trim() ?? '';
+    final kindLine = date.isEmpty
+        ? l10n.mapMarkerSubjectTypeEvent
+        : '${l10n.mapMarkerSubjectTypeEvent} \u00b7 $date';
+    return KubusPressable(
+      label: [kindLine, title, if (place.isNotEmpty) place].join(', '),
+      onPressed: onOpen,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox.square(
+            dimension: KubusSpace.s55,
+            child: _ProfileRelationPicture(
+              imageUrl: imageUrl,
+              fallback: (context) => ProgrammeCoverFallback(
+                kind: ProgrammeCoverKind.event,
+                recordId: recordId,
+              ),
+            ),
           ),
-        ),
+          const SizedBox(width: KubusSpace.s13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    ColoredBox(
+                      color: KubusEntitySemantics.of(
+                        context,
+                        KubusEntityKind.event,
+                      ),
+                      child: const SizedBox.square(dimension: 13),
+                    ),
+                    const SizedBox(width: KubusSpace.s8),
+                    Expanded(child: Text(kindLine, style: type.small)),
+                  ],
+                ),
+                Text(title, style: type.rowTitle),
+                if (place.isNotEmpty) Text(place, style: type.small),
+              ],
+            ),
+          ),
+        ],
       ),
-      title: title,
-      kind: KubusEntityKind.event,
-      lines: lines,
-      onOpen: onOpen,
-      spokenDate: dateLabel,
     );
   }
 }
@@ -695,17 +1039,14 @@ class ProfileRelationSection extends StatelessWidget {
     if (!isLoading && !loadFailed && rows.isEmpty) {
       return const SizedBox.shrink();
     }
+    final canViewAll = rows.length > 3 && onViewAll != null;
     final children = <Widget>[
       ProfileSectionHeading(
         title,
-        action: AppLocalizations.of(context)!.commonViewAll,
-        onAction: rows.isEmpty ? null : onViewAll,
+        action: canViewAll ? AppLocalizations.of(context)!.commonViewAll : null,
+        onAction: canViewAll ? onViewAll : null,
       ),
-      // A link's target already adds 9 under the words.
-      SizedBox(
-        height:
-            rows.isEmpty || onViewAll == null ? KubusSpace.s21 : KubusSpace.s13,
-      ),
+      const SizedBox(height: KubusSpace.s13),
       if (isLoading)
         const KubusSectionLoading(rows: 2, rowHeight: 55)
       else if (loadFailed) ...[
@@ -714,15 +1055,15 @@ class ProfileRelationSection extends StatelessWidget {
           onRetry: onRetry,
         ),
         if (rows.isNotEmpty) ...[
-          const SizedBox(height: KubusSpace.s21),
-          for (var index = 0; index < rows.length; index++) ...[
-            if (index > 0) const SizedBox(height: KubusSpace.s21),
+          const SizedBox(height: KubusSpace.s13),
+          for (var index = 0; index < math.min(3, rows.length); index++) ...[
+            if (index > 0) const SizedBox(height: KubusSpace.s13),
             rows[index],
           ],
         ],
       ] else
-        for (var index = 0; index < rows.length; index++) ...[
-          if (index > 0) const SizedBox(height: KubusSpace.s21),
+        for (var index = 0; index < math.min(3, rows.length); index++) ...[
+          if (index > 0) const SizedBox(height: KubusSpace.s13),
           rows[index],
         ],
     ];
@@ -750,11 +1091,15 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
     required this.onOpenPost,
     required this.onViewAll,
     this.desktop = false,
+    this.sideBySideDesktop = false,
+    this.showHeading = true,
     this.emptyText,
   });
 
   /// Desktop uses the board's type scale and spacing for a post.
   final bool desktop;
+  final bool sideBySideDesktop;
+  final bool showHeading;
 
   /// One short line for the owner, who is told that nothing is posted yet. A
   /// visitor gets no section instead.
@@ -768,6 +1113,59 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
   final void Function(CommunityPost post) onOpenPost;
   final VoidCallback onViewAll;
 
+  bool get hasContent =>
+      isLoading ||
+      error != null ||
+      posts.isNotEmpty ||
+      (totalCount ?? 0) > 0 ||
+      emptyText != null;
+
+  ProfilePostsPreviewBlock withSideBySideDesktop(bool value) =>
+      ProfilePostsPreviewBlock(
+        posts: posts,
+        isLoading: isLoading,
+        error: error,
+        totalCount: totalCount,
+        accentColor: accentColor,
+        onRetry: onRetry,
+        onOpenPost: onOpenPost,
+        onViewAll: onViewAll,
+        desktop: desktop,
+        sideBySideDesktop: value,
+        showHeading: showHeading,
+        emptyText: emptyText,
+      );
+
+  ProfilePostsPreviewBlock withoutHeading({
+    required bool desktop,
+    required bool sideBySideDesktop,
+  }) =>
+      withLayout(
+        desktop: desktop,
+        sideBySideDesktop: sideBySideDesktop,
+        showHeading: false,
+      );
+
+  ProfilePostsPreviewBlock withLayout({
+    required bool desktop,
+    required bool sideBySideDesktop,
+    required bool showHeading,
+  }) =>
+      ProfilePostsPreviewBlock(
+        posts: posts,
+        isLoading: isLoading,
+        error: error,
+        totalCount: totalCount,
+        accentColor: accentColor,
+        onRetry: onRetry,
+        onOpenPost: onOpenPost,
+        onViewAll: onViewAll,
+        desktop: desktop,
+        sideBySideDesktop: sideBySideDesktop,
+        showHeading: showHeading,
+        emptyText: emptyText,
+      );
+
   @override
   Widget build(BuildContext context) {
     final empty =
@@ -777,27 +1175,32 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(
-            left: CommunityPostCard.flatActionReach,
-          ),
-          child: KubusSquareTitle(
-            title: l10n.userProfilePostsTitle,
-            slant: KubusSlant.falling,
-            headingLevel: 2,
-          ),
-        ),
-        const SizedBox(height: KubusSpace.s21),
-        if (empty)
+        if (showHeading) ...[
           Padding(
             padding: const EdgeInsets.only(
               left: CommunityPostCard.flatActionReach,
+            ),
+            child: KubusSquareTitle(
+              title: l10n.userProfilePostsTitle,
+              slant: KubusSlant.falling,
+              headingLevel: 2,
+              square: 8,
+            ),
+          ),
+          const SizedBox(height: KubusSpace.s34),
+        ],
+        if (empty)
+          Padding(
+            // The side-by-side place is the column itself; a list is set back.
+            padding: EdgeInsets.only(
+              left: sideBySideDesktop ? 0 : CommunityPostCard.flatActionReach,
             ),
             child: Text(emptyText!, style: KubusFamilyType.of(context).small),
           )
         else
           ProfilePostsPreviewSection(
             desktop: desktop,
+            sideBySideDesktop: sideBySideDesktop,
             posts: posts,
             isLoading: isLoading,
             error: error,

@@ -453,6 +453,7 @@ class UserService {
   static Future<User?> getUserById(String userId,
       {bool forceRefresh = false,
       bool includeAchievements = true,
+      bool includeFollowState = true,
       bool rethrowErrors = false}) async {
     _ensureCacheScope();
     final sessionEpoch = BackendApiService().authSessionEpoch;
@@ -548,12 +549,15 @@ class UserService {
               profile['following_count'] ??
               profile['following'])
           : 0;
-      final isFollowing = profileIsFollowing
-          ? true
-          : accountUserId != null
-              ? (await fetchAuthoritativeFollowStateByUserId(accountUserId) ??
-                  false)
-              : await _fetchAuthoritativeFollowState(resolvedWallet);
+      final isFollowing = !includeFollowState
+          ? false
+          : profileIsFollowing
+              ? true
+              : accountUserId != null
+                  ? (await fetchAuthoritativeFollowStateByUserId(
+                          accountUserId) ??
+                      false)
+                  : await _fetchAuthoritativeFollowState(resolvedWallet);
       // Try to parse embedded stats if the profile payload contains them
       int followersFromProfile = topLevelFollowers;
       int followingFromProfile = topLevelFollowing;
@@ -1274,6 +1278,7 @@ class UserService {
   static Future<User?> getUserByUsername(
     String username, {
     bool includeAchievements = true,
+    bool includeFollowState = true,
   }) async {
     _ensureCacheScope();
     final sessionEpoch = BackendApiService().authSessionEpoch;
@@ -1364,7 +1369,9 @@ class UserService {
         followersCount: followers,
         followingCount: following,
         postsCount: 0,
-        isFollowing: await _fetchAuthoritativeFollowState(wallet),
+        isFollowing: includeFollowState
+            ? await _fetchAuthoritativeFollowState(wallet)
+            : false,
         isVerified: profileRoles.isVerified,
         isVerifiedSpecified: profileRoles.isVerifiedSpecified,
         isArtist: profileRoles.isArtist,

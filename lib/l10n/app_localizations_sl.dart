@@ -10621,6 +10621,34 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonYou => 'Ti';
 
   @override
+  String get profilePublicViewLabel => 'Javni profil';
+
+  @override
+  String get profilePublicViewNotice => 'Tako te vidijo drugi.';
+
+  @override
+  String get profileExitPublicViewLabel => 'Zapri predogled';
+
+  @override
+  String get profileAddCoverLabel => 'Dodaj naslovno sliko';
+
+  @override
+  String get profileFiguresLabel => 'Številke';
+
+  @override
+  String profileCollectionKindLine(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count del',
+      few: '$count dela',
+      two: '$count deli',
+      one: '$count delo',
+    );
+    return 'Zbirka · $_temp0';
+  }
+
+  @override
   String get commonUnknown => 'Neznano';
 
   @override

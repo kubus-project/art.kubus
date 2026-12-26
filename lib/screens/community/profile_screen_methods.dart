@@ -8,6 +8,7 @@ import '../../models/artwork.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/wallet_provider.dart';
+import '../../services/account_cache_store.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/profile_package_service.dart';
 import '../../services/user_service.dart';
@@ -19,6 +20,7 @@ import '../../utils/wallet_utils.dart';
 import '../../widgets/common/artwork_cover_fallback.dart';
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/home/home_parts.dart';
+import '../../widgets/profile/profile_page_body.dart';
 import '../../widgets/states/kubus_product_states.dart';
 import '../art/ar_sheets.dart';
 import '../desktop/desktop_shell_scope.dart';
@@ -490,11 +492,221 @@ class ProfileScreenMethods {
     );
   }
 
+  static void showDocumentedArtworks(
+    BuildContext context, {
+    required String profileKey,
+    required int? knownTotal,
+  }) {
+    final title = AppLocalizations.of(context)!.profilePublicArtAddedTitle;
+    showAccountKubusSheet<void>(
+      context: context,
+      title: title,
+      titleContent: knownTotal == null
+          ? null
+          : Text(
+              '$title ($knownTotal)',
+              style: KubusFamilyType.of(context).subheading,
+            ),
+      builder: (context) => _DocumentedArtworksSheet(
+        profileKey: profileKey,
+        knownTotal: knownTotal,
+      ),
+    );
+  }
+
   static void showCollections(BuildContext context) {
     showAccountKubusSheet<void>(
       context: context,
       title: AppLocalizations.of(context)!.userProfileCollectionsTitle,
       builder: (context) => const _CollectionsSheet(),
+    );
+  }
+}
+
+class _DocumentedArtworksSheet extends StatefulWidget {
+  const _DocumentedArtworksSheet({
+    required this.profileKey,
+    required this.knownTotal,
+  });
+
+  final String profileKey;
+  final int? knownTotal;
+
+  @override
+  State<_DocumentedArtworksSheet> createState() =>
+      _DocumentedArtworksSheetState();
+}
+
+class _DocumentedArtworksSheetState extends State<_DocumentedArtworksSheet> {
+  static const int _pageSize = 20;
+
+  late final AccountCacheScope _scope;
+  final List<Map<String, dynamic>> _items = <Map<String, dynamic>>[];
+  final GlobalKey _nextPageFailureKey = GlobalKey();
+  int _nextOffset = 0;
+  int? _totalCount;
+  bool _hasMore = true;
+  bool _loading = false;
+  bool _loaded = false;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scope = AccountCacheScope.capture();
+    _totalCount = widget.knownTotal;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_loadPage());
+    });
+  }
+
+  Future<void> _loadPage() async {
+    if (_loading || !_scope.isCurrent) return;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final page = await BackendApiService().getProfileArtworks(
+        widget.profileKey,
+        relationship: 'documented',
+        limit: _pageSize,
+        offset: _nextOffset,
+        includeAuth: false,
+      );
+      if (!mounted || !_scope.isCurrent) return;
+      if (!page.relationshipHonoured) {
+        throw StateError('Documented artwork relationship was not honoured');
+      }
+      final visible = ProfilePackageService.publicProfileRecords(page.items);
+      final filteredPrivateRecords = visible.length != page.items.length;
+      final nextOffset = _nextOffset + page.items.length;
+      final totalCount =
+          filteredPrivateRecords ? null : page.total ?? _totalCount;
+      setState(() {
+        final seen = _items.map(_artworkId).whereType<String>().toSet();
+        for (final item in visible) {
+          final id = _artworkId(item);
+          if (id == null) continue;
+          if (seen.add(id)) _items.add(item);
+        }
+        _nextOffset = nextOffset;
+        _totalCount = totalCount;
+        _hasMore = page.items.isNotEmpty &&
+            (totalCount == null
+                ? page.items.length >= _pageSize
+                : nextOffset < totalCount);
+        _loading = false;
+        _loaded = true;
+        _failed = false;
+      });
+    } catch (_) {
+      if (!mounted || !_scope.isCurrent) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+      if (_items.isNotEmpty) _showNextPageFailure();
+    }
+  }
+
+  /// The reader is at the end of the list: keep Retry in view there.
+  void _showNextPageFailure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _nextPageFailureKey.currentContext;
+      if (!mounted || target == null) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          target,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ),
+      );
+    });
+  }
+
+  String? _artworkId(Map<String, dynamic> item) {
+    for (final key in const <String>['id', 'artworkId', 'artwork_id']) {
+      final id = item[key]?.toString().trim() ?? '';
+      if (id.isNotEmpty) return id;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    return Column(
+      key: const ValueKey<String>('profile-documented-sheet'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_failed && _items.isEmpty) _ProfileSheetFailure(onRetry: _loadPage),
+        if (!_loaded && !_failed)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: KubusSpace.s34),
+            child: KubusPageLoading(),
+          )
+        else if (_items.isEmpty && _loaded && !_failed)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: KubusSpace.s34),
+            child: Text(
+              l10n.artistGalleryEmptyTitle,
+              style: type.subheading,
+            ),
+          )
+        else if (_items.isNotEmpty)
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _items.length,
+            separatorBuilder: (_, __) => const SizedBox(height: KubusSpace.s8),
+            itemBuilder: (context, index) =>
+                buildProfilePublicArtworkRelationRow(
+                  context,
+                  _items[index],
+                  onOpen: (id) => openArtwork(
+                    context,
+                    id,
+                    source: 'profile_documented_artworks',
+                  ),
+                ) ??
+                const SizedBox.shrink(),
+          ),
+        // A next page that failed is said where the reader asked for it.
+        if (_failed && _items.isNotEmpty)
+          KeyedSubtree(
+            key: _nextPageFailureKey,
+            child: _ProfileSheetFailure(onRetry: _loadPage),
+          ),
+        if (_loading && _items.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+            child: Text(l10n.commonLoading, style: type.body),
+          ),
+        if (_hasMore && !_failed)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: InkWell(
+              onTap: _loading ? null : () => unawaited(_loadPage()),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                child: Align(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Text(
+                    l10n.artistPortfolioLoadMore,
+                    style: type.link.copyWith(
+                      color: colors.active,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

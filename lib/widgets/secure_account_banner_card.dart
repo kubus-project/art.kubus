@@ -5,6 +5,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/profile/profile_account_notice.dart';
+import 'package:art_kubus/widgets/profile/profile_account_rows.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,7 +15,12 @@ class SecureAccountBannerCard extends StatefulWidget {
     this.padding = EdgeInsets.zero,
     this.bottomSpacing = 0,
     this.onVisibilityResolved,
+    this.asRow = false,
   });
+
+  /// A quiet row of the profile's account part. It is a place rather than a
+  /// prompt, so it stays for as long as there is no password.
+  final bool asRow;
 
   final EdgeInsetsGeometry padding;
   final double bottomSpacing;
@@ -120,8 +126,9 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
         _loaded = true;
         _hasEmail = hasEmail;
         _hasPassword = hasPassword;
-        _shouldShow =
-            emailAuthEnabled && !dismissed && !(hasEmail && hasPassword);
+        _shouldShow = emailAuthEnabled &&
+            (widget.asRow || !dismissed) &&
+            !(hasEmail && hasPassword);
       });
       widget.onVisibilityResolved?.call(_shouldShow);
     } catch (_) {
@@ -163,6 +170,14 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
     final subtitle = _hasEmail && !_hasPassword
         ? l10n.authSecureAccountBannerAddPasswordSubtitle
         : l10n.authSecureAccountFormDefaultSubtitle;
+
+    if (widget.asRow) {
+      return ProfileAccountRow(
+        glyph: KubusGlyph.lock,
+        label: title,
+        onPressed: _openSecureAccount,
+      );
+    }
 
     Widget card = ProfileAccountNotice(
       glyph: KubusGlyph.lock,

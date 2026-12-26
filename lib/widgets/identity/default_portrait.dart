@@ -14,15 +14,16 @@ class DefaultPortrait extends StatefulWidget {
     required this.subjectId,
     required this.isInstitution,
     required this.size,
-    this.margin = 0,
+    this.margin,
   });
 
   final String subjectId;
   final bool isInstitution;
   final double size;
 
-  /// Paper left around the ink, measured in the portrait's 44-unit drawing.
-  final double margin;
+  /// Desired clear edge around the drawing, in its 44 by 44 source units.
+  /// Null keeps the original un-cropped drawing used by existing portraits.
+  final double? margin;
 
   @override
   State<DefaultPortrait> createState() => _DefaultPortraitState();
@@ -43,30 +44,28 @@ class _DefaultPortraitState extends State<DefaultPortrait> {
           isInstitution: widget.isInstitution, brightness: mode);
       _last = key;
     }
-    final portrait = SvgPicture.string(
+    final picture = SvgPicture.string(
       _svg,
       width: widget.size,
       height: widget.size,
       excludeFromSemantics: true,
     );
-    final margin = widget.margin.clamp(0, 5.5).toDouble();
-    if (margin == 0) return portrait;
+    final margin = widget.margin;
+    if (margin == null) return picture;
 
-    const inkStart = 7.0;
-    const inkEnd = 40.0;
-    final scale = (44 - 2 * margin) / (inkEnd - inkStart);
-    final shift = margin - inkStart * scale;
-    final unit = widget.size / 44;
+    // The person's squares and place's cubes span source units 7 through 40.
+    // Move and scale that 33-unit area into the requested 44-unit window.
+    final scale = (44 - 2 * margin) / 33;
+    final offset = (margin - 7 * scale) * widget.size / 44;
     return ClipRect(
-      child: SizedBox(
-        width: widget.size,
-        height: widget.size,
+      child: SizedBox.square(
+        dimension: widget.size,
         child: Transform.translate(
-          offset: Offset(shift * unit, shift * unit),
+          offset: Offset(offset, offset),
           child: Transform.scale(
-            alignment: Alignment.topLeft,
             scale: scale,
-            child: portrait,
+            alignment: Alignment.topLeft,
+            child: picture,
           ),
         ),
       ),

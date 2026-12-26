@@ -18147,6 +18147,42 @@ abstract class AppLocalizations {
   /// **'You'**
   String get commonYou;
 
+  /// No description provided for @profilePublicViewLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Public view'**
+  String get profilePublicViewLabel;
+
+  /// No description provided for @profilePublicViewNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'This is what others see.'**
+  String get profilePublicViewNotice;
+
+  /// No description provided for @profileExitPublicViewLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit preview'**
+  String get profileExitPublicViewLabel;
+
+  /// No description provided for @profileAddCoverLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a cover'**
+  String get profileAddCoverLabel;
+
+  /// No description provided for @profileFiguresLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Figures'**
+  String get profileFiguresLabel;
+
+  /// No description provided for @profileCollectionKindLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection · {count, plural, =1{1 work} other{{count} works}}'**
+  String profileCollectionKindLine(int count);
+
   /// No description provided for @commonUnknown.
   ///
   /// In en, this message translates to:

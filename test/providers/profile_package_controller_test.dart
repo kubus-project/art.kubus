@@ -53,6 +53,31 @@ void main() {
     controller.dispose();
   });
 
+  test('public preview critical load does not resolve follow state', () async {
+    var followStateReads = 0;
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path.contains('/api/community/follow/')) {
+        followStateReads++;
+      }
+      return _mockProfilePackageResponse(
+        request,
+        wallet: wallet,
+        achievementTitle: 'Backend Milestone',
+      );
+    }));
+    final controller = ProfilePackageController(
+      walletAddress: wallet,
+      resolveFollowState: false,
+    );
+
+    await controller.load(includeExtended: false);
+
+    expect(controller.user, isNotNull);
+    expect(controller.user!.isFollowing, isFalse);
+    expect(followStateReads, 0);
+    controller.dispose();
+  });
+
   test('controller applies critical before extended package', () {
     final controller = ProfilePackageController(walletAddress: wallet);
     final critical = _critical(wallet: wallet, title: 'Backend Milestone');

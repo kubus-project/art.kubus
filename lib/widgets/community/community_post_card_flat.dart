@@ -59,6 +59,22 @@ class _FlatPostCard extends StatelessWidget {
       color: roles.foreground,
     );
 
+    if (card.profileRow) {
+      return _ProfilePostRow(
+        card: card,
+        event: event,
+        previews: previews,
+        categoryLabel: categoryLabel,
+        mediaUrls: hasMedia ? mediaUrls : const <String>[],
+        captionStyle: KubusTypography.content(
+          fontSize: 17,
+          fontWeight: FontWeight.w400,
+          height: 24 / 17,
+          color: roles.foreground,
+        ),
+      );
+    }
+
     final actionRow = _FlatActionRow(card: card);
     // Detail keeps the row's save edge on the reading column and lets its
     // first 21 px of reach extend past the left edge.
@@ -274,6 +290,266 @@ class _FlatPostCard extends StatelessWidget {
           child: body,
         ),
       ),
+    );
+  }
+}
+
+/// The profile list's form of the post ([CommunityPostCard.profileRow]).
+class _ProfilePostRow extends StatelessWidget {
+  const _ProfilePostRow({
+    required this.card,
+    required this.event,
+    required this.previews,
+    required this.categoryLabel,
+    required this.mediaUrls,
+    required this.captionStyle,
+  });
+
+  final CommunityPostCard card;
+  final CommunitySubjectPreview? event;
+  final List<CommunitySubjectPreview>? previews;
+  final String? categoryLabel;
+  final List<String> mediaUrls;
+  final TextStyle captionStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    final post = card.post;
+    final l10n = AppLocalizations.of(context);
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final isRepost = post.postType == 'repost';
+    final event = this.event;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: CommunityPostCard.flatActionReach,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: colors.offset, width: 2)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.only(
+            top: KubusSpace.s13,
+            bottom: KubusSpace.s8,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                key: ValueKey<String>('community-post-author-${post.id}'),
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: KubusSpace.s8,
+                      children: [
+                        Text(
+                          post.authorIdentityData.label,
+                          style: type.rowTitle,
+                        ),
+                        Text(
+                          _timeAgo(context, post.timestamp, l10n),
+                          key: const ValueKey<String>('flat_post_context'),
+                          style: type.small,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (card.onMoreOptions != null)
+                    IconButton(
+                      onPressed: card.onMoreOptions,
+                      tooltip:
+                          MaterialLocalizations.of(context).showMenuTooltip,
+                      icon: KubusIcon(KubusGlyph.more, color: colors.ink),
+                    ),
+                ],
+              ),
+              if (post.feedPin.isPinned || post.promotion.isPromoted)
+                _FlatPostNotes(
+                  post: post,
+                  surfaceName: card.pinnedSurfaceName,
+                ),
+              if (event != null)
+                _FlatEventBlock(event: event, desktop: false)
+              else if (categoryLabel != null)
+                _FlatPostCategory(
+                  category: post.category,
+                  label: categoryLabel!,
+                ),
+              if (post.content.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: KubusSpace.s8),
+                  child: _OpenPostSurface(
+                    flat: true,
+                    onTap: () => card.onOpenPostDetail(post),
+                    child: CommunityPostCaption(
+                      text: post.content,
+                      hasMedia: mediaUrls.isNotEmpty,
+                      initiallyExpanded: card.expandCaption,
+                      style: captionStyle,
+                      flat: true,
+                    ),
+                  ),
+                ),
+              if (mediaUrls.isNotEmpty) ...[
+                const SizedBox(height: KubusSpace.s13),
+                CommunityPostMediaCarousel(
+                  key: ValueKey<String>('media-${post.id}'),
+                  mediaUrls: mediaUrls,
+                  stageAspectRatio: 554 / 380,
+                  squareCorners: true,
+                  onOpenMedia: () => card.onOpenPostDetail(post),
+                ),
+              ],
+              if (event != null)
+                _FlatOpenEventLink(
+                  onTap: card.onOpenSubject == null
+                      ? null
+                      : () => card.onOpenSubject!(event),
+                ),
+              if (isRepost && post.originalPost != null)
+                _RepostInnerCard(
+                  post: post.originalPost!,
+                  accentColor: card.accentColor,
+                  onOpenPostDetail: card.onOpenPostDetail,
+                  onOpenProfileIdentity: card.onOpenProfileIdentity,
+                  flat: true,
+                ),
+              if (!isRepost)
+                _PostMetadataSection(
+                  post: post,
+                  accentColor: card.accentColor,
+                  flat: true,
+                  excludeSubjectKey: event?.ref.key,
+                  resolvedPreviews: previews,
+                  onTagTap: card.onTagTap,
+                  onMentionTap: card.onMentionTap,
+                  onOpenLocation: card.onOpenLocation,
+                  onOpenGroup: card.onOpenGroup,
+                  onOpenSubject: card.onOpenSubject,
+                ),
+              if (post.likeCount > 0 ||
+                  post.commentCount > 0 ||
+                  post.shareCount > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: KubusSpace.s8),
+                  child: _PostStatsLine(
+                    homePanel: true,
+                    post: post,
+                    onShowLikes: card.onShowLikes,
+                    onShowReposts: card.onShowReposts,
+                  ),
+                ),
+              _ProfileActionRow(card: card),
+              if (card.inlineComments != null) card.inlineComments!,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Like, comment, repost, share and save, evenly over the column: the first
+/// drawing on its left edge and the last on its right one.
+class _ProfileActionRow extends StatelessWidget {
+  const _ProfileActionRow({required this.card});
+
+  final CommunityPostCard card;
+
+  @override
+  Widget build(BuildContext context) {
+    final post = card.post;
+    final l10n = AppLocalizations.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final roles = KubusColorRoles.of(context);
+
+    // A 20 px drawing in a 48 px target: 0, 7 ... 28 keeps them evenly apart.
+    Widget action(
+      int place,
+      KubusGlyph glyph,
+      IconData icon,
+      String label,
+      VoidCallback? onTap, {
+      bool? toggled,
+      Color? color,
+      String? focusReturnKey,
+    }) =>
+        _InteractionButton(
+          square: true,
+          glyph: glyph,
+          icon: icon,
+          iconStart: place * 7,
+          semanticLabel: label,
+          accentColor: card.accentColor,
+          onTap: onTap,
+          toggled: toggled,
+          isActive: toggled ?? false,
+          color: color ?? colors.secondary,
+          focusReturnKey: focusReturnKey,
+        );
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        action(
+          0,
+          KubusGlyph.like,
+          Icons.favorite_border,
+          _actionLabel([
+            l10n?.communityPostActionLike,
+            l10n?.communityPostLikesCount(post.likeCount),
+            post.isLiked
+                ? l10n?.communityPostStateLiked
+                : l10n?.communityPostStateNotLiked,
+          ]),
+          card.onToggleLike,
+          toggled: post.isLiked,
+          color: post.isLiked ? roles.likeAction : null,
+          focusReturnKey: 'like:${post.id}',
+        ),
+        action(
+          1,
+          KubusGlyph.comment,
+          Icons.comment_outlined,
+          _actionLabel([
+            l10n?.communityPostActionComment,
+            l10n?.commonCommentsCount(card.shownReplyCount),
+          ]),
+          card.onOpenComments,
+        ),
+        action(
+          2,
+          KubusGlyph.repost,
+          Icons.repeat,
+          l10n?.communityRepostButtonLabel ?? '',
+          card.onRepost,
+        ),
+        action(
+          3,
+          KubusGlyph.share,
+          Icons.share_outlined,
+          l10n?.commonShare ?? '',
+          card.onShare,
+        ),
+        action(
+          4,
+          KubusGlyph.save,
+          Icons.bookmark_border,
+          _actionLabel([
+            l10n?.commonSave,
+            post.isBookmarked
+                ? l10n?.communityPostStateSaved
+                : l10n?.communityPostStateNotSaved,
+          ]),
+          card.onToggleBookmark,
+          toggled: post.isBookmarked,
+          color: post.isBookmarked ? roles.active : null,
+        ),
+      ],
     );
   }
 }

@@ -1,40 +1,29 @@
-import 'package:art_kubus/config/config.dart';
-import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
-import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_screen_header.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
-import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
-import 'package:art_kubus/widgets/profile/profile_owner_identity.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
-import 'package:art_kubus/widgets/profile/profile_facts.dart';
+import 'package:art_kubus/widgets/profile/profile_opening.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/profile_screen_harness.dart';
+import '../../support/qa_font_loader.dart';
 
-/// Packet 3.5: your own page says "You." itself and keeps its utility squares
-/// under "Edit profile" (beside the word on a narrow board). Back is the only
-/// thing the host adds (R65); the old shell header with utilities is gone.
+/// R76: owner and visitor pages share the measured opening; owner utilities
+/// stay in its head and the shell keeps its own Back square.
 void main() {
+  // The slanted words are measured in their own face.
+  setUpAll(QaFontLoader.ensureLoaded);
   Finder squares() => find.descendant(
         of: find.byType(ProfileScreen),
         matching: find.byType(HomeSquare),
       );
-  final utilities = AppConfig.isFeatureEnabled('analytics') ? 4 : 3;
-
-  Finder word(WidgetTester tester) {
-    final l10n =
-        AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
-    return find.byWidgetPredicate(
-      (w) => w is KubusSquareTitle && w.title == l10n.commonYou,
-    );
-  }
+  const utilities = 4;
 
   for (final width in <double>[900, 1024, 1280, 1440, 1920]) {
     testWidgets('in-shell owner profile has one head @ ${width.toInt()}',
@@ -48,9 +37,12 @@ void main() {
       expect(find.byType(DesktopSubScreen), findsOneWidget);
       expect(find.byType(KubusScreenHeaderBar), findsNothing);
       expect(find.text('Profile'), findsNothing);
-      expect(find.text('Ana Kovač'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('profile-opening-name')),
+        findsOneWidget,
+      );
       expect(find.byType(KubusBackSquare), findsOneWidget);
-      expect(word(tester), findsOneWidget);
+      expect(_ownTitle, findsOneWidget);
       expect(squares(), findsNWidgets(utilities));
       final back = tester.getRect(find.byType(KubusBackSquare));
       for (final square in squares().evaluate()) {
@@ -78,7 +70,7 @@ void main() {
           (w) => w is HomeSquare && w.icon == KubusGlyph.chart,
         ),
       ),
-      AppConfig.isFeatureEnabled('analytics') ? findsOneWidget : findsNothing,
+      findsOneWidget,
     );
     for (final element in squares().evaluate()) {
       expect(tester.getSize(find.byWidget(element.widget)), const Size(48, 48));
@@ -138,22 +130,30 @@ void main() {
     expect(find.byType(DesktopSubScreen), findsNothing);
     expect(find.byIcon(Icons.arrow_back), findsNothing);
     final avatar = tester.getRect(find.byType(AvatarWidget));
-    final identity = tester.getRect(find.byType(ProfileOwnerIdentityText));
-    final edit = tester.getRect(find.byType(ProfileOwnerActions));
-    expect(avatar.left, closeTo(155, 2));
-    expect(avatar.width, closeTo(209, 2));
-    expect(
-      avatar.top,
-      greaterThanOrEqualTo(tester.getRect(word(tester)).bottom),
+    final identity = tester.getRect(
+      find.byKey(const ValueKey<String>('profile-opening-name')),
     );
-    expect(identity.left, closeTo(500, 2));
-    expect(identity.top, closeTo(34, 12));
-    expect(edit.right, closeTo(1400, 1));
+    final word = tester.getRect(_ownTitle);
+    final edit = tester.getRect(
+      find.byKey(const ValueKey<String>('profile-edit-button')),
+    );
+    final preview = tester.getRect(
+      find.byKey(const ValueKey<String>('profile-public-view-button')),
+    );
+    expect(avatar.left, closeTo(419, 1));
+    // R76: a drawn portrait starts 78 down and stands 34 above the cover line.
+    expect(avatar.top, closeTo(78, 1));
+    expect(avatar.width, closeTo(393.6875, 2));
+    expect(word.left, closeTo(920, 1));
+    expect(identity.left, closeTo(word.right + 34, 1));
+    expect(identity.right, closeTo(1400, 1));
+    expect(edit.left, closeTo(identity.left, 1));
+    expect(preview.right, closeTo(1400, 1));
+    // R76: the page's tools stand at the head of the person column.
     for (final square in squares().evaluate()) {
-      expect(
-        tester.getRect(find.byWidget(square.widget)).top,
-        greaterThanOrEqualTo(edit.bottom),
-      );
+      final rect = tester.getRect(find.byWidget(square.widget));
+      expect(rect.bottom, lessThanOrEqualTo(identity.top));
+      expect(rect.left, greaterThanOrEqualTo(920));
     }
   });
 
@@ -167,11 +167,23 @@ void main() {
     final avatar = tester.getRect(find.byType(AvatarWidget));
     // A visitor reads the family's own profile page, on its page grid.
     expect(find.byType(ProfileIdentityBlock), findsNothing);
-    final identity = tester.getRect(find.byType(ProfileFactsIdentity));
-    final grid = KubusGrid.forWidth(1440);
-    expect(identity.left, closeTo(grid.titleX, 1));
-    expect(identity.top, closeTo(KubusSpace.s34, 1));
-    expect(identity.right, closeTo(1440 - grid.gutter, 1));
-    expect(avatar.left, closeTo(grid.titleX, 1));
+    final identity = tester.getRect(
+      find.byKey(const ValueKey<String>('profile-opening-name')),
+    );
+    expect(
+      find.byKey(const ValueKey<String>('profile-opening-name')),
+      findsOneWidget,
+    );
+    expect(identity.left, closeTo(920, 1));
+    expect(identity.right, closeTo(1400, 1));
+    expect(avatar.left, closeTo(419, 1));
+    // R76: a drawn portrait starts 78 down.
+    expect(avatar.top, closeTo(78, 1));
   });
 }
+
+/// R76: "Works." and "Posts." are slanted words too; the page's own title
+/// is the one that is its first heading.
+final Finder _ownTitle = find.byWidgetPredicate(
+  (widget) => widget is ProfileSlantedWord && widget.headingLevel == 1,
+);

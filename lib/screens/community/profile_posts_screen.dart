@@ -37,6 +37,7 @@ class ProfilePostsScreen extends StatefulWidget with DesktopPageHead {
     this.username,
     this.displayName,
     this.embedded = false,
+    this.publicOnly = false,
     @visibleForTesting this.initialCriticalPackage,
   });
 
@@ -49,6 +50,9 @@ class ProfilePostsScreen extends StatefulWidget with DesktopPageHead {
 
   /// A hosted list keeps the profile name in its heading and omits the AppBar.
   final bool embedded;
+
+  /// Somebody else's posts, or one's own as others see them.
+  final bool publicOnly;
 
   final ProfileCriticalPackage? initialCriticalPackage;
 
@@ -66,6 +70,7 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
     _controller = ProfilePackageController(
       walletAddress: widget.userId,
       username: widget.username,
+      publicPostsOnly: widget.publicOnly,
       initialCriticalPackage: widget.initialCriticalPackage,
     );
     _controller.addListener(_onControllerChanged);

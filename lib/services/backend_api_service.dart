@@ -7488,6 +7488,70 @@ class BackendApiService
 
   // ==================== Community Endpoints ====================
 
+  bool _isPublicProfilePost(Map<String, dynamic> post) {
+    for (final key in const <String>[
+      'isPublic',
+      'is_public',
+      'public',
+      'published',
+      'isPublished',
+      'is_published',
+      'isActive',
+      'is_active',
+    ]) {
+      final value = post[key]?.toString().trim().toLowerCase();
+      if (const {'false', '0', 'no'}.contains(value)) return false;
+    }
+    for (final key in const <String>[
+      'isPrivate',
+      'is_private',
+      'private',
+      'isDraft',
+      'is_draft',
+      'draft',
+      'isHidden',
+      'is_hidden',
+      'deleted',
+      'isDeleted',
+      'is_deleted',
+    ]) {
+      final value = post[key];
+      if (value == true ||
+          value == 1 ||
+          value?.toString().trim().toLowerCase() == 'true' ||
+          value?.toString().trim() == '1') {
+        return false;
+      }
+    }
+    final visibility = (post['visibility'] ?? post['privacy'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    if (visibility.isNotEmpty &&
+        visibility != 'public' &&
+        visibility != 'published') {
+      return false;
+    }
+    final status = (post['status'] ??
+            post['publicationStatus'] ??
+            post['publication_status'] ??
+            post['moderationStatus'] ??
+            post['moderation_status'] ??
+            '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    return !const <String>{
+      'draft',
+      'private',
+      'unpublished',
+      'pending',
+      'rejected',
+      'hidden',
+      'deleted',
+    }.contains(status);
+  }
+
   /// Get community posts
   /// GET /api/community/posts
   /// [onRawPageCount] receives the live page length before ID filtering.
@@ -7501,6 +7565,7 @@ class BackendApiService
     String? surface,
     String? tag,
     String? sort,
+    bool publicOnly = false,
     void Function(int rawPageCount)? onRawPageCount,
   }) async {
     try {
@@ -7553,8 +7618,9 @@ class BackendApiService
             candidateBaseUrl,
             '/api/community/posts',
             queryParameters: queryParams,
-            includeAuth: followingOnly == true ||
-                ((surface == 'discover' || tag != null) && hasAuthSession),
+            includeAuth: !publicOnly &&
+                (followingOnly == true ||
+                    ((surface == 'discover' || tag != null) && hasAuthSession)),
             allowOrbitFallback: allowOrbitFallback,
           );
           final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
@@ -7563,7 +7629,15 @@ class BackendApiService
             posts,
             'community posts page $page',
           );
-          return validPosts
+          final visiblePosts = publicOnly
+              ? validPosts.where((row) {
+                  if (row is! Map) return false;
+                  return _isPublicProfilePost(
+                    Map<String, dynamic>.from(row),
+                  );
+                })
+              : validPosts;
+          return visiblePosts
               .map(
                 (json) =>
                     _communityPostFromBackendJson(json as Map<String, dynamic>),
@@ -7586,7 +7660,15 @@ class BackendApiService
             snapshots,
             'community feed snapshot page $page',
           );
-          var posts = validSnapshots
+          final visibleSnapshots = publicOnly
+              ? validSnapshots.where((row) {
+                  if (row is! Map) return false;
+                  return _isPublicProfilePost(
+                    Map<String, dynamic>.from(row),
+                  );
+                })
+              : validSnapshots;
+          var posts = visibleSnapshots
               .map((json) => _communityPostFromBackendJson(
                     json as Map<String, dynamic>,
                   ))

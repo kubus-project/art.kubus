@@ -3,14 +3,14 @@ import 'package:flutter/material.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../avatar_widget.dart';
 import '../common/kubus_cached_image.dart';
 import '../detail/profile_identity_block.dart';
 import '../glass_components.dart';
-import '../identity/kubus_identity_avatar.dart';
 import 'profile_cover_field.dart';
+import 'profile_avatar_mount.dart';
 
 export 'profile_cover_field.dart' show ProfileCover;
+export 'profile_avatar_mount.dart' show ProfileAvatarMount;
 
 /// The canonical profile hero: cover, overlapping avatar, shared identity block
 /// and relationship actions composed as **one** identity system.
@@ -590,113 +590,6 @@ class ProfileIdentityHero extends StatelessWidget {
         );
       },
     );
-  }
-}
-
-/// The avatar's mount: no frame, no padding. A soft neutral shadow in the
-/// avatar's own shape is the only separation from a photograph behind it.
-/// The profile avatar's mount, shared by the public hero and the owner's own
-/// profile headers: no frame, no padding. A soft neutral shadow in the
-/// avatar's own shape is the only separation from a photograph behind it.
-class ProfileAvatarMount extends StatelessWidget {
-  const ProfileAvatarMount({
-    super.key,
-    required this.radius,
-    required this.child,
-    this.isVerified = false,
-    this.isArtist = false,
-    this.isInstitution = false,
-    this.castShadow = true,
-    this.editLabel,
-    this.onEdit,
-  });
-
-  final double radius;
-  final Widget child;
-  final bool isVerified;
-  final bool isArtist;
-  final bool isInstitution;
-  final bool castShadow;
-  final String? editLabel;
-  final VoidCallback? onEdit;
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    Widget avatar = DecoratedBox(
-      key: const ValueKey<String>('profile-hero-avatar-mount'),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(
-          AvatarWidget.shapeRadiusFor(radius: radius),
-        ),
-        boxShadow: !castShadow
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.22),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          child,
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: KubusAvatarRoleBadge(
-              avatarRadius: radius,
-              isArtist: isArtist,
-              isInstitution: isInstitution,
-              isVerified: isVerified,
-            ),
-          ),
-        ],
-      ),
-    );
-    final editLabel = this.editLabel?.trim();
-    if (onEdit != null && editLabel != null && editLabel.isNotEmpty) {
-      avatar = Tooltip(
-        message: editLabel,
-        child: Semantics(
-          button: true,
-          label: editLabel,
-          child: InkWell(
-            onTap: onEdit,
-            borderRadius: BorderRadius.circular(
-              AvatarWidget.shapeRadiusFor(radius: radius),
-            ),
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                avatar,
-                Positioned(
-                  left: 0,
-                  bottom: 0,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: roles.active,
-                      borderRadius: BorderRadius.circular(KubusRadius.xs),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(KubusSpacing.xs),
-                      child: Icon(
-                        Icons.edit_outlined,
-                        size: KubusSpacing.md,
-                        color: roles.onActive,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    return avatar;
   }
 }
 

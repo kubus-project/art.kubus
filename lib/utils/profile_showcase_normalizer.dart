@@ -104,7 +104,12 @@ class ProfileCollectionShowcaseData {
   final int? artworkCount;
   final String? description;
 
+  /// The record whose drawing stands in where there is no picture: the first
+  /// work where the server sends the works, else the collection itself.
+  final String? coverRecordId;
+
   const ProfileCollectionShowcaseData({
+    this.coverRecordId,
     required this.id,
     required this.title,
     required this.imageUrl,
@@ -116,23 +121,36 @@ class ProfileCollectionShowcaseData {
     Map<String, dynamic> data, {
     required String fallbackTitle,
   }) {
+    final works = data['artworks'];
+    final first =
+        works is List && works.isNotEmpty && works.first is Map<String, dynamic>
+            ? works.first as Map<String, dynamic>
+            : null;
+    const pictureKeys = [
+      'thumbnailUrl',
+      'thumbnail_url',
+      'coverImage',
+      'cover_image',
+      'coverImageUrl',
+      'cover_image_url',
+      'coverUrl',
+      'cover_url',
+      'image',
+      'imageUrl',
+      'image_url',
+    ];
+    final id =
+        _firstString(data, const ['id', 'collection_id', 'collectionId']);
     return ProfileCollectionShowcaseData(
-      id: _firstString(data, const ['id', 'collection_id', 'collectionId']),
+      coverRecordId: first == null
+          ? id
+          : _firstString(first, const ['id', 'artworkId', 'artwork_id']) ?? id,
+      id: id,
       title: _firstNonEmpty([data['name'], data['title'], fallbackTitle]),
-      imageUrl:
-          MediaUrlResolver.resolveDisplayUrl(_extractImageUrl(data, const [
-        'thumbnailUrl',
-        'thumbnail_url',
-        'coverImage',
-        'cover_image',
-        'coverImageUrl',
-        'cover_image_url',
-        'coverUrl',
-        'cover_url',
-        'image',
-        'imageUrl',
-        'image_url',
-      ])),
+      imageUrl: MediaUrlResolver.resolveDisplayUrl(
+        _extractImageUrl(data, pictureKeys) ??
+            (first == null ? null : _extractImageUrl(first, pictureKeys)),
+      ),
       artworkCount: _readNullableInt(data, const [
         'artworkCount',
         'artwork_count',

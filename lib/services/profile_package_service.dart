@@ -136,11 +136,13 @@ class ProfilePackageService {
     String walletAddress, {
     bool forceRefresh = false,
     String? username,
+    bool includeFollowState = true,
   }) async {
     final outcome = await loadPublicProfileCriticalOutcome(
       walletAddress,
       forceRefresh: forceRefresh,
       username: username,
+      includeFollowState: includeFollowState,
     );
     return outcome.valueOrNull;
   }
@@ -152,6 +154,7 @@ class ProfilePackageService {
     String walletAddress, {
     bool forceRefresh = false,
     String? username,
+    bool includeFollowState = true,
   }) async {
     final lookup = _ProfileLookup(walletAddress, username: username);
     if (!lookup.hasLookup) return const PublicEntityNotFound();
@@ -187,6 +190,7 @@ class ProfilePackageService {
     final future = _loadFreshPublicProfileCriticalOutcome(
       lookup,
       sessionEpoch: sessionEpoch,
+      includeFollowState: includeFollowState,
     );
     _criticalInFlight[lookup.cacheKey] = future;
     try {
@@ -709,11 +713,13 @@ class ProfilePackageService {
       _loadFreshPublicProfileCriticalOutcome(
     _ProfileLookup lookup, {
     required int sessionEpoch,
+    required bool includeFollowState,
   }) async {
     try {
       final critical = await _loadFreshPublicProfileCriticalPackage(
         lookup,
         sessionEpoch: sessionEpoch,
+        includeFollowState: includeFollowState,
       );
       return critical == null
           ? const PublicEntityNotFound()
@@ -726,6 +732,7 @@ class ProfilePackageService {
   static Future<ProfileCriticalPackage?> _loadFreshPublicProfileCriticalPackage(
     _ProfileLookup lookup, {
     required int sessionEpoch,
+    required bool includeFollowState,
   }) async {
     final hasIdentifier = lookup.wallet.isNotEmpty;
     final canPrefetchWalletPackage = hasIdentifier && !lookup.isUuid;
@@ -736,11 +743,13 @@ class ProfilePackageService {
             lookup.wallet,
             forceRefresh: true,
             includeAchievements: false,
+            includeFollowState: includeFollowState,
             rethrowErrors: true,
           )
         : UserService.getUserByUsername(
             lookup.username ?? '',
             includeAchievements: false,
+            includeFollowState: includeFollowState,
           );
 
     final achievementFuture = canPrefetchWalletPackage
@@ -884,6 +893,7 @@ class ProfilePackageService {
         page: 1,
         limit: 20,
         authorWallet: walletAddress,
+        publicOnly: true,
       );
     } catch (e) {
       if (kDebugMode) {
@@ -891,6 +901,87 @@ class ProfilePackageService {
       }
       return null;
     }
+  }
+
+  /// Removes records the API explicitly marks as private, hidden, inactive,
+  /// or not yet published. Missing visibility fields remain eligible because
+  /// these records came from an anonymous public profile read.
+  static List<Map<String, dynamic>> publicProfileRecords(
+    Iterable<Map<String, dynamic>> records,
+  ) =>
+      records
+          .where(_isPublicProfileRecord)
+          .map((record) => Map<String, dynamic>.from(record))
+          .toList(growable: false);
+
+  static bool _isPublicProfileRecord(Map<String, dynamic> record) {
+    for (final key in const <String>[
+      'isPublic',
+      'is_public',
+      'public',
+      'published',
+      'isPublished',
+      'is_published',
+      'isActive',
+      'is_active',
+    ]) {
+      if (record.containsKey(key) && _explicitFalse(record[key])) return false;
+    }
+    for (final key in const <String>[
+      'isPrivate',
+      'is_private',
+      'private',
+      'isDraft',
+      'is_draft',
+      'draft',
+      'isHidden',
+      'is_hidden',
+      'deleted',
+      'isDeleted',
+      'is_deleted',
+    ]) {
+      if (record.containsKey(key) && _explicitTrue(record[key])) return false;
+    }
+    final visibility = (record['visibility'] ?? record['privacy'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    if (visibility.isNotEmpty &&
+        visibility != 'public' &&
+        visibility != 'published') {
+      return false;
+    }
+    final status = (record['status'] ??
+            record['publicationStatus'] ??
+            record['publication_status'] ??
+            record['moderationStatus'] ??
+            record['moderation_status'] ??
+            '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    return !const <String>{
+      'draft',
+      'private',
+      'unpublished',
+      'pending',
+      'rejected',
+      'hidden',
+      'deleted',
+      'inactive',
+    }.contains(status);
+  }
+
+  static bool _explicitFalse(dynamic value) {
+    if (value == false || value == 0) return true;
+    final normalized = value?.toString().trim().toLowerCase();
+    return normalized == 'false' || normalized == '0' || normalized == 'no';
+  }
+
+  static bool _explicitTrue(dynamic value) {
+    if (value == true || value == 1) return true;
+    final normalized = value?.toString().trim().toLowerCase();
+    return normalized == 'true' || normalized == '1' || normalized == 'yes';
   }
 
   /// Authored and documented artwork sections of a profile. Older backends
@@ -913,14 +1004,35 @@ class ProfilePackageService {
         authorProfileId: profileId,
         limit: 200,
       );
-      final items = authored
+      ProfileArtworksPage? documented;
+      try {
+        documented = await api.getProfileArtworks(
+          profileId,
+          relationship: 'documented',
+          limit: limit,
+          includeAuth: false,
+        );
+      } catch (_) {}
+      final rawItems = authored
           .take(200)
           .map((artwork) => artwork.toMap())
           .toList(growable: false);
+      final items = publicProfileRecords(rawItems);
+      final rawDocumented = documented?.items ?? const <Map<String, dynamic>>[];
+      final publicDocumented = publicProfileRecords(rawDocumented);
+      final documentedHonoured =
+          documented != null && documented.relationshipHonoured;
       return ProfileArtworkSections(
         authored: items,
-        documented: const <Map<String, dynamic>>[],
-        authoredTotal: authored.length,
+        documented: documentedHonoured
+            ? publicDocumented
+            : const <Map<String, dynamic>>[],
+        authoredTotal: items.length == rawItems.length ? authored.length : null,
+        documentedTotal: documentedHonoured &&
+                publicDocumented.length == rawDocumented.length
+            ? documented.total
+            : null,
+        documentedUnavailable: documented == null,
       );
     }
     if (linkedWallet.isEmpty &&
@@ -936,6 +1048,7 @@ class ProfilePackageService {
           linkedWallet.isNotEmpty ? linkedWallet : walletAddress,
           relationship: 'authored',
           limit: limit,
+          includeAuth: false,
         )
         .then<ProfileArtworksPage?>(
           (page) => page,
@@ -947,6 +1060,7 @@ class ProfilePackageService {
           linkedWallet.isNotEmpty ? linkedWallet : walletAddress,
           relationship: 'documented',
           limit: limit,
+          includeAuth: false,
         )
         .then<ProfileArtworksPage?>(
           (page) => page,
@@ -959,13 +1073,15 @@ class ProfilePackageService {
       // Works that did not load must not hide the public art that did.
       final documentedRead =
           documented != null && documented.relationshipHonoured;
+      final rawDocumented = documented?.items ?? const <Map<String, dynamic>>[];
+      final publicDocumented = publicProfileRecords(rawDocumented);
       return ProfileArtworkSections(
-        documented: documentedRead
-            ? documented.items
-                .map((item) => Map<String, dynamic>.from(item))
-                .toList(growable: false)
-            : const <Map<String, dynamic>>[],
-        documentedTotal: documentedRead ? documented.total : null,
+        documented:
+            documentedRead ? publicDocumented : const <Map<String, dynamic>>[],
+        documentedTotal:
+            documentedRead && publicDocumented.length == rawDocumented.length
+                ? documented.total
+                : null,
         authoredUnavailable: true,
         documentedUnavailable: documented == null,
       );
@@ -974,17 +1090,23 @@ class ProfilePackageService {
     final documentedHonoured =
         scopeHonoured && documented != null && documented.relationshipHonoured;
 
+    final rawAuthored = authored.items;
+    final rawDocumented = documented?.items ?? const <Map<String, dynamic>>[];
+    final publicAuthored = publicProfileRecords(rawAuthored);
+    final publicDocumented = publicProfileRecords(rawDocumented);
     return ProfileArtworkSections(
-      authored: authored.items
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList(growable: false),
+      authored: publicAuthored,
       documented: documentedHonoured
-          ? documented.items
-              .map((item) => Map<String, dynamic>.from(item))
-              .toList(growable: false)
+          ? publicDocumented
           : const <Map<String, dynamic>>[],
-      authoredTotal: scopeHonoured ? authored.total : null,
-      documentedTotal: documentedHonoured ? documented.total : null,
+      authoredTotal:
+          scopeHonoured && publicAuthored.length == rawAuthored.length
+              ? authored.total
+              : null,
+      documentedTotal:
+          documentedHonoured && publicDocumented.length == rawDocumented.length
+              ? documented.total
+              : null,
       documentedUnavailable: documented == null,
     );
   }
@@ -1027,28 +1149,38 @@ class ProfilePackageService {
       final sections = results[0] as ProfileArtworkSections?;
 
       final rawEvents = results[2] as List<Map<String, dynamic>>?;
-      final events = (rawEvents ?? const <Map<String, dynamic>>[])
+      final events = publicProfileRecords(
+        rawEvents ?? const <Map<String, dynamic>>[],
+      )
           .where((event) => profileEventBelongsToWallet(event, walletAddress))
           .take(6)
           .map((event) => Map<String, dynamic>.from(event))
           .toList(growable: false);
+      final rawAuthored = sections?.authored ?? const <Map<String, dynamic>>[];
+      final rawDocumented =
+          sections?.documented ?? const <Map<String, dynamic>>[];
+      final authored = publicProfileRecords(rawAuthored);
+      final documented = publicProfileRecords(rawDocumented);
+      final rawCollections = (results[1] as List<Map<String, dynamic>>?) ??
+          const <Map<String, dynamic>>[];
+      final collections = publicProfileRecords(rawCollections);
 
       return _ProfileShowcasePayload(
-        artworks: sections?.authored ?? const <Map<String, dynamic>>[],
-        documentedArtworks:
-            sections?.documented ?? const <Map<String, dynamic>>[],
-        authoredArtworksTotal: sections?.authoredTotal,
-        documentedArtworksTotal: sections?.documentedTotal,
+        artworks: authored,
+        documentedArtworks: documented,
+        authoredArtworksTotal: authored.length == rawAuthored.length
+            ? sections?.authoredTotal
+            : null,
+        documentedArtworksTotal: documented.length == rawDocumented.length
+            ? sections?.documentedTotal
+            : null,
         authoredArtworksUnavailable:
             sections?.authoredUnavailable ?? (sections == null),
         documentedArtworksUnavailable:
             sections?.documentedUnavailable ?? (sections == null),
         collectionsUnavailable: results[1] == null,
         eventsUnavailable: isCreator && rawEvents == null,
-        collections: ((results[1] as List<Map<String, dynamic>>?) ??
-                const <Map<String, dynamic>>[])
-            .map((item) => Map<String, dynamic>.from(item))
-            .toList(growable: false),
+        collections: collections,
         events: events,
       );
     } catch (e) {

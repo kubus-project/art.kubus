@@ -6,13 +6,14 @@ import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
     as desktop;
 import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
-import 'package:art_kubus/widgets/kubus_button.dart';
+import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
-import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:art_kubus/widgets/profile/profile_facts.dart';
-import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
 import 'package:art_kubus/widgets/profile/profile_owner_identity.dart';
+import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
+import 'package:art_kubus/widgets/profile/profile_opening.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
+import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -21,6 +22,7 @@ import 'package:http/testing.dart';
 import 'package:http/http.dart' as http;
 
 import '../support/profile_fixtures.dart';
+import '../support/profile_image_http_fixture.dart';
 import '../support/profile_screen_harness.dart';
 import '../support/qa_font_loader.dart';
 
@@ -62,58 +64,21 @@ void main() {
         of: screen,
         matching: find.byType(HomeSquare),
       );
-      expect(squares, findsAtLeastNWidgets(3));
-      final word = find.descendant(
-        of: screen,
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is KubusSquareTitle &&
-              widget.title ==
-                  AppLocalizations.of(tester.element(screen))!.commonYou,
-        ),
+      expect(squares, findsNWidgets(4));
+      final portrait = tester.getRect(find.byKey(
+        const ValueKey<String>('profile-opening-large-portrait'),
+      ));
+      final identity = find.byKey(
+        const ValueKey<String>('profile_display_name'),
       );
-      final wordHeading = find.descendant(
-        of: word,
-        matching: find.bySemanticsLabel(
-          AppLocalizations.of(tester.element(screen))!.commonYou,
-        ),
-      );
-      expect(wordHeading, findsOneWidget);
+      expect(tester.widget<Text>(identity).textSpan?.toPlainText(),
+          contains('Ana Kova'));
+      expect(_ownTitle, findsOneWidget);
       for (final element in squares.evaluate()) {
         final rect = tester.getRect(find.byWidget(element.widget));
         expect(rect.width, 48);
         expect(rect.height, 48);
-        if (surface == ProfileSurface.mobileOwner) {
-          final wordRect = tester.getRect(wordHeading);
-          expect(
-            rect.top,
-            lessThanOrEqualTo(wordRect.top),
-          );
-          expect(rect.overlaps(wordRect), isFalse);
-        } else {
-          final edit = find.widgetWithText(
-            KubusButton,
-            AppLocalizations.of(tester.element(screen))!
-                .settingsEditProfileTileTitle,
-          );
-          expect(rect.top, greaterThan(tester.getRect(edit).bottom));
-        }
-      }
-      if (surface == ProfileSurface.desktopOwner) {
-        final edit = find.widgetWithText(
-          KubusButton,
-          AppLocalizations.of(tester.element(screen))!
-              .settingsEditProfileTileTitle,
-        );
-        expect(
-          tester.getRect(squares.at(squares.evaluate().length - 1)).right,
-          closeTo(tester.getRect(edit).right, 1),
-        );
-      } else {
-        // R73: the utility squares end on the gutter, over the portrait.
-        final more = tester.getRect(squares.at(squares.evaluate().length - 1));
-        expect(more.right, size.width - 21);
-        expect(more.top, 8);
+        expect(rect.overlaps(portrait), isFalse);
       }
     });
 
@@ -128,23 +93,32 @@ void main() {
 
       final screen = find.byType(screenType);
       final l10n = AppLocalizations.of(tester.element(screen))!;
-      final edit = find.widgetWithText(
-        KubusButton,
-        l10n.settingsEditProfileTileTitle,
-      );
+      final edit = find.byKey(const ValueKey<String>('profile-edit-button'));
+      final preview =
+          find.byKey(const ValueKey<String>('profile-public-view-button'));
       expect(edit, findsOneWidget);
-      final button = tester.widget<KubusButton>(edit);
-      expect(button.variant, KubusButtonVariant.secondary);
-      expect(button.form, isTrue);
+      final button = tester.widget<KubusSquareButton>(edit);
+      expect(button.label, l10n.settingsEditProfileTileTitle);
+      expect(button.outlined, isFalse);
+      expect(tester.widget<KubusSquareButton>(preview).outlined, isTrue);
       final rect = tester.getRect(edit);
       if (surface == ProfileSurface.desktopOwner) {
-        expect(rect.width, 208);
-        expect(rect.right, closeTo(1400, 1));
+        final word = tester.getRect(_ownTitle);
+        expect(word.left, closeTo(920, 1));
+        expect(rect.left, closeTo(word.right + 34, 1));
+        expect(
+          tester.getRect(preview).right,
+          closeTo(1400, 1),
+        );
       } else {
-        // R73: Edit profile spans the page under the name and role.
+        // The 348 px phone measure fits both actions on one line.
         expect(rect.left, 21);
-        expect(rect.width, 348);
+        expect(rect.width, closeTo(167.5, 0.1));
+        expect(tester.getRect(preview).left - rect.right, closeTo(13, 0.1));
       }
+      expect(tester.getRect(preview).top, closeTo(rect.top, 0.1));
+      expect(rect.height, closeTo(55, 0.1));
+      expect(tester.getRect(preview).height, closeTo(55, 0.1));
     });
 
     testWidgets('$label owner figures use the quiet profile facts painter',
@@ -281,11 +255,17 @@ void main() {
             widget.title == l10n.userProfilePostsTitle,
       );
       expect(posts, findsOneWidget);
-      expect(tester.getTopLeft(posts).dx, closeTo(500, 1));
+      // R76: "Posts." stands in the word column on the portrait's edge, and
+      // what it says starts where pictures start.
+      final geometry = ProfileOpeningGeometry.desktop(width: 1440);
+      expect(tester.getTopLeft(posts).dx, closeTo(geometry.plateLeft, 1));
+      expect(
+        tester.getTopLeft(find.text(l10n.profileNoPostsYetDescription)).dx,
+        closeTo(geometry.contentLeft, 1),
+      );
     });
 
-    testWidgets(
-        'desktop owner portrait is under You and the name starts at x500',
+    testWidgets('desktop owner uses the R76 large portrait and person column',
         (tester) async {
       final user = ProfileFixtures.user(
         name: 'Tina Novak',
@@ -302,29 +282,30 @@ void main() {
       final l10n = AppLocalizations.of(
         tester.element(find.byType(desktop.ProfileScreen)),
       )!;
-      final word = find.byWidgetPredicate(
-        (widget) =>
-            widget is KubusSquareTitle && widget.title == l10n.commonYou,
-      );
-      final wordHeading = find.descendant(
-        of: word,
-        matching: find.bySemanticsLabel(l10n.commonYou),
-      );
       final portrait = tester.getRect(find.byType(AvatarWidget).first);
-      expect(wordHeading, findsOneWidget);
-      final wordRect = tester.getRect(wordHeading);
-      expect(portrait.width, 209);
-      expect(portrait.height, 209);
-      expect(portrait.left, closeTo(155, 1));
-      expect(portrait.top, greaterThanOrEqualTo(wordRect.bottom));
-      expect(portrait.top - wordRect.bottom, lessThanOrEqualTo(55));
+      // R76: a drawn portrait starts 78 down and stands 34 above the line.
+      expect(portrait.width, closeTo(393.6875, 1));
+      expect(portrait.height, closeTo(393.6875, 1));
+      expect(portrait.left, closeTo(419, 1));
+      expect(portrait.top, closeTo(78, 1));
 
-      final name = find.text(user.name);
+      final name = find.byKey(
+        const ValueKey<String>('profile_display_name'),
+      );
+      final wordRect = tester.getRect(_ownTitle);
       final nameWidget = tester.widget<Text>(name);
       expect(nameWidget.style?.fontSize, 34);
-      expect(nameWidget.style?.height, closeTo(38 / 34, 0.001));
-      expect(tester.getTopLeft(name).dx, closeTo(500, 1));
-      expect(tester.getTopLeft(name).dy, lessThan(90));
+      expect(nameWidget.style?.height, closeTo(1.12, 0.001));
+      expect(wordRect.left, closeTo(920, 1));
+      expect(
+        tester.getTopLeft(name).dx,
+        closeTo(wordRect.right + 34, 1),
+      );
+      expect(nameWidget.textSpan?.toPlainText(), user.name);
+      final word = tester.widget<ProfileSlantedWord>(
+        _ownTitle,
+      );
+      expect(word.word, l10n.commonYou);
     });
   }
 
@@ -334,7 +315,7 @@ void main() {
     (320, 2),
     (390, 1.5),
   ]) {
-    testWidgets('R73 phone head at $width, text $scale', (tester) async {
+    testWidgets('R76 phone opening at $width, text $scale', (tester) async {
       final user = ProfileFixtures.user(
         name: 'Tina Novak',
         username: 'tina_novak',
@@ -352,25 +333,11 @@ void main() {
       final l10n = AppLocalizations.of(
         tester.element(find.byType(mobile.ProfileScreen)),
       )!;
-      final word = tester.getRect(find.descendant(
-        of: find.byWidgetPredicate(
-          (widget) =>
-              widget is KubusSquareTitle && widget.title == l10n.commonYou,
-        ),
-        matching: find.bySemanticsLabel(l10n.commonYou),
-      ));
       final portrait = tester.getRect(find.byType(AvatarWidget).first);
-      expect(word.left, 21);
-      expect(portrait.left, 168);
-      expect(portrait.top, 77);
+      expect(portrait.left, 21);
+      expect(portrait.top, 103);
       expect(portrait.height, portrait.width);
-      if (width == 390) {
-        expect(portrait.width, 134);
-      } else {
-        expect(portrait.right, lessThanOrEqualTo(width - 21));
-        expect(portrait.width, greaterThanOrEqualTo(89));
-      }
-      expect(word.right, lessThanOrEqualTo(portrait.left));
+      expect(portrait.width, closeTo(width - 42, 0.5));
       for (final square in find.byType(HomeSquare).evaluate()) {
         expect(
           tester.getRect(find.byWidget(square.widget)).overlaps(portrait),
@@ -378,28 +345,55 @@ void main() {
         );
       }
 
-      final name = find.text(user.name);
+      final name = find.byKey(
+        const ValueKey<String>('profile_display_name'),
+      );
       final nameRect = tester.getRect(name);
-      final handle = tester.getRect(find.text('@tina_novak'));
-      final role = tester.getRect(find.text(l10n.settingsRoleArtistTitle));
-      final edit = tester.getRect(find.widgetWithText(
-        KubusButton,
-        l10n.settingsEditProfileTileTitle,
-      ));
+      final meta = tester.getRect(
+        find.byKey(const ValueKey<String>('profile-opening-meta')),
+      );
+      final edit = tester.getRect(
+        find.byKey(const ValueKey<String>('profile-edit-button')),
+      );
+      final publicView = tester.getRect(
+        find.byKey(const ValueKey<String>('profile-public-view-button')),
+      );
       final bio = tester.getRect(find.text(user.bio));
       expect(nameRect.left, 21);
-      expect(handle.left, 21);
-      expect(role.left, 21);
+      expect(meta.left, 21);
       expect(nameRect.top, greaterThanOrEqualTo(portrait.bottom));
-      expect(nameRect.top, greaterThanOrEqualTo(word.bottom));
-      expect(tester.widget<Text>(name).style?.fontSize, 24);
-      expect(tester.widget<Text>(name).style?.height, closeTo(29 / 24, 0.001));
-      expect(handle.top, greaterThan(nameRect.bottom));
-      expect(role.top, greaterThan(handle.bottom));
+      expect(tester.widget<Text>(name).textSpan?.toPlainText(), user.name);
+      final word = tester.widget<ProfileSlantedWord>(
+        _ownTitle,
+      );
+      expect(word.word, l10n.commonYou);
+      final expectedNameSize = (width - 42) / scale < 225 ? 24.0 : 34.0;
+      expect(tester.widget<Text>(name).style?.fontSize, expectedNameSize);
+      expect(
+        tester.widget<Text>(name).style?.height,
+        closeTo(1.12, 0.001),
+      );
+      expect(meta.top, greaterThan(nameRect.bottom));
       expect(edit.left, 21);
-      expect(edit.width, width - 42);
-      expect(edit.top - role.bottom, 21);
-      expect(bio.top - edit.bottom, 21);
+      final contentWidth = width - 42;
+      final stacked = contentWidth < 254 * scale;
+      expect(
+        edit.width,
+        closeTo(
+          stacked ? contentWidth : (contentWidth - 13) / 2,
+          0.1,
+        ),
+      );
+      expect(edit.top, greaterThan(meta.bottom));
+      if (stacked) {
+        expect(publicView.left, 21);
+        // R76: the drawn pair keeps its 13 gap when stacked.
+        expect(publicView.top - edit.bottom, closeTo(13, 0.1));
+      } else {
+        expect(publicView.top, closeTo(edit.top, 0.1));
+        expect(publicView.left - edit.right, closeTo(13, 0.1));
+      }
+      expect(bio.top, greaterThan(publicView.bottom));
     });
   }
 
@@ -435,6 +429,54 @@ void main() {
     }
   });
 
+  testWidgets('R76 figure numerals use the width of the profile surface',
+      (tester) async {
+    for (final (surface, size, contentWidth, expectedSize, expectedWeight) in <(
+      ProfileSurface,
+      Size,
+      double?,
+      double,
+      FontWeight,
+    )>[
+      (
+        ProfileSurface.mobileOwner,
+        const Size(390, 844),
+        null,
+        34,
+        FontWeight.w400,
+      ),
+      (
+        ProfileSurface.desktopOwner,
+        const Size(1440, 900),
+        null,
+        44,
+        FontWeight.w300,
+      ),
+      (
+        ProfileSurface.desktopOwnerInShell,
+        const Size(1200, 900),
+        720,
+        34,
+        FontWeight.w400,
+      ),
+    ]) {
+      await pumpProfileSurface(
+        tester,
+        surface: surface,
+        user: ProfileFixtures.user(isArtist: true),
+        size: size,
+        contentWidth: contentWidth,
+        injectedProfileProvider: _KnownOwnerStatsProvider(),
+      );
+      final value = tester.widget<Text>(
+        find.byKey(const ValueKey<String>('profile-fact-value')).first,
+      );
+      expect(value.style?.fontSize, expectedSize, reason: '$surface');
+      expect(value.style?.fontWeight, expectedWeight, reason: '$surface');
+      expectNoUnexpectedRenderErrors();
+    }
+  });
+
   for (final (label, surface, screenType, size) in <(
     String,
     ProfileSurface,
@@ -464,17 +506,16 @@ void main() {
       );
       final portrait = find.descendant(
         of: find.byType(screenType),
-        matching: find.byType(ProfileOwnerPortrait),
+        matching: find.byKey(
+          const ValueKey<String>('profile-opening-large-portrait'),
+        ),
       );
       expect(portrait, findsOneWidget);
       final l10n = AppLocalizations.of(tester.element(portrait))!;
-      expect(find.text(l10n.settingsRoleArtistTitle), findsOneWidget);
+      // R76: the role stands on one line with the handle.
+      expect(find.textContaining('· ${l10n.peopleRoleArtist}'), findsOneWidget);
       expect(
-        find.bySemanticsLabel(
-          l10n.profileChangePictureLabel,
-        ),
-        findsOneWidget,
-      );
+          find.bySemanticsLabel(l10n.profileChangePictureLabel), findsNothing);
       expect(
         find.descendant(
           of: portrait,
@@ -492,24 +533,43 @@ void main() {
     });
   }
 
-  testWidgets('packet 3.4 desktop uploaded cover sits on the far right',
+  testWidgets('R76 desktop uploaded cover begins at the page edge',
       (tester) async {
-    final user = ProfileFixtures.user(
-      name: 'Tina Novak',
-      username: 'tina_novak',
-      isArtist: true,
-      coverImageUrl: 'https://example.invalid/owner-cover.png',
-    );
-    await pumpProfileSurface(
-      tester,
-      surface: ProfileSurface.desktopOwner,
-      user: user,
-      size: const Size(1440, 1200),
-    );
-
-    final cover = tester.getRect(find.byType(ProfileCoverMedia));
-    expect(cover.left, closeTo(1076, 1));
-    expect(cover.width, closeTo(324, 1));
+    final fixture = ProfileImageHttpFixture();
+    await tester.runAsync(fixture.prepare);
+    final previous = debugNetworkImageHttpClientProvider;
+    debugNetworkImageHttpClientProvider = () => fixture.createHttpClient(null);
+    try {
+      const coverUrl = 'https://media.example.test/wide.png';
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.desktopOwner,
+        user: ProfileFixtures.user(
+          name: 'Tina Novak',
+          username: 'tina_novak',
+          isArtist: true,
+          coverImageUrl: coverUrl,
+        ),
+        size: const Size(1440, 1200),
+      );
+      final cover = tester.getRect(
+        find.byKey(const ValueKey<String>('profile-opening-cover')),
+      );
+      final portrait = tester.getRect(
+        find.byKey(const ValueKey<String>('profile-opening-portrait')),
+      );
+      expect(cover.left, 0);
+      expect(cover.top, 0);
+      expect(cover.width, closeTo(899, 1));
+      expect(portrait.left, closeTo(144, 1));
+      expect(portrait.bottom, greaterThan(cover.bottom));
+      expect(
+        find.byKey(const ValueKey<String>('profile-opening-large-portrait')),
+        findsNothing,
+      );
+    } finally {
+      debugNetworkImageHttpClientProvider = previous;
+    }
   });
 
   for (final (label, surface, screenType, size) in <(
@@ -546,11 +606,26 @@ void main() {
       final screen = find.byType(screenType);
       final l10n = AppLocalizations.of(tester.element(screen))!;
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is KubusSquareTitle && widget.title == l10n.commonYou,
+        find.descendant(
+          of: screen,
+          matching: find.byKey(
+            const ValueKey<String>('profile-opening-name'),
+          ),
         ),
         findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey<String>('profile_display_name')),
+            )
+            .textSpan
+            ?.toPlainText(),
+        'Ana Kova\u010d',
+      );
+      expect(
+        tester.widget<ProfileSlantedWord>(_ownTitle).word,
+        l10n.commonYou,
       );
       expect(
         find.descendant(of: screen, matching: find.byType(FadeTransition)),
@@ -595,7 +670,10 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byType(ProfileCoverMedia), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('profile-opening-cover')),
+      findsNothing,
+    );
 
     final handleTop = tester.getTopLeft(find.text('@tina_novak')).dy;
     final biographyTop = tester.getTopLeft(find.text(user.bio)).dy;
@@ -688,3 +766,9 @@ class _PartialOwnerStatsProvider extends ProfileProvider {
   @override
   int? get knownCollectionsCount => null;
 }
+
+/// R76: "Works." and "Posts." are slanted words too; the page's own title
+/// is the one that is its first heading.
+final Finder _ownTitle = find.byWidgetPredicate(
+  (widget) => widget is ProfileSlantedWord && widget.headingLevel == 1,
+);

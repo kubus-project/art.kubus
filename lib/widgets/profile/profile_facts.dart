@@ -4,17 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../home/home_parts.dart';
 import '../../models/user.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_count_format.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../common/kubus_family_brand.dart';
-import '../../utils/profile_handle.dart';
-import '../avatar_widget.dart';
-import '../common/kubus_icon.dart';
-import '../home/home_parts.dart';
-import '../profile/profile_identity_hero.dart';
-import '../user_activity_status_line.dart';
+import 'profile_cover_field.dart';
 
 /// Facts used to paint a visitor profile. A missing count means the read did
 /// not supply it; it is deliberately different from a recorded zero.
@@ -50,10 +45,6 @@ class ProfileFacts {
 
   ProfileCover get cover => ProfileCover.visitor(user);
 
-  bool get showCover =>
-      cover.hasImage ||
-      (workAvailabilityKnown && !hasPublicWork && cover.hasDrawing);
-
   bool get hasStatistics =>
       postsCount != null ||
       followersCount != null ||
@@ -64,209 +55,11 @@ class ProfileFacts {
       (worksCount == null && onWorks != null);
 }
 
-/// Identity, practice and the permitted relationship actions for one profile.
-class ProfileFactsIdentity extends StatelessWidget {
-  const ProfileFactsIdentity({
-    super.key,
-    required this.facts,
-    required this.relationshipActions,
-    this.toolbar,
-    this.desktopCover,
-    this.wide = false,
-    this.titleWidth = 0,
-    this.readingGap = KubusSpace.s21,
-    this.heroTag,
-  });
-
-  final ProfileFacts facts;
-  final Widget? relationshipActions;
-  final Widget? toolbar;
-  final Widget? desktopCover;
-  final bool wide;
-  final double titleWidth;
-  final double readingGap;
-  final String? heroTag;
-
-  @override
-  Widget build(BuildContext context) {
-    final user = facts.user;
-    final scaler = MediaQuery.textScalerOf(context);
-    // Beside the picture, large type would break a name inside its words.
-    final stacked = !wide && scaler.scale(1) >= 1.5;
-    final avatarSize = wide
-        ? 209.0
-        : stacked && MediaQuery.sizeOf(context).width < 360
-            ? 89.0
-            : 134.0;
-    final radius = avatarSize / 2;
-    final avatar = AvatarWidget(
-      subjectId: facts.cover.subjectId,
-      isInstitution: user.isInstitution,
-      wallet: user.id,
-      displayName: user.name,
-      avatarUrl: user.profileImageUrl,
-      radius: radius,
-      borderWidth: 0,
-      borderColor: KubusFamilyColors.of(context).ground,
-      enableProfileNavigation: false,
-      heroTag: heroTag,
-    );
-
-    if (wide) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: titleWidth,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (toolbar != null) toolbar!,
-                const SizedBox(height: KubusSpace.s21),
-                avatar,
-                if (relationshipActions != null) ...[
-                  const SizedBox(height: KubusSpace.s21),
-                  SizedBox(width: 209, child: relationshipActions!),
-                ],
-              ],
-            ),
-          ),
-          SizedBox(width: readingGap),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 669),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _identityHeader(context, desktop: true),
-                        _practice(context),
-                        if (facts.hasStatistics) ...[
-                          const SizedBox(height: KubusSpace.s34),
-                          ProfileFactsStatistics(facts: facts),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                if (desktopCover != null) ...[
-                  const SizedBox(width: KubusSpace.s55),
-                  SizedBox(width: 324, child: desktopCover),
-                ],
-              ],
-            ),
-          ),
-        ],
-      );
-    }
-
-    final identity = _identityHeader(context, desktop: false);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (toolbar != null) ...[
-          Align(alignment: AlignmentDirectional.centerEnd, child: toolbar),
-          const SizedBox(height: KubusSpace.s21),
-        ],
-        if (stacked) ...[
-          avatar,
-          const SizedBox(height: KubusSpace.s13),
-          identity,
-        ] else
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              avatar,
-              const SizedBox(width: KubusSpace.s13),
-              Expanded(child: identity),
-            ],
-          ),
-        if (relationshipActions != null) ...[
-          const SizedBox(height: KubusSpace.s21),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: relationshipActions!,
-          ),
-        ],
-        _practice(context),
-      ],
-    );
-  }
-
-  Widget _identityHeader(BuildContext context, {required bool desktop}) {
+/// One account age line shared by owner and visitor profile openings.
+abstract final class ProfileJoinedDateLabel {
+  static String? format(BuildContext context, String? raw) {
     final l10n = AppLocalizations.of(context)!;
-    final type = KubusFamilyType.of(context);
-    final user = facts.user;
-    final nameStyle = KubusTypography.content(
-      fontSize: desktop ? 34 : 24,
-      fontWeight: FontWeight.w700,
-    ).copyWith(height: desktop ? 1.12 : 1.21);
-    final roleLabels = <String>[
-      if (user.isArtist) l10n.peopleRoleArtist,
-      if (user.isInstitution) l10n.peopleRoleInstitution,
-    ];
-    final joinedLabel = _joinedLabel(l10n, user.joinedDate);
-    final place = facts.placeLabel?.trim() ?? '';
-    // A wallet or provisional identifier is never shown as a handle.
-    final handle = ProfileHandle.normalize(user.username);
-    // Name, handle and roles are read together.
-    return MergeSemantics(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: user.name),
-                if (user.isVerified) ...[
-                  const TextSpan(text: '\u00a0'),
-                  WidgetSpan(
-                    alignment: PlaceholderAlignment.middle,
-                    child: SizedBox(
-                      key: const ValueKey<String>('profile_verified_seal'),
-                      width: 20,
-                      height: 20,
-                      child: KubusIcon(
-                        KubusGlyph.verified,
-                        size: 20,
-                        semanticLabel: l10n.peopleVerifiedLabel,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            key: const ValueKey<String>('profile_display_name'),
-            style: nameStyle,
-          ),
-          if (handle != null) ...[
-            const SizedBox(height: KubusSpace.s8),
-            Text(handle, style: type.small),
-          ],
-          if (roleLabels.isNotEmpty || place.isNotEmpty) ...[
-            const SizedBox(height: KubusSpace.s8),
-            Text(
-              [
-                ...roleLabels,
-                if (place.isNotEmpty) place,
-              ].join(' \u00b7 '),
-              style: type.small,
-            ),
-          ],
-          if (joinedLabel != null) ...[
-            const SizedBox(height: KubusSpace.s8),
-            Text(joinedLabel, style: type.small),
-          ],
-        ],
-      ),
-    );
-  }
-
-  String? _joinedLabel(AppLocalizations l10n, String raw) {
-    final value = raw.trim().replaceFirst(
+    final value = (raw ?? '').trim().replaceFirst(
           RegExp(r'^Joined\s+', caseSensitive: false),
           '',
         );
@@ -291,45 +84,39 @@ class ProfileFactsIdentity extends StatelessWidget {
         return l10n.userProfileJoinedLabel(value);
       }
     }
+    if (l10n.localeName.startsWith('sl')) {
+      const month = <String>[
+        'januarja',
+        'februarja',
+        'marca',
+        'aprila',
+        'maja',
+        'junija',
+        'julija',
+        'avgusta',
+        'septembra',
+        'oktobra',
+        'novembra',
+        'decembra',
+      ];
+      return 'Tu od ${month[date.month - 1]} ${date.year}';
+    }
+    if (l10n.localeName.startsWith('en')) {
+      return 'Here since ${DateFormat.yMMMM('en').format(date)}';
+    }
     return l10n.userProfileJoinedLabel(
       DateFormat.yMMMM(l10n.localeName).format(date),
     );
   }
+}
 
-  Widget _practice(BuildContext context) {
-    final user = facts.user;
-    final type = KubusFamilyType.of(context);
-    final style = ProfilePracticeFacts.style(context);
-    final bio = user.bio.trim();
-    final hasFields = user.isArtist &&
-        ProfilePracticeFacts.hasAny(user.fieldOfWork, user.yearsActive);
-    final hasStatus = user.messagingWallet != null;
-
-    final hasWords = bio.isNotEmpty || hasFields;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (hasWords) const SizedBox(height: KubusSpace.s21),
-        if (bio.isNotEmpty) KubusFamilyBrandText(bio, style: type.lede),
-        if (hasFields) ...[
-          if (bio.isNotEmpty) const SizedBox(height: KubusSpace.s13),
-          ProfilePracticeFacts(
-            fieldOfWork: user.fieldOfWork,
-            yearsActive: user.yearsActive,
-          ),
-        ],
-        if (hasStatus)
-          UserActivityStatusLine(
-            walletAddress: user.messagingWallet!,
-            textStyle: style,
-            padding: EdgeInsets.only(
-              top: hasWords ? KubusSpace.s13 : KubusSpace.s21,
-            ),
-          ),
-      ],
-    );
-  }
+/// The biography on a profile page, in the drawn size: 21/28 on a wide
+/// window, 17/24 on a phone.
+TextStyle profileBioStyle(BuildContext context) {
+  final type = KubusFamilyType.of(context);
+  return MediaQuery.sizeOf(context).width >= 1024
+      ? type.lede.copyWith(height: 28 / 21)
+      : type.body.copyWith(height: 24 / 17);
 }
 
 /// What an artist works in and for how long, as plain lines: the same on one's
@@ -358,28 +145,59 @@ class ProfilePracticeFacts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final text = style(context);
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
     final fields = fieldOfWork
         .map((field) => field.trim())
         .where((field) => field.isNotEmpty)
         .join(', ');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final rows = <(String, String, Key)>[
+      if (fields.isNotEmpty)
+        (
+          l10n.profileFieldOfWorkLabel,
+          fields,
+          const ValueKey<String>('profile-practice-field'),
+        ),
+      if (yearsActive > 0)
+        (
+          l10n.profileYearsActiveLabel,
+          l10n.profileYearsActiveValue(yearsActive),
+          const ValueKey<String>('profile-practice-years'),
+        ),
+    ];
+    final labelStyle = type.small.copyWith(color: colors.secondary);
+    final valueStyle = type.small.copyWith(
+      color: colors.ink,
+      fontWeight: FontWeight.w500,
+    );
+    // Large text leaves no room for two columns.
+    if (MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var index = 0; index < rows.length; index++) ...[
+            if (index > 0) const SizedBox(height: KubusSpace.s8),
+            Text(rows[index].$1, style: labelStyle),
+            Text(rows[index].$2, key: rows[index].$3, style: valueStyle),
+          ],
+        ],
+      );
+    }
+    return Table(
+      columnWidths: const <int, TableColumnWidth>{
+        0: IntrinsicColumnWidth(),
+        1: FlexColumnWidth(),
+      },
       children: [
-        if (fields.isNotEmpty)
-          Text(
-            '${l10n.profileFieldOfWorkLabel}: $fields',
-            key: const ValueKey<String>('profile-practice-field'),
-            style: text,
-          ),
-        if (fields.isNotEmpty && yearsActive > 0)
-          const SizedBox(height: KubusSpace.s8),
-        if (yearsActive > 0)
-          Text(
-            '${l10n.profileYearsActiveLabel}: '
-            '${l10n.profileYearsActiveValue(yearsActive)}',
-            key: const ValueKey<String>('profile-practice-years'),
-            style: text,
+        for (final row in rows)
+          TableRow(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: KubusSpace.s13),
+                child: Text(row.$1, style: labelStyle),
+              ),
+              Text(row.$2, key: row.$3, style: valueStyle),
+            ],
           ),
       ],
     );
@@ -405,16 +223,21 @@ class ProfileFactValue {
 /// owner profiles. The owner form accepts the five facts the public form does
 /// not expose, without changing how visitor facts are painted.
 class ProfileFactsStatistics extends StatelessWidget {
-  const ProfileFactsStatistics({super.key, required ProfileFacts this.facts})
-      : items = null;
+  const ProfileFactsStatistics({
+    super.key,
+    required ProfileFacts this.facts,
+    this.desktop,
+  }) : items = null;
 
   const ProfileFactsStatistics.items({
     super.key,
     required List<ProfileFactValue> this.items,
+    this.desktop,
   }) : facts = null;
 
   final ProfileFacts? facts;
   final List<ProfileFactValue>? items;
+  final bool? desktop;
 
   @override
   Widget build(BuildContext context) {
@@ -458,36 +281,36 @@ class ProfileFactsStatistics extends StatelessWidget {
         : LayoutBuilder(
             builder: (context, constraints) {
               final scaler = MediaQuery.textScalerOf(context);
+              final useDesktopStyle =
+                  desktop ?? (MediaQuery.sizeOf(context).width >= 1024);
               final widths = [
-                for (final fact in counts) _measure(context, fact, scaler),
+                for (final fact in counts)
+                  _measure(context, fact, scaler, useDesktopStyle),
               ];
               final available = constraints.maxWidth;
               double cellOf(int columns) =>
                   (available - KubusSpace.s13 * (columns - 1)) / columns;
-
-              // Even columns while every figure and its label fit in one.
-              final even = math.min(cellOf(counts.length), _evenCell);
-              if (widths.every((width) => width <= even)) {
-                return _row(context, counts, [for (final _ in counts) even]);
-              }
-
-              // One long figure: each takes its own width, with one gap between.
+              final scale = scaler.scale(1);
               final natural =
                   widths.fold<double>(0, (sum, width) => sum + width);
-              final gap = counts.length == 1
-                  ? 0.0
-                  : (available - natural) / (counts.length - 1);
-              if (gap >= KubusSpace.s13) {
+              if (natural + KubusSpace.s13 * (counts.length - 1) <= available) {
+                final spareGap = counts.length > 1
+                    ? (available - natural) / (counts.length - 1)
+                    : 55.0;
+                final gap =
+                    counts.length >= 4 ? spareGap : math.min(55.0, spareGap);
                 return _row(
                   context,
                   counts,
                   widths,
-                  gap: math.min(gap, KubusSpace.s34),
+                  gap: math.max(KubusSpace.s13, gap),
                 );
               }
-
               final half = cellOf(2);
-              final columns = widths.every((width) => width <= half) ? 2 : 1;
+              final columns =
+                  half >= 160 * scale && widths.every((width) => width <= half)
+                      ? 2
+                      : 1;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -527,10 +350,6 @@ class ProfileFactsStatistics extends StatelessWidget {
     );
   }
 
-  /// The widest an even column grows, so the figures of a wide page stay
-  /// together instead of spreading over it.
-  static const double _evenCell = 110;
-
   Widget _row(
     BuildContext context,
     List<ProfileFactValue> facts,
@@ -555,6 +374,7 @@ class ProfileFactsStatistics extends StatelessWidget {
     BuildContext context,
     ProfileFactValue fact,
     TextScaler scaler,
+    bool desktop,
   ) {
     final locale = Localizations.localeOf(context).toLanguageTag();
     // As painted: a Text takes what its style leaves open from around it.
@@ -573,10 +393,7 @@ class ProfileFactsStatistics extends StatelessWidget {
 
     final value = widthOf(
       formatCompactCount(fact.value!, locale: locale),
-      KubusTypography.content(
-        fontSize: 34,
-        fontWeight: FontWeight.w700,
-      ).copyWith(height: 1.12),
+      _valueStyle(context, desktop),
     );
     final label = widthOf(fact.label, KubusFamilyType.of(context).small);
     return math.max(value, label).ceilToDouble();
@@ -599,10 +416,10 @@ class ProfileFactsStatistics extends StatelessWidget {
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.clip,
-          style: KubusTypography.content(
-            fontSize: 34,
-            fontWeight: FontWeight.w700,
-          ).copyWith(height: 1.12, color: colors.ink),
+          style: _valueStyle(
+            context,
+            desktop ?? (MediaQuery.sizeOf(context).width >= 1024),
+          ).copyWith(color: colors.ink),
         ),
         Text(fact.label, style: type.small),
       ],
@@ -616,5 +433,13 @@ class ProfileFactsStatistics extends StatelessWidget {
         child: ExcludeSemantics(child: contents),
       ),
     );
+  }
+
+  TextStyle _valueStyle(BuildContext context, bool desktop) {
+    final size = desktop ? 44.0 : 34.0;
+    return KubusTypography.content(
+      fontSize: size,
+      fontWeight: desktop ? FontWeight.w300 : FontWeight.w400,
+    ).copyWith(height: (desktop ? 48.0 : 38.0) / size);
   }
 }

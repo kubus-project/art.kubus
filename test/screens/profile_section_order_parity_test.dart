@@ -1,6 +1,5 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/profile/profile_facts.dart';
-import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
 import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:art_kubus/widgets/profile/profile_posts_preview_section.dart';
 import 'package:flutter/material.dart';
@@ -27,13 +26,15 @@ void main() {
   );
   final posts = find.byType(ProfilePostsPreviewBlock);
   final followers = find.byType(ProfileFactsStatistics);
+  final openingIdentity =
+      find.byKey(const ValueKey<String>('profile-opening-name'));
 
   const authored = <Map<String, dynamic>>[
     <String, dynamic>{'id': 'parity-work', 'title': 'Parity work'},
   ];
 
   AppLocalizations l10nOf(WidgetTester tester) => AppLocalizations.of(
-        tester.element(find.byType(ProfileFactsIdentity)),
+        tester.element(openingIdentity),
       )!;
 
   group(
@@ -86,7 +87,8 @@ void main() {
       ProfileSurface.desktopPublic,
       ProfileSurface.desktopPublicInShellStack,
     ]) {
-      testWidgets('${surface.name} composes one identity hero', (tester) async {
+      testWidgets('${surface.name} composes one shared opening identity',
+          (tester) async {
         final user = ProfileFixtures.user(isArtist: true, isVerified: true);
         await pumpProfileSurface(
           tester,
@@ -96,18 +98,16 @@ void main() {
           size: const Size(1024, 6000),
         );
 
-        // One identity, holding the name and the practice; the old cover-led
-        // hero is not on the visitor's page.
-        final identity = find.byType(ProfileFactsIdentity);
+        // The name and handle share the opening identity; practice follows in
+        // the next reading band of the shared opening.
+        final identity = openingIdentity;
         expect(identity, findsOneWidget);
-        expect(find.byType(ProfileIdentityHero), findsNothing);
         final name = find.descendant(
           of: identity,
           matching: find.byKey(const ValueKey<String>('profile_display_name')),
         );
-        final bio =
-            find.descendant(of: identity, matching: find.text(user.bio));
         expect(name, findsOneWidget);
+        final bio = find.text(user.bio);
         expect(bio, findsOneWidget);
 
         // The biography reads under the identity, before any work section.
@@ -118,13 +118,13 @@ void main() {
   });
 
   group('the profile post preview is bounded', () {
-    // Two posts on a phone or in a shared row, three once the preview has a
-    // column of 600 or more to itself (no public art beside it).
+    // Two posts on a phone or in the desktop side-by-side pair. A desktop
+    // profile with works can show a third post in the narrower post column.
     for (final (surface, size, expectedCount, publicArt) in const [
       (ProfileSurface.mobilePublic, Size(390, 8000), 2, true),
       (ProfileSurface.desktopPublic, Size(1440, 6000), 2, true),
       (ProfileSurface.desktopPublicInShellStack, Size(1440, 6000), 2, true),
-      (ProfileSurface.desktopPublicInShellStack, Size(1440, 6000), 3, false),
+      (ProfileSurface.desktopPublicInShellStack, Size(1440, 6000), 2, false),
     ]) {
       testWidgets(
           '${surface.name} shows a preview of $expectedCount '
@@ -154,6 +154,19 @@ void main() {
         expect(find.text(l10n.userProfileViewAllPostsLabel), findsOneWidget);
       });
     }
+
+    testWidgets('a desktop Works column carries a three-post preview',
+        (tester) async {
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.desktopPublic,
+        user: ProfileFixtures.user(isArtist: true, postsCount: 6),
+        artistArtworks: authored,
+        posts: ProfileFixtures.posts(count: 6),
+        size: const Size(1440, 6000),
+      );
+      expect(find.textContaining('Mural study number'), findsNWidgets(3));
+    });
 
     testWidgets('no "view all" when there is nothing more to see',
         (tester) async {

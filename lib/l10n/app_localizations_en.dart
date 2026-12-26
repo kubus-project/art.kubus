@@ -10513,6 +10513,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonYou => 'You';
 
   @override
+  String get profilePublicViewLabel => 'Public view';
+
+  @override
+  String get profilePublicViewNotice => 'This is what others see.';
+
+  @override
+  String get profileExitPublicViewLabel => 'Exit preview';
+
+  @override
+  String get profileAddCoverLabel => 'Add a cover';
+
+  @override
+  String get profileFiguresLabel => 'Figures';
+
+  @override
+  String profileCollectionKindLine(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count works',
+      one: '1 work',
+    );
+    return 'Collection · $_temp0';
+  }
+
+  @override
   String get commonUnknown => 'Unknown';
 
   @override

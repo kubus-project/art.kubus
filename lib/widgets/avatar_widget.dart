@@ -14,6 +14,7 @@ import '../utils/media_url_resolver.dart';
 import '../utils/profile_package_prefetcher.dart';
 import '../utils/user_profile_navigation.dart';
 import '../utils/wallet_utils.dart';
+import '../utils/kubus_family_tokens.dart';
 import 'identity/default_portrait.dart';
 
 class AvatarWidget extends StatefulWidget {
@@ -36,7 +37,7 @@ class AvatarWidget extends StatefulWidget {
   final bool? isInstitution;
   final String? displayName;
   final double radius;
-  final double margin;
+  final double? margin;
   final double borderWidth;
   final Color? borderColor;
   final double cornerRadiusFactor;
@@ -66,7 +67,7 @@ class AvatarWidget extends StatefulWidget {
     this.subjectId,
     this.isInstitution,
     this.radius = 18,
-    this.margin = 0,
+    this.margin,
     this.borderWidth = 0,
     this.borderColor,
     this.cornerRadiusFactor = defaultCornerRadiusFactor,
@@ -364,19 +365,26 @@ class _AvatarWidgetState extends State<AvatarWidget>
     final borderRadius = BorderRadius.circular(shapeRadius);
 
     final colorScheme = Theme.of(context).colorScheme;
+    final imageMargin =
+        widget.margin == null || widget.margin! <= 0 ? 0.0 : size * (8 / 254);
     Widget content = useNetwork
         ? ClipRRect(
             borderRadius: borderRadius,
             child: ColoredBox(
-              color: colorScheme.surface,
-              child: Image.network(
-                effective,
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                frameBuilder: (_, child, frame, __) =>
-                    frame == null ? _portrait(size) : child,
-                errorBuilder: (context, error, stack) => _portrait(size),
+              color: widget.margin == null
+                  ? colorScheme.surface
+                  : KubusFamilyColors.of(context).ground,
+              child: Padding(
+                padding: EdgeInsets.all(imageMargin),
+                child: Image.network(
+                  effective,
+                  width: size - imageMargin * 2,
+                  height: size - imageMargin * 2,
+                  fit: BoxFit.cover,
+                  frameBuilder: (_, child, frame, __) =>
+                      frame == null ? _portrait(size) : child,
+                  errorBuilder: (context, error, stack) => _portrait(size),
+                ),
               ),
             ),
           )

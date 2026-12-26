@@ -1,6 +1,5 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/artist_badge.dart';
-import 'package:art_kubus/widgets/profile/profile_facts.dart';
 import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,8 +37,10 @@ final Finder _authoredWall = find.byWidgetPredicate(
 );
 
 /// The role as the identity says it.
+const _identityMetaKey = ValueKey<String>('profile-opening-meta');
+
 Finder _roleInIdentity(String role) => find.descendant(
-      of: find.byType(ProfileFactsIdentity),
+      of: find.byKey(_identityMetaKey),
       matching: find.textContaining(role),
     );
 
@@ -47,7 +48,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   AppLocalizations l10nOf(WidgetTester tester) => AppLocalizations.of(
-        tester.element(find.byType(ProfileFactsIdentity)),
+        tester.element(find.byKey(_identityMetaKey)),
       )!;
 
   testWidgets(
@@ -67,7 +68,7 @@ void main() {
     expect(find.text('Lala Pilot Work'), findsWidgets);
     expect(find.text('Head of Flowers'), findsWidgets);
     expect(find.text(l10n.userProfileArtistHighlightsTitle), findsNothing);
-    expect(find.text(l10n.settingsRoleArtistTitle), findsNothing);
+    expect(find.textContaining('· ${l10n.peopleRoleArtist}'), findsNothing);
     expect(_roleInIdentity(l10n.peopleRoleArtist), findsNothing);
     expect(find.text(l10n.userProfileEventsTitle), findsNothing);
     expect(find.text('Open Studio Night'), findsNothing);
@@ -90,7 +91,7 @@ void main() {
     expect(find.text('Lala Pilot Work'), findsWidgets);
     expect(find.text('Head of Flowers'), findsWidgets);
     expect(find.text(l10n.userProfileArtistPortfolioTitle), findsNothing);
-    expect(find.text(l10n.settingsRoleArtistTitle), findsNothing);
+    expect(find.textContaining('· ${l10n.peopleRoleArtist}'), findsNothing);
     expect(_roleInIdentity(l10n.peopleRoleArtist), findsNothing);
   });
 
@@ -131,7 +132,7 @@ void main() {
     expect(_authoredWall, findsOneWidget);
     expect(_roleInIdentity(l10n.peopleRoleArtist), findsOneWidget);
     expect(find.byType(ArtistBadge), findsNothing);
-    expect(find.text(l10n.settingsRoleArtistTitle), findsNothing);
+    expect(find.textContaining(l10n.settingsRoleArtistTitle), findsNothing);
     expect(find.text('Lala Pilot Work'), findsWidgets);
   });
 
