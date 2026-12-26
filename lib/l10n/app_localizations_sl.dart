@@ -19187,7 +19187,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Trenutno ni povabil. Ko te kdo povabi k sodelovanju, bo tukaj.';
 
   @override
-  String get collabEmptyAction => 'Povabi nekoga';
+  String get collabEmptyAction => 'Odpri Skupnost';
 
   @override
   String collabInviteSemantic(String entity, String role, String name) {

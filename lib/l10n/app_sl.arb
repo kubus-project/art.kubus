@@ -7908,7 +7908,7 @@
   "collabDeclineFailedToast": "Povabila nismo mogli zavrniti. Poskusi znova.",
   "collabCannotOpenItemToast": "To povabilo ne kaže na vsebino, ki jo je mogoče odpreti tukaj.",
   "collabEmptyTitle": "Trenutno ni povabil. Ko te kdo povabi k sodelovanju, bo tukaj.",
-  "collabEmptyAction": "Povabi nekoga",
+  "collabEmptyAction": "Odpri Skupnost",
   "collabInviteSemantic": "Povabilo: {entity}, vloga {role}, pošiljatelj {name}",
   "@collabInviteSemantic": {
     "placeholders": {

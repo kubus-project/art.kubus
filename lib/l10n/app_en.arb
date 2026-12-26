@@ -8141,7 +8141,7 @@
   "collabDeclineFailedToast": "Couldn't decline the invitation. Try again.",
   "collabCannotOpenItemToast": "This invitation doesn't point to an item that can be opened here.",
   "collabEmptyTitle": "No invitations right now. When somebody wants to work with you, it will stand here.",
-  "collabEmptyAction": "Invite somebody",
+  "collabEmptyAction": "Open Community",
   "collabInviteSemantic": "Invitation to {entity} as {role}, from {name}",
   "@collabInviteSemantic": {
     "placeholders": {

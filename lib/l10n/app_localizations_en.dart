@@ -18959,7 +18959,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'No invitations right now. When somebody wants to work with you, it will stand here.';
 
   @override
-  String get collabEmptyAction => 'Invite somebody';
+  String get collabEmptyAction => 'Open Community';
 
   @override
   String collabInviteSemantic(String entity, String role, String name) {

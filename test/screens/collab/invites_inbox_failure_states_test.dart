@@ -191,6 +191,8 @@ void main() {
       expect(provider.invitesError, isNull);
       expect(find.text(l10n.collabEmptyTitle), findsOneWidget);
       expect(find.byType(KubusEmptyState), findsOneWidget);
+      // The action is named after the page it opens.
+      expect(l10n.collabEmptyAction, 'Open Community');
       expect(find.text(l10n.collabEmptyAction), findsOneWidget);
       expect(find.text(l10n.stateNetworkTitle), findsNothing);
     });

@@ -43,6 +43,10 @@ import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/search/kubus_search_result_list.dart';
 import '../../widgets/search/kubus_search_result_row.dart';
 import '../../utils/media_url_resolver.dart';
+import '../../services/share/share_deep_link_parser.dart';
+import '../../services/share/share_types.dart';
+import '../../utils/share_deep_link_navigation.dart';
+import '../../utils/user_profile_navigation.dart';
 import '../../widgets/institution/institution_logo_mark.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/glass_components.dart';
@@ -801,7 +805,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         imageUrl =
             MediaUrlResolver.resolveDisplayUrl(collection?.thumbnailUrl) ??
                 imageUrl;
-        if (collection != null) {
+        if (collection != null && collection.artworkCount > 0) {
           fact = l10n.userProfileArtworksCountLabel(collection.artworkCount);
         }
         break;
@@ -854,7 +858,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         programme: programme,
         recordId: record.id,
         glyph: _savedGlyph(record.type),
-        onOpen: () => _openDesktopSavedRecord(record),
+        onOpen: _opensDesktopRecord(record.type)
+            ? () => _openDesktopSavedRecord(record, title)
+            : null,
         onRemove: () => _removeSavedItem(record: record),
         removeLabel: l10n.commonRemove,
       ),
@@ -899,7 +905,10 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         SavedItemType.marker => KubusGlyph.map,
       };
 
-  void _openDesktopSavedRecord(SavedItemRecord record) {
+  /// A saved group has no page that opens from its id alone.
+  bool _opensDesktopRecord(SavedItemType type) => type != SavedItemType.group;
+
+  void _openDesktopSavedRecord(SavedItemRecord record, String title) {
     switch (record.type) {
       case SavedItemType.artwork:
         openArtwork(context, record.id, source: 'saved_items');
@@ -930,15 +939,18 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         ));
         break;
       case SavedItemType.institution:
-        _openInstitutionRecord(
-          record,
-          _keptTitle(AppLocalizations.of(context)!, record),
-        );
+        _openInstitutionRecord(record, title);
         break;
       case SavedItemType.artist:
-      case SavedItemType.group:
+        unawaited(UserProfileNavigation.open(context, userId: record.id));
+        break;
       case SavedItemType.marker:
-        _openSnapshotRecord(record);
+        unawaited(ShareDeepLinkNavigation.open(
+          context,
+          ShareDeepLinkTarget(type: ShareEntityType.marker, id: record.id),
+        ));
+        break;
+      case SavedItemType.group:
         break;
     }
   }
@@ -1357,7 +1369,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       }
       if (!removed) return;
 
-      if (!mounted) return;
+      if (!mounted || account != AccountIdentity.accountKey) return;
       final l10n = AppLocalizations.of(context)!;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
@@ -1372,7 +1384,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         ),
       );
     } catch (_) {
-      if (!mounted) return;
+      // A removal the account change cancelled is nobody's failure.
+      if (!mounted || account != AccountIdentity.accountKey) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
           content: Text(AppLocalizations.of(context)!.commonActionFailedToast),
@@ -2240,7 +2253,8 @@ class _SavedDesktopTile extends StatelessWidget {
   final bool artwork;
   final ProgrammeCoverKind? programme;
   final KubusGlyph glyph;
-  final VoidCallback onOpen, onRemove;
+  final VoidCallback? onOpen;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {

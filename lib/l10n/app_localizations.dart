@@ -32585,7 +32585,7 @@ abstract class AppLocalizations {
   /// No description provided for @collabEmptyAction.
   ///
   /// In en, this message translates to:
-  /// **'Invite somebody'**
+  /// **'Open Community'**
   String get collabEmptyAction;
 
   /// No description provided for @collabInviteSemantic.

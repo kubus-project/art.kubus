@@ -394,9 +394,9 @@ void _review() {
         'artworks': works,
       };
   Future<void> open(WidgetTester tester, _CollectionHarness harness,
-      {Widget? child}) async {
+      {Widget? child, Size size = const Size(390, 2000)}) async {
     addTearDown(harness.dispose);
-    _view(tester, const Size(390, 2000));
+    _view(tester, size);
     await tester.pumpWidget(harness.app(
         child ?? const CollectionDetailScreen(collectionId: 'collection-1')));
     for (var i = 0; i < 4; i++) {
@@ -417,6 +417,31 @@ void _review() {
     expect(find.text(l10n.collectionDetailNoArtworksYet), findsNothing);
     expect(find.byType(KubusSearchLoading), findsOneWidget);
   });
+
+  for (final size in const [Size(390, 844), Size(1440, 1200)]) {
+    testWidgets('a preview without a count claims no number (${size.width})',
+        (tester) async {
+      for (final fails in [false, true]) {
+        final harness = _CollectionHarness(
+            answer: fails ? null : Completer<Map<String, dynamic>>().future,
+            loadError: fails
+                ? const BackendApiRequestException(
+                    statusCode: 503, path: '/api/collections/collection-1')
+                : null,
+            seed: false);
+        harness.collections.seedPublicPresentation(const {
+          'id': 'collection-1',
+          'title': 'Public collection',
+        });
+        await open(tester, harness, size: size);
+        expect(find.textContaining('Public collection'), findsWidgets);
+        expect(find.text('0'), findsNothing);
+        expect(find.text(l10n.homeBoardWorks(0)), findsNothing);
+        expect(find.text(l10n.collectionDetailNoArtworksYet), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+  }
 
   testWidgets('3 and 12: after a failed read only the ruled line stands',
       (tester) async {

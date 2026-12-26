@@ -472,17 +472,15 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           ],
         )),
       ],
-      // "No artworks yet" only after the works were read, or for a count of
-      // none. A failed read leaves the block to the line above.
-      if (collection.artworks.isNotEmpty ||
-          collection.artworkCount == 0 ||
-          !failed) ...[
+      // "No artworks yet" only after the works were read. A failed read leaves
+      // the block to the line above.
+      if (collection.artworks.isNotEmpty || !failed) ...[
         const SizedBox(height: KubusSpace.s55),
         HomeChapter(
           l10n.exhibitionCreatorWorksStep,
           collection.artworks.isNotEmpty
               ? _works(context, collection.artworks)
-              : collection.artworkCount != 0 && reading
+              : reading
                   ? const KubusSearchLoading()
                   : Text(l10n.collectionDetailNoArtworksYet, style: type.body),
           falls: true,
@@ -506,10 +504,15 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     final colors = KubusFamilyColors.of(context);
     final profile = context.watch<ProfileProvider>();
     final localOwner = profile.isCurrentAccount(collection.walletAddress);
-    final makerName = localOwner
-        ? profile.currentUser?.displayName.trim() ?? ''
+    final ownName =
+        localOwner ? profile.currentUser?.displayName.trim() ?? '' : '';
+    final makerName = ownName.isNotEmpty
+        ? ownName
         : CreatorDisplayFormat.compactWalletForDisplay(
             collection.walletAddress);
+    // A record opened from its public preview may carry no count: none is a
+    // number only once the collection itself has answered.
+    final countKnown = collection.artworkCount > 0 || (!reading && !failed);
     final coverUrl =
         MediaUrlResolver.resolveDisplayUrl(collection.thumbnailUrl) ??
             MediaUrlResolver.firstDisplayUrl(
@@ -561,7 +564,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                         ),
                     ],
                   )
-                : collection.artworkCount != 0 && reading
+                : reading
                     ? const KubusSearchLoading()
                     : Text(
                         l10n.collectionDetailNoArtworksYet,
@@ -650,11 +653,13 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
               initialAspectRatio: 899 / 599,
               keepsShape: true,
               pictureFallback: ArtworkWallDrawing(recordId: collection.id),
-              square: _CollectionWorkCountSquare(
-                count: collection.artworkCount,
-                label: localizedCount,
-                scale: scale,
-              ),
+              square: countKnown
+                  ? _CollectionWorkCountSquare(
+                      count: collection.artworkCount,
+                      label: localizedCount,
+                      scale: scale,
+                    )
+                  : null,
               kindLine: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -720,24 +725,26 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                 // The wall starts 55 under the picture; the opening ends 5
                 // under it.
                 SizedBox(height: (KubusSpace.s34 + 2 * KubusSpace.s8) * scale),
-                Padding(
-                  padding: EdgeInsetsDirectional.only(start: columns.wordLeft),
-                  child: RecordChapter(
-                    head: KubusSquareTitle(
-                      title: l10n.exhibitionCreatorWorksStep,
-                      headingLevel: 2,
-                      slant: KubusSlant.falling,
-                      square: 13,
-                      contentGap: 0,
-                    ),
-                    body: Padding(
-                      padding: EdgeInsetsDirectional.only(
-                        end: geometry.endMargin,
+                if (collection.artworks.isNotEmpty || !failed)
+                  Padding(
+                    padding:
+                        EdgeInsetsDirectional.only(start: columns.wordLeft),
+                    child: RecordChapter(
+                      head: KubusSquareTitle(
+                        title: l10n.exhibitionCreatorWorksStep,
+                        headingLevel: 2,
+                        slant: KubusSlant.falling,
+                        square: 13,
+                        contentGap: 0,
                       ),
-                      child: worksBody,
+                      body: Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          end: geometry.endMargin,
+                        ),
+                        child: worksBody,
+                      ),
                     ),
                   ),
-                ),
               ],
             );
           },

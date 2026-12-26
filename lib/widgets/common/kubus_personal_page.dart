@@ -100,8 +100,7 @@ void openMapDiscovery(BuildContext context) {
   Navigator.of(context).popUntil((route) => route.isFirst);
 }
 
-/// Opens Community, where the viewer can choose an entity before inviting
-/// somebody to collaborate on it.
+/// Opens Community, where the people one works with are found.
 void openCommunityDiscovery(BuildContext context) {
   final shell = DesktopShellScope.of(context);
   if (shell != null) {

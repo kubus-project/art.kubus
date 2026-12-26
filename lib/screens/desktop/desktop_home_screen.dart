@@ -323,6 +323,8 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         onRail: _openHomeRailItem,
         onSearch: _onSearch,
         leadCandidates: leadCandidates,
+        leadLoading: artworkProvider.isLoading('load_artworks') ||
+            communityProvider.artFeedLoading,
         leadFailed: artworkProvider.artworksReadFailed ||
             communityProvider.artFeedError != null,
         onRetryLead: _refreshTrendingArtFeed,

@@ -168,6 +168,9 @@ void main() {
       expect(find.text(l10n.walletHomeEditionsAction), findsOneWidget);
       expect(find.text(l10n.walletHomeDigitalEditionsLabel), findsOneWidget);
       expect(find.byType(WalletCustodyStatusPanel), findsOneWidget);
+      expect(find.text(l10n.walletHomeDesktopTabStaking), findsNothing);
+      expect(find.textContaining(RegExp('stak', caseSensitive: false)),
+          findsNothing);
     });
   }
 }

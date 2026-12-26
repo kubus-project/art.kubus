@@ -97,6 +97,7 @@ class HomeDesktopActions {
       required this.onRail,
       required this.onSearch,
       this.leadCandidates = const <HomeDesktopLead>[],
+      this.leadLoading = false,
       this.leadFailed = false,
       this.onRetryLead});
 
@@ -108,6 +109,7 @@ class HomeDesktopActions {
   final Future<void> Function(HomeRailItem) onRail;
   final ValueChanged<KubusSearchResult> onSearch;
   final List<HomeDesktopLead> leadCandidates;
+  final bool leadLoading;
   final bool leadFailed;
   final VoidCallback? onRetryLead;
 }
@@ -630,6 +632,7 @@ class _HomeScreenState extends State<HomeScreen> {
             actions: openingStair,
             guest: user == null,
             lead: selectHomeDesktopLead(desktop.leadCandidates),
+            leadLoading: desktop.leadLoading,
             leadFailed: desktop.leadFailed,
             retryLead: desktop.onRetryLead,
             onAccount: user == null ? null : () => _action('profile'),
