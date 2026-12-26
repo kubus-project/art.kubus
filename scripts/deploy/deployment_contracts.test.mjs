@@ -199,6 +199,21 @@ test('development Basic Auth remains mandatory with and without the WAF bypass h
   }
 });
 
+test('web tools are verified before publication and rediscovered by every release mode', async () => {
+  const release = await readFile(path.join(scriptDir, 'atomic_web_release.sh'), 'utf8');
+  const pack = await readFile(path.join(scriptDir, 'package_web_tools.sh'), 'utf8');
+  assert.match(pack, /docker\.io\/library\/busybox@sha256:\$manifest/);
+  assert.match(pack, /--platform linux\/amd64[\s\S]*docker cp[\s\S]*sha256sum -c -[\s\S]*readelf/);
+  assert.match(pack, /\^busybox_sha256=/);
+  assert.match(release, /verify_busybox "\$upload"[\s\S]*--list[\s\S]*web_tools_path "\$upload"[\s\S]*mv -Tn/);
+  assert.match(release, /PATH="\$PATH:\$tools\/bin"/);
+  assert.match(release, /validate_contract\r?\nweb_tools_path[\s\S]*if \[ "\$mode" = watch \]/);
+  assert.match(release, /deadline=\$\(\(start \+ 120\)\)[\s\S]*sleep 1[\s\S]*flock -n 9/);
+  assert.doesNotMatch(release, /flock -w/);
+  assert.match(release, /flock -sn 8[\s\S]*flock -n 7 \|\| exit 0/);
+  assert.doesNotMatch(release.slice(release.indexOf('discard_upload()'), release.indexOf('mode="${1:-}"')), /prune_web_tools|rm .*\/tools/);
+});
+
 test('host-local policy is applied remotely without changing original artifact provenance', async () => {
   const release = await readFile(path.join(scriptDir, 'atomic_web_release.sh'), 'utf8');
   const action = await readFile(

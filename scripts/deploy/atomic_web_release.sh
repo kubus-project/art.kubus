@@ -10,6 +10,97 @@ die() {
   exit 1
 }
 
+# The retained helper carries its own pin. A fresh rollback shell needs only
+# the same release contract as promotion, even after the upload is discarded.
+busybox_sha256=a8f8e4d190ee9a769d8e9487c3fd4b7031c7f3c3163bd20ab8a86d309c0a28eb
+web_commands='grep sed cut tr sha256sum tar gzip cp mv find chmod stat cmp sort flock nohup sleep date touch mkdir rm ls cat dirname sh readlink'
+
+check_web_commands() {
+  missing=''
+  for command_name in $web_commands; do
+    command -v "$command_name" >/dev/null 2>&1 || missing="$missing $command_name"
+  done
+  if [ -n "$missing" ]; then
+    printf 'Missing web release commands:%s\n' "$missing" >&2
+    return 1
+  fi
+}
+
+verify_busybox() {
+  [ -f "$1/busybox" ] && [ ! -L "$1/busybox" ] &&
+    [ "${#busybox_sha256}" = 64 ] &&
+    printf '%s  %s\n' "$busybox_sha256" "$1/busybox" | sha256sum -c - >/dev/null ||
+    die "missing or damaged BusyBox"
+}
+
+tools_version_matches() {
+  [ -f "$1/version" ] && [ ! -L "$1/version" ] &&
+    read -r tools_revision < "$1/version" && [ "$tools_revision" = "$2" ]
+}
+
+web_tools_path() {
+  tools="${1:-$RELEASE_ROOT/tools/$SOURCE_SHA}"
+  # Ordinary developer fixtures can still exercise the native commands.
+  if [ "${KUBUS_DEPLOY_TEST_MODE:-}" = 1 ] && [ ! -e "$RELEASE_ROOT/tools" ]; then return; fi
+  [ -d "$RELEASE_ROOT" ] && [ ! -L "$RELEASE_ROOT" ] && [ ! -L "$RELEASE_ROOT/tools" ] &&
+    [ -d "$tools" ] && [ ! -L "$tools" ] && [ -d "$tools/bin" ] && [ ! -L "$tools/bin" ] &&
+    tools_version_matches "$tools" "$SOURCE_SHA" ||
+    die "incomplete web tools directory"
+  verify_busybox "$tools"
+  [ -x "$tools/busybox" ] || die "BusyBox is not executable"
+  for applet in "$tools/bin/"*; do
+    if [ ! -e "$applet" ] && [ ! -L "$applet" ]; then continue; fi
+    case " $web_commands " in
+      *" ${applet##*/} "*) ;;
+      *) die "unexpected web tool" ;;
+    esac
+    [ -L "$applet" ] && [ "$(readlink "$applet")" = ../busybox ] || die "invalid web tool link"
+  done
+  # Watch and trap-driven recovery may have inherited the parent's PATH.
+  case ":$PATH:" in *":$tools/bin:"*) ;; *) PATH="$PATH:$tools/bin" ;; esac
+  export PATH
+  check_web_commands || exit 1
+  # Keep a shared lock for the entire process, including a sleeping watchdog.
+  exec 8<"$tools/busybox"
+  flock -sn 8 || die "web tools are being retired"
+}
+
+install_web_tools() {
+  case "$RELEASE_ROOT" in
+    /deploy/app.kubus.site|/deploy/dev.kubus.site) ;;
+    /tmp/kubus-netcup-test-*/releases-root) [ "${KUBUS_DEPLOY_TEST_MODE:-}" = 1 ] || die "invalid test root" ;;
+    *) die "invalid web tools root" ;;
+  esac
+  [ ! -L "$RELEASE_ROOT" ] && [ ! -L "$RELEASE_ROOT/tools" ] || die "unsafe tools parent"
+  printf '%s' "$SOURCE_SHA" | grep -Eq '^[0-9a-f]{40}$' || die "invalid tools revision"
+  printf '%s' "$1" | grep -Eq '^[0-9]+-[0-9]+$' || die "invalid tools attempt"
+  upload="$RELEASE_ROOT/tools/.upload-$SOURCE_SHA-$1"
+  destination="$RELEASE_ROOT/tools/$SOURCE_SHA"
+  [ -d "$upload" ] && [ ! -L "$upload" ] && [ -f "$upload/atomic_web_release.sh" ] &&
+    [ ! -L "$upload/atomic_web_release.sh" ] || die "incomplete tools upload"
+  trap 'rm -rf -- "$upload"' EXIT
+  verify_busybox "$upload"
+  chmod 700 "$upload" "$upload/busybox"
+  mkdir "$upload/bin"
+  applets="$("$upload/busybox" --list)" || die "cannot list BusyBox applets"
+  for name in $web_commands; do
+    if printf '%s\n' "$applets" | grep -Fxq "$name"; then
+      "$upload/busybox" ln -s ../busybox "$upload/bin/$name"
+    fi
+  done
+  printf '%s\n' "$SOURCE_SHA" > "$upload/version"
+  # Check the combined PATH and the lock implementation before publication.
+  (web_tools_path "$upload")
+  # Publish only a complete directory. Never merge with or overwrite a retry.
+  if [ ! -e "$destination" ] && [ ! -L "$destination" ]; then
+    mv -Tn "$upload" "$destination"
+  fi
+  web_tools_path
+  [ -f "$tools/atomic_web_release.sh" ] && [ ! -L "$tools/atomic_web_release.sh" ] &&
+    printf '%s  %s\n' "$WEB_HELPER_SHA256" "$tools/atomic_web_release.sh" | sha256sum -c - >/dev/null ||
+    die "different tools helper"
+}
+
 require_absolute_path() {
   label="$1"
   value="$2"
@@ -362,7 +453,7 @@ exchange() {
   if mv --help 2>&1 | grep -q -- '--exchange'; then
     if mv -T --exchange "$1" "$2"; then return 0; fi
   fi
-  [ "$(uname -s)" = Linux ] && command -v python3 >/dev/null || return 1
+  command -v uname >/dev/null && [ "$(uname -s)" = Linux ] && command -v python3 >/dev/null || return 1
   python3 - "$1" "$2" <<'PY'
 import ctypes, os, sys
 rename = getattr(ctypes.CDLL(None), "renameat2", None)
@@ -585,6 +676,31 @@ recover() {
   warn_on_failure "restored predecessor inventory changed or unavailable" verify_previous "$LIVE_DIR"
 }
 
+prune_web_tools() {
+  [ -d "$RELEASE_ROOT/tools" ] || return 0
+  [ ! -L "$RELEASE_ROOT/tools" ] || die "unsafe tools parent"
+  for directory in "$RELEASE_ROOT"/tools/*; do
+    [ -d "$directory" ] && [ ! -L "$directory" ] || continue
+    revision="${directory##*/}"
+    [ "${#revision}" = 40 ] || continue
+    case "$revision" in *[!0-9a-f]*) continue ;; esac
+    tools_version_matches "$directory" "$revision" || continue
+    [ "$revision" != "$SOURCE_SHA" ] && [ "$revision" != "$previous" ] || continue
+    [ ! -e "$RELEASE_ROOT/host-scripts/$revision.sh" ] &&
+      [ ! -d "$RELEASE_ROOT/rollback-$revision" ] || continue
+    for incoming in "$RELEASE_ROOT/incoming-$revision" "$RELEASE_ROOT/incoming-$revision-"*; do
+      if [ -d "$incoming" ]; then continue 2; fi
+    done
+    [ -f "$directory/busybox" ] && [ ! -L "$directory/busybox" ] &&
+      [ -f "$directory/atomic_web_release.sh" ] && [ ! -L "$directory/atomic_web_release.sh" ] || continue
+    (
+      exec 7<"$directory/busybox"
+      flock -n 7 || exit 0
+      rm -rf -- "$directory"
+    )
+  done
+}
+
 prune_releases() {
   previous=''
   if [ -f "$rollback_dir/kubus-web-revision.txt" ]; then
@@ -643,6 +759,7 @@ prune_releases() {
     [ ! -d "$RELEASE_ROOT/rollback-$revision" ] || continue
     rm -f -- "$helper"
   done
+  prune_web_tools
 }
 
 finalize() {
@@ -717,6 +834,33 @@ discard_shared() {
   fi
 }
 
+# Serialize against a delayed SSH process or watchdog, including after SIGKILL.
+lock_promotion() {
+  if [ "${KUBUS_DEPLOY_TEST_MODE:-}" = 1 ] && ! command -v flock >/dev/null; then return; fi
+  case "$mode" in
+    recover|watch) exec 9<"$RELEASE_ROOT/promotion.lock" ;;
+    *) exec 9>>"$RELEASE_ROOT/promotion.lock" ;;
+  esac
+  flock -n 9 && return 0
+  start="$(date +%s)" || return 1
+  deadline=$((start + 120))
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    sleep 1 || return 1
+    flock -n 9 && return 0
+  done
+  return 1
+}
+
+# The action sources this same, checksum-verified helper for inline SSH steps.
+if [ "${web_tools_only:-}" = 1 ]; then
+  web_tools_path
+  return 0
+fi
+if [ "${1:-}" = install-tools ]; then
+  install_web_tools "${2:?missing tools attempt}"
+  exit 0
+fi
+
 mode="${1:-}"
 : "${DEPLOYMENT_ENVIRONMENT:?DEPLOYMENT_ENVIRONMENT is required}"
 : "${SOURCE_SHA:?SOURCE_SHA is required}"
@@ -738,15 +882,7 @@ rollback_dir="$RELEASE_ROOT/rollback-$SOURCE_SHA"
 next_dir="$LIVE_DIR.next-$SOURCE_SHA"
 
 validate_contract
-# Serialize against a delayed SSH process or watchdog, including after SIGKILL.
-lock_promotion() {
-  if [ "${KUBUS_DEPLOY_TEST_MODE:-}" = 1 ] && ! command -v flock >/dev/null; then return; fi
-  case "$mode" in
-    recover|watch) exec 9<"$RELEASE_ROOT/promotion.lock" ;;
-    *) exec 9>>"$RELEASE_ROOT/promotion.lock" ;;
-  esac
-  flock -w 120 9
-}
+web_tools_path
 
 lease=1200
 if [ "${KUBUS_DEPLOY_TEST_MODE:-}" = 1 ]; then lease="${KUBUS_TEST_LEASE:-1200}"; fi

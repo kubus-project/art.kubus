@@ -170,6 +170,12 @@ runs:
         }
         JS
 
+    - name: Package pinned static web tools
+      if: steps.source_current.outputs.stale != 'true'
+      id: web_tools
+      shell: bash
+      run: bash scripts/deploy/package_web_tools.sh
+
     - name: Wait for SSH deployment endpoint
       if: steps.source_current.outputs.stale != 'true'
       shell: bash
@@ -185,7 +191,8 @@ runs:
           fi
           if [ "$attempt" -lt 6 ]; then sleep "$((attempt * 10))"; fi
         done
-        echo 'SSH deployment endpoint remained unreachable; no remote files were changed.' >&2
+        echo 'SSH deployment endpoint remained unreachable. No remote files were changed.' >&2
+        echo 'Jobs in Amazon regions us-east-1 and us-west-2 could not reach this host (3 of 3 failed). Rerun the failed job to get another runner (6 of 6 worked from Azure).' >&2
         exit 1
 
     - name: Pin the Netcup candidate origin before DNS cutover
@@ -204,12 +211,14 @@ runs:
         printf '%s %s # kubus-origin-%s-%s\n' "$SFTP_SERVER" "$host" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" | sudo tee -a /etc/hosts >/dev/null
         test "$(getent ahostsv4 "$host" | awk 'NR == 1 {print $1}')" = "$SFTP_SERVER"
 
-    - name: Verify remote physical deployment capabilities
+    # Before there is a trusted binary, use only shell builtins and mkdir.
+    - name: Reserve a fresh tools upload outside the document root
       if: steps.source_current.outputs.stale != 'true'
+      id: tools_reserved
       uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
       env:
-        SOURCE_SHA: ${{ inputs.source_sha }}
         RELEASE_ROOT: ${{ steps.target.outputs.release_root }}
+        SOURCE_SHA: ${{ inputs.source_sha }}
       with:
         host: ${{ inputs.sftp_server }}
         username: ${{ inputs.sftp_username }}
@@ -217,23 +226,100 @@ runs:
         key: ${{ inputs.sftp_private_key }}
         passphrase: ${{ inputs.sftp_private_key_passphrase }}
         fingerprint: ${{ inputs.sftp_host_fingerprint }}
-        envs: SOURCE_SHA,RELEASE_ROOT
+        envs: RELEASE_ROOT,SOURCE_SHA
+        script: |
+          set -eu
+          umask 077
+          test -d "$RELEASE_ROOT"
+          test ! -L "$RELEASE_ROOT"
+          test ! -L "$RELEASE_ROOT/tools"
+          mkdir -p "$RELEASE_ROOT/tools"
+          mkdir "$RELEASE_ROOT/tools/.upload-$SOURCE_SHA-${{ github.run_id }}-${{ github.run_attempt }}"
+
+    - name: Upload web tools to a private per-attempt directory
+      if: steps.source_current.outputs.stale != 'true'
+      id: upload_tools
+      uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1
+      with:
+        host: ${{ inputs.sftp_server }}
+        username: ${{ inputs.sftp_username }}
+        port: ${{ inputs.sftp_port }}
+        key: ${{ inputs.sftp_private_key }}
+        passphrase: ${{ inputs.sftp_private_key_passphrase }}
+        fingerprint: ${{ inputs.sftp_host_fingerprint }}
+        source: web-tools/busybox,web-tools/atomic_web_release.sh
+        target: ${{ steps.target.outputs.release_root }}/tools/.upload-${{ inputs.source_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        strip_components: 1
+
+    - name: Verify remote physical deployment capabilities
+      id: capabilities
+      if: steps.source_current.outputs.stale != 'true'
+      uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+      env:
+        SOURCE_SHA: ${{ inputs.source_sha }}
+        RELEASE_ROOT: ${{ steps.target.outputs.release_root }}
+        WEB_HELPER_SHA256: ${{ steps.web_tools.outputs.helper_sha256 }}
+        DEPLOY_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}
+      with:
+        host: ${{ inputs.sftp_server }}
+        username: ${{ inputs.sftp_username }}
+        port: ${{ inputs.sftp_port }}
+        key: ${{ inputs.sftp_private_key }}
+        passphrase: ${{ inputs.sftp_private_key_passphrase }}
+        fingerprint: ${{ inputs.sftp_host_fingerprint }}
+        envs: SOURCE_SHA,RELEASE_ROOT,WEB_HELPER_SHA256,DEPLOY_ATTEMPT
         script_stop: true
         script: |
           set -eu
-          for command_name in grep sed cut tr sha256sum tar cp mv find chmod stat cmp sort flock nohup sleep date touch; do command -v "$command_name" >/dev/null; done
+          test ! -L "$RELEASE_ROOT"
+          test ! -L "$RELEASE_ROOT/tools"
+          installer="$RELEASE_ROOT/tools/.upload-$SOURCE_SHA-$DEPLOY_ATTEMPT/atomic_web_release.sh"
+          test ! -L "$installer"
+          printf '%s  %s\n' "$WEB_HELPER_SHA256" "$installer" | sha256sum -c -
+          sh "$installer" install-tools "$DEPLOY_ATTEMPT"
+          web_tools_only=1
+          . "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh"
           probe="$RELEASE_ROOT/capability-$SOURCE_SHA"
           trap 'rm -rf "$probe"' EXIT HUP INT TERM
           rm -rf "$probe"
           mkdir -p "$probe/a" "$probe/b"
           printf 'capability\n' > "$probe/a/value"
+          test "$(stat -c '%d:%i' "$probe/a")" = "$(find "$probe/a" -maxdepth 0 -printf '%D:%i')"
+          test "$(stat -c %i "$probe/a")" = "$(find "$probe/a" -maxdepth 0 -printf '%i')"
+          test "$(stat -c %d "$probe/a")" = "$(find "$probe/a" -maxdepth 0 -printf '%D')"
+          test "$(stat -c %Y "$probe/a")" -gt 0
+          printf 'capability\n' | cmp -s - "$probe/a/value"
+          (exec 9>>"$probe/lock" && flock -n 9 && ! (exec 9>>"$probe/lock" && flock -n 9))
+          nohup sh -c 'exit 0' </dev/null >"$probe/nohup.log" 2>&1
           (cd "$probe/a" && sha256sum value > SHA256SUMS && sha256sum -c SHA256SUMS)
           cp -a "$probe/a" "$probe/current"
+          cmp -s "$probe/a/value" "$probe/current/value"
           test -f "$probe/current/value"
           mv "$probe/current" "$probe/previous"
           mv "$probe/b" "$probe/current"
           test -d "$probe/previous" && test -d "$probe/current"
           find "$probe" -mindepth 1 -maxdepth 1 -regextype posix-extended -type d -regex '.*/current' -printf '%T@ %f\n' | grep -q ' current$'
+
+    - name: Remove interrupted tools upload
+      if: ${{ always() && steps.tools_reserved.outcome == 'success' && steps.capabilities.outcome != 'success' }}
+      continue-on-error: true
+      uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+      env:
+        RELEASE_ROOT: ${{ steps.target.outputs.release_root }}
+        SOURCE_SHA: ${{ inputs.source_sha }}
+      with:
+        host: ${{ inputs.sftp_server }}
+        username: ${{ inputs.sftp_username }}
+        port: ${{ inputs.sftp_port }}
+        key: ${{ inputs.sftp_private_key }}
+        passphrase: ${{ inputs.sftp_private_key_passphrase }}
+        fingerprint: ${{ inputs.sftp_host_fingerprint }}
+        envs: RELEASE_ROOT,SOURCE_SHA
+        script: |
+          set -eu
+          test ! -L "$RELEASE_ROOT"
+          test ! -L "$RELEASE_ROOT/tools"
+          rm -rf -- "$RELEASE_ROOT/tools/.upload-$SOURCE_SHA-${{ github.run_id }}-${{ github.run_attempt }}"
 
     - name: Upload approved bootstrap helper
       if: ${{ steps.source_current.outputs.stale != 'true' && inputs.bootstrap_web_root == 'true' }}
@@ -269,6 +355,9 @@ runs:
         script_stop: true
         script: |
           set -eu
+          printf '%s  %s\n' '${{ steps.web_tools.outputs.helper_sha256 }}' "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh" | sha256sum -c -
+          web_tools_only=1
+          . "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh"
           trap 'rm -rf "$BOOTSTRAP_DIR"' EXIT HUP INT TERM
           sh "$BOOTSTRAP_DIR/bootstrap_atomic_web_root.sh" "$LIVE_DIR" "$RELEASE_ROOT" "$SOURCE_SHA"
 
@@ -277,6 +366,7 @@ runs:
       if: steps.source_current.outputs.stale != 'true'
       uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
       env:
+        SOURCE_SHA: ${{ inputs.source_sha }}
         LIVE_DIR: ${{ steps.target.outputs.live_dir }}
         INCOMING_DIR: ${{ steps.target.outputs.incoming_dir }}
         RELEASE_ROOT: ${{ steps.target.outputs.release_root }}
@@ -288,10 +378,13 @@ runs:
         key: ${{ inputs.sftp_private_key }}
         passphrase: ${{ inputs.sftp_private_key_passphrase }}
         fingerprint: ${{ inputs.sftp_host_fingerprint }}
-        envs: LIVE_DIR,INCOMING_DIR,RELEASE_ROOT,RELEASE_DIR
+        envs: SOURCE_SHA,LIVE_DIR,INCOMING_DIR,RELEASE_ROOT,RELEASE_DIR
         script_stop: true
         script: |
           set -eu
+          printf '%s  %s\n' '${{ steps.web_tools.outputs.helper_sha256 }}' "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh" | sha256sum -c -
+          web_tools_only=1
+          . "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh"
           test ! -e "$RELEASE_ROOT/promotion.pending"
           test -d "$LIVE_DIR" && test ! -L "$LIVE_DIR"
           if [ -e "$RELEASE_DIR" ]; then test -d "$RELEASE_DIR"; fi
@@ -515,6 +608,9 @@ runs:
         script_stop: true
         script: |
           set -eu
+          printf '%s  %s\n' '${{ steps.web_tools.outputs.helper_sha256 }}' "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh" | sha256sum -c -
+          web_tools_only=1
+          . "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh"
           if ! cmp -s "$INCOMING_DIR/atomic_web_release.sh" "$RELEASE_ROOT/host-scripts/$SOURCE_SHA.sh" ||
              ! chmod 700 "$RELEASE_ROOT/host-scripts/$SOURCE_SHA.sh"; then
             if [ -f "$INCOMING_DIR/verified" ]; then
