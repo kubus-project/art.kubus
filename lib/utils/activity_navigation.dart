@@ -23,6 +23,7 @@ import '../screens/community/post_detail_screen.dart';
 import '../screens/activity/saved_items_screen.dart';
 import '../screens/web3/wallet/wallet_home.dart';
 import '../screens/web3/achievements/achievements_page.dart';
+import '../screens/support_center_screen.dart';
 import '../screens/web3/marketplace/marketplace.dart';
 import '../services/map_data_controller.dart';
 import '../services/share/share_deep_link_parser.dart';
@@ -102,7 +103,7 @@ class ActivityNavigation {
     }
     if (shell != null && screen is! ShellEntryScreen) {
       // Reuse DesktopShell's existing utility hosts, including the live
-      // Saved clear-all action and the embedded inbox refresh control.
+      // Saved clear-all action and embedded invitation inbox.
       if (screen is SavedItemsScreen) {
         shell.pushScreen(const SavedItemsScreen(embedded: true));
         return true;
@@ -111,15 +112,16 @@ class ActivityNavigation {
         shell.pushScreen(const InvitesInboxScreen(embedded: true));
         return true;
       }
-      // The inbox draws its own head and columns.
-      if (screen is MessagesScreen) {
+      // These draw their own head: a second one over it is one too many.
+      if (screen is MessagesScreen ||
+          screen is SupportCenterScreen ||
+          screen is AchievementsPage) {
         shell.pushScreen(screen);
         return true;
       }
       final l = AppLocalizations.of(context)!;
       final title = switch (kind) {
         AppDestination.post => l.commonPost,
-        AppDestination.achievement => l.userProfileAchievementsTitle,
         _ => l.commonDetails,
       };
       shell.pushScreen(DesktopSubScreen(title: title, child: screen));
@@ -160,6 +162,11 @@ class ActivityNavigation {
       AppDestination.collection =>
         const SavedItemsScreen(),
       AppDestination.achievement => const AchievementsPage(),
+      AppDestination.help => SupportCenterScreen(
+          initialSection: SupportSection.values
+                  .asNameMap()[destination.uri.queryParameters['section']] ??
+              SupportSection.faq,
+        ),
       AppDestination.preparedScan when id != null =>
         PreparedScanScreen(artworkId: id),
       AppDestination.marker => const ShellEntryScreen.map(),

@@ -1020,6 +1020,12 @@ void main() {
         'eyJleHAiOjQ3MzM4NTYwMDAsIndhbGxldEFkZHJlc3MiOiJXYWxsZXRUZXN0MjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0.'
         'signature';
 
+    /// A new session of the same person as [_authToken]: only their own request
+    /// may still be on the page when they come back.
+    const renewedToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
+        'eyJleHAiOjQ3MzM4NTYwMDEsIndhbGxldEFkZHJlc3MiOiJXYWxsZXRUZXN0MTExMTExMTExMTExMTExMTExMTExMTExMTExMSJ9.'
+        'signature';
+
     /// Sign-in route for a journey that establishes [freshToken].
     Map<String, WidgetBuilder> freshSignIn() => <String, WidgetBuilder>{
           '/sign-in': (_) => const _FakeSignInRoute(token: freshToken),
@@ -1282,7 +1288,9 @@ void main() {
       await pumpScreen(
         tester,
         section: SupportSection.requests,
-        routes: freshSignIn(),
+        routes: <String, WidgetBuilder>{
+          '/sign-in': (_) => const _FakeSignInRoute(token: renewedToken),
+        },
       );
       await tester.tap(find.text('Map does not load'));
       await settle(tester);

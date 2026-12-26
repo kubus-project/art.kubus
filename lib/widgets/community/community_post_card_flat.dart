@@ -1280,7 +1280,7 @@ class _FlatEventBlock extends StatelessWidget {
                 children: [
                   Text(weekdayMonth, style: muted()),
                   const SizedBox(height: KubusSpacing.xs),
-                  Text(
+                  KubusFamilyBrandText(
                     event.title,
                     style: KubusTypography.content(
                       fontSize: desktop ? 24 : 21,

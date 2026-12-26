@@ -1,5 +1,6 @@
 import 'package:art_kubus/widgets/map/tutorial/kubus_map_tutorial_overlay.dart';
 import 'package:art_kubus/widgets/tutorial/interactive_tutorial_overlay.dart';
+import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -249,5 +250,74 @@ void main() {
     expect(nextTapped, 0);
     expect(skipTapped, 0);
     expect(find.byKey(InteractiveTutorialOverlay.tooltipKey), findsOneWidget);
+  });
+
+  testWidgets(
+      'tutorial card fits 320px at 200 percent text without covering target',
+      (tester) async {
+    final targetKey = GlobalKey();
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 800),
+            textScaler: TextScaler.linear(2),
+          ),
+          child: Scaffold(
+            body: Stack(
+              children: [
+                Positioned(
+                  key: targetKey,
+                  left: 128,
+                  top: 620,
+                  width: 48,
+                  height: 48,
+                  child: const ColoredBox(color: Colors.blue),
+                ),
+                KubusMapTutorialOverlay(
+                  visible: true,
+                  steps: <TutorialStepDefinition>[
+                    TutorialStepDefinition(
+                      targetKey: targetKey,
+                      title: 'Map overview',
+                      body:
+                          'Learn how the map, nearby works, filters and search fit together.',
+                    ),
+                  ],
+                  currentIndex: 0,
+                  onNext: () {},
+                  onBack: () {},
+                  onSkip: () {},
+                  skipLabel: 'Skip',
+                  backLabel: 'Back',
+                  nextLabel: 'Next',
+                  doneLabel: 'Done',
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    final card = find.byKey(InteractiveTutorialOverlay.tooltipKey);
+    expect(card, findsOneWidget);
+    expect(find.byType(KubusSquareButton), findsOneWidget);
+    expect(find.text('1 / 1'), findsOneWidget);
+    expect(
+      tester.getRect(card).overlaps(tester.getRect(find.byKey(targetKey))),
+      isFalse,
+    );
+    expect(
+      tester.widget<Text>(find.text('Skip')).style?.decoration,
+      TextDecoration.underline,
+    );
+    expect(tester.takeException(), isNull);
   });
 }

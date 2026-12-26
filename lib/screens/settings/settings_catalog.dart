@@ -408,6 +408,7 @@ extension _SettingsCatalog on _SettingsScreenState {
                     if (wallet.isReadOnlySession)
                       Text(l.walletReconnectManualRequiredToast,
                           style: type.small),
+                    const SizedBox(height: KubusSpace.s13),
                     WalletCustodyStatusPanel(
                         authority: wallet.authority,
                         compact: true,

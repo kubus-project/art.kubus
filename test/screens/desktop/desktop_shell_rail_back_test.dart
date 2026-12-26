@@ -1,9 +1,12 @@
 import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/providers/deep_link_provider.dart';
+import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
 import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_registry.dart';
 import 'package:art_kubus/screens/home_updates_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
@@ -11,6 +14,7 @@ import 'package:art_kubus/widgets/home/home_search.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
+import 'package:art_kubus/utils/activity_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,7 +40,10 @@ void main() {
     await pumpProductSurface(
       tester,
       size: size,
-      extraProviders: [ChangeNotifierProvider.value(value: links)],
+      extraProviders: [
+        ChangeNotifierProvider.value(value: links),
+        ChangeNotifierProvider(create: (_) => SupportCenterProvider()),
+      ],
       child: const DesktopShell(),
     );
     FlutterError.onError = prior;
@@ -117,6 +124,42 @@ void main() {
       await close(tester);
     });
   }
+
+  testWidgets('direct addresses open in the 1440px shell with one Back',
+      (tester) async {
+    const addresses = <String>[
+      '/saved',
+      '/achievements',
+      '/badges',
+      '/collab',
+      '/support',
+      '/messages',
+    ];
+    for (final address in addresses) {
+      await pumpShell(tester, const Size(1440, 900));
+      final destination = ShellRoutes.coldShellDestination(Uri.parse(address));
+      expect(destination, isNotNull, reason: address);
+      final shellContext = DesktopShellRegistry.instance.context;
+      expect(shellContext, isNotNull, reason: address);
+      expect(
+        await ActivityNavigation.openDestination(shellContext!, destination!),
+        isTrue,
+        reason: address,
+      );
+      await settle(tester);
+
+      expect(find.byType(KubusUprightIslands), findsOneWidget, reason: address);
+      expect(find.byTooltip('Back'), findsOneWidget, reason: address);
+      // One page, one head.
+      expect(
+        find.byWidgetPredicate(
+            (w) => w is KubusSquareTitle && w.headingLevel == 1),
+        findsOneWidget,
+        reason: address,
+      );
+      await close(tester);
+    }
+  });
 
   for (final width in [900.0, 1440.0]) {
     testWidgets('Home search has one Back, on the rail, at $width',

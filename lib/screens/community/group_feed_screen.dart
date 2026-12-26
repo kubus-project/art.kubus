@@ -41,7 +41,6 @@ import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../../widgets/common/keyboard_inset_padding.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/community/community_post_card.dart';
@@ -52,7 +51,6 @@ import 'post_detail_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
-import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/common/kubus_send_hold.dart';
 import '../../widgets/creator/flat/unsaved_guard.dart';
@@ -60,8 +58,8 @@ import '../../widgets/common/kubus_title_ramp.dart' show KubusSlant;
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/states/kubus_product_states.dart';
 import '../art/ar_sheets.dart' show showAccountKubusSheet;
-import '../../widgets/common/kubus_sheet.dart';
 import '../../widgets/community/community_likes_sheet.dart';
+import '../../widgets/community/community_repost_flow.dart';
 
 class GroupFeedScreen extends StatefulWidget with DesktopPageHead {
   const GroupFeedScreen({
@@ -602,7 +600,10 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                 children: [
                   Text(l10n.communityComposerTargetGroupLabel,
                       style: KubusFamilyType.of(context).body),
-                  Text(summary.name, style: KubusFamilyType.of(context).body),
+                  KubusFamilyBrandText(
+                    summary.name,
+                    style: KubusFamilyType.of(context).body,
+                  ),
                 ],
               ),
             ),
@@ -1119,7 +1120,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
             )) {
           _showRepostOptions(post);
         } else {
-          _showRepostModal(post);
+          _showRepostFlow(post);
         }
       },
       onShare: () => _sharePost(post),
@@ -1358,174 +1359,81 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     );
   }
 
-  void _showRepostModal(CommunityPost post) {
+  Future<void> _showRepostFlow(CommunityPost post) async {
     if (!mounted) return;
-    final theme = Theme.of(context);
-    final themeProvider = Provider.of<ThemeProvider>(context, listen: false);
-    final repostContentController = TextEditingController();
+    await showCommunityRepostFlow(
+      context,
+      onQuickRepost: () => _quickRepost(post),
+      onWriteRepost: () => _writeRepost(post),
+    );
+  }
+
+  Future<void> _quickRepost(CommunityPost post) async {
+    if (!mounted) return;
+    final fence =
+        CommunitySessionFence(context.read<CommunityInteractionsProvider>());
+    final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
+    try {
+      await BackendApiService().createRepost(
+        originalPostId: post.id,
+        content: null,
+      );
+      BackendApiService().trackAnalyticsEvent(
+        eventType: 'repost_created',
+        postId: post.id,
+        metadata: const {'has_comment': false},
+      );
+      if (!mounted || !fence.isCurrent) return;
+      setState(() {
+        post.shareCount = (post.shareCount + 1).clamp(0, 1 << 30);
+      });
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(l10n.postDetailRepostSuccessToast)),
+      );
+    } catch (error) {
+      if (!fence.isCurrent || error is CommunitySessionChanged) return;
+      if (kDebugMode) {
+        debugPrint('GroupFeedScreen: quick repost failed: $error');
+      }
+      if (!mounted) return;
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(l10n.postDetailRepostFailedToast)),
+      );
+    }
+  }
 
-    showAccountModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) => KeyboardInsetPadding(
-        child: Container(
-          height: MediaQuery.of(context).size.height * 0.75,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(KubusRadius.xl),
-            ),
+  Future<void> _writeRepost(CommunityPost post) async {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    await showCommunityWriteRepost(
+      context,
+      post: post,
+      onSent: (_, content) {
+        if (!mounted) return;
+        // The interactions provider already updates the original post count.
+        setState(() {});
+        messenger.showKubusSnackBar(
+          SnackBar(
+            content: Text(content == null
+                ? l10n.postDetailRepostSuccessToast
+                : l10n.postDetailRepostWithCommentSuccessToast),
           ),
-          child: Column(
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.outline,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      l10n.postDetailRepostTitle,
-                      style: KubusTypography.inter(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(sheetContext),
-                          child: Text(l10n.commonCancel,
-                              style: KubusTypography.inter()),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          onPressed: () async {
-                            final content = repostContentController.text.trim();
-                            Navigator.pop(sheetContext);
-                            final messenger = ScaffoldMessenger.of(context);
-
-                            try {
-                              await BackendApiService().createRepost(
-                                originalPostId: post.id,
-                                content: content.isNotEmpty ? content : null,
-                              );
-                              BackendApiService().trackAnalyticsEvent(
-                                eventType: 'repost_created',
-                                postId: post.id,
-                                metadata: {'has_comment': content.isNotEmpty},
-                              );
-
-                              if (!mounted) return;
-                              setState(() {
-                                post.shareCount =
-                                    (post.shareCount + 1).clamp(0, 1 << 30);
-                              });
-                              messenger.showKubusSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    content.isEmpty
-                                        ? l10n.postDetailRepostSuccessToast
-                                        : l10n
-                                            .postDetailRepostWithCommentSuccessToast,
-                                  ),
-                                ),
-                              );
-                            } catch (e) {
-                              if (kDebugMode) {
-                                debugPrint(
-                                    'GroupFeedScreen: repost failed: $e');
-                              }
-                              if (!mounted) return;
-                              messenger.showKubusSnackBar(
-                                SnackBar(
-                                  content:
-                                      Text(l10n.postDetailRepostFailedToast),
-                                ),
-                              );
-                            }
-                          },
-                          child: Text(
-                            l10n.postDetailRepostButton,
-                            style: KubusTypography.inter(),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: TextField(
-                  controller: repostContentController,
-                  maxLines: 3,
-                  decoration: InputDecoration(
-                    hintText: l10n.postDetailRepostThoughtsHint,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(KubusRadius.md),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: KubusSpacing.md),
-              Expanded(
-                child: CommunityMediaViewport(
-                  child: SingleChildScrollView(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: KubusSpacing.lg,
-                      ),
-                      child: CommunityPostCard(
-                        post: post,
-                        accentColor: themeProvider.accentColor,
-                        onOpenPostDetail: _openPostDetail,
-                        onOpenProfileIdentity: (identity) =>
-                            openProfileIdentity(context, identity),
-                        onToggleLike: () => _toggleLike(post),
-                        onOpenComments: () => _openPostDetail(post),
-                        onRepost: () {},
-                        onShare: () {},
-                        onToggleBookmark: () => _toggleBookmark(post),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   Future<void> _showRepostOptions(CommunityPost post) async {
     if (!mounted) return;
-    final l10n = AppLocalizations.of(context)!;
-
-    final shouldUnrepost = await showKubusSheet<bool>(
-      context: context,
-      title: l10n.communityRepostButtonLabel,
-      builder: (sheetContext) => KubusOptionRow(
-        label: l10n.communityUnrepostAction,
-        destructive: true,
-        onTap: () => Navigator.pop(sheetContext, true),
-      ),
+    await showCommunityRepostFlow(
+      context,
+      undoOnly: true,
+      onQuickRepost: () {},
+      onWriteRepost: () {},
+      onUndo: () => _unrepostPost(post),
     );
-    if (!mounted || shouldUnrepost != true) return;
-    await _unrepostPost(post);
   }
 
   Future<void> _unrepostPost(CommunityPost post) async {

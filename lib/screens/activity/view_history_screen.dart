@@ -11,6 +11,7 @@ import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/artwork_wall.dart';
 import '../../widgets/common/kubus_personal_page.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/navigation/kubus_place.dart';
@@ -102,6 +103,7 @@ class _ViewHistoryScreenState extends State<ViewHistoryScreen> {
         if (provider.getArtworkById(entry.artworkId) case final artwork?)
           (entry, artwork)
     ];
+    final desktop = KubusGrid.of(context).isDesktop;
 
     HomeMessage notLoaded() =>
         HomeMessage(l10n.commonDidNotLoad, retry: () => unawaited(_load()));
@@ -124,6 +126,39 @@ class _ViewHistoryScreenState extends State<ViewHistoryScreen> {
         if (entries.isNotEmpty) ...[
           const SizedBox(height: KubusSpace.s34),
           clear(),
+        ],
+      ];
+    } else if (desktop) {
+      final type = KubusFamilyType.of(context);
+      children = [
+        ArtworkWall(
+          maxColumns: 4,
+          items: [
+            for (final (entry, artwork) in rows)
+              ArtworkWallItem(
+                id: artwork.id,
+                title: artwork.title,
+                imageUrl: ArtworkMediaResolver.resolveCover(artwork: artwork),
+                aspectRatio: 4 / 5,
+                below: Padding(
+                  padding: const EdgeInsets.only(top: KubusSpace.s8),
+                  child: Text(
+                    l10n.viewHistoryElapsed(_midSentence(
+                        KubusDateFormat.relative(l10n, entry.viewedAt))),
+                    style: type.small,
+                  ),
+                ),
+                onOpen: () => openArtwork(
+                  context,
+                  artwork.id,
+                  source: 'view_history',
+                ),
+              ),
+          ],
+        ),
+        if (_readFailed && !_hydrating) ...[
+          const SizedBox(height: KubusSpace.s34),
+          notLoaded(),
         ],
       ];
     } else {

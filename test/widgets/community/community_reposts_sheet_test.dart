@@ -1,5 +1,6 @@
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/community/community_repost_flow.dart';
 import 'package:art_kubus/widgets/community/community_likes_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -127,6 +128,94 @@ void main() {
     await settle(tester);
     expect(reads, 2);
     expect(find.text('Neža Kralj'), findsOneWidget);
+  });
+
+  testWidgets('repost asks quick or with comment before writing',
+      (tester) async {
+    CommunityRepostChoice? choice;
+    var quickCalls = 0;
+    var writeCalls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                choice = await showCommunityRepostFlow(
+                  context,
+                  onQuickRepost: () {
+                    quickCalls++;
+                  },
+                  onWriteRepost: () {
+                    writeCalls++;
+                  },
+                );
+              },
+              child: const Text('Open repost choices'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+    await tester.tap(find.text('Open repost choices'));
+    await settle(tester);
+    expect(find.text(l10n.communityQuickRepostAction), findsOneWidget);
+    expect(find.text(l10n.communityRepostWithCommentAction), findsOneWidget);
+    expect(find.text(l10n.communityUnrepostAction), findsNothing);
+
+    await tester.tap(find.text(l10n.communityRepostWithCommentAction));
+    await settle(tester);
+    expect(choice, CommunityRepostChoice.withComment);
+    expect(quickCalls, 0);
+    expect(writeCalls, 1);
+  });
+
+  testWidgets('an existing repost offers undo as its only action',
+      (tester) async {
+    CommunityRepostChoice? choice;
+    var undoCalls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                choice = await showCommunityRepostFlow(
+                  context,
+                  undoOnly: true,
+                  onQuickRepost: () {},
+                  onWriteRepost: () {},
+                  onUndo: () {
+                    undoCalls++;
+                  },
+                );
+              },
+              child: const Text('Open existing repost choices'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+    await tester.tap(find.text('Open existing repost choices'));
+    await settle(tester);
+    expect(find.text(l10n.communityUnrepostAction), findsOneWidget);
+    expect(find.text(l10n.communityQuickRepostAction), findsNothing);
+    expect(find.text(l10n.communityRepostWithCommentAction), findsNothing);
+
+    await tester.tap(find.text(l10n.communityUnrepostAction));
+    await settle(tester);
+    expect(choice, CommunityRepostChoice.undo);
+    expect(undoCalls, 1);
   });
 }
 

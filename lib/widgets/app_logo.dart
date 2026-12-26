@@ -21,8 +21,9 @@ class AppLogo extends StatelessWidget {
       builder: (context, themeProvider, child) {
         // Use logo_black.png for light mode, logo.png for dark mode
         final logoAsset = themeProvider.themeMode == ThemeMode.light ||
-                         (themeProvider.themeMode == ThemeMode.system &&
-                          MediaQuery.of(context).platformBrightness == Brightness.light)
+                (themeProvider.themeMode == ThemeMode.system &&
+                    MediaQuery.of(context).platformBrightness ==
+                        Brightness.light)
             ? 'assets/images/logo_black.png'
             : 'assets/images/logo.png';
 
@@ -54,7 +55,7 @@ class AppLogoStatic extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final logoAsset = forLightMode 
+    final logoAsset = forLightMode
         ? 'assets/images/logo_black.png'
         : 'assets/images/logo.png';
 

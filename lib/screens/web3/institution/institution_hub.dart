@@ -350,10 +350,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
   void _openHelp() {
     final shell = DesktopShellScope.of(context);
     if (shell != null) {
-      shell.pushSubScreen(
-        title: AppLocalizations.of(context)!.helpTitle,
-        child: const SupportCenterScreen(),
-      );
+      shell.pushScreen(const SupportCenterScreen());
       return;
     }
     Navigator.of(

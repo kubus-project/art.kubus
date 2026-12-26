@@ -55,6 +55,8 @@ import '../../services/map_data_controller.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
+import '../../widgets/creator/creator_poap_section.dart'
+    show localizedPoapRarityLabel;
 import '../../widgets/common/kubus_arrival.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/map/marker_model.dart';
@@ -1841,7 +1843,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         isAnchorAvailable: () => _tutorialMapKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialMapKey,
-          icon: Icons.map_outlined,
           title: l10n.mapTutorialStepMapTitle,
           body: l10n.mapTutorialStepMapBody,
           advanceOnTargetTap: false,
@@ -1852,7 +1853,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         isAnchorAvailable: () => _tutorialMapKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialMapKey,
-          icon: Icons.place_outlined,
           title: l10n.mapTutorialStepMarkersTitle,
           body: l10n.mapTutorialStepMarkersBody,
           advanceOnTargetTap: false,
@@ -1864,7 +1864,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             _tutorialNearbyButtonKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialNearbyButtonKey,
-          icon: Icons.view_list,
           title: l10n.mapTutorialStepNearbyTitle,
           body: l10n.mapTutorialStepNearbyDesktopBody,
           advanceOnTargetTap: false,
@@ -1873,10 +1872,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       ),
       MapTutorialStepBinding(
         id: 'types',
-        isAnchorAvailable: () => _tutorialFilterChipsKey.currentContext != null,
+        // The strip stands there without a size until a filter is chosen. The
+        // guide then goes on without this step instead of waiting for it.
+        isAnchorAvailable: () =>
+            _mapTutorialTargetRect(_tutorialFilterChipsKey).ready,
         step: TutorialStepDefinition(
           targetKey: _tutorialFilterChipsKey,
-          icon: Icons.auto_awesome,
           title: l10n.mapTutorialStepTypesTitle,
           body: l10n.mapTutorialStepTypesDesktopBody,
           advanceOnTargetTap: false,
@@ -1889,7 +1890,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             _tutorialFiltersButtonKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialFiltersButtonKey,
-          icon: Icons.tune,
           title: l10n.mapTutorialStepFiltersTitle,
           body: l10n.mapTutorialStepFiltersDesktopBody,
           advanceOnTargetTap: false,
@@ -1905,7 +1905,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         isAnchorAvailable: () => _tutorialSearchKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialSearchKey,
-          icon: Icons.search,
           title: l10n.mapTutorialStepSearchTitle,
           body: l10n.mapTutorialStepSearchBody,
           advanceOnTargetTap: false,
@@ -4874,7 +4873,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                     : l10n.exhibitionDetailPoapDescription,
                 code: poap.poap.code,
                 iconUrl: poap.poap.iconUrl,
-                rarityLabel: poap.poap.rarity,
+                rarityLabel: localizedPoapRarityLabel(l10n, poap.poap.rarity),
                 rewardLabel: AppConfig.web3Enabled && poap.poap.rewardKub8 > 0
                     ? l10n.recentActivityKub8AmountDescription(
                         poap.poap.rewardKub8)

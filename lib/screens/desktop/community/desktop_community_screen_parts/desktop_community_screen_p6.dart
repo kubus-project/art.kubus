@@ -225,7 +225,8 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
                 textInputAction: TextInputAction.done,
                 labelTrailing: TextButton.icon(
                   onPressed: () => _showTagSearch(hub),
-                  icon: const KubusIcon(KubusGlyph.search, size: 20),
+                  icon: KubusIcon(KubusGlyph.search,
+                      size: 20, color: KubusFamilyColors.of(context).active),
                   label: Text(
                     l10n.commonSearch,
                     style: KubusFamilyType.of(context)
@@ -270,7 +271,8 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
                 textInputAction: TextInputAction.done,
                 labelTrailing: TextButton.icon(
                   onPressed: () => _showMentionPicker(hub),
-                  icon: const KubusIcon(KubusGlyph.search, size: 20),
+                  icon: KubusIcon(KubusGlyph.search,
+                      size: 20, color: KubusFamilyColors.of(context).active),
                   label: Text(
                     l10n.commonSearch,
                     style: KubusFamilyType.of(context)
@@ -459,61 +461,22 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
       );
       return null;
     }
-    return showKubusDialog<CommunityGroupSummary>(
-      closesWithAccount: true,
+    final l10n = AppLocalizations.of(context)!;
+    return showKubusSheet<CommunityGroupSummary>(
       context: context,
-      builder: (dialogContext) {
-        final l10n = AppLocalizations.of(dialogContext)!;
-        return Dialog(
-          insetPadding:
-              const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(KubusRadius.xl),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520, maxHeight: 560),
-            child: CommunityGroupPickerContent(
-              title: l10n.desktopCommunitySelectCommunityDialogTitle,
-              groups: groups,
-              subtitleBuilder: (group) => group.description?.isNotEmpty == true
-                  ? group.description!
-                  : l10n.desktopCommunityGroupMembersLabel(group.memberCount),
-              onSelect: (group) => Navigator.of(dialogContext).pop(group),
-              headerTrailing: IconButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                color: Theme.of(dialogContext).colorScheme.onSurface,
-                icon: const Icon(Icons.close),
-              ),
-              footer: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-                child: Row(
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(dialogContext).pop(),
-                      style: TextButton.styleFrom(
-                        foregroundColor:
-                            Theme.of(dialogContext).colorScheme.onSurface,
-                      ),
-                      child: Text(l10n.commonCancel),
-                    ),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: () => Navigator.of(dialogContext).pop(null),
-                      style: TextButton.styleFrom(
-                        foregroundColor:
-                            Theme.of(dialogContext).colorScheme.onSurface,
-                      ),
-                      child: Text(
-                        l10n.desktopCommunityClearSelectionButtonLabel,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+      title: l10n.desktopCommunitySelectCommunityDialogTitle,
+      builder: (dialogContext) => SizedBox(
+        height: (MediaQuery.sizeOf(dialogContext).height * 0.6)
+            .clamp(320.0, 560.0)
+            .toDouble(),
+        child: CommunityGroupPickerContent(
+          groups: groups,
+          subtitleBuilder: (group) => group.description?.isNotEmpty == true
+              ? group.description!
+              : l10n.desktopCommunityGroupMembersLabel(group.memberCount),
+          onSelect: (group) => Navigator.of(dialogContext).pop(group),
+        ),
+      ),
     );
   }
 

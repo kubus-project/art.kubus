@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
+import '../common/kubus_family_brand.dart';
+import '../common/kubus_flat_link.dart';
 import 'detail_shell_components.dart';
 
+/// A claimable attendance record within its event or exhibition columns.
+/// [code] is an internal identifier and is never shown as page copy.
 class PoapDetailCard extends StatelessWidget {
   final String title;
   final String? description;
@@ -45,128 +50,77 @@ class PoapDetailCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final badges = <Widget>[];
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    // One word for where the visitor stands, and none when the sentence below
+    // already says it.
+    final hasHint = (eligibilityHint ?? '').trim().isNotEmpty;
+    final standing = isClaimed
+        ? (stateLabel ?? eligibilityLabel)
+        : hasHint
+            ? null
+            : (eligibilityLabel ?? stateLabel);
+    final facts = <String>[
+      for (final value in [standing, rarityLabel, rewardLabel])
+        if (value != null && value.trim().isNotEmpty) value.trim(),
+    ];
 
-    void addBadge(String? label, {Color? color}) {
-      final value = (label ?? '').trim();
-      if (value.isEmpty) return;
-      badges.add(
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: DetailSpacing.sm,
-            vertical: DetailSpacing.xs,
-          ),
-          decoration: BoxDecoration(
-            color:
-                color ?? scheme.surfaceContainerHighest.withValues(alpha: 0.55),
-            borderRadius: BorderRadius.circular(DetailRadius.xl),
-            border: Border.all(
-              color: (color ?? scheme.outlineVariant).withValues(alpha: 0.28),
-            ),
-          ),
-          child: Text(
-            value,
-            style: DetailTypography.caption(context).copyWith(
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
-            ),
-          ),
-        ),
-      );
-    }
-
-    addBadge(stateLabel,
-        color: isClaimed ? scheme.primary.withValues(alpha: 0.14) : null);
-    addBadge(eligibilityLabel);
-    addBadge(rarityLabel);
-    if (rewardLabel != null && rewardLabel!.trim().isNotEmpty) {
-      addBadge(rewardLabel);
-    }
-
-    return DetailCard(
-      borderRadius: DetailRadius.md,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _IconBlock(iconUrl: iconUrl),
-              const SizedBox(width: DetailSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: DetailTypography.cardTitle(context),
-                    ),
-                    if (code != null && code!.trim().isNotEmpty) ...[
-                      const SizedBox(height: DetailSpacing.xs),
-                      Text(
-                        code!.trim(),
-                        style: DetailTypography.caption(context).copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.72),
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                    if (badges.isNotEmpty) ...[
-                      const SizedBox(height: DetailSpacing.sm),
-                      Wrap(
-                        spacing: DetailSpacing.xs,
-                        runSpacing: DetailSpacing.xs,
-                        children: badges,
-                      ),
-                    ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _IconBlock(iconUrl: iconUrl),
+            const SizedBox(width: KubusSpace.s13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  KubusFamilyBrandText(title, style: type.rowTitle),
+                  if (facts.isNotEmpty) ...[
+                    const SizedBox(height: KubusSpace.s8),
+                    for (final fact in facts)
+                      KubusFamilyBrandText(fact, style: type.smallStrong),
                   ],
-                ),
+                ],
               ),
-            ],
-          ),
-          if ((description ?? '').trim().isNotEmpty) ...[
-            const SizedBox(height: DetailSpacing.md),
-            Text(
-              description!.trim(),
-              style: DetailTypography.body(context),
             ),
           ],
-          if ((eligibilityHint ?? '').trim().isNotEmpty) ...[
-            const SizedBox(height: DetailSpacing.sm),
-            Text(
-              eligibilityHint!.trim(),
-              style: DetailTypography.caption(context),
-            ),
-          ],
-          if ((signedOutHint ?? '').trim().isNotEmpty) ...[
-            const SizedBox(height: DetailSpacing.sm),
-            Text(
-              signedOutHint!.trim(),
-              style: DetailTypography.caption(context),
-            ),
-          ],
-          if (contextItems
-              .where((item) => item.value.trim().isNotEmpty)
-              .isNotEmpty) ...[
-            const SizedBox(height: DetailSpacing.md),
-            DetailContextCluster(
-              compact: true,
-              items: contextItems,
-            ),
-          ],
-          if (canClaim && onClaim != null) ...[
-            const SizedBox(height: DetailSpacing.md),
-            DetailPrimaryCtaButton(
-              icon: isClaiming ? Icons.hourglass_top : Icons.verified,
-              label: isClaiming ? claimingActionLabel : claimActionLabel,
-              backgroundColor: scheme.primary,
-              foregroundColor: scheme.onPrimary,
-              onPressed: isClaiming ? null : onClaim,
-            ),
-          ],
+        ),
+        if ((description ?? '').trim().isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s13),
+          KubusFamilyBrandText(description!.trim(), style: type.body),
         ],
-      ),
+        if ((eligibilityHint ?? '').trim().isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s13),
+          KubusFamilyBrandText(
+            eligibilityHint!.trim(),
+            style: type.body.copyWith(color: colors.secondary),
+          ),
+        ],
+        if ((signedOutHint ?? '').trim().isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s13),
+          KubusFamilyBrandText(
+            signedOutHint!.trim(),
+            style: type.body.copyWith(color: colors.secondary),
+          ),
+        ],
+        if (contextItems
+            .where((item) => item.value.trim().isNotEmpty)
+            .isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s13),
+          DetailContextCluster(compact: true, items: contextItems),
+        ],
+        if (canClaim && onClaim != null) ...[
+          const SizedBox(height: KubusSpace.s13),
+          KubusFlatLink(
+            onPressed: isClaiming ? null : onClaim,
+            icon: isClaiming ? Icons.hourglass_top : Icons.verified_outlined,
+            label: isClaiming ? claimingActionLabel : claimActionLabel,
+          ),
+        ],
+      ],
     );
   }
 }
@@ -178,33 +132,30 @@ class _IconBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final resolved = MediaUrlResolver.resolve(iconUrl);
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(DetailRadius.sm),
-      child: Container(
-        width: 72,
-        height: 72,
-        color: scheme.surfaceContainerHighest,
-        child: resolved != null && resolved.trim().isNotEmpty
-            ? Image.network(
-                resolved,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _fallbackIcon(context),
-              )
-            : _fallbackIcon(context),
-      ),
+    return SizedBox.square(
+      dimension: KubusSpace.s55,
+      child: resolved != null && resolved.trim().isNotEmpty
+          ? Image.network(
+              resolved,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _fallbackIcon(context),
+            )
+          : _fallbackIcon(context),
     );
   }
 
   Widget _fallbackIcon(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Center(
-      child: Icon(
-        Icons.confirmation_number_outlined,
-        size: 32,
-        color: scheme.onSurface.withValues(alpha: 0.55),
+    final colors = KubusFamilyColors.of(context);
+    return ColoredBox(
+      color: colors.offset,
+      child: Center(
+        child: Icon(
+          Icons.verified_outlined,
+          size: 24,
+          color: colors.secondary,
+        ),
       ),
     );
   }

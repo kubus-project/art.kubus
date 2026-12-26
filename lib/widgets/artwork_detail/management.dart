@@ -110,9 +110,11 @@ extension _Management on _ArtworkDetailState {
         builder: (dialog) {
           _ownedSurfaces.trackRoute(ModalRoute.of(dialog));
           return KubusAlertDialog(
-            title: Text(artwork.title.trim().isEmpty
-                ? l10n.commonUntitled
-                : artwork.title),
+            title: KubusFamilyBrandText(
+              artwork.title.trim().isEmpty
+                  ? l10n.commonUntitled
+                  : artwork.title,
+            ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialog, false),
@@ -205,7 +207,9 @@ extension _Management on _ArtworkDetailState {
             size: KubusDialogSize.compact,
             backgroundColor: scheme.surfaceContainerHighest,
             title: Text(l10n.artistGalleryDeleteArtworkTitle),
-            content: Text(l10n.artistGalleryDeleteConfirmBody(artwork.title)),
+            content: KubusFamilyBrandText(
+              l10n.artistGalleryDeleteConfirmBody(artwork.title),
+            ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -257,7 +261,11 @@ extension _Management on _ArtworkDetailState {
       context.read<ArtworkProvider>().removeArtwork(artwork.id);
       _exitAfterDelete();
       ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.artistGalleryDeletedToast(artwork.title))),
+        SnackBar(
+          content: KubusFamilyBrandText(
+            l10n.artistGalleryDeletedToast(artwork.title),
+          ),
+        ),
       );
     } catch (_) {
       if (!mounted || !_pageSessionStillHolds(session)) return;

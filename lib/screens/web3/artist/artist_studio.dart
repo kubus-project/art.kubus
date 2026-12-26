@@ -719,13 +719,9 @@ class _ArtistStudioState extends State<ArtistStudio> {
   }
 
   void _openHelp() {
-    final l10n = AppLocalizations.of(context)!;
     final shell = DesktopShellScope.of(context);
     if (shell != null) {
-      shell.pushSubScreen(
-        title: l10n.helpTitle,
-        child: const SupportCenterScreen(),
-      );
+      shell.pushScreen(const SupportCenterScreen());
       return;
     }
     Navigator.of(context).push<void>(

@@ -157,12 +157,8 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                                 )
                               : ListView.separated(
                                   itemCount: results.length,
-                                  separatorBuilder: (_, __) => Divider(
-                                    height: 1,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .outlineVariant,
-                                  ),
+                                  separatorBuilder: (_, __) =>
+                                      const SizedBox(height: KubusSpace.s8),
                                   itemBuilder: (_, index) {
                                     final profile = results[index];
                                     final wallet = (profile['wallet_address'] ??
@@ -187,39 +183,52 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                                       );
                                     }
 
-                                    return ListTile(
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                              vertical: 6),
-                                      title: ProfileIdentitySummary(
-                                        identity: profileIdentity,
-                                        layout: ProfileIdentityLayout.row,
-                                        avatarRadius: 20,
-                                        allowFabricatedFallback: true,
-                                        onTap: selectProfile,
-                                        titleStyle:
-                                            KubusTextStyles.navLabel.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurface,
+                                    final type = KubusFamilyType.of(context);
+                                    final colors =
+                                        KubusFamilyColors.of(context);
+                                    return KubusPressable(
+                                      label: [
+                                        profileIdentity.label,
+                                        if (profileIdentity.username != null)
+                                          profileIdentity.username!,
+                                      ].join(', '),
+                                      onPressed: selectProfile,
+                                      focusGap: 0,
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          minHeight: KubusSpace.s55,
                                         ),
-                                        subtitleStyle: KubusTextStyles
-                                            .navMetaLabel
-                                            .copyWith(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurface
-                                              .withValues(alpha: 0.6),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: KubusSpace.s8,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: ProfileIdentitySummary(
+                                                  identity: profileIdentity,
+                                                  layout:
+                                                      ProfileIdentityLayout.row,
+                                                  avatarRadius: KubusSpace.s21,
+                                                  allowFabricatedFallback: true,
+                                                  titleStyle: type.rowTitle,
+                                                  subtitleStyle:
+                                                      type.smallStrong.copyWith(
+                                                    color: colors.secondary,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(
+                                                  width: KubusSpace.s13),
+                                              Icon(
+                                                Icons.person_add_alt_1_outlined,
+                                                size: 18,
+                                                color: colors.secondary,
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
-                                      trailing: Icon(
-                                          Icons.person_add_alt_1_outlined,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurface
-                                              .withValues(alpha: 0.4)),
-                                      onTap: selectProfile,
                                     );
                                   },
                                 ),
@@ -838,43 +847,37 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     return GestureDetector(
       onTap: _closeComposer,
       child: Container(
-        color: Colors.black.withValues(alpha: 0.5),
+        color: kubusBarrierColor(context),
+        padding: const EdgeInsets.all(KubusSpace.s21),
         child: Center(
           child: GestureDetector(
             onTap: () {},
             child: CommunityComposerSurface(
               width: 560,
-              maxHeight: 600,
-              backgroundColor: Theme.of(context).colorScheme.surface,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  blurRadius: 20,
-                ),
-              ],
+              maxHeight: 800,
               header: CommunityComposerHeaderBar(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
+                padding: const EdgeInsets.fromLTRB(
+                  KubusSpace.s34,
+                  KubusSpace.s21,
+                  KubusSpace.s21,
+                  0,
                 ),
-                borderColor: Theme.of(context)
-                    .colorScheme
-                    .outline
-                    .withValues(alpha: 0.1),
                 title: Text(
                   AppLocalizations.of(context)!.desktopCommunityCreatePostTitle,
-                  style: KubusTextStyles.sectionTitle.copyWith(
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
                 ),
-                leading: IconButton(
+                trailing: IconButton(
                   onPressed: _closeComposer,
                   color: Theme.of(context).colorScheme.onSurface,
                   icon: const KubusIcon(KubusGlyph.close, size: 24),
                   tooltip: AppLocalizations.of(context)!.commonClose,
                 ),
               ),
-              bodyPadding: const EdgeInsets.all(KubusSpacing.lg),
+              bodyPadding: const EdgeInsets.fromLTRB(
+                KubusSpace.s34,
+                KubusSpace.s21,
+                KubusSpace.s34,
+                KubusSpace.s34,
+              ),
               body: CommunityComposerFormBody(
                 category: _buildCategorySelector(),
                 target: _buildGroupAttachmentCard(hub),

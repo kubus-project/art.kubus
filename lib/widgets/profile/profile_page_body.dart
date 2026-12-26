@@ -386,7 +386,7 @@ class ProfilePageBody extends StatelessWidget {
       ...ownerTools,
     ];
     for (final block in remaining) {
-      phoneParts.add(const SizedBox(height: KubusSpace.s55));
+      phoneParts.add(const SizedBox(height: KubusSpace.s34));
       phoneParts.add(
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),

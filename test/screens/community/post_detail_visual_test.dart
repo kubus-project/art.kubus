@@ -258,6 +258,15 @@ void main() {
         locale: locale,
         initialAction: PostDetailInitialAction.repost,
       );
+      await tester.tap(find.text(
+          lookupAppLocalizations(locale).communityRepostWithCommentAction));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(
+          find.text(
+              lookupAppLocalizations(locale).postDetailRepostThoughtsHint),
+          findsOneWidget);
       final hint = tester
               .widget<TextField>(find.byType(TextField).last)
               .decoration

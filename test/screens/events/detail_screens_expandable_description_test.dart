@@ -403,7 +403,8 @@ void main() {
       final large = tester
           .getSize(find.byKey(const ValueKey<String>('record-opening-square')));
       expect(large.width, large.height);
-      // Its size is the room left of the column at this width.
+      // Its size is the room beside the column. This window has no upright
+      // menu to keep clear of.
       expect(large.width, closeTo(188.86, .01));
       await tester.drag(
         find.byType(CustomScrollView).first,
@@ -1100,9 +1101,11 @@ void main() {
           tester.widgetList<KubusSquareTitle>(find.byType(KubusSquareTitle));
       expect(sections.map((s) => s.title), [
         l10n.exhibitionDetailProgramTitle,
-        // Without works a visitor sees no empty section; the curator does.
-        if (wide) l10n.exhibitionCreatorWorksStep,
       ]);
+      // Without works a visitor sees no empty section; the curator does, under
+      // a plain heading.
+      expect(find.text(l10n.exhibitionCreatorWorksStep),
+          wide ? findsOneWidget : findsNothing);
       final first = tester.getTopLeft(find.text('Opening'));
       final next = tester.getTopLeft(find.text('Talk'));
       if (wide) {

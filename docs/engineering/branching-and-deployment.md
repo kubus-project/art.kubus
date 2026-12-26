@@ -107,6 +107,7 @@ Enforcement:
 - PRs to `master` are release candidates. Only same-repository `dev` and `hotfix/*` heads are accepted, and the complete release validation tier runs whether or not the PR is a draft.
 - The aggregate job always runs and accepts only `success` or legitimate `skipped` results from every declared dependency. It reports under one of two check contexts. A full-tier run reports as **`PR validation required`**, the only context branch protection requires. A draft-tier run reports as `PR validation (draft tier, not merge evidence)`, a different and non-required context, so a green draft run can never satisfy the required check. Only an explicit `draft` tier selects the draft name; a missing or unknown tier keeps the required name and is rejected by the aggregator. Both tiers state their tier in the job summary and in the `tier`/`scope` outputs; a draft run reports `draft tier: platform builds not run`. On a full-tier run whose classifier set `full` (master PRs, manual runs, and CI or workflow changes), a skipped job is rejected, so a skip can never stand in for a build. A draft-tier run skips the platform jobs by design, even when the classifier selected them, and lists each one as `not run by tier`.
 - PR jobs never reference deployment, Basic Auth, or mobile-signing secrets. The read-only backend checkout key is used only by the backend compatibility boundary, never by deployment jobs or fork PRs.
+- The Flutter check runs as parts side by side: `flutter_static` (generated files, format, analysis, lint), `flutter_tests` (the suite, four shards of whole test files dealt by `scripts/ci/flutter_test_shard.mjs`), `flutter_contracts` (store profile, analytics, Community flags) and `flutter_motion` (one job per browser, full tier only). `flutter_quality` keeps the name `Flutter analysis, lint, format, and tests` and fails when a part did not pass (`scripts/ci/flutter_quality_gate.mjs`); on `master` PRs it merges the shard coverage into `flutter-coverage-<sha>`.
 - Weekly/manual `scheduled-quality.yml` owns expensive browser, dependency, platform, migration, architecture, and documentation checks.
 
 ### Why a draft-tier result can never merge a PR
@@ -120,6 +121,8 @@ Enforcement:
 CI failures must be investigated. Do not bypass a required check, convert failure to success, or weaken validation to make a branch mergeable.
 
 ## Staging deployment
+
+Both web environments verify a pinned static Linux amd64 BusyBox on the runner and again under the private release root. Before bootstrap or live access, the action publishes a complete `tools/<SHA>` directory and checks the combined PATH with host commands first. The retained helper and watchdog select the same tools independently. Discard leaves them intact. Finalization removes unused versions only after checking retained rollbacks, uploads and active locks.
 
 `deploy-development.yml` runs on every push to `dev` and can also be dispatched manually on the exact `dev` head. It builds web from that SHA, adds `kubus-web-revision.txt`, creates per-file checksums, applies staging-only noindex/robots policy, validates locally, and uploads a versioned release. The deploy action checks the remote `dev` SHA before remote changes and again immediately before switching. A superseded attempt fails without promotion.
 

@@ -765,7 +765,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
         title: isMentions
             ? l10n.communitySearchUsersTitle
             : isTags
-                ? l10n.communityPopularTagsTitle
+                ? l10n.communitySearchSheetHintTags
                 : l10n.commonSearch,
         searchType: isMentions
             ? 'profiles'
@@ -786,7 +786,8 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
           }
         },
       ),
-      icon: const KubusIcon(KubusGlyph.search, size: 20),
+      icon: KubusIcon(KubusGlyph.search,
+          size: 20, color: KubusFamilyColors.of(pageContext).active),
       label: Text(
         l10n.commonSearch,
         style: KubusFamilyType.of(pageContext)
@@ -873,287 +874,324 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
     final backend = BackendApiService();
     List<Map<String, dynamic>> results = [];
     List<Map<String, dynamic>> suggestions = [];
-    bool isLoading = false;
-    bool showSuggestions = true;
-    // True when the backend reported this kind as degraded and returned no
-    // rows, so the empty state must not say "no results".
-    bool searchUnavailable = false;
+    var isLoading = false;
+    var showSuggestions = true;
+    var suggestionsRequested = false;
+    var searchFailed = false;
+    var requestGeneration = 0;
 
-    showAccountModalBottomSheet(
+    unawaited(showKubusSheet<void>(
       context: pageContext,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setModalState) {
-          final scheme = Theme.of(context).colorScheme;
-          final themeProvider =
-              Provider.of<ThemeProvider>(context, listen: false);
-          final l10n = AppLocalizations.of(context)!;
+      title: title,
+      builder: (sheetContext) => KubusDisposedWithSheet(
+        onDispose: searchController.dispose,
+        child: StatefulBuilder(
+          builder: (context, setSheetState) {
+            final l10n = AppLocalizations.of(context)!;
+            final type = KubusFamilyType.of(context);
+            final colors = KubusFamilyColors.of(context);
 
-          // Load suggestions on first build
-          if (showSuggestions && suggestions.isEmpty && !isLoading) {
-            Future.microtask(() async {
-              setModalState(() => isLoading = true);
+            Future<void> loadSuggestions() async {
+              final generation = ++requestGeneration;
+              setSheetState(() {
+                isLoading = true;
+                searchFailed = false;
+              });
               try {
                 if (searchType == 'tags') {
-                  // Get trending tags
-                  final trending = await backend.getTrendingSearches(limit: 15);
-                  if (sheetContext.mounted && kubusRouteIsOpen(sheetContext)) {
-                    setModalState(() {
-                      suggestions = trending
-                          .map((t) {
-                            final count = t['count'] ??
-                                t['search_count'] ??
-                                t['post_count'] ??
-                                t['frequency'] ??
-                                0;
-                            return {
-                              'tag': t['term'] ?? t['tag'] ?? t['query'] ?? '',
-                              'count': count,
-                            };
-                          })
-                          .where((t) => t['tag'].toString().isNotEmpty)
-                          .toList();
-                      isLoading = false;
-                    });
+                  final trending = await backend.getTrendingSearches(
+                    limit: 15,
+                    throwOnFailure: true,
+                  );
+                  if (!sheetContext.mounted ||
+                      !kubusRouteIsOpen(sheetContext) ||
+                      generation != requestGeneration) {
+                    return;
                   }
-                } else if (searchType == 'profiles') {
-                  // Could load suggested users or leave empty for search-only
-                  setModalState(() => isLoading = false);
-                } else if (searchType == 'artworks') {
-                  // Could load featured artworks
-                  setModalState(() => isLoading = false);
+                  setSheetState(() {
+                    suggestions = trending
+                        .map((item) {
+                          final count = item['count'] ??
+                              item['search_count'] ??
+                              item['post_count'] ??
+                              item['frequency'];
+                          return {
+                            'tag': item['term'] ??
+                                item['tag'] ??
+                                item['query'] ??
+                                '',
+                            if (count != null) 'count': count,
+                          };
+                        })
+                        .where((item) => item['tag'].toString().isNotEmpty)
+                        .toList();
+                    suggestionsRequested = true;
+                    isLoading = false;
+                  });
                 } else {
-                  setModalState(() => isLoading = false);
+                  if (!sheetContext.mounted ||
+                      !kubusRouteIsOpen(sheetContext) ||
+                      generation != requestGeneration) {
+                    return;
+                  }
+                  setSheetState(() {
+                    suggestions = [];
+                    suggestionsRequested = true;
+                    isLoading = false;
+                  });
                 }
-              } catch (e) {
-                debugPrint('Failed to load suggestions: $e');
-                if (sheetContext.mounted && kubusRouteIsOpen(sheetContext)) {
-                  setModalState(() => isLoading = false);
+              } catch (error) {
+                if (kDebugMode) {
+                  debugPrint(
+                      'CommunityScreen: search suggestions failed: $error');
                 }
+                if (!sheetContext.mounted ||
+                    !kubusRouteIsOpen(sheetContext) ||
+                    generation != requestGeneration) {
+                  return;
+                }
+                setSheetState(() {
+                  suggestionsRequested = true;
+                  searchFailed = true;
+                  isLoading = false;
+                });
               }
-            });
-          }
+            }
 
-          return KeyboardInsetPadding(
-            child: Container(
-              height: MediaQuery.of(context).size.height * 0.7,
-              decoration: BoxDecoration(
-                color: scheme.surface,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(KubusRadius.xl),
-                ),
-              ),
-              child: Column(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 5,
-                    margin: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      color: scheme.outline.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-                    child: Row(
-                      children: [
-                        Text(
-                          title,
-                          style: KubusTypography.inter(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            color: scheme.onSurface,
-                          ),
+            Future<void> runSearch(String query) async {
+              final clean = query.trim();
+              if (clean.isEmpty) {
+                ++requestGeneration;
+                setSheetState(() {
+                  results = [];
+                  searchFailed = false;
+                  showSuggestions = true;
+                  isLoading = false;
+                });
+                if (suggestions.isEmpty) {
+                  await loadSuggestions();
+                }
+                return;
+              }
+
+              final generation = ++requestGeneration;
+              setSheetState(() {
+                isLoading = true;
+                searchFailed = false;
+                showSuggestions = false;
+              });
+              try {
+                final response = await backend.search(
+                  query: clean,
+                  type: searchType == 'tags' ? 'all' : searchType,
+                  limit: 20,
+                );
+                if (!sheetContext.mounted ||
+                    !kubusRouteIsOpen(sheetContext) ||
+                    generation != requestGeneration) {
+                  return;
+                }
+                if (response['success'] != true) {
+                  setSheetState(() {
+                    results = [];
+                    searchFailed = true;
+                    isLoading = false;
+                  });
+                  return;
+                }
+
+                final rows = communitySearchRows(response, searchType);
+                final unavailable = rows.isEmpty &&
+                    communitySearchKindDegraded(response, searchType);
+                setSheetState(() {
+                  results = rows;
+                  searchFailed = unavailable;
+                  isLoading = false;
+                });
+              } catch (error) {
+                if (kDebugMode) {
+                  debugPrint('CommunityScreen: search failed: $error');
+                }
+                if (!sheetContext.mounted ||
+                    !kubusRouteIsOpen(sheetContext) ||
+                    generation != requestGeneration) {
+                  return;
+                }
+                setSheetState(() {
+                  results = [];
+                  searchFailed = true;
+                  isLoading = false;
+                });
+              }
+            }
+
+            if (!suggestionsRequested && !isLoading && showSuggestions) {
+              suggestionsRequested = true;
+              Future<void>.microtask(() => loadSuggestions());
+            }
+
+            final query = searchController.text.trim();
+            final Widget state = isLoading
+                ? const InlineLoading.square(size: 24, tileSize: 4)
+                : searchFailed
+                    ? KubusProblemLine(
+                        l10n.commonDidNotLoad,
+                        retryLabel: l10n.commonRetry,
+                        onRetry: () => unawaited(
+                          query.isEmpty ? loadSuggestions() : runSearch(query),
                         ),
-                        const Spacer(),
-                        IconButton(
-                          onPressed: () => Navigator.pop(sheetContext),
-                          icon: const Icon(Icons.close),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: TextField(
-                      controller: searchController,
-                      autofocus: true,
-                      style: KubusTypography.inter(
-                        color: scheme.onPrimaryContainer,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: searchType == 'tags'
-                            ? l10n.communitySearchSheetHintTags
-                            : searchType == 'profiles'
-                                ? l10n.communitySearchSheetHintProfiles
-                                : searchType == 'artworks'
-                                    ? l10n.communitySearchSheetHintArtworks
-                                    : l10n.communitySearchSheetHintDefault,
-                        hintStyle: KubusTypography.inter(
-                          color:
-                              scheme.onPrimaryContainer.withValues(alpha: 0.72),
-                        ),
-                        prefixIcon: Icon(
-                          Icons.search,
-                          color: scheme.onPrimaryContainer.withValues(
-                            alpha: 0.72,
-                          ),
-                        ),
-                        suffixIcon: searchController.text.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear),
-                                color: scheme.onPrimaryContainer,
-                                onPressed: () {
-                                  searchController.clear();
-                                  setModalState(() {
-                                    results.clear();
-                                    searchUnavailable = false;
-                                    showSuggestions = true;
-                                  });
-                                },
-                              )
-                            : null,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(KubusRadius.lg),
-                          borderSide: BorderSide.none,
-                        ),
-                        filled: true,
-                        fillColor:
-                            scheme.primaryContainer.withValues(alpha: 0.4),
-                      ),
-                      onChanged: (query) async {
-                        final q = query.trim();
-                        if (q.isEmpty) {
-                          setModalState(() {
-                            results.clear();
-                            searchUnavailable = false;
-                            showSuggestions = true;
-                          });
-                          return;
-                        }
-                        setModalState(() {
-                          isLoading = true;
-                          showSuggestions = false;
-                        });
-                        try {
-                          // The request's `type` and the rows read back are the
-                          // same kind. Tags are searched as `all` (the backend
-                          // has no tag kind) and only the custom entry is added.
-                          final response = await backend.search(
-                            query: q,
-                            type: searchType == 'tags' ? 'all' : searchType,
-                            limit: 20,
-                          );
-                          final list = <Map<String, dynamic>>[];
-                          var unavailable = false;
-                          if (response['success'] == true) {
-                            if (searchType == 'tags') {
-                              list.add(
-                                  {'tag': q, 'count': 0, 'isCustom': true});
-                            }
-                            final rows =
-                                communitySearchRows(response, searchType);
-                            list.addAll(rows);
-                            unavailable = rows.isEmpty &&
-                                communitySearchKindDegraded(
-                                  response,
-                                  searchType,
-                                );
-                          }
-                          if (sheetContext.mounted &&
-                              kubusRouteIsOpen(sheetContext)) {
-                            setModalState(() {
-                              results = list;
-                              searchUnavailable = unavailable;
-                              isLoading = false;
-                            });
-                          }
-                        } catch (e) {
-                          if (kDebugMode) {
-                            debugPrint('CommunityScreen: search error: $e');
-                          }
-                          if (sheetContext.mounted &&
-                              kubusRouteIsOpen(sheetContext)) {
-                            setModalState(() => isLoading = false);
-                          }
-                        }
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Expanded(
-                    child: isLoading
-                        ? Center(
-                            child: InlineLoading(
-                              expand: false,
-                              shape: BoxShape.circle,
-                              tileSize: 4,
-                            ),
+                      )
+                    : showSuggestions && suggestions.isNotEmpty
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                searchType == 'tags'
+                                    ? l10n.communityPopularTagsTitle
+                                    : l10n.communitySuggestionsTitle,
+                                style: type.small.copyWith(color: colors.ink),
+                              ),
+                              const SizedBox(height: KubusSpace.s8),
+                              for (final suggestion in suggestions)
+                                _buildSearchResultTile(
+                                  result: suggestion,
+                                  searchType: searchType,
+                                  onTap: () {
+                                    closeKubusRoute(sheetContext);
+                                    onSelect(suggestion);
+                                  },
+                                ),
+                            ],
                           )
-                        : showSuggestions && suggestions.isNotEmpty
-                            ? _buildSearchSuggestionsList(
-                                suggestions: suggestions,
-                                searchType: searchType,
-                                themeProvider: themeProvider,
-                                scheme: scheme,
-                                onSelect: (result) {
-                                  Navigator.pop(sheetContext);
-                                  onSelect(result);
-                                },
-                              )
-                            : results.isEmpty
-                                ? Center(
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          searchType == 'tags'
-                                              ? Icons.tag
-                                              : searchType == 'profiles'
-                                                  ? Icons.person_search
-                                                  : Icons.search,
-                                          size: 48,
-                                          color: scheme.onSurface
-                                              .withValues(alpha: 0.3),
-                                        ),
-                                        const SizedBox(height: 16),
-                                        Text(
-                                          searchController.text.isEmpty
-                                              ? l10n
-                                                  .communitySearchEmptyStartTyping
-                                              : searchUnavailable
-                                                  ? l10n
-                                                      .commonSomethingWentWrong
-                                                  : l10n
-                                                      .communitySearchEmptyNoResults,
-                                          style: KubusTypography.inter(
-                                            color: scheme.onSurface
-                                                .withValues(alpha: 0.5),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  )
-                                : _buildSearchResultsList(
-                                    results: results,
+                        : searchType == 'tags' && query.isNotEmpty
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _buildSearchResultTile(
+                                    result: {
+                                      'tag':
+                                          query.replaceFirst(RegExp(r'^#'), ''),
+                                      'isCustom': true,
+                                    },
                                     searchType: searchType,
-                                    themeProvider: themeProvider,
-                                    scheme: scheme,
-                                    onSelect: (result) {
-                                      Navigator.pop(sheetContext);
-                                      onSelect(result);
+                                    onTap: () {
+                                      final custom = {
+                                        'tag': query.replaceFirst(
+                                          RegExp(r'^#'),
+                                          '',
+                                        ),
+                                        'isCustom': true,
+                                      };
+                                      closeKubusRoute(sheetContext);
+                                      onSelect(custom);
                                     },
                                   ),
+                                  if (results.isEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        top: KubusSpace.s8,
+                                      ),
+                                      child: Text(
+                                        l10n.communitySearchEmptyNoResults,
+                                        style: type.small.copyWith(
+                                          color: colors.ink,
+                                        ),
+                                      ),
+                                    ),
+                                  for (final result in results)
+                                    _buildSearchResultTile(
+                                      result: result,
+                                      searchType: searchType,
+                                      onTap: () {
+                                        closeKubusRoute(sheetContext);
+                                        onSelect(result);
+                                      },
+                                    ),
+                                ],
+                              )
+                            : results.isNotEmpty
+                                ? Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      for (final result in results)
+                                        _buildSearchResultTile(
+                                          result: result,
+                                          searchType: searchType,
+                                          onTap: () {
+                                            closeKubusRoute(sheetContext);
+                                            onSelect(result);
+                                          },
+                                        ),
+                                    ],
+                                  )
+                                : Padding(
+                                    padding: EdgeInsets.zero,
+                                    child: Text(
+                                      query.isEmpty
+                                          ? l10n.communitySearchEmptyStartTyping
+                                          : l10n.communitySearchEmptyNoResults,
+                                      style: type.small
+                                          .copyWith(color: colors.ink),
+                                    ),
+                                  );
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: searchController,
+                  autofocus: true,
+                  style: type.body,
+                  decoration: InputDecoration(
+                    hintText: searchType == 'tags'
+                        ? l10n.communitySearchSheetHintTags
+                        : searchType == 'profiles'
+                            ? l10n.communitySearchSheetHintProfiles
+                            : searchType == 'artworks'
+                                ? l10n.communitySearchSheetHintArtworks
+                                : l10n.communitySearchSheetHintDefault,
+                    prefixIcon: const Padding(
+                      padding:
+                          EdgeInsetsDirectional.only(start: KubusSpace.s13),
+                      child: KubusIcon(KubusGlyph.search, size: 20),
+                    ),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 44,
+                    ),
+                    suffixIcon: searchController.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: l10n.commonClear,
+                            onPressed: () {
+                              searchController.clear();
+                              setSheetState(() {
+                                results = [];
+                                searchFailed = false;
+                                showSuggestions = true;
+                                isLoading = false;
+                              });
+                              if (suggestions.isEmpty) {
+                                unawaited(loadSuggestions());
+                              }
+                            },
+                            icon: const KubusIcon(KubusGlyph.close, size: 18),
+                          ),
+                    border: const OutlineInputBorder(
+                      borderRadius: BorderRadius.zero,
+                    ),
                   ),
-                ],
-              ),
-            ),
-          );
-        },
+                  onChanged: (value) => unawaited(runSearch(value)),
+                ),
+                const SizedBox(height: KubusSpace.s13),
+                state,
+              ],
+            );
+          },
+        ),
       ),
-    );
+    ));
   }
 }

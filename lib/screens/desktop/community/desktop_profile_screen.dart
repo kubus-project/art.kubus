@@ -869,7 +869,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: KubusSpace.s55),
+            const SizedBox(height: KubusSpace.s34),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 21),
               child: Column(

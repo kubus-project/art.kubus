@@ -12,6 +12,7 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/community/community_screen.dart';
 import 'package:art_kubus/screens/community/group_feed_screen.dart';
+import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
 import 'package:art_kubus/models/community_group.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -116,6 +117,9 @@ class _Api {
   bool groupMembershipRequired = false;
   bool seedRepostPost = false;
   int repostCalls = 0;
+  int repostFailures = 0;
+  int searchFailures = 0;
+  int trendingFailures = 0;
   Completer<void>? holdRepost;
   final List<String> uploads = <String>[];
   final List<Map<String, dynamic>> creates = <Map<String, dynamic>>[];
@@ -133,8 +137,23 @@ class _Api {
   ) async {
     final path = request.url.path;
     final bytes = await body.toBytes();
+    if (request.method == 'GET' && path == '/api/search/trending') {
+      if (trendingFailures > 0) {
+        trendingFailures--;
+        return _json(500, {'success': false, 'error': 'search unavailable'});
+      }
+      return _json(200, {'success': true, 'trending': <dynamic>[]});
+    }
+    if (request.method == 'GET' && path == '/api/search') {
+      if (searchFailures > 0) {
+        searchFailures--;
+        return _json(500, {'success': false, 'error': 'search unavailable'});
+      }
+      return _json(200, {'success': true, 'results': <String, dynamic>{}});
+    }
     if (request.method == 'GET' &&
-        path == '/api/community/posts' &&
+        (path == '/api/community/posts' ||
+            path.contains('/groups/') && path.endsWith('/posts')) &&
         seedRepostPost) {
       return _json(200, {
         'success': true,
@@ -158,6 +177,10 @@ class _Api {
     if (request.method == 'POST' && path == '/api/community/posts/repost') {
       repostCalls++;
       await holdRepost?.future;
+      if (repostFailures > 0) {
+        repostFailures--;
+        return _json(500, {'success': false, 'error': 'repost failed'});
+      }
       final payload = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
       return _json(201, {
         'success': true,
@@ -374,7 +397,9 @@ void main() {
       }
 
       Future<void> openRepostComposer(WidgetTester tester,
-          {required bool desktop}) async {
+          {required bool desktop,
+          bool group = false,
+          bool detail = false}) async {
         // Keep account-scoped reads left on an earlier test's fake clock out
         // of this session, as the visual test does.
         AccountIdentity.resetForTesting();
@@ -384,9 +409,33 @@ void main() {
         final prior = FlutterError.onError;
         await pumpProductSurface(
           tester,
-          child: desktop
-              ? const DesktopCommunityScreen()
-              : const CommunityScreen(),
+          child: group
+              ? GroupFeedScreen(
+                  group: CommunityGroupSummary(
+                    id: '22222222-2222-4222-8222-222222222222',
+                    name: 'QA group',
+                    isPublic: true,
+                    ownerWallet: _wallet,
+                    memberCount: 1,
+                    isMember: true,
+                    isOwner: true,
+                  ),
+                )
+              : detail
+                  ? PostDetailScreen(
+                      post: CommunityPost(
+                        id: 'repost-source-1',
+                        authorName: 'Ana Kos',
+                        authorUsername: 'ana',
+                        authorWallet:
+                            '0x0000000000000000000000000000000000000003',
+                        content: 'Original post for repost.',
+                        timestamp: DateTime(2026, 12, 8),
+                      ),
+                    )
+                  : desktop
+                      ? const DesktopCommunityScreen()
+                      : const CommunityScreen(),
           size: desktop ? const Size(1440, 900) : const Size(390, 844),
           signedInProfile: qaOwner(),
         );
@@ -395,11 +444,21 @@ void main() {
         await _settle(tester, 10);
         // The feed's read finishes in real time, not on the test clock.
         final source = find.textContaining('Original post for repost');
-        for (var i = 0; i < 30 && source.evaluate().isEmpty; i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 100)),
-          );
-          await tester.pump(const Duration(milliseconds: 100));
+        if (!detail) {
+          for (var i = 0; i < 30 && source.evaluate().isEmpty; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 100)),
+            );
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+        }
+        if (group) {
+          // The first post stands under the form on a phone.
+          for (var i = 0; i < 12 && source.evaluate().isEmpty; i++) {
+            await tester.drag(
+                find.byType(Scrollable).first, const Offset(0, -200));
+            await _settle(tester, 4);
+          }
         }
         expect(source, findsOneWidget);
         final card = find.byType(CommunityPostCard).first;
@@ -409,16 +468,23 @@ void main() {
         );
         await _press(tester, repost);
         await _settle(tester, 12);
-        if (desktop) {
-          await _press(
-              tester, find.text(_l10n.communityRepostWithCommentAction));
-          await _settle(tester, 12);
-        }
-        expect(find.byType(CommunityComposerFormBody), findsOneWidget);
+        // One choice on every screen: at once, or with words of one's own.
+        expect(find.text(_l10n.communityQuickRepostAction), findsOneWidget);
+        await _press(tester, find.text(_l10n.communityRepostWithCommentAction));
+        await _settle(tester, 12);
+        expect(find.byType(CommunityComposerFormBody), findsWidgets);
       }
 
       Finder postButton() => find.byKey(
             const ValueKey<String>('community_composer_submit'),
+          );
+
+      Finder repostButton() => postButton().last;
+
+      // The button of the form says the same word.
+      Finder repostTitle() => find.descendant(
+            of: find.byType(CommunityComposerHeaderBar),
+            matching: find.text(_l10n.postDetailRepostTitle),
           );
 
       setUp(() {
@@ -539,7 +605,7 @@ void main() {
       testWidgets('R74 gives Tags and Mentions one label with Search',
           (tester) async {
         await openComposer(tester, 0);
-        final form = find.byType(CommunityComposerFormBody);
+        final form = find.byType(CommunityComposerFormBody).last;
         expect(
             find.descendant(
               of: form,
@@ -566,7 +632,7 @@ void main() {
       testWidgets('R74 keeps the 208 px action at the form right edge',
           (tester) async {
         await openComposer(tester, 0, size: const Size(1440, 900));
-        final form = find.byType(CommunityComposerFormBody);
+        final form = find.byType(CommunityComposerFormBody).last;
         final action = postButton();
         expect(tester.getSize(action).width, 208);
         expect(tester.getBottomRight(action).dx,
@@ -870,13 +936,13 @@ void main() {
             tester, find.byTooltip(_l10n.commonBack, skipOffstage: false));
         await _settle(tester);
         expect(find.text(_l10n.communityComposerDiscardDraft), findsOneWidget);
-        await tester.tap(find.text(_l10n.commonCancel));
+        await tester.tap(find.text(_l10n.creatorKeepEditing));
         await _settle(tester);
         expect(find.text('2 of 10 selected'), findsWidgets);
         await _press(
             tester, find.byTooltip(_l10n.commonBack, skipOffstage: false));
         await _settle(tester);
-        await tester.tap(find.text(_l10n.commonContinue));
+        await tester.tap(find.text(_l10n.artworkCreatorDiscard));
         await _settle(tester);
         expect(_postPageTitle(), findsNothing);
         await flush(tester);
@@ -901,7 +967,7 @@ void main() {
             tester, find.byTooltip(_l10n.commonBack, skipOffstage: false));
         await _settle(tester);
         expect(find.text(_l10n.communityComposerDiscardDraft), findsOneWidget);
-        await tester.tap(find.text(_l10n.commonCancel).last);
+        await tester.tap(find.text(_l10n.creatorKeepEditing));
         await _settle(tester);
         expect(find.text('half a tag'), findsOneWidget);
         await flush(tester);
@@ -943,7 +1009,7 @@ void main() {
 
         final textField = find
             .descendant(
-              of: find.byType(CommunityComposerTextField),
+              of: find.byType(CommunityComposerTextField).last,
               matching: find.byType(EditableText),
             )
             .first;
@@ -1091,9 +1157,14 @@ void main() {
           (tester) async {
         api.holdRepost = Completer<void>();
         final desktop = surface == 'inline';
-        await openRepostComposer(tester, desktop: desktop);
+        await openRepostComposer(
+          tester,
+          desktop: desktop,
+          group: surface == 'group',
+          detail: surface == 'dialog',
+        );
         // The server takes the person's own words only on a repost.
-        final form = find.byType(CommunityComposerFormBody);
+        final form = find.byType(CommunityComposerFormBody).last;
         for (final absent in [
           find.byType(CommunityComposerAddActions),
           find.byType(CommunityComposerMediaTray),
@@ -1106,22 +1177,25 @@ void main() {
         }
         final field = find
             .descendant(
-              of: find.byType(CommunityComposerTextField),
+              of: find.descendant(
+                of: form,
+                matching: find.byType(CommunityComposerTextField),
+              ),
               matching: find.byType(EditableText),
             )
             .first;
         await tester.enterText(field, 'A thought added to this post.');
         // A focused field scrolls itself into view on the next frame.
         await tester.pump(const Duration(milliseconds: 300));
-        await _press(tester, postButton());
+        await _press(tester, repostButton());
         await _settle(tester, 20);
         expect(api.repostCalls, 1);
 
         await tester.binding.handlePopRoute();
         await _settle(tester);
-        expect(find.byType(CommunityComposerFormBody), findsOneWidget,
+        expect(repostTitle(), findsOneWidget,
             reason: 'R74 keeps Back held until the repost request settles');
-        await tester.tap(postButton(), warnIfMissed: false);
+        await tester.tap(repostButton(), warnIfMissed: false);
         await tester.pump();
         expect(api.repostCalls, 1,
             reason: 'R74 does not replay a pending repost');
@@ -1129,21 +1203,24 @@ void main() {
         api.holdRepost!.complete();
         await _settle(tester, 40);
         expect(api.repostCalls, 1);
-        expect(find.byType(CommunityComposerFormBody), findsNothing,
+        expect(repostTitle(), findsNothing,
             reason: 'the successful repost closes its form');
         await flush(tester);
-      },
-          skip: surface != 'mobile' && surface != 'inline',
-          timeout: const Timeout(Duration(seconds: 120)));
+      }, timeout: const Timeout(Duration(seconds: 120)));
 
       testWidgets(
           'typed reposts ask before Cancel and system Back on both surfaces',
           (tester) async {
         final desktop = surface == 'inline';
-        await openRepostComposer(tester, desktop: desktop);
+        await openRepostComposer(
+          tester,
+          desktop: desktop,
+          group: surface == 'group',
+          detail: surface == 'dialog',
+        );
         final field = find
             .descendant(
-              of: find.byType(CommunityComposerTextField),
+              of: find.byType(CommunityComposerTextField).last,
               matching: find.byType(EditableText),
             )
             .first;
@@ -1154,7 +1231,7 @@ void main() {
         Future<void> stayAfterLeaveQuestion() async {
           expect(
               find.text(_l10n.communityComposerDiscardDraft), findsOneWidget);
-          await _press(tester, find.text(_l10n.commonCancel).last);
+          await _press(tester, find.text(_l10n.creatorKeepEditing));
           await _settle(tester);
           expect(find.text('Keep these repost words.'), findsOneWidget);
         }
@@ -1168,27 +1245,118 @@ void main() {
         await stayAfterLeaveQuestion();
         expect(api.repostCalls, 0);
         await flush(tester);
-      },
-          skip: surface != 'mobile' && surface != 'inline',
-          timeout: const Timeout(Duration(seconds: 120)));
+      }, timeout: const Timeout(Duration(seconds: 120)));
 
       testWidgets('a repost with no words closes at once', (tester) async {
         final desktop = surface == 'inline';
-        await openRepostComposer(tester, desktop: desktop);
+        await openRepostComposer(
+          tester,
+          desktop: desktop,
+          group: surface == 'group',
+          detail: surface == 'dialog',
+        );
         await _press(tester, find.text(_l10n.commonCancel).first);
         await _settle(tester);
-        expect(find.byType(CommunityComposerFormBody), findsNothing);
+        expect(repostTitle(), findsNothing);
         expect(find.text(_l10n.communityComposerDiscardDraft), findsNothing);
 
-        await openRepostComposer(tester, desktop: desktop);
+        await openRepostComposer(
+          tester,
+          desktop: desktop,
+          group: surface == 'group',
+          detail: surface == 'dialog',
+        );
         await tester.binding.handlePopRoute();
         await _settle(tester);
-        expect(find.byType(CommunityComposerFormBody), findsNothing);
+        expect(repostTitle(), findsNothing);
         expect(find.text(_l10n.communityComposerDiscardDraft), findsNothing);
+        await flush(tester);
+      }, timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets('a failed quote keeps words and Retry on $surface',
+          (tester) async {
+        api.repostFailures = 1;
+        await openRepostComposer(
+          tester,
+          desktop: surface == 'inline',
+          group: surface == 'group',
+          detail: surface == 'dialog',
+        );
+        final field = find
+            .descendant(
+              of: find.byType(CommunityComposerTextField).last,
+              matching: find.byType(EditableText),
+            )
+            .first;
+        await tester.enterText(field, 'Keep these repost words.');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+        await _press(tester, repostButton());
+        await _settle(tester, 40);
+
+        expect(
+          find.text(_l10n.communityComposerSendFailedInline),
+          findsOneWidget,
+        );
+        expect(find.text('Keep these repost words.'), findsOneWidget);
+        expect(find.text(_l10n.commonRetry), findsOneWidget);
+        expect(api.repostCalls, 1);
+
+        await _press(tester, find.text(_l10n.commonRetry));
+        await _settle(tester, 40);
+        expect(api.repostCalls, 2);
+        expect(repostTitle(), findsNothing);
+        await flush(tester);
+      }, timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets('composer search keeps failure and empty states truthful',
+          (tester) async {
+        await openComposer(tester, 0);
+        // After the page's own reads, so that the picker's read is the one.
+        api.trendingFailures = 1;
+        await _press(tester, find.text(_l10n.commonSearch).first);
+        await _settle(tester, 20);
+
+        expect(find.text(_l10n.communitySearchSheetHintTags), findsWidgets);
+        expect(find.text(_l10n.commonDidNotLoad), findsOneWidget);
+        expect(find.text(_l10n.commonRetry), findsOneWidget);
+
+        await _press(tester, find.text(_l10n.commonRetry));
+        await _settle(tester, 20);
+        expect(
+          find.text(_l10n.communitySearchEmptyStartTyping),
+          findsOneWidget,
+        );
+        expect(find.text(_l10n.commonDidNotLoad), findsNothing);
+        await tester.binding.handlePopRoute();
+        await _settle(tester);
+
+        api.searchFailures = 1;
+        await _press(tester, find.text(_l10n.commonSearch).first);
+        await _settle(tester, 8);
+        final search = find.byType(TextField).last;
+        await tester.enterText(search, 'no such tag');
+        await _settle(tester, 20);
+        expect(
+          find.text(_l10n.communitySearchEmptyNoResults),
+          findsNothing,
+        );
+        expect(find.text(_l10n.commonDidNotLoad), findsOneWidget);
+        expect(find.text(_l10n.commonRetry), findsOneWidget);
+        await _press(tester, find.text(_l10n.commonRetry));
+        await _settle(tester, 20);
+        expect(find.text(_l10n.commonDidNotLoad), findsNothing);
+        expect(
+          find.text(_l10n.communitySearchEmptyNoResults),
+          findsOneWidget,
+        );
+        await tester.binding.handlePopRoute();
+        await _settle(tester);
         await flush(tester);
       },
           skip: surface != 'mobile' && surface != 'inline',
           timeout: const Timeout(Duration(seconds: 120)));
+
       testWidgets('Post is locked while the post is being sent',
           (tester) async {
         api.holdCreate = Completer<void>();

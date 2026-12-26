@@ -1498,19 +1498,14 @@ void main() {
 
     testWidgets('repost opens the repost sheet', (tester) async {
       final l10n = await openFeed(tester);
-      // The sheet's header row overflows by a few pixels under the test
-      // font (community_screen_p5.dart, untouched by this change): only its
-      // opening and its Cancel are asserted.
-      final handler = FlutterError.onError;
-      FlutterError.onError = (_) {};
       await tester.tap(inCard(_glyph(KubusGlyph.repost)));
       await _settleTabs(tester);
-      FlutterError.onError = handler;
-      // The sheet's title and its confirm button both read Repost.
-      expect(find.text(l10n.postDetailRepostButton), findsWidgets);
-      expect(find.text(l10n.commonCancel), findsOneWidget);
-      await tester.tap(find.text(l10n.commonCancel));
+      expect(find.text(l10n.communityQuickRepostAction), findsOneWidget);
+      expect(find.text(l10n.communityRepostWithCommentAction), findsOneWidget);
+      // Leaving it reposts nothing.
+      tester.state<NavigatorState>(find.byType(Navigator).last).pop();
       await _settleTabs(tester);
+      expect(find.text(l10n.communityQuickRepostAction), findsNothing);
       await _closeFeed(tester);
     });
 

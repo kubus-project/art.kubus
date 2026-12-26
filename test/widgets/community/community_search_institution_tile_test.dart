@@ -37,7 +37,6 @@ Future<void> _pump(
       home: Scaffold(
         body: CommunitySearchInstitutionTile(
           institution: row,
-          accentColor: const Color(0xFF00897B),
           fallbackName: 'Institution',
           onTap: onTap ?? () {},
         ),

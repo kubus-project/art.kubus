@@ -7,6 +7,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result_row.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/common/artwork_wall.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -195,6 +196,33 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('River notes'), findsOneWidget);
     expect(find.textContaining('M24'), findsNothing);
+    expect(find.textContaining('Viewed'), findsOneWidget);
+  });
+
+  testWidgets('desktop history uses the artwork wall and its default drawing',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      _key: <String>[
+        jsonEncode(<String, Object>{
+          'artworkId': 'a1',
+          'viewedAt': DateTime.now().toIso8601String(),
+        }),
+      ],
+    });
+    await pumpProductSurface(
+      tester,
+      child: const ViewHistoryScreen(),
+      size: const Size(1440, 900),
+      extraProviders: [
+        ChangeNotifierProvider<ArtworkProvider>(create: (_) => _OneWork()),
+      ],
+    );
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.byType(ArtworkWall), findsOneWidget);
+    expect(find.byType(ArtworkWallDrawing), findsOneWidget);
+    expect(find.byType(KubusSearchResultRow), findsNothing);
+    expect(find.text('River notes'), findsOneWidget);
     expect(find.textContaining('Viewed'), findsOneWidget);
   });
 

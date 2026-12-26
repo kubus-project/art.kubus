@@ -18,6 +18,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import '../../support/qa_font_loader.dart';
 import '../../support/semantics_tree.dart';
 
 /// A page title is painted by [KubusSquareTitle], not set as Text.
@@ -195,6 +196,9 @@ Widget _surface({
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
+
   testWidgets('public group uses the redesigned header and join action',
       (tester) async {
     await tester.pumpWidget(_surface(
@@ -204,6 +208,14 @@ void main() {
 
     expect(find.byType(KubusSquareTitle), findsOneWidget);
     expect(_painted('Ljubljana makers'), findsOneWidget);
+    expect(
+      tester
+          .renderObject<RenderKubusSquareTitle>(
+            _painted('Ljubljana makers'),
+          )
+          .ramp,
+      isNotNull,
+    );
     final l10n =
         AppLocalizations.of(tester.element(find.byType(GroupFeedScreen)))!;
     expect(find.text('${l10n.commonPublic} · ${l10n.commonMembersCount(214)}'),
@@ -266,6 +278,61 @@ void main() {
     expect(_painted(l10n.commonGroup), findsOneWidget);
   });
 
+  testWidgets('a long group name falls back to the bold page heading',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const name =
+        'A very long group name that cannot fit across the page in squares';
+    await tester.pumpWidget(_surface(
+      child: GroupFeedScreen(
+        group: _group(isPublic: true).copyWith(name: name),
+      ),
+    ));
+    await tester.pump();
+
+    final title = _painted(name);
+    expect(title, findsOneWidget);
+    expect(tester.renderObject<RenderKubusSquareTitle>(title).ramp, isNull);
+  });
+
+  testWidgets('group composer keeps every add action on the shared form',
+      (tester) async {
+    await tester.pumpWidget(_surface(
+      profile: _SignedInProfile(),
+      child: GroupFeedScreen(
+        group: _group(isPublic: true).copyWith(isMember: true),
+      ),
+    ));
+    await tester.pump();
+    final form = find.byType(CommunityComposerFormBody);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(GroupFeedScreen)))!;
+
+    expect(form, findsOneWidget);
+    expect(
+      find.descendant(
+        of: form,
+        matching: find.byType(CommunityComposerTextField),
+      ),
+      findsOneWidget,
+    );
+    for (final label in [
+      l10n.communityComposerMediaAddPhotos,
+      l10n.communityComposerMediaAddVideo,
+      l10n.communitySubjectSelectPrompt,
+      l10n.desktopCommunityComposerAddLocationTooltip,
+    ]) {
+      expect(
+        find.descendant(of: form, matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+    expect(
+        find.descendant(of: form, matching: find.byType(Card)), findsNothing);
+  });
+
   testWidgets('private non-member sees no private details or actions',
       (tester) async {
     tester.view.physicalSize = const Size(1440, 1098);
@@ -308,6 +375,8 @@ void main() {
 
   testWidgets('the page keeps its name and Back while the first posts load',
       (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final hub = _IdleGroupHub()..groupPostsBusy = true;
     await tester.pumpWidget(_surface(
       hub: hub,
@@ -322,6 +391,8 @@ void main() {
   });
 
   testWidgets('a failed group post read uses one shared retry', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final hub = _IdleGroupHub()..groupPostError = 'private detail';
     await tester.pumpWidget(_surface(
       hub: hub,
@@ -342,6 +413,8 @@ void main() {
 
   testWidgets('group post page two has an accessible continuation',
       (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final hub = _IdleGroupHub()..groupPostHasMore = true;
     await tester.pumpWidget(_surface(
       hub: hub,

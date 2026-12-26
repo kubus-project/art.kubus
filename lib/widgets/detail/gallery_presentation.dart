@@ -17,6 +17,7 @@ import '../../utils/artwork_navigation.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/artwork_wall.dart';
+import '../common/kubus_family_brand.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_square_title.dart';
 import '../common/programme_load_failure.dart';
@@ -815,22 +816,26 @@ class _GalleryTileState extends State<_GalleryTile> {
                               ? KubusSpace.s13
                               : KubusSpacing.sm,
                         ),
-                        Text(artwork.title,
-                            style:
-                                family?.rowTitle ?? theme.textTheme.titleSmall),
+                        KubusFamilyBrandText(
+                          artwork.title,
+                          style: family?.rowTitle ?? theme.textTheme.titleSmall,
+                        ),
                         if (artwork.artist.trim().isNotEmpty)
-                          Text(artwork.artist,
-                              style:
-                                  family?.small ?? theme.textTheme.bodySmall),
+                          KubusFamilyBrandText(
+                            artwork.artist,
+                            style: family?.small ?? theme.textTheme.bodySmall,
+                          ),
                         if (widget.describe &&
                             artwork.description.trim().isNotEmpty)
                           Padding(
                             padding:
                                 const EdgeInsets.only(top: KubusSpacing.sm),
-                            child: Text(artwork.description,
-                                style: family?.body,
-                                maxLines: 5,
-                                overflow: TextOverflow.ellipsis),
+                            child: KubusFamilyBrandText(
+                              artwork.description,
+                              style: family?.body,
+                              maxLines: 5,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                       ],
                     ),

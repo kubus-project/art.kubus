@@ -32,7 +32,7 @@ class CommunityComposerTextField extends StatelessWidget {
   const CommunityComposerTextField({
     super.key,
     required this.label,
-    required this.hint,
+    this.hint = '',
     required this.controller,
     this.onChanged,
     this.enabled = true,
@@ -41,6 +41,8 @@ class CommunityComposerTextField extends StatelessWidget {
   });
 
   final String label;
+
+  /// Left out where it would only repeat the [label].
   final String hint;
   final TextEditingController controller;
   final ValueChanged<String>? onChanged;

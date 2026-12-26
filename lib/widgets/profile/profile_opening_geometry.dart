@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import '../navigation/kubus_island.dart';
+
 /// The opening of a profile page (ruling R76): one cover picture behind a
 /// portrait that looks over its lower edge.
 ///
@@ -38,15 +40,22 @@ class ProfileOpeningGeometry {
   }) {
     final page = math.min(width, maxPageWidth);
     final coverWidth = (page - 40) * masterWidth / 1400;
-    final scale = coverWidth / masterWidth;
     final master = _masterHeight(coverRatio);
+    // The portrait keeps clear of the upright menu, where there is one. Where
+    // the window is too narrow for that, picture and portrait grow together and
+    // the picture is cut on the right and above: the join stays the one the
+    // maker drew.
+    final clearOfMenu = KubusIslandMetrics.uprightInsetOrZero(page);
+    final scale =
+        math.max(coverWidth / masterWidth, clearOfMenu / masterPlateLeft);
+    final height = master * coverWidth / masterWidth;
     return ProfileOpeningGeometry._(
       coverWidth: coverWidth,
-      coverHeight: master * scale,
+      coverHeight: height,
       plate: masterPlate * scale,
       plateLeft: masterPlateLeft * scale,
       masterLeft: 0,
-      masterTop: 0,
+      masterTop: master - height / scale,
       masterHeight: master,
       pageWidth: page,
     );

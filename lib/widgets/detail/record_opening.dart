@@ -385,17 +385,15 @@ class RecordOpeningGeometry {
       coverRatio: artwork ? 16 / 9 : aspectRatio,
     );
     final ratio = _safeRatio(aspectRatio);
-    final scale = base.scale;
-    final band = ratio < .9
-        ? 480.0
-        : ratio < 1.2
-            ? 755.0
-            : ProfileOpeningGeometry.masterWidth;
-    final pictureWidth = artwork ? band * scale : base.coverWidth;
-    // A narrower picture keeps the right edge of the wide one.
-    final pictureLeft = artwork
-        ? ProfileOpeningGeometry.masterWidth * scale - pictureWidth
-        : 0.0;
+    final scale = base.coverWidth / ProfileOpeningGeometry.masterWidth;
+    // A narrower picture keeps the right edge of the wide one: an upright one
+    // starts beside the square, a nearly square one above it.
+    final pictureLeft = !artwork || ratio >= 1.2
+        ? 0.0
+        : ratio < .9
+            ? base.contentLeft
+            : base.plateLeft;
+    final pictureWidth = base.coverWidth - pictureLeft;
     final pictureHeight = artwork
         ? math
             .min(pictureWidth / ratio,
@@ -472,7 +470,8 @@ class RecordOpeningGeometry {
   static const double desktopFrom = 760;
 
   /// Room the desktop columns keep right of the side column and the content.
-  double get endMargin => 40 * squareSize / ProfileOpeningGeometry.masterPlate;
+  double get endMargin =>
+      40 * pictureRight / ProfileOpeningGeometry.masterWidth;
 
   double get pictureRight => pictureLeft + pictureWidth;
   double get pictureBottom => pictureHeight;

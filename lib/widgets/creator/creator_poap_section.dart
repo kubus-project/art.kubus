@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
+import '../common/kubus_check_square.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../detail/poap_detail_card.dart';
 import 'creator_kit.dart';
 
@@ -120,17 +122,16 @@ class CreatorPoapSection extends StatelessWidget {
 
     final fields = <Widget>[
       if (inlineTitle != null)
-        CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(inlineTitle!,
-                style: KubusTypography.content(
-                    fontSize: 17, fontWeight: FontWeight.w800)),
-            subtitle: inlineSubtitle == null
-                ? null
-                : Text(inlineSubtitle!,
-                    style: KubusTypography.content(fontSize: 15)),
+        KubusCheckRow(
+            label: [
+              inlineTitle!,
+              if (inlineSubtitle != null) inlineSubtitle!,
+            ].join(', '),
+            title:
+                Text(inlineTitle!, style: KubusFamilyType.of(context).rowTitle),
+            subtitle: inlineSubtitle == null ? null : Text(inlineSubtitle!),
             value: config.enabled,
-            onChanged: enabled ? (value) => toggle(value ?? false) : null)
+            onChanged: enabled ? toggle : null)
       else
         CreatorSwitchTile(
             title: l10n.creatorPoapEnableTitle,

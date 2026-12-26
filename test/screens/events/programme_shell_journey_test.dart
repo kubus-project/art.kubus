@@ -12,6 +12,7 @@ import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/utils/creator_shell_navigation.dart';
 import 'package:art_kubus/widgets/detail/poap_detail_card.dart';
+import 'package:art_kubus/widgets/detail/detail_shell_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -28,7 +29,7 @@ const _emptyPoapExhibition =
     Exhibition(id: 'empty-poap', title: 'Exhibition with empty POAP');
 const _configuredPoapExhibition = Exhibition(
   id: 'configured-poap',
-  title: 'Exhibition with configured POAP',
+  title: 'Exhibition with a configured record',
 );
 const _badgeTitle = 'Exhibition badge';
 
@@ -389,6 +390,23 @@ void main() {
     final detail = tester.widget<PoapDetailCard>(find.byType(PoapDetailCard));
     expect(detail.title, _configuredPoapExhibition.title);
     expect(find.text('Configured badge detail'), findsOneWidget);
+    expect(find.textContaining('configured-badge-id'), findsNothing);
+    expect(find.textContaining('configured-badge-code'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(PoapDetailCard),
+        matching: find.textContaining('POAP'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.ancestor(
+        of: find.byType(PoapDetailCard),
+        matching: find.byType(DetailCard),
+      ),
+      findsNothing,
+      reason: 'attendance details are a flat section in the page columns',
+    );
     expect(find.text(l10n.exhibitionDetailPoapTitle), findsOneWidget);
     expect(find.text(l10n.eventDetailPoapAggregationHint), findsOneWidget);
     await finish(tester);

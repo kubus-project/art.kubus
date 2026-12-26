@@ -165,7 +165,6 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
         },
         mark: offline || !unread || marking ? null : _mark,
         refresh: offline || !signedIn ? null : _refresh,
-        showRefresh: provider.error == null,
         body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: KubusSpace.s34,

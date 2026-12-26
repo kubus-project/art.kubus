@@ -218,7 +218,22 @@ void main() {
   });
 
   for (final slant in KubusSlant.values) {
-    for (final word in const ['Works', 'Pogovor', 'Živjo', 'Išči']) {
+    for (final word in const [
+      'Works',
+      'Pogovor',
+      'Živjo',
+      'Išči',
+      'Life',
+      'Prof',
+      'Łódź',
+      'Győr',
+      'Årsta',
+      'Ķekava',
+      'Kędzierzyn',
+      'Żary',
+      'Ølgod',
+      'Průhonice',
+    ]) {
       testWidgets('the painted ${slant.name} $word stays where its ramp says',
           (tester) async {
         final key = GlobalKey();

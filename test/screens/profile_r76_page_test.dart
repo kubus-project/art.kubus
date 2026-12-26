@@ -281,6 +281,26 @@ void main() {
       expect(cover.top, 0);
       expect(portrait.left, closeTo(pageLeft + geometry.plateLeft, 0.5));
       expect(portrait.top, closeTo(geometry.plateTop, 0.5));
+
+      for (final width in const <double>[1024, 1100]) {
+        await pumpProfileSurface(
+          tester,
+          surface: ProfileSurface.desktopPublic,
+          user: ProfileFixtures.user(
+            coverImageUrl: 'https://media.example.test/wide.png',
+          ),
+          size: Size(width, 1000),
+        );
+        await pumpProfileFrames(tester);
+        final narrowPortrait = tester.getRect(find.byKey(_portraitKey));
+        final uprightMenuRight = KubusIslandMetrics.uprightRailLeft(width) +
+            KubusIslandMetrics.thickness +
+            KubusOffsetBlock.desktopDepth;
+        expect(
+          narrowPortrait.left - uprightMenuRight,
+          greaterThanOrEqualTo(KubusSpace.s21),
+        );
+      }
       expectNoUnexpectedRenderErrors();
     } finally {
       debugNetworkImageHttpClientProvider = previous;

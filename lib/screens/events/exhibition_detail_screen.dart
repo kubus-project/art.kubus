@@ -1,6 +1,7 @@
 import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/providers/gallery_controller.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
@@ -45,6 +46,8 @@ import '../../utils/map_coordinate_rules.dart';
 import '../../utils/programme_schedule.dart';
 import '../../utils/programme_clock.dart';
 import '../../utils/poap_eligibility.dart';
+import '../../widgets/creator/creator_poap_section.dart'
+    show localizedPoapRarityLabel;
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_kind_square.dart';
 import '../../widgets/common/kubus_square_title.dart';
@@ -80,6 +83,7 @@ import '../../widgets/public_entity_takeover_ready.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../providers/activation_prompt_provider.dart';
 import '../../widgets/common/artwork_wall.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../models/artwork.dart';
 
 class ExhibitionDetailScreen extends StatefulWidget
@@ -1239,11 +1243,9 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
           final artworksCard = GalleryPanel(
             exhibitionDetail: true,
             fallback: RecordChapter(
-              head: KubusSquareTitle(
-                title: l10n.exhibitionCreatorWorksStep,
-                headingLevel: 2,
-                slant: KubusSlant.falling,
-                beside: Text(
+              head: HomeHeading.panel(
+                l10n.exhibitionCreatorWorksStep,
+                trailing: Text(
                   ex.artworkIds.length.toString(),
                   style: KubusFamilyType.of(context).smallStrong,
                 ),
@@ -1655,33 +1657,45 @@ class _ExhibitionDetails extends StatelessWidget {
         isSignedIn: isSignedIn,
         showAttendanceHint: showAttendanceHint,
       );
-      poapCard = Padding(
-        padding: const EdgeInsets.only(top: KubusSpace.s8),
-        child: PoapDetailCard(
-          title: l10n.exhibitionDetailPoapTitle,
-          description: poap!.poap.description?.trim().isNotEmpty == true
-              ? poap!.poap.description!.trim()
-              : l10n.exhibitionDetailPoapDescription,
-          code: poap!.poap.code,
-          iconUrl: poap!.poap.iconUrl,
-          rarityLabel: poap!.poap.rarity,
-          rewardLabel: AppConfig.web3Enabled && poap!.poap.rewardKub8 > 0
-              ? '+${poap!.poap.rewardKub8} KUB8'
-              : null,
-          stateLabel: poap!.claimed
-              ? l10n.exhibitionDetailPoapClaimedStatus
-              : l10n.exhibitionDetailPoapNotClaimedStatus,
-          eligibilityLabel: eligibility.label.localized(l10n),
-          eligibilityHint: eligibility.hint?.localized(l10n),
-          signedOutHint: null,
-          contextItems: buildPoapContextItems(),
-          isClaimed: poap!.claimed,
-          canClaim: eligibility.canClaim,
-          isClaiming: isClaimingPoap,
-          onClaim: onClaimPoap,
-          claimActionLabel: l10n.exhibitionDetailPoapClaimAction,
-          claimingActionLabel: l10n.exhibitionDetailPoapClaimingAction,
-        ),
+      poapCard = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.exhibitionDetailPoapTitle,
+              style: KubusFamilyType.of(context).subheading,
+            ),
+          ),
+          const SizedBox(height: KubusSpace.s13),
+          PoapDetailCard(
+            title: poap!.poap.title.trim().isNotEmpty
+                ? poap!.poap.title.trim()
+                : exhibition.title,
+            description: poap!.poap.description?.trim().isNotEmpty == true
+                ? poap!.poap.description!.trim()
+                : l10n.exhibitionDetailPoapDescription,
+            code: poap!.poap.code,
+            iconUrl: poap!.poap.iconUrl,
+            rarityLabel: localizedPoapRarityLabel(l10n, poap!.poap.rarity),
+            rewardLabel: AppConfig.web3Enabled && poap!.poap.rewardKub8 > 0
+                ? '+${poap!.poap.rewardKub8} KUB8'
+                : null,
+            stateLabel: poap!.claimed
+                ? l10n.exhibitionDetailPoapClaimedStatus
+                : l10n.exhibitionDetailPoapNotClaimedStatus,
+            eligibilityLabel: eligibility.label.localized(l10n),
+            eligibilityHint: eligibility.hint?.localized(l10n),
+            signedOutHint: null,
+            contextItems: buildPoapContextItems(),
+            isClaimed: poap!.claimed,
+            canClaim: eligibility.canClaim,
+            isClaiming: isClaimingPoap,
+            onClaim: onClaimPoap,
+            claimActionLabel: l10n.exhibitionDetailPoapClaimAction,
+            claimingActionLabel: l10n.exhibitionDetailPoapClaimingAction,
+          ),
+        ],
       );
     }
 
@@ -2128,7 +2142,8 @@ class _ProgramEventCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(event.title, style: type.rowTitle),
+                          KubusFamilyBrandText(event.title,
+                              style: type.rowTitle),
                           const SizedBox(height: KubusSpace.s8),
                           Text(details.join(' · '), style: detailStyle),
                           if (hasPoap)

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/page_address.dart';
 import '../../community/community_interactions.dart';
 import '../../community/community_post_media.dart';
 import '../../l10n/app_localizations.dart';
@@ -65,7 +66,11 @@ class SavedItemsScreen extends StatefulWidget implements DesktopStripTitle {
   State<SavedItemsScreen> createState() => _SavedItemsScreenState();
 }
 
-class _SavedItemsScreenState extends State<SavedItemsScreen> {
+class _SavedItemsScreenState extends State<SavedItemsScreen>
+    with KubusPageAddress<SavedItemsScreen> {
+  @override
+  String get pageAddress => '/saved';
+
   final Set<SavedItemType> _expandedTypes = Set<SavedItemType>.from(
     SavedItemType.values,
   );
@@ -365,6 +370,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen> {
     // "Nothing saved" is said only after a read that answered (R61.1).
     final reading = totalCount == 0 &&
         ((!savedProvider.isInitialized && !_startFailed) ||
+            savedProvider.isInitializationInFlight ||
             savedProvider.isRefreshInFlight);
     final failed = !reading &&
         (savedProvider.syncFailed ||

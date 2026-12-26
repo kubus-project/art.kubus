@@ -1131,7 +1131,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
       splitFrom: 761,
       beside: artwork == null || artwork.title.trim().isEmpty
           ? null
-          : Text(artwork.title.trim(), style: type.subheading),
+          : KubusFamilyBrandText(artwork.title.trim(), style: type.subheading),
       side: wide && _readable && !(_refreshFailed && intake == null)
           ? side
           : const <Widget>[],

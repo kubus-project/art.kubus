@@ -35,11 +35,9 @@ class ShellRoutes {
     analytics,
   };
 
-  /// The destination a notification click opens when the browser cold-loads
-  /// its URL: Updates, or a direct-message conversation. Such a load must go
-  /// through [AppInitializer] first (wallet, profile and session restore), and
-  /// only then open this destination, as a tap on a running app does.
-  static ResolvedDestination? coldNotificationDestination(Uri uri) {
+  /// A utility destination that must wait for session restoration on a cold
+  /// browser load, then open through the same shell stack as a menu tap.
+  static ResolvedDestination? coldShellDestination(Uri uri) {
     if (uri.path == notificationUpdatesRoutePath) {
       return AppDestination.resolve(notificationUpdatesRoutePath);
     }
@@ -48,7 +46,15 @@ class ShellRoutes {
       return (destination.id?.length ?? 0) <= 128 ? destination : null;
     }
     if (uri.path != '/messages' && !uri.path.startsWith('/messages/')) {
-      return null;
+      return AppConfig.allowsDestination(destination) &&
+              const {
+                AppDestination.saved,
+                AppDestination.achievement,
+                AppDestination.invites,
+                AppDestination.help,
+              }.contains(destination.kind)
+          ? destination
+          : null;
     }
     if (destination.kind != AppDestination.messages ||
         !AppConfig.allowsDestination(destination) ||
@@ -58,16 +64,16 @@ class ShellRoutes {
     return destination;
   }
 
-  /// Opens [dispatch] with the cold notification destination of [uri], once
+  /// Opens [dispatch] with the cold shell destination of [uri], once
   /// [AppInitializer] has finished its routing decision and only when that
   /// decision was a shell: a person it sent to onboarding, sign-in or wallet
   /// setup finishes that step first, with nothing pushed over it. Returns
   /// whether [uri] is such a cold entry.
-  static bool scheduleColdNotificationRoute(
+  static bool scheduleColdShellRoute(
     Uri uri,
     void Function(ResolvedDestination destination) dispatch,
   ) {
-    final destination = coldNotificationDestination(uri);
+    final destination = coldShellDestination(uri);
     if (destination == null) return false;
     AppStartupGate.runWhenReady(() {
       if (AppStartupGate.enteredShell) dispatch(destination);
@@ -76,7 +82,7 @@ class ShellRoutes {
   }
 
   static bool shouldWrapInitialUri(Uri uri) {
-    if (coldNotificationDestination(uri) != null) return true;
+    if (coldShellDestination(uri) != null) return true;
     // Mails link here; the session must be restored before Settings opens.
     if (SettingsEntryScreen.routeFor(uri) != null) return true;
     // Analytics is a cold entry only after AppInitializer has hydrated the

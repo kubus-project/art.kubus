@@ -3,6 +3,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/widgets/common/programme_cover.dart';
 import 'package:art_kubus/widgets/common/programme_detail_head.dart';
+import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/widgets/common/programme_place_row.dart';
 import 'package:art_kubus/widgets/common/programme_source_credit.dart';
 import 'package:flutter/material.dart';
@@ -148,7 +149,11 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
         _host(const ProgrammeRecordName('abcdefgh', desktop: false)));
-    expect(tester.widget<Text>(find.text('abcdefgh')).style!.fontSize, 34);
+    final title = tester.widget<KubusFamilyBrandText>(
+      find.byType(KubusFamilyBrandText),
+    );
+    expect(title.style!.fontSize, 34);
+    expect(find.text('abcdefgh'), findsOneWidget);
   });
 
   testWidgets('18 a failed photograph keeps the drawing and a named Retry',
