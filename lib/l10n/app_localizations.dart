@@ -8119,8 +8119,38 @@ abstract class AppLocalizations {
   /// No description provided for @mapMarkerCreateWalletRequired.
   ///
   /// In en, this message translates to:
-  /// **'Create a profile and Wallet access before placing a marker tied to your own artwork.'**
+  /// **'To add a place, set up your wallet first.'**
   String get mapMarkerCreateWalletRequired;
+
+  /// No description provided for @mapAddPlaceGateWalletNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Adding a place also needs a wallet. After you sign in, you can make one in one step.'**
+  String get mapAddPlaceGateWalletNote;
+
+  /// No description provided for @mapMarkerWalletNotHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Your wallet is not set up on this device. Restore it, then add the place.'**
+  String get mapMarkerWalletNotHere;
+
+  /// No description provided for @mapMarkerEditWalletRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'To change a place, set up your wallet first.'**
+  String get mapMarkerEditWalletRequired;
+
+  /// No description provided for @mapMarkerEditWalletNotHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Your wallet is not set up on this device. Restore it, then try again.'**
+  String get mapMarkerEditWalletNotHere;
+
+  /// No description provided for @mapMarkerSignNotConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not confirm your wallet. Try again.'**
+  String get mapMarkerSignNotConfirmed;
 
   /// No description provided for @mapMarkerCreateNoArArtworks.
   ///
@@ -10497,12 +10527,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Profile badges'**
   String get profileBadgesVerificationTitle;
-
-  /// No description provided for @profileBadgesVerificationSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Role, verification and participation signals for this profile.'**
-  String get profileBadgesVerificationSubtitle;
 
   /// No description provided for @walletBadgesVerificationTitle.
   ///
@@ -23597,17 +23621,11 @@ abstract class AppLocalizations {
   /// **'Recommended size: {size}'**
   String profileEditCoverImageRecommendedSize(String size);
 
-  /// No description provided for @profileEditAvatarClickToChange.
+  /// No description provided for @profileChangePictureLabel.
   ///
   /// In en, this message translates to:
-  /// **'Click to change avatar'**
-  String get profileEditAvatarClickToChange;
-
-  /// No description provided for @profileEditAvatarTapToChange.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap to change avatar'**
-  String get profileEditAvatarTapToChange;
+  /// **'Change picture'**
+  String get profileChangePictureLabel;
 
   /// No description provided for @profileEditProfilePictureTitle.
   ///
@@ -25184,7 +25202,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileNoPostsYetDescription.
   ///
   /// In en, this message translates to:
-  /// **'Share your perspective with the community to see it here.'**
+  /// **'No posts yet.'**
   String get profileNoPostsYetDescription;
 
   /// No description provided for @profileUpcomingEventsTitle.
@@ -25270,12 +25288,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'TBA'**
   String get profileEventLocationTba;
-
-  /// No description provided for @profileAchievementsEmptyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No badges yet'**
-  String get profileAchievementsEmptyTitle;
 
   /// No description provided for @profilePerformanceSectionTitle.
   ///
@@ -25442,7 +25454,7 @@ abstract class AppLocalizations {
   /// No description provided for @savedItemsEmptySectionDescription.
   ///
   /// In en, this message translates to:
-  /// **'Bookmark {itemType} to keep it here.'**
+  /// **'Save {itemType} to keep them here.'**
   String savedItemsEmptySectionDescription(Object itemType);
 
   /// No description provided for @savedItemsEmptyInstitutionsTitle.
@@ -26235,7 +26247,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopProfileEventsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Events & Exhibitions'**
+  /// **'Events'**
   String get desktopProfileEventsTitle;
 
   /// No description provided for @desktopProfileEventsSubtitle.
@@ -26301,7 +26313,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopProfileRecentlyViewedTitle.
   ///
   /// In en, this message translates to:
-  /// **'Recently Viewed'**
+  /// **'Recently viewed'**
   String get desktopProfileRecentlyViewedTitle;
 
   /// No description provided for @desktopProfileRecentlyViewedSubtitle.
@@ -26319,7 +26331,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopProfileNoViewedArtworksDescription.
   ///
   /// In en, this message translates to:
-  /// **'Explore the map to discover artworks and build your viewing history.'**
+  /// **'Artworks you open are listed here.'**
   String get desktopProfileNoViewedArtworksDescription;
 
   /// No description provided for @desktopProfilePerformanceSubtitle.
@@ -26922,18 +26934,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Milestone recorded'**
   String get profileAchievementsProgressOnlyTitle;
-
-  /// No description provided for @profileAchievementsUnavailableTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Badges unavailable'**
-  String get profileAchievementsUnavailableTitle;
-
-  /// No description provided for @profileAchievementsUnavailableDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Badge details could not be loaded right now.'**
-  String get profileAchievementsUnavailableDescription;
 
   /// No description provided for @recognitionBadgePanelLoadFailed.
   ///

@@ -297,19 +297,11 @@ class ProfileFactsIdentity extends StatelessWidget {
 
   Widget _practice(BuildContext context) {
     final user = facts.user;
-    final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    final style = KubusTypography.content(
-      fontSize: 15,
-      fontWeight: FontWeight.w400,
-    ).copyWith(height: 21 / 15, color: KubusFamilyColors.of(context).secondary);
+    final style = ProfilePracticeFacts.style(context);
     final bio = user.bio.trim();
-    final fields = user.fieldOfWork
-        .map((field) => field.trim())
-        .where((field) => field.isNotEmpty)
-        .toList(growable: false);
-    final hasFields =
-        user.isArtist && (fields.isNotEmpty || user.yearsActive > 0);
+    final hasFields = user.isArtist &&
+        ProfilePracticeFacts.hasAny(user.fieldOfWork, user.yearsActive);
     final hasStatus = user.messagingWallet != null;
 
     final hasWords = bio.isNotEmpty || hasFields;
@@ -321,21 +313,10 @@ class ProfileFactsIdentity extends StatelessWidget {
         if (bio.isNotEmpty) Text(bio, style: type.lede),
         if (hasFields) ...[
           if (bio.isNotEmpty) const SizedBox(height: KubusSpace.s13),
-          if (fields.isNotEmpty)
-            Text(
-              '${l10n.profileFieldOfWorkLabel}: ${fields.join(', ')}',
-              key: const ValueKey<String>('profile-practice-field'),
-              style: style,
-            ),
-          if (fields.isNotEmpty && user.yearsActive > 0)
-            const SizedBox(height: KubusSpace.s8),
-          if (user.yearsActive > 0)
-            Text(
-              '${l10n.profileYearsActiveLabel}: '
-              '${l10n.profileYearsActiveValue(user.yearsActive)}',
-              key: const ValueKey<String>('profile-practice-years'),
-              style: style,
-            ),
+          ProfilePracticeFacts(
+            fieldOfWork: user.fieldOfWork,
+            yearsActive: user.yearsActive,
+          ),
         ],
         if (hasStatus)
           UserActivityStatusLine(
@@ -350,57 +331,125 @@ class ProfileFactsIdentity extends StatelessWidget {
   }
 }
 
-/// Four quiet figures. Unknown values stay out, and only the recorded list
-/// destinations receive a tap action.
-class ProfileFactsStatistics extends StatelessWidget {
-  const ProfileFactsStatistics({super.key, required this.facts});
+/// What an artist works in and for how long, as plain lines: the same on one's
+/// own page and on somebody else's.
+class ProfilePracticeFacts extends StatelessWidget {
+  const ProfilePracticeFacts({
+    super.key,
+    required this.fieldOfWork,
+    required this.yearsActive,
+  });
 
-  final ProfileFacts facts;
+  final List<String> fieldOfWork;
+  final int yearsActive;
+
+  static bool hasAny(List<String> fieldOfWork, int yearsActive) =>
+      yearsActive > 0 || fieldOfWork.any((field) => field.trim().isNotEmpty);
+
+  static TextStyle style(BuildContext context) => KubusTypography.content(
+        fontSize: 15,
+        fontWeight: FontWeight.w400,
+      ).copyWith(
+        height: 21 / 15,
+        color: KubusFamilyColors.of(context).secondary,
+      );
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final counts = <({String label, int? value, VoidCallback? onTap})>[
-      (
-        label: l10n.userProfilePostsStatLabel,
-        value: facts.postsCount,
-        onTap: null
-      ),
-      (
-        label: l10n.userProfileFollowersStatLabel,
-        value: facts.followersCount,
-        onTap: facts.onFollowers,
-      ),
-      (
-        label: l10n.profileViewedFollowingCountLabel,
-        value: facts.followingCount,
-        onTap: facts.onFollowing,
-      ),
-      (
-        label: l10n.exhibitionCreatorWorksStep,
-        value: facts.worksCount,
-        onTap: facts.onWorks,
-      ),
-    ].where((fact) => fact.value != null).toList(growable: false);
-    final listLinks = <({String label, int? value, VoidCallback? onTap})>[
-      (
-        label: l10n.userProfileFollowersStatLabel,
-        value: facts.followersCount,
-        onTap: facts.onFollowers,
-      ),
-      (
-        label: l10n.profileViewedFollowingCountLabel,
-        value: facts.followingCount,
-        onTap: facts.onFollowing,
-      ),
-      (
-        label: l10n.exhibitionCreatorWorksStep,
-        value: facts.worksCount,
-        onTap: facts.onWorks,
-      ),
-    ].where((fact) => fact.value == null && fact.onTap != null).toList(
-          growable: false,
-        );
+    final text = style(context);
+    final fields = fieldOfWork
+        .map((field) => field.trim())
+        .where((field) => field.isNotEmpty)
+        .join(', ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (fields.isNotEmpty)
+          Text(
+            '${l10n.profileFieldOfWorkLabel}: $fields',
+            key: const ValueKey<String>('profile-practice-field'),
+            style: text,
+          ),
+        if (fields.isNotEmpty && yearsActive > 0)
+          const SizedBox(height: KubusSpace.s8),
+        if (yearsActive > 0)
+          Text(
+            '${l10n.profileYearsActiveLabel}: '
+            '${l10n.profileYearsActiveValue(yearsActive)}',
+            key: const ValueKey<String>('profile-practice-years'),
+            style: text,
+          ),
+      ],
+    );
+  }
+}
+
+/// A quiet profile figure. Unknown values stay out, and list destinations can
+/// remain available as text links while their counts are still unknown.
+@immutable
+class ProfileFactValue {
+  const ProfileFactValue({
+    required this.label,
+    required this.value,
+    this.onTap,
+  });
+
+  final String label;
+  final int? value;
+  final VoidCallback? onTap;
+}
+
+/// Profile figures use the same measured, ink-only painter for visitor and
+/// owner profiles. The owner form accepts the five facts the public form does
+/// not expose, without changing how visitor facts are painted.
+class ProfileFactsStatistics extends StatelessWidget {
+  const ProfileFactsStatistics({super.key, required ProfileFacts this.facts})
+      : items = null;
+
+  const ProfileFactsStatistics.items({
+    super.key,
+    required List<ProfileFactValue> this.items,
+  }) : facts = null;
+
+  final ProfileFacts? facts;
+  final List<ProfileFactValue>? items;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final suppliedItems = items;
+    final List<ProfileFactValue> source;
+    if (suppliedItems != null) {
+      source = suppliedItems;
+    } else {
+      final visitorFacts = facts!;
+      source = <ProfileFactValue>[
+        ProfileFactValue(
+          label: l10n.userProfilePostsStatLabel,
+          value: visitorFacts.postsCount,
+        ),
+        ProfileFactValue(
+          label: l10n.userProfileFollowersStatLabel,
+          value: visitorFacts.followersCount,
+          onTap: visitorFacts.onFollowers,
+        ),
+        ProfileFactValue(
+          label: l10n.profileViewedFollowingCountLabel,
+          value: visitorFacts.followingCount,
+          onTap: visitorFacts.onFollowing,
+        ),
+        ProfileFactValue(
+          label: l10n.exhibitionCreatorWorksStep,
+          value: visitorFacts.worksCount,
+          onTap: visitorFacts.onWorks,
+        ),
+      ];
+    }
+    final counts = source.where((fact) => fact.value != null).toList();
+    final listLinks = source
+        .where((fact) => fact.value == null && fact.onTap != null)
+        .toList(growable: false);
     if (counts.isEmpty && listLinks.isEmpty) return const SizedBox.shrink();
 
     final figures = counts.isEmpty
@@ -483,7 +532,7 @@ class ProfileFactsStatistics extends StatelessWidget {
 
   Widget _row(
     BuildContext context,
-    List<({String label, int? value, VoidCallback? onTap})> facts,
+    List<ProfileFactValue> facts,
     List<double> widths, {
     double gap = KubusSpace.s13,
   }) =>
@@ -503,7 +552,7 @@ class ProfileFactsStatistics extends StatelessWidget {
   /// The room one figure needs: its number or its label, whichever is wider.
   double _measure(
     BuildContext context,
-    ({String label, int? value, VoidCallback? onTap}) fact,
+    ProfileFactValue fact,
     TextScaler scaler,
   ) {
     final locale = Localizations.localeOf(context).toLanguageTag();
@@ -534,7 +583,7 @@ class ProfileFactsStatistics extends StatelessWidget {
 
   Widget _fact(
     BuildContext context,
-    ({String label, int? value, VoidCallback? onTap}) fact,
+    ProfileFactValue fact,
   ) {
     final type = KubusFamilyType.of(context);
     final locale = Localizations.localeOf(context).toLanguageTag();

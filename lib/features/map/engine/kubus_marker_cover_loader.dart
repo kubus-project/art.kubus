@@ -19,8 +19,26 @@ import 'kubus_cover_perf_probe.dart';
 /// new data, so a cached answer, a missing one above all, must not outlive the
 /// data it came from.
 class KubusCoverUrlCache {
-  final Map<String, ({String signature, String url})> _entries =
-      <String, ({String signature, String url})>{};
+  KubusCoverUrlCache({
+    this.maxEntries = 1024,
+    this.entryLifetime = const Duration(minutes: 30),
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
+
+  final int maxEntries;
+  final Duration entryLifetime;
+  final DateTime Function() _now;
+  final LinkedHashMap<String,
+          ({String signature, String url, DateTime cachedAt})> _entries =
+      LinkedHashMap<String,
+          ({String signature, String url, DateTime cachedAt})>();
+
+  void _pruneExpired() {
+    final now = _now();
+    _entries.removeWhere(
+      (_, entry) => now.difference(entry.cachedAt) >= entryLifetime,
+    );
+  }
 
   /// The cover URL for [markerId], or null when it has none. [resolve] runs only
   /// when nothing is cached for this [signature].
@@ -29,16 +47,29 @@ class KubusCoverUrlCache {
     required String signature,
     required String? Function() resolve,
   }) {
-    final cached = _entries[markerId];
+    _pruneExpired();
+    final cached = _entries.remove(markerId);
     if (cached != null && cached.signature == signature) {
+      _entries[markerId] = cached;
       return cached.url.isEmpty ? null : cached.url;
     }
     final url = resolve();
-    _entries[markerId] = (signature: signature, url: url ?? '');
+    _entries[markerId] = (
+      signature: signature,
+      url: url ?? '',
+      cachedAt: _now(),
+    );
+    while (_entries.length > maxEntries) {
+      _entries.remove(_entries.keys.first);
+    }
     return url;
   }
 
   int get length => _entries.length;
+
+  void dispose() {
+    _entries.clear();
+  }
 }
 
 /// Fetches one decoded cover image whose shorter side is scaled to roughly
@@ -79,6 +110,7 @@ class KubusMarkerCoverLoader {
     this.maxCached = 48,
     this.maxPinned = 192,
     this.maxConcurrent = 4,
+    this.maxFailedRecords = 512,
     this.failureRetry = const Duration(minutes: 5),
     DateTime Function()? now,
   })  : _fetch = fetch ?? _networkFetch,
@@ -92,6 +124,7 @@ class KubusMarkerCoverLoader {
   /// ignored (those covers can still be re-loaded, just not protected).
   final int maxPinned;
   final int maxConcurrent;
+  final int maxFailedRecords;
   final Duration failureRetry;
   final DateTime Function() _now;
 
@@ -99,7 +132,8 @@ class KubusMarkerCoverLoader {
       LinkedHashMap<String, ui.Image>();
   final Map<String, Future<ui.Image?>> _inFlight =
       <String, Future<ui.Image?>>{};
-  final Map<String, DateTime> _failedAt = <String, DateTime>{};
+  final LinkedHashMap<String, DateTime> _failedAt =
+      LinkedHashMap<String, DateTime>();
   final Queue<_LoadTicket> _waitingDisplay = Queue<_LoadTicket>();
   final Queue<_LoadTicket> _waitingPrefetch = Queue<_LoadTicket>();
   final Map<String, _LoadTicket> _queuedTickets = <String, _LoadTicket>{};
@@ -108,6 +142,7 @@ class KubusMarkerCoverLoader {
 
   int get cachedCount => _cache.length;
   int get inFlightCount => _inFlight.length;
+  int get failedCount => _failedAt.length;
 
   /// Approximate decoded size (RGBA) of the cache, and its high-water marks,
   /// for the performance harness.
@@ -143,13 +178,29 @@ class KubusMarkerCoverLoader {
 
   /// Whether [url] failed recently enough that it will not be retried yet.
   bool hasFailed(String url) {
-    final at = _failedAt[url];
+    final at = _failedAt.remove(url);
     if (at == null) return false;
     if (_now().difference(at) >= failureRetry) {
-      _failedAt.remove(url);
       return false;
     }
+    _failedAt[url] = at;
     return true;
+  }
+
+  void _pruneFailedRecords() {
+    final now = _now();
+    _failedAt.removeWhere(
+      (_, at) => now.difference(at) >= failureRetry,
+    );
+  }
+
+  void _recordFailure(String url) {
+    _pruneFailedRecords();
+    _failedAt.remove(url);
+    _failedAt[url] = _now();
+    while (_failedAt.length > maxFailedRecords) {
+      _failedAt.remove(_failedAt.keys.first);
+    }
   }
 
   /// Loads [url] at [targetPx]. A [prefetch] waits behind every display load
@@ -162,6 +213,7 @@ class KubusMarkerCoverLoader {
     bool prefetch = false,
   }) {
     if (_disposed) return Future<ui.Image?>.value(null);
+    _pruneFailedRecords();
     final hit = cached(url, targetPx: targetPx);
     if (hit != null) return Future<ui.Image?>.value(hit.clone());
     if (hasFailed(url)) return Future<ui.Image?>.value(null);
@@ -240,7 +292,7 @@ class KubusMarkerCoverLoader {
         return null;
       }
       if (image == null) {
-        _failedAt[url] = _now();
+        _recordFailure(url);
         return null;
       }
       _cache[_key(url, targetPx)] = image;
@@ -327,7 +379,17 @@ class KubusMarkerCoverLoader {
     }
 
     listener = ImageStreamListener(
-      (info, _) => finish(info.image.clone()),
+      (info, _) {
+        ui.Image? image;
+        try {
+          image = info.image.clone();
+        } catch (_) {
+          image = null;
+        } finally {
+          info.dispose();
+        }
+        finish(image);
+      },
       onError: (Object error, StackTrace? stack) {
         if (kDebugMode) {
           debugPrint('KubusMarkerCoverLoader: cover failed ($error)');

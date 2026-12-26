@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/profile_package.dart';
@@ -33,6 +34,7 @@ import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/screens/community/profile_screen.dart'
     as mobile_owner;
 import 'package:art_kubus/screens/community/user_profile_screen.dart'
@@ -42,7 +44,6 @@ import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
 import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
     as desktop_public;
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
-import 'package:art_kubus/utils/user_profile_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -72,7 +73,6 @@ MockClient legacyProfileClient([
 enum ProfileSurface {
   mobilePublic,
   desktopPublic,
-  communityOverlay,
   mobileOwner,
   desktopOwner,
 
@@ -143,6 +143,7 @@ Future<void> pumpProfileSurface(
   List<Map<String, dynamic>> artistEvents = const <Map<String, dynamic>>[],
   List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[],
   void Function(Widget screen)? onShellPush,
+  Widget? shellRoot,
 
   /// Injected DAO state (for example an approved role review); a fresh
   /// [DAOProvider] otherwise.
@@ -154,6 +155,8 @@ Future<void> pumpProfileSurface(
   /// screenshot of a transparent screen is not composited on white.
   bool paintGround = false,
   Key? captureBoundaryKey,
+  bool disableAnimations = false,
+  bool settleEntryAnimation = true,
 
   /// Make the signed-in owner an account without a wallet: the profile keeps
   /// its id (pass a profile UUID as the fixture user id) and an empty wallet.
@@ -210,6 +213,7 @@ Future<void> pumpProfileSurface(
     artistCollections: artistCollections,
     artistEvents: artistEvents,
     onShellPush: onShellPush,
+    shellRoot: shellRoot,
     loadOutcome: loadOutcome,
     initialExtendedPackageFuture: initialExtendedPackageFuture,
   );
@@ -277,7 +281,7 @@ Future<void> pumpProfileSurface(
             create: (_) => NotificationProvider()),
         ChangeNotifierProvider<PromotionProvider>(
             create: (_) => PromotionProvider()),
-        if (phoneMenu) ...[
+        if (phoneMenu || surface == ProfileSurface.mobileOwner) ...[
           ChangeNotifierProvider<CollabProvider>(
               create: (_) => CollabProvider()),
           ChangeNotifierProvider<MainTabProvider>(
@@ -297,6 +301,7 @@ Future<void> pumpProfileSurface(
           data: MediaQueryData(
             size: size,
             textScaler: TextScaler.linear(textScale),
+            disableAnimations: disableAnimations,
           ),
           child: capturedChild,
         ),
@@ -305,14 +310,19 @@ Future<void> pumpProfileSurface(
   );
 
   // Two pumps let the injected critical package apply and the entry animation
-  // settle without ever waiting on a network future.
+  // settle without ever waiting on a network future. Reduced-motion regression
+  // tests can inspect the first painted frame before advancing fake time.
   await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
+  if (settleEntryAnimation) {
+    await tester.pump(const Duration(milliseconds: 400));
+  }
 
   // The profile screens open a socket connection in `initState`, which schedules
   // an 800 ms auth-token timer. Drain it here so the fake-async zone does not
   // report a pending timer for unrelated production behaviour.
-  await tester.pump(const Duration(seconds: 1));
+  if (settleEntryAnimation) {
+    await tester.pump(const Duration(seconds: 1));
+  }
 
   // Hand error reporting back to the test framework before the caller's
   // assertions run: a failing expect under the capture hook hangs the test
@@ -346,6 +356,7 @@ Widget _surfaceWidget(
   List<Map<String, dynamic>> artistCollections = const <Map<String, dynamic>>[],
   List<Map<String, dynamic>> artistEvents = const <Map<String, dynamic>>[],
   void Function(Widget screen)? onShellPush,
+  Widget? shellRoot,
   Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>? loadOutcome,
   Future<ProfileExtendedPackage?>? initialExtendedPackageFuture,
 }) {
@@ -417,14 +428,11 @@ Widget _surfaceWidget(
                 child: screen,
               )
             : screen;
-        return DesktopProfilePresentationScope(
-          presentation: DesktopProfilePresentation.shellSubScreen,
-          child: publicEntryScreen,
-        );
+        return publicEntryScreen;
       }
     case ProfileSurface.desktopPublicInShellStack:
       return _ShellStackHost(
-        root: const SizedBox.shrink(),
+        root: shellRoot ?? const SizedBox.shrink(),
         initialScreen: desktop_public.UserProfileScreen(
           userId: user.id,
           initialCriticalPackage: loadOutcome == null ? critical : null,
@@ -444,18 +452,10 @@ Widget _surfaceWidget(
         ),
         onPush: onShellPush,
       );
-    case ProfileSurface.communityOverlay:
-      return DesktopProfilePresentationScope(
-        presentation: DesktopProfilePresentation.communityOverlay,
-        child: desktop_public.UserProfileScreen(
-          userId: user.id,
-          initialCriticalPackage: loadOutcome == null ? critical : null,
-          initialCriticalPackageFuture: loadOutcome,
-          initialExtendedPackageFuture: extended,
-        ),
-      );
     case ProfileSurface.mobileOwner:
-      return const mobile_owner.ProfileScreen();
+      return const _PhoneProfileHarness(
+        child: mobile_owner.ProfileScreen(),
+      );
     case ProfileSurface.desktopOwner:
       return const desktop_owner.ProfileScreen();
     case ProfileSurface.desktopOwnerInShell:
@@ -474,6 +474,23 @@ Widget _surfaceWidget(
         ),
       );
   }
+}
+
+/// The real phone app owns the island above the selected tab. Keep the profile
+/// frame the same in widget and visual QA, including the island's providers.
+class _PhoneProfileHarness extends StatelessWidget {
+  const _PhoneProfileHarness({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: Colors.transparent,
+        body: child,
+        bottomNavigationBar: const KubusPhoneIsland(
+          current: KubusPlace.profile,
+        ),
+      );
 }
 
 UserProfile _ownerProfileFrom(User user, {bool walletless = false}) {
@@ -525,12 +542,24 @@ class _ShellStackHostState extends State<_ShellStackHost> {
   @override
   Widget build(BuildContext context) {
     final railHasBack = widget.railHasBack && _stack.isNotEmpty;
+    final currentScreen = _stack.isEmpty ? null : _stack.last;
+
+    void push(Widget screen) {
+      widget.onPush?.call(screen);
+      setState(() => _stack.add(screen));
+    }
+
     return DesktopShellScope(
-      pushScreen: (screen) {
-        widget.onPush?.call(screen);
-        if (widget.onPush == null) setState(() => _stack.add(screen));
+      pushScreen: push,
+      pushScreenReturningIdentity: (screen) {
+        push(screen);
+        return screen;
       },
-      popScreen: () => setState(() => _stack.removeLast()),
+      currentScreenIdentity: currentScreen,
+      isCurrentScreen: (screen) => identical(currentScreen, screen),
+      popScreen: () {
+        if (_stack.isNotEmpty) setState(() => _stack.removeLast());
+      },
       navigateToRoute: (_) {},
       openNotifications: () {},
       openFunctionsPanel: (_, {content}) {},
@@ -544,10 +573,27 @@ class _ShellStackHostState extends State<_ShellStackHost> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Material(
-              type: MaterialType.transparency,
-              child: _stack.isEmpty ? widget.root : _stack.last,
+            Offstage(
+              offstage: _stack.isNotEmpty,
+              child: TickerMode(
+                enabled: _stack.isEmpty,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: widget.root,
+                ),
+              ),
             ),
+            for (var index = 0; index < _stack.length; index++)
+              Offstage(
+                offstage: index != _stack.length - 1,
+                child: TickerMode(
+                  enabled: index == _stack.length - 1,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: _stack[index],
+                  ),
+                ),
+              ),
             if (railHasBack)
               Positioned(
                 left: 40,

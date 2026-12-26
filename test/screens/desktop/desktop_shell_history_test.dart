@@ -1,3 +1,4 @@
+import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/providers/deep_link_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
@@ -125,6 +126,42 @@ void main() {
     scope().pushScreen(longPage());
     await tester.pumpAndSettle();
     expect(offset(), 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('only a Back to another shell page is a shell Back in history',
+      (tester) async {
+    // The browser entry under the last shell page is the routed page, which was
+    // not a shell page. Calling that a shell Back made the web router rebuild
+    // the page from its address, losing its section and scroll.
+    SharedPreferences.setMockInitialValues({});
+    final links = DeepLinkProvider();
+    addTearDown(links.dispose);
+    final prior = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      extraProviders: [ChangeNotifierProvider.value(value: links)],
+      child: const DesktopShell(),
+    );
+    FlutterError.onError = prior;
+    final navigation = PublicEntryNavigation.instance;
+    DesktopShellScope scope() =>
+        tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+
+    scope().pushScreen(const Text('first'));
+    await tester.pumpAndSettle();
+    scope().pushScreen(const Text('second'));
+    await tester.pumpAndSettle();
+    navigation.takeShellRouteNavigation();
+
+    scope().popScreen();
+    await tester.pumpAndSettle();
+    expect(navigation.takeShellRouteNavigation(), ShellRouteNavigation.back);
+
+    scope().popScreen();
+    await tester.pumpAndSettle();
+    expect(navigation.takeShellRouteNavigation(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

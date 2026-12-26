@@ -16,6 +16,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
+import '../support/account_session_fixture.dart';
+
 const _secureChannel =
     MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
 
@@ -650,6 +652,46 @@ void main() {
         reason:
             'a successful response without a matching echo is not acceptance',
       );
+    });
+
+    test('provider terms receipt fields confirm only their matching version',
+        () async {
+      AccountSessionFixture.start(
+        accountId: 'terms-owner-production-receipt',
+      );
+      const terms = <String, String>{
+        'version': '2026-12-24',
+        'locale': 'sl',
+      };
+      api.setHttpClient(MockClient((_) async => http.Response(
+            jsonEncode(<String, dynamic>{
+              'success': true,
+              'data': <String, dynamic>{
+                'termsAcceptedVersion': '2026-12-24',
+                'termsAcceptedAt': '2026-12-25T10:00:00.000Z',
+              },
+            }),
+            200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
+          )));
+
+      expect(await api.recordTermsAcceptance(termsAccepted: terms), isTrue);
+
+      api.setHttpClient(MockClient((_) async => http.Response(
+            jsonEncode(<String, dynamic>{
+              'success': true,
+              'data': <String, dynamic>{
+                'termsAcceptedVersion': '2026-12-23',
+                'termsAcceptedAt': '2026-12-25T10:00:00.000Z',
+              },
+            }),
+            200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
+          )));
+
+      expect(await api.recordTermsAcceptance(termsAccepted: terms), isFalse,
+          reason:
+              'a receipt for another version cannot confirm this acceptance');
     });
 
     test('a failed revoke denies wallet sign-in and preserves current account',

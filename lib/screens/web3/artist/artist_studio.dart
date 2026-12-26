@@ -276,7 +276,8 @@ class _ArtistStudioState extends State<ArtistStudio> {
       stair: cubes,
       actions: _actions(l10n, verification),
       side: [
-        if (approved)
+        // Places are changed by a wallet signer; a store build has none.
+        if (approved && AppConfig.markerWritesEnabled)
           HomeLink(
             l10n.manageMarkersTitle,
             _openManageMarkers,

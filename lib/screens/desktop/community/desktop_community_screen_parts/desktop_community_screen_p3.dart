@@ -22,7 +22,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       onShowReposts: () => _viewRepostsList(post),
       onTagTap: (tag) => unawaited(_openTagFeed(tag)),
       onMentionTap: (mention) => unawaited(
-        _openUserProfileModal(
+        _openUserProfile(
           userId: mention,
           username: mention,
         ),

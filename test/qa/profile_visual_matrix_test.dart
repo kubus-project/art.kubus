@@ -227,17 +227,17 @@ void main() {
     }
   });
 
-  group('community overlay', () {
+  group('desktop profile in the shell', () {
     for (final entry in const <String, Size>{
       'narrow': Size(768, 900),
       'standard': Size(1024, 900),
       'wide': Size(1440, 900),
     }.entries) {
-      testWidgets('${entry.key} overlay', (tester) async {
+      testWidgets('${entry.key} shell page', (tester) async {
         await capture(
           tester,
-          name: 'overlay-${entry.key}',
-          surface: ProfileSurface.communityOverlay,
+          name: 'desktop-shell-${entry.key}',
+          surface: ProfileSurface.desktopPublicInShellStack,
           user: longIdentity,
           size: entry.value,
         );
@@ -265,11 +265,11 @@ void main() {
         );
       });
 
-      testWidgets('overlay ${entry.key}', (tester) async {
+      testWidgets('desktop shell ${entry.key}', (tester) async {
         await capture(
           tester,
-          name: 'variant-overlay-${entry.key}',
-          surface: ProfileSurface.communityOverlay,
+          name: 'variant-desktop-shell-${entry.key}',
+          surface: ProfileSurface.desktopPublicInShellStack,
           user: entry.value,
           size: const Size(1024, 900),
         );
@@ -329,11 +329,11 @@ void main() {
         );
       });
 
-      testWidgets('overlay x$scale', (tester) async {
+      testWidgets('desktop shell page x$scale', (tester) async {
         await capture(
           tester,
-          name: 'a11y-overlay-x${scale.toString().replaceAll('.', '_')}',
-          surface: ProfileSurface.communityOverlay,
+          name: 'a11y-desktop-shell-x${scale.toString().replaceAll('.', '_')}',
+          surface: ProfileSurface.desktopPublicInShellStack,
           user: longIdentity,
           size: const Size(1024, 900),
           textScale: scale,

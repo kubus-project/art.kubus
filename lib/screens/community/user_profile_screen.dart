@@ -682,7 +682,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         refreshColor:
             isPublicEntityView ? roles.active : themeProvider.accentColor,
         desktopSurface: false,
-        isOverlay: false,
         railOwnsBack: false,
         viewerIsSubject: _viewerIsSubject,
         isFollowing: user!.isFollowing,
@@ -1113,6 +1112,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       dataState: _profileController.achievementPreviewDataState,
       publicProgress: _profileController.package?.achievementProgress,
       publicDefinitions: _profileController.package?.achievementDefinitions,
+      onRetry: _retryExtendedLoad,
       padding: EdgeInsets.zero,
       // Visitors should not scroll past an empty-state card for a
       // section the profile owner has no content in.

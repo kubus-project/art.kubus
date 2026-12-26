@@ -14,6 +14,7 @@ import 'package:flutter_compass/flutter_compass.dart';
 import 'package:provider/provider.dart';
 import '../features/map/shared/map_screen_shared_helpers.dart';
 import '../features/map/shared/map_marker_read.dart';
+import '../features/map/shared/marker_signer_ready.dart';
 import '../features/map/shared/map_target_marker_read_state.dart';
 import '../features/map/shared/map_marker_overlay_acknowledgement.dart';
 import '../features/map/shared/map_artwork_filtering.dart';
@@ -38,6 +39,7 @@ import '../widgets/map/map_result_rows.dart';
 import '../widgets/map/map_holiday_snow.dart';
 import '../widgets/map/marker_model.dart';
 import '../widgets/common/kubus_arrival.dart';
+import '../widgets/common/kubus_account_watch.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/task_provider.dart';
 import '../providers/wallet_provider.dart';
@@ -59,6 +61,7 @@ import '../models/pending_action_intent.dart';
 import '../models/public_venue_projection.dart';
 import '../models/task.dart';
 import '../models/map_marker_subject.dart';
+import '../services/account_identity.dart';
 import '../services/large_canvas_hold.dart';
 import '../services/ar_integration_service.dart';
 import '../services/guest_session_service.dart';
@@ -365,9 +368,10 @@ class _MapScreenState extends State<MapScreen>
   bool _mapViewMounted = true;
   PageRoute<dynamic>? _subscribedRoute;
   PendingActionProvider? _pendingActionProvider;
+  PendingActionIntent? _refusedMapEntryIntent;
+  String? _refusedMapEntryAccountKey;
   int _lastHandledPendingActionRevision = 0;
   bool _openMapEntryResumeInFlight = false;
-  bool _openMapEntryWalletSaid = false;
   int _markerOpenRequestId = 0;
   bool _pendingMarkerRefresh = false;
   bool _pendingMarkerRefreshForce = false;
@@ -905,6 +909,7 @@ class _MapScreenState extends State<MapScreen>
   @override
   void initState() {
     super.initState();
+    AccountIdentity.addListener(_handleMapIdentityChanged);
     _mapViewMounted = !LargeCanvasHold.held;
     LargeCanvasHold.holders.addListener(_handleLargeCanvasHold);
     _legacyLocationPreferencesCleanup = _clearLegacyLocationPreferences();
@@ -1990,6 +1995,7 @@ class _MapScreenState extends State<MapScreen>
   void _setRouteVisible(bool isVisible) {
     if (_isRouteVisible == isVisible) return;
     if (!isVisible) {
+      _forgetRefusedMapEntry();
       _deactivateRootTutorialOwner(reason: 'mobile-map-route-hidden');
     }
     _isRouteVisible = isVisible;
@@ -1999,6 +2005,58 @@ class _MapScreenState extends State<MapScreen>
     if (isVisible) {
       _scheduleWebMapResizeRecovery(reason: 'routeVisible');
     }
+  }
+
+  void _handleMapIdentityChanged() {
+    final owner = _refusedMapEntryAccountKey;
+    if (owner != null && owner != AccountIdentity.accountKey) {
+      _forgetRefusedMapEntry();
+    }
+  }
+
+  void _rememberRefusedMapEntry(PendingActionIntent intent) {
+    _refusedMapEntryIntent = intent;
+    _refusedMapEntryAccountKey = AccountIdentity.accountKey;
+  }
+
+  void _forgetRefusedMapEntry() {
+    final intent = _refusedMapEntryIntent;
+    _refusedMapEntryIntent = null;
+    _refusedMapEntryAccountKey = null;
+    if (intent != null) {
+      unawaited(_pendingActionProvider?.discardOpenEntry(intent) ??
+          Future<void>.value());
+    }
+  }
+
+  Future<bool> _takeResumedMapEntry(
+    PendingActionProvider pendingActions,
+    PendingActionIntent intent,
+    bool Function() sameAccount,
+  ) async {
+    if (!mounted || !sameAccount()) {
+      await pendingActions.discardOpenEntry(intent);
+      return false;
+    }
+    // Covered for a moment: the request stays and is resumed with the map.
+    final route = ModalRoute.of(context);
+    if (!_isRouteVisible || (route != null && !route.isCurrent)) {
+      return false;
+    }
+    final taken = await pendingActions.takeOpenEntry(
+      actionType: intent.actionType,
+      targetType: PendingActionTargetType.marker,
+      targetId: intent.targetId,
+      expectedIntent: intent,
+    );
+    // The entry is spent now: whoever took it opens the form, even when the
+    // page was covered in the moment the stored copy was being removed.
+    if (taken == null || !mounted || !sameAccount()) return false;
+    if (_refusedMapEntryIntent?.identityKey == intent.identityKey) {
+      _refusedMapEntryIntent = null;
+      _refusedMapEntryAccountKey = null;
+    }
+    return true;
   }
 
   void _scheduleWebMapResizeRecovery({required String reason}) {
@@ -2092,10 +2150,15 @@ class _MapScreenState extends State<MapScreen>
 
   // The form does not wait for the map's own drawing: on a device where the map
   // never draws, the person would be promised a form that never opens.
-  Future<void> _resumeOpenMapEntry() async {
-    if (_openMapEntryResumeInFlight || !mounted || !_isRouteVisible) {
+  Future<void> _resumeOpenMapEntry({bool retry = false}) async {
+    _handleMapIdentityChanged();
+    if (!AppConfig.web3Enabled ||
+        _openMapEntryResumeInFlight ||
+        !mounted ||
+        !_isRouteVisible) {
       return;
     }
+    final sameAccount = kubusSameAccount(context);
     final route = ModalRoute.of(context);
     if (route != null && !route.isCurrent) return;
     final pendingActions = _pendingActionProvider;
@@ -2104,11 +2167,29 @@ class _MapScreenState extends State<MapScreen>
     _openMapEntryResumeInFlight = true;
     try {
       final intent = pendingActions.pending ?? await pendingActions.restore();
+      if (!mounted) return;
+      final currentUserId =
+          (context.read<ProfileProvider>().currentUser?.accountId ?? '').trim();
+      final capturedByUserId = (intent?.capturedByUserId ?? '').trim();
+      if (intent != null &&
+          currentUserId.isNotEmpty &&
+          capturedByUserId.isNotEmpty &&
+          capturedByUserId != currentUserId) {
+        await pendingActions.discardOpenEntry(intent);
+        return;
+      }
+      if (capturedByUserId.isNotEmpty && currentUserId.isEmpty) return;
       if (!mounted ||
+          !sameAccount() ||
           intent == null ||
           intent.status != PendingActionStatus.done ||
           intent.targetType != PendingActionTargetType.marker ||
           !intent.actionType.opensFormAfterConfirmation) {
+        return;
+      }
+      // A refused signature is asked for again only by the person's Retry,
+      // never because the map was refreshed meanwhile.
+      if (!retry && _refusedMapEntryIntent?.identityKey == intent.identityKey) {
         return;
       }
 
@@ -2126,45 +2207,22 @@ class _MapScreenState extends State<MapScreen>
         if (!mounted || marker == null) return;
       } else if (intent.actionType != PendingActionType.addMarker) {
         return;
-      } else if ((context.read<WalletProvider>().currentWalletAddress ?? '')
-          .trim()
-          .isEmpty) {
-        // The form needs a wallet. The entry stays kept until there is one, and
-        // the reason is said once.
-        if (!_openMapEntryWalletSaid) {
-          _openMapEntryWalletSaid = true;
-          ScaffoldMessenger.of(context).showKubusSnackBar(
-            SnackBar(
-              content: Text(
-                AppLocalizations.of(context)!.mapMarkerCreateWalletRequired,
-              ),
-            ),
-            tone: KubusSnackBarTone.warning,
-          );
-        }
-        return;
       }
 
-      final currentRoute = ModalRoute.of(context);
-      if (!mounted ||
-          !_isRouteVisible ||
-          (currentRoute != null && !currentRoute.isCurrent)) {
-        return;
-      }
-      final taken = await pendingActions.takeOpenEntry(
-        actionType: intent.actionType,
-        targetType: PendingActionTargetType.marker,
-        targetId: intent.targetId,
-      );
-      // The entry is spent now: whoever took it opens the form, even when the
-      // page was covered in the moment the stored copy was being removed.
-      if (!mounted || taken == null) return;
-      if (taken.actionType == PendingActionType.addMarker) {
+      if (intent.actionType == PendingActionType.addMarker) {
         await _startMarkerCreationFlow(
-          position: _pendingMarkerPositionFromIntent(taken),
+          position: _pendingMarkerPositionFromIntent(intent),
+          resumedIntent: intent,
+          takeResumedIntent: () =>
+              _takeResumedMapEntry(pendingActions, intent, sameAccount),
         );
       } else if (marker != null) {
-        await _openStreetArtClaimsDialog(marker);
+        await _openStreetArtClaimsDialog(
+          marker,
+          resumedIntent: intent,
+          takeResumedIntent: () =>
+              _takeResumedMapEntry(pendingActions, intent, sameAccount),
+        );
       }
     } finally {
       _openMapEntryResumeInFlight = false;
@@ -2656,6 +2714,8 @@ class _MapScreenState extends State<MapScreen>
 
   @override
   void dispose() {
+    AccountIdentity.removeListener(_handleMapIdentityChanged);
+    _forgetRefusedMapEntry();
     _markerRead.dispose();
     _noticeTimer?.cancel();
     _programmeViewportLoader.dispose();
@@ -4130,8 +4190,13 @@ class _MapScreenState extends State<MapScreen>
     return _createSubjectLoader().refresh(force: force);
   }
 
-  Future<void> _startMarkerCreationFlow({LatLng? position}) async {
+  Future<void> _startMarkerCreationFlow({
+    LatLng? position,
+    PendingActionIntent? resumedIntent,
+    Future<bool> Function()? takeResumedIntent,
+  }) async {
     if (!AppConfig.markerWritesEnabled) return;
+    final accountStillCurrent = kubusAccountHeld(context);
     final l10n = AppLocalizations.of(context)!;
     final pendingPosition = position ?? _currentPosition;
     final validPendingPosition =
@@ -4148,7 +4213,7 @@ class _MapScreenState extends State<MapScreen>
         ? 'new-marker'
         : 'new-marker-${returnArguments['lat']}-${returnArguments['lng']}';
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
-      requirements: ProtectedActionRequirements.participant,
+      requirements: ProtectedActionRequirements.markerWriter,
       context,
       actionLabel: l10n.mapAddMapMarkerTooltip.toLowerCase(),
       returnRoute: '/map',
@@ -4159,30 +4224,53 @@ class _MapScreenState extends State<MapScreen>
       sourceScreen: 'map_add_marker',
       returnArguments: returnArguments,
     );
-    if (!authenticated || !mounted) return;
+    if (!authenticated || !mounted || !accountStillCurrent()) return;
 
     LatLng? targetPosition = position;
     if (targetPosition == null && _currentPosition == null) {
       await _promptForLocationThenCenter(reason: 'marker_creation');
-      if (!mounted) return;
+      if (!mounted || !accountStillCurrent()) return;
       if (_currentPosition == null) return;
     }
     targetPosition ??= _currentPosition;
     if (targetPosition == null) return;
 
     final refreshed = await _refreshMarkerSubjectData(force: true);
-    if (!mounted) return;
+    if (!mounted || !accountStillCurrent()) return;
     final subjectData = refreshed ?? _snapshotMarkerSubjectData();
-
-    final wallet = context.read<WalletProvider>().currentWalletAddress;
-    if (wallet == null || wallet.isEmpty) {
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.mapMarkerCreateWalletRequired)),
-        tone: KubusSnackBarTone.warning,
-      );
+    // Another page came over the map meanwhile: the wallet is not asked over
+    // it. The entry waits and is taken up when the map is seen again.
+    if (resumedIntent != null && !_isRouteVisible) return;
+    final signerReady = await ensureMarkerSignerReady(
+      context,
+      isAccountCurrent: accountStillCurrent,
+      onRetry: resumedIntent == null
+          ? null
+          : () => unawaited(_resumeOpenMapEntry(retry: true)),
+    );
+    if (!signerReady) {
+      if (resumedIntent != null) {
+        if (!mounted || !accountStillCurrent() || !_isRouteVisible) {
+          unawaited(_pendingActionProvider?.discardOpenEntry(resumedIntent) ??
+              Future<void>.value());
+        } else {
+          _rememberRefusedMapEntry(resumedIntent);
+        }
+      }
       return;
     }
+    if (!mounted || !accountStillCurrent()) {
+      if (resumedIntent != null) {
+        unawaited(_pendingActionProvider?.discardOpenEntry(resumedIntent) ??
+            Future<void>.value());
+      }
+      return;
+    }
+    if (resumedIntent != null &&
+        (takeResumedIntent == null || !await takeResumedIntent())) {
+      return;
+    }
+    if (!mounted) return;
 
     final allowedSubjectTypes = <MarkerSubjectType>{
       MarkerSubjectType.misc,
@@ -4212,9 +4300,8 @@ class _MapScreenState extends State<MapScreen>
     if (!_mapUiStateCoordinator.beginCreateMarker()) return;
     _kubusMapController.dismissSelection();
     unawaited(_collapseNearbySheetForSurfaceTransition());
-    final MapMarkerFormResult? result;
     try {
-      result = await MapMarkerDialog.show(
+      final result = await MapMarkerDialog.show(
         context: context,
         subjectData: subjectData,
         onRefreshSubjects: ({bool force = false}) =>
@@ -4229,40 +4316,49 @@ class _MapScreenState extends State<MapScreen>
             .map((marker) => marker.artworkId!.trim())
             .toSet(),
       );
+      if (!mounted || result == null || !accountStillCurrent()) return;
+
+      final success = await _createMarkerAtPosition(
+        targetPosition,
+        result,
+        isAccountCurrent: accountStillCurrent,
+      );
+      if (!mounted || !accountStillCurrent() || success == null) return;
+
+      final messenger = ScaffoldMessenger.of(context);
+      if (success) {
+        messenger.showKubusSnackBar(
+          SnackBar(content: Text(l10n.mapMarkerCreatedToast)),
+          tone: KubusSnackBarTone.success,
+        );
+        await _loadArtMarkers(force: true);
+      } else {
+        messenger.showKubusSnackBar(
+          SnackBar(content: Text(l10n.mapMarkerCreateFailedToast)),
+          tone: KubusSnackBarTone.error,
+        );
+      }
     } finally {
-      // MapMarkerDialog.show completes only after its route has closed. Keep
-      // creation dominant until that point on cancel, success, or failure.
+      // MapMarkerDialog.show is account-bound and completes only after its
+      // route has closed. Keep creation dominant through the write result.
       if (mounted) {
         _mapUiStateCoordinator.closeSurface(MapContextSurface.createMarker);
       }
     }
-
-    if (!mounted || result == null) return;
-
-    final success = await _createMarkerAtPosition(targetPosition, result);
-
-    if (!mounted) return;
-
-    if (success) {
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.mapMarkerCreatedToast)),
-        tone: KubusSnackBarTone.success,
-      );
-      await _loadArtMarkers(force: true);
-    } else {
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.mapMarkerCreateFailedToast)),
-        tone: KubusSnackBarTone.error,
-      );
-    }
   }
 
-  Future<bool> _createMarkerAtPosition(
+  Future<bool?> _createMarkerAtPosition(
     LatLng position,
-    MapMarkerFormResult form,
-  ) async {
+    MapMarkerFormResult form, {
+    required bool Function() isAccountCurrent,
+  }) async {
+    if (!mounted || !isAccountCurrent()) return null;
+    final signerReady = await ensureMarkerSignerReady(
+      context,
+      isAccountCurrent: isAccountCurrent,
+    );
+    if (!signerReady || !mounted || !isAccountCurrent()) return null;
+
     final l10n = AppLocalizations.of(context)!;
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
     final artworkProvider = context.read<ArtworkProvider>();
@@ -4280,7 +4376,9 @@ class _MapScreenState extends State<MapScreen>
       linkExhibitionMarkers: exhibitionsProvider.linkExhibitionMarkers,
       linkExhibitionArtworks: exhibitionsProvider.linkExhibitionArtworks,
       snapToVisibleGrid: tileProviders?.snapToVisibleGrid,
+      isAccountCurrent: isAccountCurrent,
     );
+    if (!isAccountCurrent()) return null;
     final marker = outcome.marker;
     if (marker == null) {
       final error = outcome.error;
@@ -4297,7 +4395,7 @@ class _MapScreenState extends State<MapScreen>
       return false;
     }
 
-    if (!mounted) return false;
+    if (!mounted || !isAccountCurrent()) return null;
     setState(() {
       _artMarkers.add(marker);
     });
@@ -6283,12 +6381,17 @@ class _MapScreenState extends State<MapScreen>
     return KubusMarkerOverlayHelpers.canOpenStreetArtClaims(marker);
   }
 
-  Future<void> _openStreetArtClaimsDialog(ArtMarker marker) async {
+  Future<void> _openStreetArtClaimsDialog(
+    ArtMarker marker, {
+    PendingActionIntent? resumedIntent,
+    Future<bool> Function()? takeResumedIntent,
+  }) async {
     if (!_canOpenStreetArtClaims(marker)) return;
 
+    final accountStillCurrent = kubusAccountHeld(context);
     final l10n = AppLocalizations.of(context)!;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
-      requirements: ProtectedActionRequirements.participant,
+      requirements: ProtectedActionRequirements.markerWriter,
       context,
       actionLabel: l10n.mapMarkerClaimButton.toLowerCase(),
       returnRoute: '/map',
@@ -6299,7 +6402,47 @@ class _MapScreenState extends State<MapScreen>
       targetLabel: marker.name,
       sourceScreen: 'map_marker_claim',
     );
-    if (!authenticated || !mounted) return;
+    if (!authenticated || !mounted || !accountStillCurrent()) {
+      if (resumedIntent != null &&
+          (!mounted || !accountStillCurrent() || !_isRouteVisible)) {
+        unawaited(_pendingActionProvider?.discardOpenEntry(resumedIntent) ??
+            Future<void>.value());
+      }
+      return;
+    }
+    // Another page came over the map meanwhile: the wallet is not asked over
+    // it. The entry waits and is taken up when the map is seen again.
+    if (resumedIntent != null && !_isRouteVisible) return;
+    final signerReady = await ensureMarkerSignerReady(
+      context,
+      isAccountCurrent: accountStillCurrent,
+      onRetry: resumedIntent == null
+          ? null
+          : () => unawaited(_resumeOpenMapEntry(retry: true)),
+    );
+    if (!signerReady) {
+      if (resumedIntent != null) {
+        if (!mounted || !accountStillCurrent() || !_isRouteVisible) {
+          unawaited(_pendingActionProvider?.discardOpenEntry(resumedIntent) ??
+              Future<void>.value());
+        } else {
+          _rememberRefusedMapEntry(resumedIntent);
+        }
+      }
+      return;
+    }
+    if (!mounted || !accountStillCurrent()) {
+      if (resumedIntent != null) {
+        unawaited(_pendingActionProvider?.discardOpenEntry(resumedIntent) ??
+            Future<void>.value());
+      }
+      return;
+    }
+    if (resumedIntent != null &&
+        (takeResumedIntent == null || !await takeResumedIntent())) {
+      return;
+    }
+    if (!mounted) return;
 
     await StreetArtClaimsDialog.show(
       context: context,

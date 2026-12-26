@@ -4,7 +4,7 @@ import 'username_policy.dart';
 ///
 /// This is the single source of truth for turning a stored username into a
 /// presentable handle across **every** owner and public profile surface
-/// (mobile, desktop, community overlay, home rails).
+/// (mobile and desktop profile pages, home rails).
 ///
 /// It owns no rules of its own: acceptance is delegated wholesale to
 /// [UsernamePolicy], the same contract that backs profile-edit and onboarding

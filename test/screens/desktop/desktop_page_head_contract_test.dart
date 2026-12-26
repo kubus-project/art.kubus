@@ -1,4 +1,5 @@
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
@@ -915,6 +916,8 @@ void main() {
 
   setUpAll(QaFontLoader.ensureLoaded);
   setUp(() {
+    // A block list read left open by an earlier test would hold back the feed.
+    BlockListService().setReadAccountSetOverrideForTesting(null);
     _read = _Read.ready;
     _feed = false;
     // The first-visit intro of a web3 page is a route over the whole shell.

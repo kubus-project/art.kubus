@@ -358,7 +358,9 @@ void main() {
         size: const Size(1440, 1500),
         signedIn: qaOwner(isArtist: true),
       );
-      expect(find.byType(EmptyStateCard), findsWidgets);
+      // R61.2 (packet section 4): an empty section of a profile is left out,
+      // so there is no empty card to be found at all.
+      expect(find.byType(EmptyStateCard), findsNothing);
       expect(
         find.descendant(
           of: find.byType(DesktopCard),

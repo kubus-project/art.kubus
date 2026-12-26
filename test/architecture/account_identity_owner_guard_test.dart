@@ -82,6 +82,7 @@ void main() {
       'lib/utils/auth_wallet_result_normalizer.dart',
       'lib/widgets/auth/post_auth_loading_screen.dart',
       'lib/widgets/auth_methods_panel.dart',
+      'lib/widgets/home/home_stories.dart',
       'lib/widgets/onboarding/onboarding_wallet_connect_step.dart',
       'lib/widgets/profile/profile_people_list.dart',
     };
@@ -342,6 +343,9 @@ void main() {
       'lib/screens/art/ar_screen.dart',
       // Closes the open marker card when the account changes.
       'lib/features/map/controller/kubus_map_controller.dart',
+      // A place or claim whose signature was refused goes with its account.
+      'lib/screens/map_screen.dart',
+      'lib/screens/desktop/desktop_map_screen.dart',
       // An unfinished introduction and a waiting e-mail check are kept for the
       // account that started them, and never shown to the next one.
       'lib/screens/onboarding/onboarding_flow_screen.dart',
@@ -349,6 +353,8 @@ void main() {
       // The offer to finish that introduction goes when the account changes.
       'lib/providers/deferred_onboarding_provider.dart',
       'lib/widgets/auth/interrupted_introduction_offer.dart',
+      // The block list the story rows wait for belongs to one account.
+      'lib/widgets/home/home_stories.dart',
     };
     expect(
       filesMatching(
@@ -394,6 +400,8 @@ void main() {
       // The unfinished introduction of this account.
       'lib/screens/onboarding/onboarding_flow_screen.dart',
       'lib/services/onboarding_state_service.dart',
+      // The terms this account accepted and the server has not confirmed yet.
+      'lib/services/post_auth_coordinator.dart',
     };
     expect(
       filesMatching(

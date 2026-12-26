@@ -17,34 +17,6 @@ import '../services/profile_package_service.dart';
 import '../services/public_entity_load_outcome.dart';
 import '../utils/home/home_quick_action_executor.dart';
 import '../utils/home/home_quick_action_models.dart';
-import '../widgets/glass_components.dart';
-import 'design_tokens.dart';
-
-enum DesktopProfilePresentation {
-  shellSubScreen,
-  communityOverlay,
-}
-
-class DesktopProfilePresentationScope extends InheritedWidget {
-  const DesktopProfilePresentationScope({
-    super.key,
-    required this.presentation,
-    required super.child,
-  });
-
-  final DesktopProfilePresentation presentation;
-
-  static DesktopProfilePresentation? maybeOf(BuildContext context) {
-    return context
-        .dependOnInheritedWidgetOfExactType<DesktopProfilePresentationScope>()
-        ?.presentation;
-  }
-
-  @override
-  bool updateShouldNotify(DesktopProfilePresentationScope oldWidget) {
-    return presentation != oldWidget.presentation;
-  }
-}
 
 class UserProfileNavigation {
   static Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>?
@@ -85,18 +57,18 @@ class UserProfileNavigation {
     String? heroTag,
     bool allowOwnerShortcut = true,
     String? routeName,
+    Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>?
+        initialCriticalPackageFuture,
   }) async {
     if (allowOwnerShortcut && isCurrentUser(context, userId)) {
       await _openOwnerProfile(context);
       return;
     }
 
-    final initialCriticalPackageFuture = _prefetchCriticalProfilePackage(
-      userId,
-      username: username,
-    );
-    if (userId.trim().isEmpty && initialCriticalPackageFuture != null) {
-      final resolved = (await initialCriticalPackageFuture).valueOrNull;
+    final criticalFuture = initialCriticalPackageFuture ??
+        _prefetchCriticalProfilePackage(userId, username: username);
+    if (userId.trim().isEmpty && criticalFuture != null) {
+      final resolved = (await criticalFuture).valueOrNull;
       if (!context.mounted) return;
       if (allowOwnerShortcut &&
           resolved != null &&
@@ -109,18 +81,6 @@ class UserProfileNavigation {
     final isDesktop = screenWidth >= 900;
 
     if (isDesktop) {
-      final presentation = DesktopProfilePresentationScope.maybeOf(context);
-      if (presentation == DesktopProfilePresentation.communityOverlay) {
-        await openCommunityOverlay(
-          context,
-          userId: userId,
-          username: username,
-          heroTag: heroTag,
-          initialCriticalPackageFuture: initialCriticalPackageFuture,
-        );
-        return;
-      }
-
       final shellScope = DesktopShellScope.of(context);
       if (shellScope != null) {
         shellScope.pushScreen(
@@ -128,7 +88,7 @@ class UserProfileNavigation {
             userId: userId,
             username: username,
             heroTag: heroTag,
-            initialCriticalPackageFuture: initialCriticalPackageFuture,
+            initialCriticalPackageFuture: criticalFuture,
           ),
         );
         return;
@@ -140,13 +100,13 @@ class UserProfileNavigation {
             userId: userId,
             username: username,
             heroTag: heroTag,
-            initialCriticalPackageFuture: initialCriticalPackageFuture,
+            initialCriticalPackageFuture: criticalFuture,
           )
         : mobile.UserProfileScreen(
             userId: userId,
             username: username,
             heroTag: heroTag,
-            initialCriticalPackageFuture: initialCriticalPackageFuture,
+            initialCriticalPackageFuture: criticalFuture,
           );
 
     final route = MaterialPageRoute<void>(
@@ -203,95 +163,5 @@ class UserProfileNavigation {
             .popUntil((route) => identical(route, shellRoute));
       }
     }
-  }
-
-  static Future<void> openCommunityOverlay(
-    BuildContext context, {
-    required String userId,
-    String? username,
-    String? heroTag,
-    Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>?
-        initialCriticalPackageFuture,
-  }) async {
-    if (isCurrentUser(context, userId)) {
-      await _openOwnerProfile(context);
-      return;
-    }
-    final normalizedUsername = username?.trim();
-    if (userId.trim().isEmpty &&
-        (normalizedUsername == null || normalizedUsername.isEmpty)) {
-      return;
-    }
-    final criticalFuture = initialCriticalPackageFuture ??
-        _prefetchCriticalProfilePackage(
-          userId,
-          username: normalizedUsername,
-        );
-    if (userId.trim().isEmpty && criticalFuture != null) {
-      final resolved = (await criticalFuture).valueOrNull;
-      if (!context.mounted) return;
-      if (resolved != null && isCurrentUser(context, resolved.user.id)) {
-        await _openOwnerProfile(context);
-        return;
-      }
-    }
-
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final radius = BorderRadius.circular(KubusRadius.xl);
-    final isDark = theme.brightness == Brightness.dark;
-
-    // Canonical glass dialog: showKubusDialog applies the shared backdrop
-    // blur, barrier dismissal, and fade/scale transition.
-    await showKubusDialog<void>(
-      closesWithAccount: true,
-      context: context,
-      barrierColor: scheme.scrim.withValues(alpha: 0.32),
-      builder: (dialogContext) {
-        return Padding(
-          padding: const EdgeInsets.all(KubusSpacing.lg),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minWidth: 520,
-              maxWidth: 980,
-              maxHeight: 900,
-            ),
-            child: Material(
-              color: scheme.surface.withValues(
-                alpha: isDark ? 0.78 : 0.92,
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.surface.withValues(
-                    alpha: isDark ? 0.82 : 0.94,
-                  ),
-                  borderRadius: radius,
-                  border: KubusBorders.glass(context),
-                  boxShadow: [
-                    BoxShadow(
-                      color: scheme.shadow.withValues(alpha: 0.24),
-                      blurRadius: 32,
-                      offset: const Offset(0, 18),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: radius,
-                  child: DesktopProfilePresentationScope(
-                    presentation: DesktopProfilePresentation.communityOverlay,
-                    child: desktop.UserProfileScreen(
-                      userId: userId,
-                      username: username,
-                      heroTag: heroTag,
-                      initialCriticalPackageFuture: criticalFuture,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
   }
 }

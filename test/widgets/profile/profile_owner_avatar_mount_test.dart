@@ -1,13 +1,13 @@
 import 'package:art_kubus/widgets/avatar_widget.dart';
-import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
+import 'package:art_kubus/widgets/profile/profile_owner_identity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/profile_fixtures.dart';
 import '../../support/profile_screen_harness.dart';
 
-/// 0.8.1 owner/public parity: the owner's own profile header mounts the
-/// avatar exactly like the public hero, bare, with no padded secondary frame.
+/// Packet 3.5 and R73: your own portrait is mounted bare, with no padded
+/// secondary frame; pressing it is the picture action.
 void main() {
   for (final surface in const [
     ProfileSurface.mobileOwner,
@@ -25,7 +25,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 600));
 
-      final mount = find.byType(ProfileAvatarMount);
+      final mount = find.byType(ProfileOwnerPortrait);
       expect(mount, findsOneWidget);
       final avatar =
           find.descendant(of: mount, matching: find.byType(AvatarWidget));

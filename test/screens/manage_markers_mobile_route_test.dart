@@ -22,6 +22,7 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/map_marker_service.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_frame.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_list_row.dart';
 import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
@@ -44,7 +45,10 @@ class _FakeMarkerApi implements MarkerBackendApi {
 
   int getMyCalls = 0;
   int createCalls = 0;
+  String? authLevelAtCreate;
+  String? Function()? authLevel;
   int updateCalls = 0;
+  int deleteCalls = 0;
   String? updatedMarkerId;
   Map<String, dynamic>? updatePayload;
   List<ArtMarker> getMyResult = const <ArtMarker>[];
@@ -71,6 +75,7 @@ class _FakeMarkerApi implements MarkerBackendApi {
   @override
   Future<ArtMarker?> createArtMarkerRecord(Map<String, dynamic> payload) async {
     createCalls += 1;
+    authLevelAtCreate = authLevel?.call();
     return createCompletion?.future ?? createResult;
   }
 
@@ -93,6 +98,7 @@ class _FakeMarkerApi implements MarkerBackendApi {
 
   @override
   Future<bool> deleteArtMarkerRecord(String markerId) async {
+    deleteCalls += 1;
     final error = deleteError;
     if (error != null) throw error;
     return deleteCompletion?.future ?? false;
@@ -204,8 +210,34 @@ class _QuietExhibitionsProvider extends ExhibitionsProvider {
 const _ownerWallet = '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin';
 
 class _OwnerWallet extends WalletProvider {
+  _OwnerWallet() : super(deferInit: true);
+
+  int ensureCalls = 0;
+  bool signs = true;
+  String authLevel = 'account_linked';
+
+  /// Holds the signature back until the test answers it.
+  Completer<bool>? signature;
+
   @override
   String? get currentWalletAddress => _ownerWallet;
+
+  @override
+  bool get hasWalletIdentity => true;
+
+  @override
+  bool get canTransact => true;
+
+  @override
+  Future<bool> ensureBackendSessionForActiveSigner({
+    String? walletAddress,
+    int? expectedAuthEpoch,
+  }) async {
+    ensureCalls += 1;
+    final signed = await (signature?.future ?? Future<bool>.value(signs));
+    if (signed) authLevel = 'wallet_signed';
+    return signed;
+  }
 }
 
 class _FixtureInstitutionProvider extends InstitutionProvider {
@@ -454,6 +486,7 @@ void main() {
             institutionProvider: institutions,
             artworkProvider: artworkProvider,
             exhibitionsProvider: exhibitionsProvider,
+            walletProvider: _OwnerWallet(),
           ),
         ),
       );
@@ -552,6 +585,7 @@ void main() {
               ),
               artworkProvider: artworkProvider,
               exhibitionsProvider: exhibitionsProvider,
+              walletProvider: _OwnerWallet(),
             ),
           ),
         );
@@ -588,7 +622,8 @@ void main() {
   );
 
   Future<(_FakeMarkerApi, _QuietExhibitionsProvider, AppLocalizations)>
-      openEditor(WidgetTester tester, ArtMarker marker) async {
+      openEditor(WidgetTester tester, ArtMarker marker,
+          {_OwnerWallet? wallet}) async {
     final api = _FakeMarkerApi()
       ..getMyResult = <ArtMarker>[marker]
       ..keepsUpdates = true;
@@ -596,6 +631,8 @@ void main() {
       api: api,
       mapMarkerService: MapMarkerService(),
     );
+    // A marker is deleted from the list it stands in.
+    await provider.refresh(force: true);
     final artworks = _QuietArtworkProvider();
     final exhibitions = _QuietExhibitionsProvider();
     addTearDown(artworks.dispose);
@@ -614,6 +651,7 @@ void main() {
           ),
           artworkProvider: artworks,
           exhibitionsProvider: exhibitions,
+          walletProvider: wallet ?? _OwnerWallet(),
         ),
       ),
     );
@@ -649,6 +687,67 @@ void main() {
 
     expect(api.updateCalls, 1);
     expect(exhibitions.unlinked, isEmpty);
+  });
+
+  testWidgets('a standing marker is changed and deleted by a signature',
+      (tester) async {
+    final wallet = _OwnerWallet()..signs = false;
+    final (api, _, l10n) = await openEditor(
+      tester,
+      _marker(
+        'Gallery door',
+        type: ArtMarkerType.streetArt,
+        metadata: const <String, dynamic>{
+          'subjectType': 'streetArt',
+          'coverImageUrl': 'unsupported-marker-cover://stored',
+          'imageAuthor': 'Existing author',
+          'imageLicense': 'CC BY 4.0',
+        },
+      ),
+      wallet: wallet,
+    );
+    final title = find.descendant(
+      of: find.ancestor(
+        of: find.text(l10n.commonTitle),
+        matching: find.byType(CreatorTextBox),
+      ),
+      matching: find.byType(TextFormField),
+    );
+    await tester.enterText(title, 'Renamed door');
+    await tester.pump();
+
+    await save(tester, l10n);
+    expect(wallet.ensureCalls, 1);
+    expect(api.updateCalls, 0, reason: 'refused: nothing goes to the server');
+    expect(find.text(l10n.mapMarkerSignNotConfirmed), findsOneWidget);
+    expect(
+        tester.widget<TextFormField>(title).controller!.text, 'Renamed door');
+
+    Future<void> delete() async {
+      await tester.ensureVisible(
+          find.widgetWithText(CreatorButton, l10n.manageMarkersDeleteButton));
+      await tester.pump();
+      await tester.tap(
+          find.widgetWithText(CreatorButton, l10n.manageMarkersDeleteButton));
+      await tester.pumpAndSettle();
+      await tester.tap(
+          find.widgetWithText(FilledButton, l10n.manageMarkersDeleteButton));
+      await tester.pumpAndSettle();
+    }
+
+    await delete();
+    expect(wallet.ensureCalls, 2);
+    expect(api.deleteCalls, 0);
+
+    wallet.signs = true;
+    await delete();
+    expect(wallet.ensureCalls, 3);
+    expect(api.deleteCalls, 1);
+    // The words about the refused signature lie over the button until they go.
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    await save(tester, l10n);
+    expect(api.updateCalls, 1);
   });
 
   testWidgets('an emptied street-art artist is taken off the marker',
@@ -778,6 +877,70 @@ void main() {
     );
   });
 
+  for (final back in [true, false]) {
+    testWidgets(
+        back
+            ? 'Back leaves a new marker that still waits for the signature'
+            : 'a refused signature closes the new marker and says why',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final wallet = _OwnerWallet()..signature = Completer<bool>();
+      final provider = MarkerManagementProvider(
+        api: _FakeMarkerApi(),
+        mapMarkerService: MapMarkerService(),
+      );
+      await provider.refresh(force: true);
+      await tester.pumpWidget(
+        ChangeNotifierProvider<MarkerManagementProvider>.value(
+          value: provider,
+          child: _pageTestProviders(
+            const MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: ManageMarkersScreen(),
+            ),
+            artworkProvider: _QuietArtworkProvider(),
+            exhibitionsProvider: _QuietExhibitionsProvider(),
+            walletProvider: wallet,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(Navigator).first))!;
+      await tester.tap(find.text(l10n.manageMarkersNewButton));
+      // The loading tiles never settle.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(InlineLoading), findsOneWidget);
+      expect(
+        tester.widget<CreatorFrame>(find.byType(CreatorFrame)).title,
+        l10n.manageMarkersNewButton,
+      );
+      expect(find.byKey(const Key('page_back')), findsOneWidget);
+      expect(find.byType(CreatorPickBox<MarkerSubjectOption>), findsNothing);
+
+      if (back) {
+        await tester.tap(find.byKey(const Key('page_back')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      wallet.signature!.complete(false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.byType(MarkerEditorScreen), findsNothing);
+      expect(find.byType(ManageMarkersScreen), findsOneWidget);
+      expect(
+        find.text(l10n.mapMarkerSignNotConfirmed),
+        back ? findsNothing : findsOneWidget,
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+  }
+
   testWidgets('another account closes the editor and gets nothing of its save',
       (tester) async {
     AccountSessionFixture.start(accountId: 'marker-owner');
@@ -785,6 +948,8 @@ void main() {
     final api = _FakeMarkerApi()
       ..getMyResult = <ArtMarker>[_marker('Owner marker')]
       ..createCompletion = Completer<ArtMarker?>();
+    final wallet = _OwnerWallet();
+    api.authLevel = () => wallet.authLevel;
     final provider = MarkerManagementProvider(
       api: api,
       mapMarkerService: MapMarkerService(),
@@ -805,7 +970,7 @@ void main() {
             home: ManageMarkersScreen(),
           ),
           artworkProvider: artworkProvider,
-          walletProvider: _OwnerWallet(),
+          walletProvider: wallet,
         ),
       ),
     );
@@ -818,11 +983,14 @@ void main() {
     await tester.tap(find.text(l10n.manageMarkersNewButton));
     await tester.pumpAndSettle();
     expect(find.byType(MarkerEditorScreen), findsOneWidget);
+    expect(wallet.ensureCalls, 1);
     await tester.ensureVisible(find.text(l10n.mapMarkerAdd));
     await tester.pump();
     await tester.tap(find.text(l10n.mapMarkerAdd));
     await tester.pump();
     expect(api.createCalls, 1);
+    expect(wallet.ensureCalls, 2);
+    expect(api.authLevelAtCreate, 'wallet_signed');
 
     api.getMyResult = const <ArtMarker>[];
     AccountSessionFixture.start(accountId: 'another-account');
@@ -1403,11 +1571,15 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider<MarkerManagementProvider>.value(
         value: provider,
-        child: _pageTestProviders(const MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: MarkerEditorScreen(marker: null, isNew: true),
-        )),
+        child: _pageTestProviders(
+          const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MarkerEditorScreen(marker: null, isNew: true),
+          ),
+          walletProvider: _OwnerWallet(),
+          artworkProvider: _QuietArtworkProvider(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1548,11 +1720,15 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider<MarkerManagementProvider>.value(
         value: provider,
-        child: _pageTestProviders(MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const ManageMarkersScreen(),
-        )),
+        child: _pageTestProviders(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ManageMarkersScreen(),
+          ),
+          artworkProvider: _QuietArtworkProvider(),
+          walletProvider: _OwnerWallet(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1639,11 +1815,15 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider<MarkerManagementProvider>.value(
         value: provider,
-        child: _pageTestProviders(const MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: MarkerEditorScreen(marker: null, isNew: true),
-        )),
+        child: _pageTestProviders(
+          const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MarkerEditorScreen(marker: null, isNew: true),
+          ),
+          walletProvider: _OwnerWallet(),
+          artworkProvider: _QuietArtworkProvider(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1668,11 +1848,15 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider<MarkerManagementProvider>.value(
         value: provider,
-        child: _pageTestProviders(const MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: ManageMarkersScreen(),
-        )),
+        child: _pageTestProviders(
+          const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ManageMarkersScreen(),
+          ),
+          artworkProvider: _QuietArtworkProvider(),
+          walletProvider: _OwnerWallet(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1840,11 +2024,15 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider<MarkerManagementProvider>.value(
         value: provider,
-        child: _pageTestProviders(MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const MarkerEditorScreen(marker: null, isNew: true),
-        )),
+        child: _pageTestProviders(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const MarkerEditorScreen(marker: null, isNew: true),
+          ),
+          walletProvider: _OwnerWallet(),
+          artworkProvider: _QuietArtworkProvider(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1893,11 +2081,15 @@ void main() {
           ChangeNotifierProvider<MarkerManagementProvider>.value(
               value: provider),
         ],
-        child: _pageTestProviders(MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const MarkerEditorScreen(marker: null, isNew: true),
-        )),
+        child: _pageTestProviders(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const MarkerEditorScreen(marker: null, isNew: true),
+          ),
+          walletProvider: _OwnerWallet(),
+          artworkProvider: _QuietArtworkProvider(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1968,19 +2160,24 @@ void main() {
           await tester.pumpWidget(
             ChangeNotifierProvider<MarkerManagementProvider>.value(
               value: provider,
-              child: _pageTestProviders(MaterialApp(
-                locale: Locale(locale),
-                theme: ThemeData(brightness: brightness),
-                localizationsDelegates: AppLocalizations.localizationsDelegates,
-                supportedLocales: AppLocalizations.supportedLocales,
-                home: MediaQuery(
-                  data: MediaQueryData(
-                    size: size,
-                    textScaler: TextScaler.linear(2),
+              child: _pageTestProviders(
+                MaterialApp(
+                  locale: Locale(locale),
+                  theme: ThemeData(brightness: brightness),
+                  localizationsDelegates:
+                      AppLocalizations.localizationsDelegates,
+                  supportedLocales: AppLocalizations.supportedLocales,
+                  home: MediaQuery(
+                    data: MediaQueryData(
+                      size: size,
+                      textScaler: TextScaler.linear(2),
+                    ),
+                    child: const MarkerEditorScreen(marker: null, isNew: true),
                   ),
-                  child: const MarkerEditorScreen(marker: null, isNew: true),
                 ),
-              )),
+                walletProvider: _OwnerWallet(),
+                artworkProvider: _QuietArtworkProvider(),
+              ),
             ),
           );
           await tester.pumpAndSettle();

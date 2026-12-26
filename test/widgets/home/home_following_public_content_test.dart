@@ -7,7 +7,9 @@ import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/providers/community_subject_provider.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
@@ -71,11 +73,20 @@ KubusEvent _event(String id, String title) => KubusEvent(
       timeZone: 'Europe/Ljubljana',
     );
 
-Map<String, Object?> _postJson(String id, String content) => {
+Map<String, Object?> _postJson(
+  String id,
+  String content, {
+  String? wallet,
+}) =>
+    {
       'id': id,
       'content': content,
       'createdAt': '2026-12-12T10:00:00Z',
-      'author': {'userId': 'artist-$id', 'displayName': 'Artist $id'},
+      'author': {
+        'userId': 'artist-$id',
+        'displayName': 'Artist $id',
+        if (wallet != null) 'walletAddress': wallet,
+      },
     };
 
 Map<String, Object?> _eventJson(String id, String title) => {
@@ -127,6 +138,9 @@ Future<void> _pumpHome(
     ),
   );
   await tester.pump();
+  // The block list is read before any post is shown.
+  await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+  await tester.pump();
 }
 
 void main() {
@@ -136,6 +150,13 @@ void main() {
   late BackendApiService api;
   late HomeFollowingProvider provider;
 
+  // Once per process and kept: started inside a widget test's own clock it
+  // could stay unfinished and hold every later read of a block list.
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await AccountIdentity.adoptLegacyRecords('first-account');
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     AccountSessionFixture.end();
@@ -143,6 +164,7 @@ void main() {
   });
 
   tearDown(() {
+    BlockListService().setReadAccountSetOverrideForTesting(null);
     provider.dispose();
     AccountSessionFixture.end();
     api
@@ -516,6 +538,40 @@ void main() {
     expect(find.text('Creator event'), findsOneWidget);
   });
 
+  testWidgets('followed posts respond to account scoped blocks immediately',
+      (tester) async {
+    const wallet = '0x1111111111111111111111111111111111111111';
+    api.setHttpClient(MockClient((request) async => _json({
+          'success': true,
+          if (request.url.path == _eventsPath)
+            'events': <Object>[]
+          else
+            'data': [
+              _postJson('blocked', 'Blocked post', wallet: wallet),
+              _postJson('visible', 'Visible post'),
+            ],
+          'pagination': {'nextCursor': null},
+        })));
+
+    final blocks = BlockListService();
+    await tester.runAsync(() async {
+      AccountSessionFixture.start(accountId: 'viewer-a');
+      await blocks.blockWallet(wallet);
+    });
+    provider = HomeFollowingProvider(api: api)..initialize();
+    await _pumpHome(tester, provider: provider, stories: stories());
+    await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+
+    expect(provider.posts.items.map((post) => post.id), ['visible']);
+    expect(find.text('Blocked post'), findsNothing);
+
+    await tester.runAsync(() => blocks.unblockWallet(wallet));
+    await tester.pump();
+    expect(provider.posts.items.map((post) => post.id), ['blocked', 'visible']);
+    expect(find.text('Blocked post'), findsOneWidget);
+  });
+
   testWidgets('HomeFeed drops id-less posts before assigning row keys',
       (tester) async {
     var publicPostReads = 0;
@@ -561,16 +617,121 @@ void main() {
     await _pumpHome(tester, provider: provider, stories: stories);
     await tester.pumpAndSettle();
 
-    expect(publicPostReads, 2);
+    expect(publicPostReads, 1);
     expect(find.byType(HomeFeed), findsOneWidget);
     expect(find.text('Widget post 1'), findsOneWidget);
-    expect(find.text('Final public post'), findsOneWidget);
+    expect(find.text('Widget post 99'), findsNothing);
+    expect(find.text('Final public post'), findsNothing);
     expect(find.text('Repeated public post'), findsNothing);
     expect(find.text('First malformed'), findsNothing);
     expect(find.text('Second malformed'), findsNothing);
     expect(find.byKey(const ValueKey<String>('post:')), findsNothing);
     expect(tester.takeException(), isNull,
         reason: 'HomeFeed has no duplicate or empty post keys');
+  });
+
+  testWidgets('Home keeps its first page and retries the failed next page',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 320);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var pageTwoReads = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/community/posts') {
+        final page = request.url.queryParameters['page'];
+        if (page == '2') {
+          pageTwoReads++;
+          if (pageTwoReads == 1) {
+            return _json({'success': false, 'error': 'unavailable'},
+                status: 404);
+          }
+          return _json({
+            'success': true,
+            'data': [_postJson('page-two-post', 'Retried second page')],
+          });
+        }
+        return _json({
+          'success': true,
+          'data': [
+            for (var index = 0; index < 100; index++)
+              _postJson('page-one-$index', 'First page post $index'),
+          ],
+          'pagination': {'limit': 100, 'nextCursor': null},
+        });
+      }
+      if (request.url.path == '/api/events') {
+        return _json({
+          'success': true,
+          'data': {'events': <Object>[]}
+        });
+      }
+      return _json({'success': true, 'data': []});
+    }));
+    provider = HomeFollowingProvider(api: api);
+    final stories =
+        HomeStories(signedIn: false, wallet: '', backendApiService: api);
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: StatefulBuilder(
+          builder: (context, setState) => SingleChildScrollView(
+            child: Column(
+              children: [
+                const SizedBox(height: 500),
+                HomePageDemand(
+                  threshold: 0,
+                  onNearEnd: () async {
+                    await stories.loadMorePosts();
+                    setState(() {});
+                  },
+                  child: HomeFeed(stories, () {}, stories.retryPosts),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('First page post 0'), findsOneWidget);
+
+    for (var attempt = 0; attempt < 4 && pageTwoReads == 0; attempt++) {
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -300),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(pageTwoReads, 1);
+    expect(find.text('First page post 0'), findsOneWidget);
+    final l10n = AppLocalizations.of(tester.element(find.byType(HomeFeed)))!;
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(find.text('Retried second page'), findsNothing);
+
+    // The message stands below all hundred loaded posts, which are revealed
+    // while scrolling. Reaching it does not ask again by itself.
+    for (var attempt = 0;
+        attempt < 80 &&
+            tester.getCenter(find.text(l10n.commonRetry)).dy >
+                tester.view.physicalSize.height / tester.view.devicePixelRatio -
+                    40;
+        attempt++) {
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -280),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(pageTwoReads, 1);
+    await tester.tap(find.text(l10n.commonRetry));
+    await tester.pumpAndSettle();
+
+    expect(pageTwoReads, 2, reason: 'Retry repeats page two');
+    expect(find.text('First page post 0'), findsOneWidget);
+    expect(find.text('Retried second page'), findsOneWidget);
+    expect(find.text(l10n.commonDidNotLoad), findsNothing);
   });
 
   testWidgets(
@@ -608,10 +769,82 @@ void main() {
     provider = HomeFollowingProvider(api: api, followingEnabled: false)
       ..initialize();
     await _pumpHome(tester, provider: provider, stories: stories());
+    // The stored block list of a signed-in account is read first.
+    await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+    await tester.pump();
 
     expect(privateRequests, 0);
     expect(find.text('Public event'), findsOneWidget);
     expect(find.text('Public post'), findsOneWidget);
     expect(find.text('Following'), findsNothing);
   });
+
+  testWidgets('Following withholds posts until its block-list Retry succeeds',
+      (tester) async {
+    AccountSessionFixture.start(accountId: 'home-following-block-read');
+    api.setAuthTokenForTesting(
+        AccountSessionFixture.jwt(accountId: 'home-following-block-read'));
+    var blockReads = 0;
+    BlockListService().setReadAccountSetOverrideForTesting((_) async {
+      blockReads++;
+      if (blockReads == 1) throw StateError('store unavailable');
+      return <String>{};
+    });
+    var postReads = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == _postsPath) {
+        postReads++;
+        return _json({
+          'success': true,
+          'data': [_postJson('retry-following', 'Visible after retry')],
+          'pagination': {'nextCursor': null},
+        });
+      }
+      if (request.url.path == _eventsPath) {
+        return _json({
+          'success': true,
+          'events': <Object>[],
+          'pagination': {'nextCursor': null},
+        });
+      }
+      return _json({'success': true, 'data': []});
+    }));
+    provider = HomeFollowingProvider(api: api)..initialize();
+
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<HomeFollowingProvider>.value(value: provider),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(
+          body: HomeFollowingSection(
+            onOpenCommunity: _noop,
+            panelInvites: false,
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(HomeFollowingSection)))!;
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(find.text('Visible after retry'), findsNothing);
+    expect(postReads, 0,
+        reason: 'Following posts are not fetched before the safety read');
+
+    await tester.tap(find.text(l10n.commonRetry));
+    await tester.pumpAndSettle();
+
+    expect(blockReads, 2);
+    expect(postReads, 1);
+    expect(find.text('Visible after retry'), findsOneWidget);
+  });
 }
+
+void _noop() {}

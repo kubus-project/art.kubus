@@ -4,6 +4,7 @@ import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,7 +44,7 @@ void main() {
     api.setHttpClient(createPlatformHttpClient());
   });
 
-  test('Home reads every event page through the stated bound', () async {
+  test('Home reads the first event page and continues on demand', () async {
     final eventOffsets = <String>[];
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == '/api/events') {
@@ -65,9 +66,44 @@ void main() {
         HomeStories(signedIn: false, wallet: '', backendApiService: api);
     final page = await stories.events;
 
-    expect(page.rows, hasLength(101));
-    expect(page.hasMore, isFalse);
+    expect(page.rows, hasLength(100));
+    expect(page.hasMore, isTrue);
+    expect(eventOffsets, ['0'],
+        reason: 'Home must show its first event page without walking the rest');
+
+    await stories.loadMoreEvents();
+
+    expect((await stories.events).rows, hasLength(101));
+    expect((await stories.events).hasMore, isFalse);
     expect(eventOffsets, ['0', '100']);
+  });
+
+  testWidgets('Home page continuation waits until scrolling near its end',
+      (tester) async {
+    var continuations = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ListView(
+          children: [
+            const SizedBox(height: 1000),
+            HomePageDemand(
+              threshold: 100,
+              onNearEnd: () async {
+                continuations++;
+              },
+              child: const SizedBox(height: 500),
+            ),
+          ],
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    expect(continuations, 0);
+    await tester.drag(find.byType(ListView), const Offset(0, -850));
+    await tester.pumpAndSettle();
+
+    expect(continuations, 1);
   });
 
   test('public Home keeps the first id across event and post pages', () async {
@@ -104,6 +140,16 @@ void main() {
 
     final stories =
         HomeStories(signedIn: false, wallet: '', backendApiService: api);
+    final firstEvents = await stories.events;
+    final firstPosts = await stories.posts;
+
+    expect(firstEvents.rows, hasLength(100));
+    expect(firstPosts, hasLength(100));
+    expect(eventOffsets, ['0']);
+    expect(postPages, ['1']);
+
+    await stories.loadMoreEvents();
+    await stories.loadMorePosts();
     final events = await stories.events;
     final posts = await stories.posts;
 
@@ -189,6 +235,16 @@ void main() {
 
     final stories =
         HomeStories(signedIn: false, wallet: '', backendApiService: api);
+    final firstEvents = await stories.events;
+    final firstPosts = await stories.posts;
+    expect(firstEvents.rows, hasLength(97));
+    expect(firstEvents.hasMore, isTrue);
+    expect(firstPosts, hasLength(97));
+    expect(eventOffsets, ['0']);
+    expect(postPages, ['1']);
+
+    await stories.loadMoreEvents();
+    await stories.loadMorePosts();
     final events = await stories.events;
     final posts = await stories.posts;
 
@@ -273,8 +329,13 @@ void main() {
     final walletStories =
         HomeStories(signedIn: true, wallet: 'wallet-a', backendApiService: api);
     final walletPage = await walletStories.people;
-    expect(walletPage.rows, hasLength(201));
-    expect(walletPage.hasMore, isFalse);
+    expect(walletPage.rows, hasLength(200));
+    expect(walletPage.hasMore, isTrue);
+    expect(followOffsets, ['0']);
+
+    await walletStories.loadMorePeople();
+    expect((await walletStories.people).rows, hasLength(201));
+    expect((await walletStories.people).hasMore, isFalse);
     expect(followOffsets, ['0', '200']);
 
     AccountSessionFixture.start(accountId: 'walletless-account');
@@ -301,6 +362,28 @@ void main() {
 
     expect(rows.single['userId'], followedAccountId);
     expect(rows.single['displayName'], 'Followed account');
+  });
+
+  testWidgets('Home requests image decodes at the drawn physical size',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: MediaQuery(
+        data: const MediaQueryData(devicePixelRatio: 2),
+        child: const Scaffold(
+          body: SizedBox(
+            width: 200,
+            height: 200,
+            child: HomePhoto('https://example.invalid/photo.jpg'),
+          ),
+        ),
+      ),
+    ));
+
+    final image = tester.widget<Image>(find.byType(Image));
+    final sized = image.image as ResizeImage;
+    expect(sized.width, 600);
+    expect(sized.height, isNull,
+        reason: 'both sides together would squash the photograph');
   });
 
   test('the public programme omits events delegated to Following', () async {

@@ -216,11 +216,21 @@ void main() {
             tester.element(find.byType(ProfileScreen)),
           )!;
           expect(find.text(l10n.settingsEditProfileTileTitle), findsWidgets);
+          // Bounded: the badges keep a loading square moving.
+          Future<void> settle() async {
+            for (var i = 0; i < 6; i++) {
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+          }
+
+          expect(find.byTooltip(l10n.commonShare), findsOneWidget);
           await tester.tap(find.byTooltip(l10n.profileMoreOptionsTitle));
-          await tester.pumpAndSettle();
-          expect(find.text(l10n.commonShare), findsOneWidget);
+          await settle();
+          expect(find.text(l10n.profileMenuHelpSupportTitle), findsOneWidget);
+          _expectNoWeb3Copy(tester, '$name menu', locale);
           await tester.tapAt(const Offset(10, 10));
-          await tester.pumpAndSettle();
+          await settle();
+          expect(find.text(l10n.profileMenuHelpSupportTitle), findsNothing);
         }
         expect(tester.takeException(), isNull,
             reason: '$name ${locale.languageCode}');

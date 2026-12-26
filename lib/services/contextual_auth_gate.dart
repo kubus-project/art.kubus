@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_localizations.dart';
 import '../features/web3/web3_entry_gate.dart';
 import '../models/onboarding_completion_navigation.dart';
 import '../models/pending_action_intent.dart';
@@ -253,6 +254,10 @@ class ContextualAuthGate {
       actionType: actionType,
       targetType: targetType,
       fallbackActionLabel: actionLabel,
+      body: actionType == PendingActionType.addMarker &&
+              requirements.requiresWallet
+          ? AppLocalizations.of(context)!.mapAddPlaceGateWalletNote
+          : null,
     );
     if (!context.mounted) return false;
 

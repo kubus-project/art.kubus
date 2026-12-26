@@ -21,7 +21,7 @@ class _FlatPostCard extends StatelessWidget {
   static const double _postGap = 55;
 
   /// The widest a post grows. Above this (a tablet-width phone Feed) the post
-  /// stays a column in the middle instead of stretching its media.
+  /// stays a column in the middle (on desktop, at the start) instead of stretching its media.
   static const double maxWidth = 560 + CommunityPostCard.flatActionReach;
 
   /// Up to this column width the stage is the board's 4:5 portrait; a wider
@@ -257,7 +257,10 @@ class _FlatPostCard extends StatelessWidget {
             ],
           );
     return Align(
-      alignment: Alignment.topCenter,
+      // On desktop a post stands under its heading, on the column's edge.
+      alignment: card.desktopFeed
+          ? AlignmentDirectional.topStart
+          : Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: detailRail || (card.groupFeed && desktop)

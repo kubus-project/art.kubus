@@ -8,6 +8,8 @@ import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/screens/desktop/art/desktop_artwork_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
@@ -101,6 +103,61 @@ Future<CommunityArtDiscoveryProvider> _pump(
 }
 
 void main() {
+  testWidgets('Art feed waits for block-list Retry before loading posts', (
+    tester,
+  ) async {
+    AccountIdentity.setAccountKey('art-discovery-block-read');
+    var blockReads = 0;
+    BlockListService().setReadAccountSetOverrideForTesting((_) async {
+      blockReads++;
+      if (blockReads == 1) throw StateError('store unavailable');
+      return <String>{};
+    });
+    addTearDown(() {
+      BlockListService().setReadAccountSetOverrideForTesting(null);
+      AccountIdentity.setAccountKey('');
+    });
+    var postReads = 0;
+    final provider = CommunityArtDiscoveryProvider(pageSize: 12);
+    addTearDown(provider.dispose);
+    final sources = _sources(0, posts: () async {
+      postReads++;
+      return [_post(1)];
+    });
+    await provider.refresh(sources);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<CommunityArtDiscoveryProvider>.value(
+        value: provider,
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: CommunityArtDiscoveryFeed(
+              postBuilder: (context, post) => Text(post.content),
+              onRefresh: () => provider.refresh(sources),
+              onUseMyLocation: () async {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(find.text('post number 1'), findsNothing);
+    expect(postReads, 0,
+        reason: 'public posts wait behind the block-list read');
+
+    await tester.tap(find.text(l10n.commonRetry));
+    await tester.pumpAndSettle();
+
+    expect(blockReads, 2);
+    expect(postReads, 1);
+    expect(find.text('post number 1'), findsOneWidget);
+  });
+
   testWidgets('discovery artwork cover decode follows physical card width', (
     tester,
   ) async {

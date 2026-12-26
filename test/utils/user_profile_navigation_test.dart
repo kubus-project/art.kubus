@@ -249,7 +249,7 @@ void main() {
           data: const MediaQueryData(size: Size(390, 844)),
           child: Builder(
             builder: (context) => TextButton(
-              onPressed: () => UserProfileNavigation.openCommunityOverlay(
+              onPressed: () => UserProfileNavigation.open(
                 context,
                 userId: '',
                 username: 'current_artist',

@@ -175,6 +175,32 @@ class _LateLocation extends Fake implements WalkingLocationApi {
   Stream<WalkingLocationFix> liveFixes() => stream.stream;
 }
 
+class _MapSignerWallet extends WalletProvider {
+  _MapSignerWallet(this.address) : super(deferInit: true);
+
+  final String address;
+  int ensureCalls = 0;
+  bool acceptSignatures = true;
+
+  @override
+  String? get currentWalletAddress => address;
+
+  @override
+  bool get hasWalletIdentity => address.isNotEmpty;
+
+  @override
+  bool get canTransact => true;
+
+  @override
+  Future<bool> ensureBackendSessionForActiveSigner({
+    String? walletAddress,
+    int? expectedAuthEpoch,
+  }) async {
+    ensureCalls += 1;
+    return acceptSignatures && walletAddress == address;
+  }
+}
+
 class _EntryRestoredMapExecutor implements PendingActionExecutor {
   @override
   Future<PendingActionExecutionResult> execute({
@@ -288,6 +314,7 @@ Widget _wrapWithProviders({
   required Size size,
   required Brightness brightness,
   required String locale,
+  Map<String, WidgetBuilder> routes = const <String, WidgetBuilder>{},
   double textScale = 1,
   bool still = true,
   ProfileProvider? profileProvider,
@@ -335,6 +362,7 @@ Widget _wrapWithProviders({
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         navigatorObservers: <NavigatorObserver>[appRouteObserver],
+        routes: routes,
         theme: brightness == Brightness.dark
             ? themes.darkTheme
             : themes.lightTheme,
@@ -368,6 +396,7 @@ void main() {
       bool still = true,
       double? initialZoom,
       WalkingNavigationIntent? walking,
+      Map<String, WidgetBuilder> routes = const <String, WidgetBuilder>{},
       ProfileProvider? profileProvider,
       PendingActionProvider? pendingActionProvider,
       WalletProvider? walletProvider}) async {
@@ -388,6 +417,7 @@ void main() {
         locale: locale,
         textScale: textScale,
         still: still,
+        routes: routes,
         profileProvider: profileProvider,
         pendingActionProvider: pendingActionProvider,
         walletProvider: walletProvider));
@@ -526,9 +556,16 @@ void main() {
     await done(tester);
   });
 
-  void installMapReadFixture() {
+  void installMapReadFixture({Completer<void>? holdRecords}) {
     BackendApiService().setHttpClient(MockClient((request) async {
       final path = request.url.path;
+      // The claimed place, and the lists the add form offers.
+      if (holdRecords != null &&
+          (path.startsWith('/api/art-markers/map-entry-claim-') ||
+              path.startsWith('/api/exhibitions') ||
+              path.startsWith('/api/institutions'))) {
+        await holdRecords.future;
+      }
       if (path.startsWith('/api/art-markers/map-entry-claim-')) {
         final markerId = path.substring('/api/art-markers/'.length);
         return http.Response(
@@ -564,7 +601,7 @@ void main() {
     }));
   }
 
-  Future<(ProfileProvider, PendingActionProvider, WalletProvider)>
+  Future<(ProfileProvider, PendingActionProvider, _MapSignerWallet)>
       signedInMapFixture(String accountId) async {
     AccountSessionFixture.start(
       accountId: accountId,
@@ -573,10 +610,9 @@ void main() {
     final profile = _signedInMapProfile(accountId);
     final pending = PendingActionProvider(executor: _EntryRestoredMapExecutor())
       ..bindIdentityOwner(profile);
-    final wallet = WalletProvider(deferInit: true)
-      ..setCurrentWalletAddressForTesting(
-        'G1mUnv6Yv3xq8mzbwb9c8rD2zYw3Lk5nVq4tJ7yHp2Ar',
-      );
+    final wallet = _MapSignerWallet(
+      'G1mUnv6Yv3xq8mzbwb9c8rD2zYw3Lk5nVq4tJ7yHp2Ar',
+    );
     return (profile, pending, wallet);
   }
 
@@ -608,6 +644,7 @@ void main() {
       );
       await _pumpUntilMapForm(tester, form);
       expect(form, findsOneWidget);
+      expect(wallet.ensureCalls, 1);
       expect(pending.pending, isNull);
 
       if (phone) {
@@ -666,13 +703,14 @@ void main() {
 
       await _pumpUntilMapForm(tester, form);
       expect(form, findsOneWidget);
+      expect(wallet.ensureCalls, 1);
       expect(pending.pending, isNull);
       expect(tester.takeException(), isNull);
       await _closeMapWithForm(tester);
     });
 
     testWidgets(
-        '$mapName map keeps the marker entry until the account has a wallet',
+        '$mapName map sends a walletless account to wallet setup with the request kept',
         (tester) async {
       installMapReadFixture();
       addTearDown(
@@ -685,10 +723,17 @@ void main() {
       final empty = WalletProvider(deferInit: true);
       addTearDown(empty.dispose);
       await _completedAddMarkerEntry(profile, pendingActions: pending);
+      Object? onboardingArguments;
 
       await mount(
         tester,
         phone: phone,
+        routes: <String, WidgetBuilder>{
+          '/onboarding': (context) {
+            onboardingArguments = ModalRoute.of(context)?.settings.arguments;
+            return const Scaffold(body: Text('Place wallet setup'));
+          },
+        },
         profileProvider: profile,
         pendingActionProvider: pending,
         walletProvider: empty,
@@ -696,32 +741,28 @@ void main() {
       final form = find.byType(
         phone ? MapMarkerDialog : KubusCreateMarkerPanel,
       );
-      final l10n = AppLocalizations.of(
-        tester.element(find.byType(ArtMapView)),
-      )!;
-      final said = find.text(l10n.mapMarkerCreateWalletRequired);
-      await _pumpUntilMapForm(tester, said);
-      expect(said, findsOneWidget);
-      await _pumpUntilMapForm(tester, form);
+      final walletStep = find.text('Place wallet setup');
+      await _pumpUntilMapForm(tester, walletStep);
+      expect(walletStep, findsOneWidget);
       expect(form, findsNothing);
-      expect(pending.pending?.status, PendingActionStatus.done);
-
-      // With a wallet the same entry opens its form, once.
-      empty.setCurrentWalletAddressForTesting(wallet.currentWalletAddress!);
-      final navigator = Navigator.of(tester.element(find.byType(ArtMapView)));
-      navigator.push(
-        MaterialPageRoute<void>(
-          builder: (_) => const Scaffold(body: Text('Wallet page')),
-        ),
+      expect(
+        (onboardingArguments as Map?)?['initialStepId'],
+        'walletConnect',
       );
+      expect(
+        (onboardingArguments as Map?)?['requirements'],
+        'account,profile,wallet',
+      );
+      expect(pending.pending?.actionType, PendingActionType.addMarker);
+
+      Navigator.of(tester.element(walletStep)).pop();
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 400));
-      navigator.pop();
-      await _pumpUntilMapForm(tester, form);
-      expect(form, findsOneWidget);
-      expect(pending.pending, isNull);
+      expect(walletStep, findsNothing);
+      expect(form, findsNothing);
+      expect(pending.pending?.actionType, PendingActionType.addMarker);
       expect(tester.takeException(), isNull);
-      await _closeMapWithForm(tester);
+      await done(tester);
     });
 
     testWidgets('$mapName map opens the restored street-art claim form once',
@@ -751,7 +792,171 @@ void main() {
       final form = find.byType(StreetArtClaimsDialog);
       await _pumpUntilMapForm(tester, form);
       expect(form, findsOneWidget);
+      expect(wallet.ensureCalls, 1);
       expect(pending.pending, isNull);
+      expect(tester.takeException(), isNull);
+      await _closeMapWithForm(tester);
+    });
+
+    testWidgets('$mapName map retries a refused add at the saved position',
+        (tester) async {
+      installMapReadFixture();
+      addTearDown(
+          () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+      addTearDown(AccountSessionFixture.end);
+      final (profile, pending, wallet) =
+          await signedInMapFixture('map-add-signature-retry-$mapName');
+      addTearDown(pending.dispose);
+      addTearDown(wallet.dispose);
+      wallet.acceptSignatures = false;
+      await _completedAddMarkerEntry(profile, pendingActions: pending);
+
+      await mount(
+        tester,
+        phone: phone,
+        profileProvider: profile,
+        pendingActionProvider: pending,
+        walletProvider: wallet,
+      );
+      final form = find.byType(
+        phone ? MapMarkerDialog : KubusCreateMarkerPanel,
+      );
+      final map = find.byType(phone ? MapScreen : DesktopMapScreen);
+      final l10n = AppLocalizations.of(tester.element(map))!;
+      final retry = find.text(l10n.commonRetry);
+      for (var attempt = 0;
+          attempt < 8 && retry.evaluate().isEmpty;
+          attempt++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      expect(find.text(l10n.mapMarkerSignNotConfirmed), findsOneWidget);
+      expect(retry, findsOneWidget);
+      expect(form, findsNothing);
+      expect(pending.pending?.actionType, PendingActionType.addMarker);
+      expect(wallet.ensureCalls, 1);
+
+      wallet.acceptSignatures = true;
+      await tester.tap(retry);
+      await _pumpUntilMapForm(tester, form);
+
+      expect(form, findsOneWidget);
+      expect(wallet.ensureCalls, 2);
+      expect(pending.pending, isNull);
+      final position = phone
+          ? tester.widget<MapMarkerDialog>(form).initialPosition
+          : tester.widget<KubusCreateMarkerPanel>(form).initialPosition;
+      expect(position.latitude, closeTo(46.0569, 0.000001));
+      expect(position.longitude, closeTo(14.5058, 0.000001));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(form, findsOneWidget, reason: 'one accepted retry opens one form');
+      expect(tester.takeException(), isNull);
+      await _closeMapWithForm(tester);
+    });
+
+    testWidgets('$mapName map retries a refused claim for the same place',
+        (tester) async {
+      installMapReadFixture();
+      addTearDown(
+          () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+      addTearDown(AccountSessionFixture.end);
+      final (profile, pending, wallet) =
+          await signedInMapFixture('map-claim-signature-retry-$mapName');
+      addTearDown(pending.dispose);
+      addTearDown(wallet.dispose);
+      wallet.acceptSignatures = false;
+      const markerId = 'map-entry-claim-signature-retry';
+      await _completedClaimMarkerEntry(
+        profile,
+        markerId: markerId,
+        pendingActions: pending,
+      );
+
+      await mount(
+        tester,
+        phone: phone,
+        profileProvider: profile,
+        pendingActionProvider: pending,
+        walletProvider: wallet,
+      );
+      final form = find.byType(StreetArtClaimsDialog);
+      final map = find.byType(phone ? MapScreen : DesktopMapScreen);
+      final l10n = AppLocalizations.of(tester.element(map))!;
+      final retry = find.text(l10n.commonRetry);
+      for (var attempt = 0;
+          attempt < 8 && retry.evaluate().isEmpty;
+          attempt++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      expect(find.text(l10n.mapMarkerSignNotConfirmed), findsOneWidget);
+      expect(retry, findsOneWidget);
+      expect(form, findsNothing);
+      expect(pending.pending?.actionType, PendingActionType.claimMarker);
+      expect(wallet.ensureCalls, 1);
+
+      wallet.acceptSignatures = true;
+      await tester.tap(retry);
+      await _pumpUntilMapForm(tester, form);
+
+      expect(form, findsOneWidget);
+      expect(tester.widget<StreetArtClaimsDialog>(form).marker.id, markerId);
+      expect(wallet.ensureCalls, 2);
+      expect(pending.pending, isNull);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(form, findsOneWidget, reason: 'one accepted retry opens one form');
+      expect(tester.takeException(), isNull);
+      await _closeMapWithForm(tester);
+    });
+
+    testWidgets('$mapName map forgets a refused entry when the map is left',
+        (tester) async {
+      installMapReadFixture();
+      addTearDown(
+          () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+      addTearDown(AccountSessionFixture.end);
+      final (profile, pending, wallet) =
+          await signedInMapFixture('map-add-signature-leave-$mapName');
+      addTearDown(pending.dispose);
+      addTearDown(wallet.dispose);
+      wallet.acceptSignatures = false;
+      await _completedAddMarkerEntry(profile, pendingActions: pending);
+
+      await mount(
+        tester,
+        phone: phone,
+        profileProvider: profile,
+        pendingActionProvider: pending,
+        walletProvider: wallet,
+      );
+      final map = find.byType(phone ? MapScreen : DesktopMapScreen);
+      final l10n = AppLocalizations.of(tester.element(map))!;
+      final retry = find.text(l10n.commonRetry);
+      for (var attempt = 0;
+          attempt < 8 && retry.evaluate().isEmpty;
+          attempt++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(pending.pending?.actionType, PendingActionType.addMarker);
+      expect(retry, findsOneWidget);
+
+      Navigator.of(tester.element(map)).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('Away from map')),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+
+      expect(pending.pending, isNull);
+      expect(await const PendingActionService().read(), isNull);
+      Navigator.of(tester.element(find.text('Away from map'))).pop();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(
+        find.byType(phone ? MapMarkerDialog : KubusCreateMarkerPanel),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
       await _closeMapWithForm(tester);
     });
@@ -791,10 +996,70 @@ void main() {
       Navigator.of(tester.element(find.text('Claim map cover'))).pop();
       await _pumpUntilMapForm(tester, form);
       expect(form, findsOneWidget);
+      expect(wallet.ensureCalls, 1);
       expect(pending.pending, isNull);
       expect(tester.takeException(), isNull);
       await _closeMapWithForm(tester);
     });
+
+    for (final claim in <bool>[false, true]) {
+      testWidgets(
+          '$mapName map asks no signature over another page '
+          '(${claim ? 'claim' : 'add'})', (tester) async {
+        final records = Completer<void>();
+        installMapReadFixture(holdRecords: records);
+        addTearDown(() =>
+            BackendApiService().setHttpClient(createPlatformHttpClient()));
+        addTearDown(AccountSessionFixture.end);
+        final (profile, pending, wallet) =
+            await signedInMapFixture('map-covered-$claim-$mapName');
+        addTearDown(pending.dispose);
+        addTearDown(wallet.dispose);
+        if (claim) {
+          await _completedClaimMarkerEntry(
+            profile,
+            markerId: 'map-entry-claim-covered-$mapName',
+            pendingActions: pending,
+          );
+        } else {
+          await _completedAddMarkerEntry(profile, pendingActions: pending);
+        }
+        await mount(
+          tester,
+          phone: phone,
+          profileProvider: profile,
+          pendingActionProvider: pending,
+          walletProvider: wallet,
+        );
+        final map = find.byType(phone ? MapScreen : DesktopMapScreen);
+        final form = claim
+            ? find.byType(StreetArtClaimsDialog)
+            : find.byType(phone ? MapMarkerDialog : KubusCreateMarkerPanel);
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(wallet.ensureCalls, 0, reason: 'the records are still read');
+
+        Navigator.of(tester.element(map)).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Page over the map')),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 250));
+        records.complete();
+        await _pumpUntilMapForm(tester, form);
+        expect(form, findsNothing);
+        expect(wallet.ensureCalls, 0,
+            reason: 'the wallet never asks over another page');
+        expect(pending.pending, isNotNull, reason: 'the entry waits');
+
+        Navigator.of(tester.element(find.text('Page over the map'))).pop();
+        await _pumpUntilMapForm(tester, form);
+        expect(form, findsOneWidget);
+        expect(wallet.ensureCalls, 1);
+        expect(pending.pending, isNull);
+        expect(tester.takeException(), isNull);
+        await _closeMapWithForm(tester);
+      });
+    }
 
     testWidgets('$mapName map keeps another account\'s marker entry closed',
         (tester) async {
@@ -832,8 +1097,8 @@ void main() {
       );
       await _pumpUntilMapForm(tester, form);
       expect(form, findsNothing);
-      expect((await const PendingActionService().read())?.capturedByUserId,
-          'map-entry-owner-$mapName');
+      expect(await const PendingActionService().read(), isNull,
+          reason: 'an account change forgets this map entry');
       expect(tester.takeException(), isNull);
       await _closeMapWithForm(tester);
     });

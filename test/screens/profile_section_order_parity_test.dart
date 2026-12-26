@@ -84,7 +84,7 @@ void main() {
     for (final surface in const <ProfileSurface>[
       ProfileSurface.mobilePublic,
       ProfileSurface.desktopPublic,
-      ProfileSurface.communityOverlay,
+      ProfileSurface.desktopPublicInShellStack,
     ]) {
       testWidgets('${surface.name} composes one identity hero', (tester) async {
         final user = ProfileFixtures.user(isArtist: true, isVerified: true);
@@ -123,8 +123,8 @@ void main() {
     for (final (surface, size, expectedCount, publicArt) in const [
       (ProfileSurface.mobilePublic, Size(390, 8000), 2, true),
       (ProfileSurface.desktopPublic, Size(1440, 6000), 2, true),
-      (ProfileSurface.communityOverlay, Size(1440, 6000), 2, true),
-      (ProfileSurface.communityOverlay, Size(1440, 6000), 3, false),
+      (ProfileSurface.desktopPublicInShellStack, Size(1440, 6000), 2, true),
+      (ProfileSurface.desktopPublicInShellStack, Size(1440, 6000), 3, false),
     ]) {
       testWidgets(
           '${surface.name} shows a preview of $expectedCount '

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/profile_identity_data.dart';
@@ -232,11 +234,22 @@ class HomePhoto extends StatelessWidget {
                     : Center(child: KubusIcon(glyph!, size: 24)),
               );
     if (src == null || src.isEmpty) return blank;
-    return Image.network(src,
+    return LayoutBuilder(builder: (context, box) {
+      // Only a width: both sides together would squash the photograph. Half as
+      // wide again as the box is high keeps a 3:2 landscape sharp when cropped.
+      final ratio = MediaQuery.devicePixelRatioOf(context);
+      final drawn = math.max(box.hasBoundedWidth ? box.maxWidth : 0.0,
+          box.hasBoundedHeight ? box.maxHeight * 1.5 : 0.0);
+      final cacheWidth = (drawn * ratio).ceil();
+      return Image.network(
+        src,
         fit: BoxFit.cover,
+        cacheWidth: cacheWidth > 0 ? cacheWidth : null,
         excludeFromSemantics: true,
         frameBuilder: (_, child, frame, __) => frame == null ? blank : child,
-        errorBuilder: (_, __, ___) => blank);
+        errorBuilder: (_, __, ___) => blank,
+      );
+    });
   }
 
   /// Nothing to show at all: no address and no drawing of its own.

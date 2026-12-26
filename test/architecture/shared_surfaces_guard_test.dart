@@ -60,10 +60,6 @@ void main() {
         8,
         'toast tone: the notice maps this background to its error square'
       ),
-      'lib/screens/community/profile_screen.dart': (
-        1,
-        'text or mark of a failed or invalid state'
-      ),
       'lib/screens/community/user_profile_screen.dart': (
         2,
         'toast tone: the notice maps this background to its error square'
@@ -173,10 +169,6 @@ void main() {
       'lib/widgets/attestation_badge_panel.dart': (
         1,
         'text or mark of a failed or invalid state'
-      ),
-      'lib/widgets/email_verification_status_badge.dart': (
-        3,
-        'state of an unverified address'
       ),
       'lib/widgets/kubus_snackbar.dart': (
         1,

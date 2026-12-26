@@ -13,6 +13,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/pending_action_executor.dart';
 import 'package:art_kubus/services/public_action_outbox_service.dart';
@@ -40,6 +41,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    // A block list read left open by an earlier test would hold back the feed.
+    BlockListService().setReadAccountSetOverrideForTesting(null);
     SharedPreferences.setMockInitialValues(<String, Object>{});
     // Without this a read of the phone's key store never answers.
     FlutterSecureStorage.setMockInitialValues(<String, String>{});

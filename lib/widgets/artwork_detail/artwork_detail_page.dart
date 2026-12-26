@@ -242,9 +242,8 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
         return;
       }
       if (shellIdentity != null) {
-        final currentShellIdentity = context
-            .getInheritedWidgetOfExactType<DesktopShellScope>()
-            ?.currentScreenIdentity;
+        final currentShellIdentity =
+            DesktopShellScope.read(context)?.currentScreenIdentity;
         if (!identical(shellIdentity, currentShellIdentity)) return;
       }
 

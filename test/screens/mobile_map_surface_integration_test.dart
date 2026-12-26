@@ -236,8 +236,8 @@ void main() {
     });
 
     test('create marker becomes dominant only after prerequisites', () {
-      final walletGuard =
-          source.indexOf('if (wallet == null || wallet.isEmpty)');
+      final signerGuard =
+          source.indexOf('signerReady = await ensureMarkerSignerReady(');
       final begin =
           source.indexOf('_mapUiStateCoordinator.beginCreateMarker()');
       final dialog = source.indexOf('result = await MapMarkerDialog.show(');
@@ -245,8 +245,8 @@ void main() {
         '_mapUiStateCoordinator.closeSurface(MapContextSurface.createMarker)',
       );
 
-      expect(walletGuard, greaterThanOrEqualTo(0));
-      expect(begin, greaterThan(walletGuard));
+      expect(signerGuard, greaterThanOrEqualTo(0));
+      expect(begin, greaterThan(signerGuard));
       expect(dialog, greaterThan(begin));
       expect(close, greaterThan(dialog));
       expect(source, isNot(contains('bool _isCreateMarkerFlowActive')));

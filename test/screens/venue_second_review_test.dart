@@ -11,12 +11,13 @@ import 'package:art_kubus/screens/activity/saved_items_screen.dart';
 import 'package:art_kubus/screens/community/profile_edit_screen.dart' as mobile;
 import 'package:art_kubus/screens/desktop/community/desktop_profile_edit_screen.dart'
     as desktop;
+import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
+    as desktop_profile;
 import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/home_updates_screen.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
-import 'package:art_kubus/utils/user_profile_navigation.dart';
 import 'package:art_kubus/widgets/profile/family_page_measure.dart';
 import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
@@ -498,14 +499,14 @@ void main() {
 
   for (final stacked in [false, true]) {
     testWidgets(
-        '8: Open the map in the community overlay, '
+        '8: Open the map in the pushed profile page, '
         '${stacked ? 'with' : 'without'} a page on the shell stack',
         (tester) async {
       await _inShell(tester, page: stacked ? const SavedItemsScreen() : null,
           () async {
         final shell = tester.element(find.byType(DesktopShell));
-        unawaited(UserProfileNavigation.openCommunityOverlay(
-          tester.element(railPlates.first),
+        DesktopShellScope.of(tester.element(railPlates.first))!
+            .pushScreen(desktop_profile.UserProfileScreen(
           userId: 'GoneProfileWallet111111111111111111111111',
           initialCriticalPackageFuture:
               Future.value(const PublicEntityNotFound()),

@@ -715,7 +715,7 @@ void main() {
     await tester.pump();
     gate.complete();
     // Moving the pictures to their own folder is many file steps.
-    for (var i = 0; i < 10 && capture.isContinuingExistingCapture; i++) {
+    for (var i = 0; i < 60 && capture.isContinuingExistingCapture; i++) {
       await settle(tester);
     }
     await settle(tester);

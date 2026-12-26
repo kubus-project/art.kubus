@@ -91,6 +91,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
   int _realFollowersCount = 0;
   int _realFollowingCount = 0;
   int _realPostsCount = 0;
+  Map<String, int> _knownProfileStats = const <String, int>{};
   SharedPreferences? _prefs;
   final ProfileBackendApi _apiService;
   final StatsApiService _statsApi;
@@ -233,6 +234,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
     _realFollowersCount = 0;
     _realFollowingCount = 0;
     _realPostsCount = 0;
+    _knownProfileStats = const <String, int>{};
     _cachedPreferences = null;
     _confirmedPrivateProfile = null;
     _confirmedPrivateProfileAccountKey = null;
@@ -775,6 +777,22 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
   int get postsCount => isSignedIn ? _realPostsCount : 0;
 
+  /// Owner-profile figures stay absent until the stats response actually
+  /// counted that metric. A counted zero is preserved as a real zero.
+  int? get knownCollectionsCount =>
+      isSignedIn ? _knownProfileStats['collections'] : null;
+
+  int? get knownFollowersCount =>
+      isSignedIn ? _knownProfileStats['followers'] : null;
+
+  int? get knownFollowingCount =>
+      isSignedIn ? _knownProfileStats['following'] : null;
+
+  int? get knownPostsCount => isSignedIn ? _knownProfileStats['posts'] : null;
+
+  int? get knownWorksCount =>
+      isSignedIn ? _knownProfileStats['artworks'] : null;
+
   String get formattedFollowersCount => _formatCount(followersCount);
   String get formattedFollowingCount => _formatCount(followingCount);
   String get formattedArtworksCount => _formatCount(artworksCount);
@@ -926,6 +944,19 @@ class ProfileProvider extends foundation.ChangeNotifier {
       // A sign-out or account switch while the request was in flight must not
       // apply the previous account's counts.
       if (!isCurrentRequest()) return;
+
+      final knownStats = <String, int>{};
+      for (final metric in const <String>[
+        'collections',
+        'followers',
+        'following',
+        'posts',
+        'artworks',
+      ]) {
+        final count = snapshot.countFor(metric);
+        if (count != null) knownStats[metric] = count;
+      }
+      _knownProfileStats = knownStats;
 
       _collectionsCount = snapshot.counters['collections'] ?? 0;
       _realFollowersCount = snapshot.counters['followers'] ?? 0;

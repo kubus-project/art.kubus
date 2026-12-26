@@ -474,6 +474,11 @@ class _HomeScreenState extends State<HomeScreen> {
         : '';
     final desktop = widget.desktop;
     final stories = _stories!;
+    Future<void> loadMore(Future<void> Function() load) async {
+      await load();
+      if (mounted && identical(_stories, stories)) setState(() {});
+    }
+
     final role = [
       if (user?.isArtist == true) l.homeBoardStudio,
       if (user?.isInstitution == true) l.commonInstitution
@@ -680,13 +685,16 @@ class _HomeScreenState extends State<HomeScreen> {
       section(
           'programme',
           l.homeRailEventsTitle,
-          HomeProgrammeChapter(
-            stories,
-            stair,
-            _retryProgrammeEvents,
-            _event,
-            more: () => _action('map'),
-            headingFocusNode: _programmeHeadingFocusNode,
+          HomePageDemand(
+            onNearEnd: () => loadMore(stories.loadMoreEvents),
+            child: HomeProgrammeChapter(
+              stories,
+              stair,
+              _retryProgrammeEvents,
+              _event,
+              more: () => _action('map'),
+              headingFocusNode: _programmeHeadingFocusNode,
+            ),
           ));
     } else if (!nearSaysIt) {
       section(
@@ -699,21 +707,27 @@ class _HomeScreenState extends State<HomeScreen> {
     section(
         'follow',
         l.homeBoardFollow,
-        HomeFollow(
-          stories,
-          () => _action('community'),
-          () => _retryStoryPart(stories.retryPeople),
-          quiet: allFailed,
+        HomePageDemand(
+          onNearEnd: () => loadMore(stories.loadMorePeople),
+          child: HomeFollow(
+            stories,
+            () => _action('community'),
+            () => _retryStoryPart(stories.retryPeople),
+            quiet: allFailed,
+          ),
         ));
     if (desktop != null) {
       section('panels', l.homeBoardTrending,
           HomeReading(desktop.panels(activity, allFailed)));
     }
-    final feed = HomeFeed(
-      stories,
-      () => _action('community'),
-      () => _retryStoryPart(stories.retryPosts),
-      quiet: allFailed,
+    final feed = HomePageDemand(
+      onNearEnd: () => loadMore(stories.loadMorePosts),
+      child: HomeFeed(
+        stories,
+        () => _action('community'),
+        () => _retryStoryPart(stories.retryPosts),
+        quiet: allFailed,
+      ),
     );
     section(
         'you',

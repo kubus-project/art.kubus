@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../community/community_timeline.dart';
 import '../community/community_interactions.dart';
 import '../config/config.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../services/block_list_service.dart';
 import '../services/profile_package_mutation_tracker.dart';
 import 'app_refresh_provider.dart';
 
@@ -34,6 +36,7 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   final BackendApiService _api;
   final bool _followingEnabled;
+  final BlockListService _blockList = BlockListService();
   final _posts = _FollowingCollection<CommunityPost>();
   final _events = _FollowingCollection<FollowedInstitutionEventDto>();
 
@@ -52,7 +55,21 @@ class HomeFollowingProvider extends ChangeNotifier {
   int _followingRevision = 0;
   bool _sessionRejected = false;
 
-  HomeFollowingState<CommunityPost> get posts => _posts.state;
+  HomeFollowingState<CommunityPost> get posts {
+    final state = _posts.state;
+    final visible = state.items
+        .where((post) => !CommunityTimeline.isBlocked(post))
+        .toList(growable: false);
+    return HomeFollowingState<CommunityPost>(
+      state.status == HomeFollowingStatus.ready && visible.isEmpty
+          ? HomeFollowingStatus.empty
+          : state.status,
+      items: visible,
+      nextCursor: state.nextCursor,
+      statusCode: state.statusCode,
+    );
+  }
+
   HomeFollowingState<FollowedInstitutionEventDto> get events => _events.state;
   int get refreshCount => _refreshCount;
   HomeFollowingEventPeriod get eventPeriod => _eventPeriod;
@@ -103,6 +120,7 @@ class HomeFollowingProvider extends ChangeNotifier {
   void initialize() {
     if (_initialized) return;
     _initialized = true;
+    _blockList.addListener(_onBlocksChanged);
     AccountIdentity.addListener(_syncAccount);
     AccountIdentity.addSessionStartListener(_syncAccount);
     _followingRevision = ProfilePackageMutationTracker.followingRevision.value;
@@ -110,6 +128,8 @@ class HomeFollowingProvider extends ChangeNotifier {
         .addListener(_onFollowingRevisionChanged);
     _syncAccount();
   }
+
+  void _onBlocksChanged() => notifyListeners();
 
   void _onFollowingRevisionChanged() {
     final revision = ProfilePackageMutationTracker.followingRevision.value;
@@ -268,6 +288,12 @@ class HomeFollowingProvider extends ChangeNotifier {
 
     try {
       if (!isCurrent()) return;
+      // The safety list is a prerequisite for the post request, not a filter
+      // applied after its rows have already been fetched.
+      if (identical(collection, _posts)) {
+        await _blockList.readBlockedWallets();
+        if (!isCurrent()) return;
+      }
       final page = await fetch(cursor);
       if (!isCurrent()) return;
       if (page.nextCursor != null &&
@@ -330,6 +356,7 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _blockList.removeListener(_onBlocksChanged);
     _appRefresh?.removeListener(_onAppRefresh);
     _appRefresh = null;
     _accountGeneration++;
