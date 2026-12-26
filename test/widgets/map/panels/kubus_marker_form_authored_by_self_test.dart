@@ -265,6 +265,61 @@ void main() {
     expect(find.byType(MapMarkerDialog), findsNothing);
   });
 
+  testWidgets('a refused final signature keeps the phone form and its draft',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    FilePicker.platform = _PickedCover();
+    await tester.pumpWidget(const MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(),
+    ));
+    var signatureChecks = 0;
+    unawaited(MapMarkerDialog.show(
+      context: tester.element(find.byType(Scaffold)),
+      subjectData: const MarkerSubjectData(
+        artworks: [],
+        exhibitions: [],
+        institutions: [],
+        events: [],
+        delegates: [],
+      ),
+      onRefreshSubjects: ({bool force = false}) async => null,
+      initialPosition: const LatLng(46.05, 14.5),
+      initialSubjectType: MarkerSubjectType.streetArt,
+      allowedSubjectTypes: const {MarkerSubjectType.streetArt},
+      beforeSubmit: () async {
+        signatureChecks++;
+        return false;
+      },
+    ));
+    await tester.pumpAndSettle();
+    await _fillRequired(tester);
+    await tester.enterText(
+        _field(_l10n.mapMarkerDialogArtistNameLabel), 'Somebody else');
+    await _submit(tester);
+    await tester.pumpAndSettle();
+
+    expect(signatureChecks, 1);
+    expect(find.byType(MapMarkerDialog), findsOneWidget);
+    expect(
+      tester
+          .widget<TextFormField>(_field(_l10n.commonTitle))
+          .controller!
+          .text,
+      'Fox',
+    );
+    expect(
+      tester
+          .widget<TextFormField>(_field(_l10n.mapMarkerDialogArtistNameLabel))
+          .controller!
+          .text,
+      'Somebody else',
+    );
+  });
+
   testWidgets('the four rows and radius reach the marker result',
       (tester) async {
     final submitted = <MapMarkerFormResult>[];

@@ -269,8 +269,6 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
       }),
       if (_createOpen) ...[
         if (tab == 'groups') ...[
-          _feedLink(l.desktopCommunityCreateOptionCreateGroup,
-              () => _requestCreateGroup()),
           _feedLink(
               l.desktopCommunityCreateOptionGroupPost,
               () => _requestComposer(

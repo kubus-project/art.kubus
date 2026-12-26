@@ -6,7 +6,6 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_offset_block.dart';
 import '../glass_components.dart';
-import '../kubus_button.dart';
 
 /// Uses the post composer's existing question when text would be discarded.
 Future<bool> confirmCommunityComposerLeave(BuildContext context) async {
@@ -17,15 +16,13 @@ Future<bool> confirmCommunityComposerLeave(BuildContext context) async {
       size: KubusDialogSize.compact,
       title: Text(l10n.communityComposerDiscardDraft),
       actions: [
-        KubusButton(
+        TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          label: l10n.creatorKeepEditing,
-          variant: KubusButtonVariant.quiet,
+          child: Text(l10n.creatorKeepEditing),
         ),
-        const SizedBox(width: KubusSpacing.sm),
-        KubusButton(
+        TextButton(
           onPressed: () => Navigator.of(context).pop(true),
-          label: l10n.artworkCreatorDiscard,
+          child: Text(l10n.artworkCreatorDiscard),
         ),
       ],
     ),

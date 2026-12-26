@@ -19,7 +19,6 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/community/community_post_card.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_family_brand.dart';
-import '../../widgets/empty_state_card.dart';
 import '../../widgets/home/home_parts.dart' show HomeMessage;
 import '../../widgets/inline_loading.dart';
 import '../desktop/desktop_shell_scope.dart';
@@ -242,12 +241,13 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
                       );
                     }
                     return onColumn(
-                      EmptyStateCard(
-                        icon: Icons.article,
-                        title: l10n.userProfileNoPostsTitle,
-                        description: name.isEmpty
-                            ? ''
-                            : l10n.userProfileNoPostsDescription(name),
+                      Padding(
+                        padding:
+                            const EdgeInsets.only(top: KubusSpace.s8),
+                        child: Text(
+                          l10n.profilePostsEmptySentence,
+                          style: KubusFamilyType.of(context).body,
+                        ),
                       ),
                     );
                   }

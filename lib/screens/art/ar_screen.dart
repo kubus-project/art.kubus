@@ -1782,15 +1782,15 @@ class _ARScreenState extends State<ARScreen>
               : l10n.spatialCaptureRecordGoneRestart,
         ),
         actions: <Widget>[
-          KubusOutlineButton(
+          TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            label: l10n.commonNotNow,
+            child: Text(l10n.commonNotNow),
           ),
-          KubusButton(
+          TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            label: picturesKept
+            child: Text(picturesKept
                 ? l10n.spatialCaptureSaveAsNew
-                : l10n.spatialCaptureStart,
+                : l10n.spatialCaptureStart),
           ),
         ],
       ),

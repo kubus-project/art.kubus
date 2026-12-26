@@ -81,6 +81,7 @@ class MapMarkerDialog extends StatelessWidget {
   final MarkerSubjectType initialSubjectType;
   final Set<MarkerSubjectType>? allowedSubjectTypes;
   final Set<String> blockedArtworkIds;
+  final Future<bool> Function()? beforeSubmit;
 
   const MapMarkerDialog({
     super.key,
@@ -93,6 +94,7 @@ class MapMarkerDialog extends StatelessWidget {
     this.initialSubjectType = MarkerSubjectType.artwork,
     this.allowedSubjectTypes,
     this.blockedArtworkIds = const {},
+    this.beforeSubmit,
   });
 
   static Future<MapMarkerFormResult?> show({
@@ -107,6 +109,7 @@ class MapMarkerDialog extends StatelessWidget {
     MarkerSubjectType initialSubjectType = MarkerSubjectType.artwork,
     Set<MarkerSubjectType>? allowedSubjectTypes,
     Set<String> blockedArtworkIds = const {},
+    Future<bool> Function()? beforeSubmit,
   }) async {
     final releaseLargeCanvas = holdLargeCanvasForMarkerPlacement(
       isWeb: kIsWeb,
@@ -142,6 +145,7 @@ class MapMarkerDialog extends StatelessWidget {
                 initialSubjectType: initialSubjectType,
                 allowedSubjectTypes: allowedSubjectTypes,
                 blockedArtworkIds: blockedArtworkIds,
+                beforeSubmit: beforeSubmit,
               ));
     } finally {
       releaseLargeCanvas?.call();
@@ -167,6 +171,8 @@ class MapMarkerDialog extends StatelessWidget {
               allowedSubjectTypes: allowedSubjectTypes,
               blockedArtworkIds: blockedArtworkIds,
               onSubmit: (result) async {
+                if (beforeSubmit != null && !await beforeSubmit!()) return;
+                if (!context.mounted) return;
                 // The caller persists the draft after pop. Keep the form
                 // disabled until the sheet has left the navigator.
                 final route = ModalRoute.of(context);

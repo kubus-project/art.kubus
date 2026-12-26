@@ -670,6 +670,51 @@ void main() {
     expect(find.textContaining('City Archive'), findsOneWidget);
   });
 
+  testWidgets('a share action never wraps inside its control at 320 and 1.8x',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_wrap(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(320, 600),
+          textScaler: TextScaler.linear(1.8),
+        ),
+        child: SizedBox(
+          width: 320,
+          child: KubusMarkerOverlayCard(
+            marker: _marker(),
+            baseColor: Colors.teal,
+            displayTitle: 'Marker',
+            canPresentExhibition: false,
+            onClose: () {},
+            onPrimaryAction: () {},
+            primaryActionLabel: 'Details',
+            maxWidth: 320,
+            maxHeight: 600,
+            actions: const <MarkerOverlayActionSpec>[
+              MarkerOverlayActionSpec(
+                id: 'marker_share',
+                icon: Icons.share_outlined,
+                label: 'Share',
+                isActive: false,
+                activeColor: Colors.teal,
+                showLabelWhenCompact: true,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final share = tester.widget<Text>(find.text('Share'));
+    expect(share.maxLines, 1);
+    expect(share.softWrap, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('portrait board remains usable at 318 and 333 phone widths',
       (tester) async {
     final marker = _marker().copyWith(name: 'Hermes', artworkId: 'art-1');

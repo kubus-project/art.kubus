@@ -5426,6 +5426,17 @@ void main() {
       final rail = find.byKey(const Key('desktop-feed-rail'));
       Finder entry(String text) =>
           find.descendant(of: rail, matching: find.text(text));
+      await tester.tap(find.text(l.communityGroupsTab));
+      await _settleTabs(tester);
+      final groupsSearch = tester.widget<TextField>(find.byType(TextField).first);
+      expect(groupsSearch.decoration!.hintText, l.communityGroupsSearchHint);
+      await tester.tap(find.byTooltip(l.communityFabNewPost));
+      await tester.pump();
+      expect(find.text(l.desktopCommunityCreateOptionCreateGroup), findsNothing,
+          reason: 'New group remains the one desktop group creation action');
+      expect(find.text(l.desktopCommunityCreateOptionGroupPost), findsOneWidget);
+      await tester.tap(find.byTooltip(l.commonClose).last);
+      await _settleTabs(tester);
       for (final label in [
         l.messagesTitle,
         'Thread 1',

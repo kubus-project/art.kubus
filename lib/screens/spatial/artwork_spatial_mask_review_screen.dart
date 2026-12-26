@@ -455,9 +455,8 @@ class _ArtworkSpatialMaskReviewScreenState
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.commonCancel),
           ),
-          KubusButton(
-            form: true,
-            label: l10n.spatialMaskReviewSubmit,
+          TextButton(
+            child: Text(l10n.spatialMaskReviewSubmit),
             onPressed: () => Navigator.of(dialogContext).pop(true),
           ),
         ],

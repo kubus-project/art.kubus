@@ -623,7 +623,7 @@ void main() {
       _signIn('account-b');
       await _settle(tester);
       await tester
-          .tap(find.widgetWithText(KubusButton, l10n.kubusNodeUnpairAction));
+          .tap(find.widgetWithText(TextButton, l10n.kubusNodeUnpairAction));
       await _settle(tester);
       expect(node.unpaired, 0);
     });

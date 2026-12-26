@@ -4,6 +4,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/detail/artwork_engagement_sections.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -108,6 +109,19 @@ void main() {
         ),
       ),
     ));
+    final ground = find.byKey(const ValueKey<String>('map-comments-ground'));
+    expect(ground, findsOneWidget);
+    expect(
+      tester.widget<ColoredBox>(ground).color,
+      KubusFamilyColors.light.ground,
+    );
+    final heading = tester.widget<Text>(find.text(l10n.commonComments));
+    expect(
+      heading.style?.fontSize,
+      KubusFamilyType.of(tester.element(find.text(l10n.commonComments)))
+          .subheading
+          .fontSize,
+    );
     await frames(tester);
     await tester.tap(find.byTooltip(l10n.commonMore).first);
     await frames(tester);
