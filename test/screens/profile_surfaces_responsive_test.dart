@@ -9,13 +9,13 @@ import 'package:art_kubus/widgets/artist_badge.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:art_kubus/widgets/institution_badge.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/profile/profile_facts.dart';
 import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/profile/profile_owner_identity.dart';
-import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:flutter/material.dart';
@@ -121,19 +121,19 @@ void main() {
       final owner = _ownerSurfaces.contains(surface);
       testWidgets(
           '$surface renders '
-          '${owner ? 'ProfileIdentityBlock' : 'ProfileFactsIdentity'}',
+          '${owner ? 'ProfileOwnerIdentityText' : 'ProfileFactsIdentity'}',
           (tester) async {
         await pumpProfileSurface(
           tester,
           surface: surface,
           size: _defaultSizeFor(surface),
         );
-        if (owner) {
-          expect(find.byType(ProfileIdentityBlock), findsWidgets);
-        } else {
-          expect(find.byType(ProfileFactsIdentity), findsOneWidget);
-          expect(find.byType(ProfileIdentityBlock), findsNothing);
-        }
+        expect(find.byType(ProfileFactsIdentity),
+            owner ? findsNothing : findsOneWidget);
+        expect(find.byType(ProfileOwnerIdentityText),
+            owner ? findsOneWidget : findsNothing);
+        // The old shared block is on neither page.
+        expect(find.byType(ProfileIdentityBlock), findsNothing);
       });
     }
   });
@@ -167,12 +167,12 @@ void main() {
           _assertHandleIntegrity(tester, entry.value);
         });
 
-        testWidgets('community overlay • ${entry.key} @ ${width.toInt()}', (
+        testWidgets('desktop shell page • ${entry.key} @ ${width.toInt()}', (
           tester,
         ) async {
           await pumpProfileSurface(
             tester,
-            surface: ProfileSurface.communityOverlay,
+            surface: ProfileSurface.desktopPublicInShellStack,
             user: entry.value,
             size: Size(width, 1000),
           );
@@ -197,12 +197,12 @@ void main() {
       expect(find.textContaining('Ana Kovač'), findsWidgets);
     });
 
-    testWidgets('community overlay hides provisional user_ identifiers', (
+    testWidgets('desktop shell page hides provisional user_ identifiers', (
       tester,
     ) async {
       await pumpProfileSurface(
         tester,
-        surface: ProfileSurface.communityOverlay,
+        surface: ProfileSurface.desktopPublicInShellStack,
         size: const Size(1024, 900),
         user: ProfileFixtures.user(
           username: ProfileFixtures.provisionalUsername,
@@ -307,11 +307,11 @@ void main() {
           });
 
           testWidgets(
-              'community overlay survives ${locale.languageCode}/'
+              'desktop shell page survives ${locale.languageCode}/'
               '${brightness.name}/x$scale', (tester) async {
             await pumpProfileSurface(
               tester,
-              surface: ProfileSurface.communityOverlay,
+              surface: ProfileSurface.desktopPublicInShellStack,
               locale: locale,
               brightness: brightness,
               textScale: scale,
@@ -355,33 +355,14 @@ void main() {
             expectNoUnexpectedRenderErrors();
             continue;
           }
-          final avatar = tester.getRect(
-            find.byKey(const ValueKey<String>('profile-hero-avatar-mount')),
-          );
-          final hero = find
-              .ancestor(
-                of: find.byKey(
-                  const ValueKey<String>('profile-hero-avatar-mount'),
-                ),
-                matching: find.byType(ProfileIdentityHero),
-              )
-              .first;
-          final identity = tester.getRect(
-            find
-                .descendant(
-                  of: hero,
-                  matching: find.byType(ProfileIdentityBlock),
-                )
-                .first,
-          );
-          expect(
-            identity.left,
-            greaterThan(avatar.right),
-            reason: '$surface width=$width',
-          );
+          final avatar = tester.getRect(_ownerAvatar);
+          final identity =
+              tester.getRect(find.byType(ProfileOwnerIdentityText));
+          // R73: no text beside the word; the name is under the portrait.
+          expect(identity.left, 21, reason: '$surface width=$width');
           expect(
             identity.top,
-            lessThan(avatar.bottom + ProfileIdentityHero.plateOverlap),
+            greaterThanOrEqualTo(avatar.bottom),
             reason: '$surface width=$width',
           );
           expectNoUnexpectedRenderErrors();
@@ -421,29 +402,21 @@ void main() {
           expectNoUnexpectedRenderErrors();
           continue;
         }
-        final hero = find
-            .ancestor(
-              of: find.byKey(
-                const ValueKey<String>('profile-hero-avatar-mount'),
-              ),
-              matching: find.byType(ProfileIdentityHero),
-            )
-            .first;
-        final identity = tester.getRect(
-          find
-              .descendant(
-                of: hero,
-                matching: find.byType(ProfileIdentityBlock),
-              )
-              .first,
-        );
         final actions = find.byType(ProfileOwnerActions);
         expect(actions, findsOneWidget, reason: '$surface');
+        // R73: Edit profile spans the page under the identity.
+        final button = tester.getRect(find.descendant(
+          of: actions,
+          matching: find.byType(KubusButton),
+        ));
         expect(
-          tester.getRect(actions).top,
-          greaterThan(identity.bottom),
-          reason: '$surface actions have a full-width run',
+          button.top,
+          greaterThan(
+              tester.getRect(find.byType(ProfileOwnerIdentityText)).bottom),
+          reason: '$surface edit follows the identity',
         );
+        expect(button.left, 21, reason: '$surface');
+        expect(button.width, 393 - 42, reason: '$surface');
         expectNoUnexpectedRenderErrors();
       }
     });
@@ -486,28 +459,14 @@ void main() {
             expectNoUnexpectedRenderErrors();
             continue;
           }
-          final avatar = tester.getRect(
-            find.byKey(const ValueKey<String>('profile-hero-avatar-mount')),
-          );
-          final hero = find
-              .ancestor(
-                of: find.byKey(
-                  const ValueKey<String>('profile-hero-avatar-mount'),
-                ),
-                matching: find.byType(ProfileIdentityHero),
-              )
-              .first;
-          final identity = tester.getRect(
-            find
-                .descendant(
-                  of: hero,
-                  matching: find.byType(ProfileIdentityBlock),
-                )
-                .first,
-          );
+          final avatar = tester.getRect(_ownerAvatar);
+          final identity =
+              tester.getRect(find.byType(ProfileOwnerIdentityText));
+          // Large type stacks the name under the picture, so that no word of
+          // it breaks or is cut short.
           expect(
-            identity.left,
-            greaterThan(avatar.right),
+            identity.top,
+            greaterThanOrEqualTo(avatar.bottom),
             reason: '$surface width=$width at 200%',
           );
           expectNoUnexpectedRenderErrors();
@@ -538,25 +497,8 @@ void main() {
           expectNoUnexpectedRenderErrors();
           continue;
         }
-        final avatar = tester.getRect(
-          find.byKey(const ValueKey<String>('profile-hero-avatar-mount')),
-        );
-        final hero = find
-            .ancestor(
-              of: find.byKey(
-                const ValueKey<String>('profile-hero-avatar-mount'),
-              ),
-              matching: find.byType(ProfileIdentityHero),
-            )
-            .first;
-        final identity = tester.getRect(
-          find
-              .descendant(
-                of: hero,
-                matching: find.byType(ProfileIdentityBlock),
-              )
-              .first,
-        );
+        final avatar = tester.getRect(_ownerAvatar);
+        final identity = tester.getRect(find.byType(ProfileOwnerIdentityText));
         expect(identity.left, greaterThan(avatar.right), reason: '$surface');
         expect(
           (identity.top - avatar.top).abs(),
@@ -567,20 +509,20 @@ void main() {
       }
     });
 
-    testWidgets('overlay utility actions all meet the 44px target', (
+    testWidgets('desktop page actions meet the 44px target without Close', (
       tester,
     ) async {
       await pumpProfileSurface(
         tester,
-        surface: ProfileSurface.communityOverlay,
+        surface: ProfileSurface.desktopPublicInShellStack,
         size: const Size(1024, 900),
         user: ProfileFixtures.user()
             .copyWith(walletAddress: ProfileFixtures.wallet),
       );
 
       final buttons = _headActions;
-      // Close, share and more.
-      expect(buttons, findsAtLeastNWidgets(3));
+      expect(buttons, findsAtLeastNWidgets(2));
+      expect(find.byTooltip('Close'), findsNothing);
       for (var index = 0; index < buttons.evaluate().length; index++) {
         final size = tester.getSize(buttons.at(index));
         expect(size.width, greaterThanOrEqualTo(44.0));
@@ -667,6 +609,11 @@ const _ownerSurfaces = <ProfileSurface>{
   ProfileSurface.desktopOwnerInShell,
 };
 
+final Finder _ownerAvatar = find.descendant(
+  of: find.byType(ProfileOwnerPortrait),
+  matching: find.byType(AvatarWidget),
+);
+
 Finder _inIdentity(Finder matching) =>
     find.descendant(of: find.byType(ProfileFactsIdentity), matching: matching);
 
@@ -728,8 +675,6 @@ Size _defaultSizeFor(ProfileSurface surface) {
     case ProfileSurface.desktopOwnerInShell:
     case ProfileSurface.desktopPublicInShellStack:
       return const Size(1280, 1000);
-    case ProfileSurface.communityOverlay:
-      return const Size(1024, 1000);
   }
 }
 

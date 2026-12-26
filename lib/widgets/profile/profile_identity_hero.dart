@@ -351,17 +351,27 @@ class ProfileIdentityHero extends StatelessWidget {
               ],
             );
           }
+          // Beside the picture, large type would break a name inside its words.
+          final stacked = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  avatarMount,
-                  const SizedBox(width: KubusSpacing.md),
-                  Expanded(child: identityBlock),
-                ],
-              ),
+              if (stacked) ...[
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: avatarMount,
+                ),
+                const SizedBox(height: KubusSpacing.md),
+                identityBlock,
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    avatarMount,
+                    const SizedBox(width: KubusSpacing.md),
+                    Expanded(child: identityBlock),
+                  ],
+                ),
               if (summary != null) ...[
                 const SizedBox(height: KubusSpacing.sm),
                 summary!,
@@ -944,6 +954,8 @@ class _IdentityContent extends StatelessWidget {
           isInstitution: isInstitution,
           density: density,
           nameStyle: nameStyle,
+          // A profile's own name is never cut short.
+          maxNameLines: boardLayout ? 6 : 2,
           nameColor: roles.foreground,
           handleColor: roles.foregroundMuted,
         ),
@@ -951,8 +963,6 @@ class _IdentityContent extends StatelessWidget {
           SizedBox(height: boardRoleGap),
           Text(
             roleLabel!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: KubusTextStyles.detailCaption.copyWith(
               color: roles.foregroundMuted,
             ),

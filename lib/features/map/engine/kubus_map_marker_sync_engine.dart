@@ -211,6 +211,7 @@ class KubusMapMarkerSyncEngine {
     _clusterTransition.reset();
     _coverGate.dispose();
     _coverLoader.dispose();
+    _coverUrls.dispose();
   }
 
   late final _clusterTransition = KubusClusterTopologyTransition(

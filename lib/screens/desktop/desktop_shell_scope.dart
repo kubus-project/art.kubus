@@ -254,6 +254,29 @@ bool isCanonicalPublicEntityView(
   }
 }
 
+/// Where one page stands in the shell's stack: its own entry, whether there is
+/// something to go back to from it, and whether another page covers it. A page
+/// that stays mounted under another must not take on the top page's identity.
+class DesktopShellPage extends InheritedWidget {
+  const DesktopShellPage({
+    super.key,
+    required this.identity,
+    required this.canPop,
+    required this.covered,
+    required super.child,
+  });
+
+  final Object? identity;
+  final bool canPop;
+  final bool covered;
+
+  @override
+  bool updateShouldNotify(DesktopShellPage oldWidget) =>
+      !identical(identity, oldWidget.identity) ||
+      canPop != oldWidget.canPop ||
+      covered != oldWidget.covered;
+}
+
 /// Provides in-shell navigation for subscreens that should appear in the main
 /// content area instead of pushing a fullscreen route.
 ///
@@ -306,6 +329,10 @@ class DesktopShellScope extends InheritedWidget {
   final bool canPop;
   final bool isPublicEntityView;
 
+  /// A page stands over the one reading this scope. A covered page stays
+  /// mounted but must not hold Back or leave on the top page's behalf.
+  final bool isCovered;
+
   const DesktopShellScope({
     super.key,
     required this.pushScreen,
@@ -327,14 +354,50 @@ class DesktopShellScope extends InheritedWidget {
     required this.closeFunctionsPanel,
     required this.canPop,
     this.isPublicEntityView = false,
+    this.isCovered = false,
     required super.child,
   });
+
+  /// The same shell as one page of its stack sees it.
+  DesktopShellScope _forPage(DesktopShellPage page) => DesktopShellScope(
+        pushScreen: pushScreen,
+        replaceScreen: replaceScreen,
+        pushScreenReturningIdentity: pushScreenReturningIdentity,
+        currentScreenIdentity: page.identity,
+        removeScreen: removeScreen,
+        onBackHandlerChanged: onBackHandlerChanged,
+        holdDeparture: holdDeparture,
+        isCurrentScreen: isCurrentScreen,
+        backHandlerCountForTesting: backHandlerCountForTesting,
+        popScreen: page.covered ? () {} : popScreen,
+        navigateToRoute: navigateToRoute,
+        activateMap: activateMap,
+        openPlace: openPlace,
+        openNotifications: openNotifications,
+        openFunctionsPanel: openFunctionsPanel,
+        setFunctionsPanelContent: setFunctionsPanelContent,
+        closeFunctionsPanel: closeFunctionsPanel,
+        canPop: page.canPop,
+        isPublicEntityView: !page.covered && isPublicEntityView,
+        isCovered: page.covered,
+        child: child,
+      );
+
+  /// The shell as [context]'s page sees it, without listening for changes.
+  static DesktopShellScope? read(BuildContext context) {
+    final shell = context.getInheritedWidgetOfExactType<DesktopShellScope>();
+    final page = context.getInheritedWidgetOfExactType<DesktopShellPage>();
+    return page == null ? shell : shell?._forPage(page);
+  }
 
   void setBackHandlerFor(Object identity, bool Function()? handler) =>
       onBackHandlerChanged?.call(identity, handler);
 
   static DesktopShellScope? of(BuildContext context) {
-    return context.dependOnInheritedWidgetOfExactType<DesktopShellScope>();
+    final shell =
+        context.dependOnInheritedWidgetOfExactType<DesktopShellScope>();
+    final page = context.dependOnInheritedWidgetOfExactType<DesktopShellPage>();
+    return page == null ? shell : shell?._forPage(page);
   }
 
   void pushSubScreen({

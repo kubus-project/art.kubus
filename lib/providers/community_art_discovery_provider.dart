@@ -223,7 +223,8 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
         isCurrent: isCurrent,
       );
       if (!isCurrent()) return;
-      final blocksReady = BlockListService().loadBlockedWallets();
+      await BlockListService().readBlockedWallets();
+      if (!isCurrent()) return;
       final signalsFuture =
           _guard(sources.signals, ArtDiscoverySignals.none, isCurrent);
       final publicFuture = _guard(
@@ -252,7 +253,6 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
       final signals = await signalsFuture;
       final publicPosts = await publicFuture;
       final artworks = await artworksFuture;
-      await blocksReady;
       if (!isCurrent() || _revision != viewer) return;
 
       bool eligible(CommunityPost post) =>

@@ -391,12 +391,12 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
     );
   }
 
-  Future<void> _openUserProfileModal({
+  Future<void> _openUserProfile({
     required String userId,
     String? username,
   }) async {
     if (userId.isEmpty) return;
-    await UserProfileNavigation.openCommunityOverlay(
+    await UserProfileNavigation.open(
       context,
       userId: userId,
       username: username,

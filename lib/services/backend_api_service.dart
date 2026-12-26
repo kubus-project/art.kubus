@@ -828,6 +828,9 @@ class BackendApiService
   AuthCredentialStore _credentialStore = AuthCredentialStore();
   Future<void>? _authInitFuture;
   final Map<String, DateTime> _rateLimitResets = {};
+  final Map<String, Future<List<Map<String, dynamic>>>>
+      _pendingCommunityPeopleReads =
+      <String, Future<List<Map<String, dynamic>>>>{};
   final Map<String, DateTime> _debugLogThrottle = <String, DateTime>{};
   Duration? _lastMultipartTimeoutForTesting;
   String? _lastRequestId;
@@ -1215,14 +1218,12 @@ class BackendApiService
     int defaultWindowMs = 60000,
   }) {
     int windowMs = defaultWindowMs;
+    final retryAfter = parseHttpRetryAfter(response.headers['retry-after']);
+    if (retryAfter != null) {
+      windowMs = retryAfter.inMilliseconds;
+    }
     try {
-      if (response.headers['retry-after'] != null) {
-        final retry = int.tryParse(response.headers['retry-after']!);
-        if (retry != null) {
-          windowMs = retry * 1000;
-        }
-      }
-      if (response.body.isNotEmpty) {
+      if (retryAfter == null && response.body.isNotEmpty) {
         final parsed = jsonDecode(response.body);
         if (parsed is Map<String, dynamic>) {
           final fromBody = parsed['windowMs'] ??
@@ -2878,12 +2879,18 @@ class BackendApiService
     final key = _rateLimitKey('GET', uri);
     if (_isRateLimited(key)) {
       final message = _rateLimitMessage(key);
+      final retryAfter = _rateLimitResets[key]?.difference(DateTime.now());
       _debugLogThrottled(
         'rate_limit_skip:$key',
         'BackendApiService: skipping $key because of active rate limit',
         throttle: const Duration(seconds: 20),
       );
-      throw Exception(message);
+      throw BackendApiRequestException(
+        statusCode: 429,
+        path: uri.path,
+        body: message,
+        retryAfter: retryAfter,
+      );
     }
 
     final headers = _getHeaders(includeAuth: includeAuth);
@@ -2934,8 +2941,16 @@ class BackendApiService
         if (!allowOrbitFallback) throw Exception(primaryFailure);
       } else {
         if (status == 429) {
+          final retryAfter =
+              parseHttpRetryAfter(primaryResponse.headers['retry-after']);
           _markRateLimited(key, primaryResponse, defaultWindowMs: 900000);
-          throw Exception(_rateLimitMessage(key));
+          throw BackendApiRequestException(
+            statusCode: 429,
+            path: uri.path,
+            body: _rateLimitMessage(key),
+            retryAfter:
+                retryAfter ?? _rateLimitResets[key]?.difference(DateTime.now()),
+          );
         }
 
         // The session could not be checked, which is not an outage of the
@@ -2959,6 +2974,15 @@ class BackendApiService
           'BackendApiService: ${uri.path} failed with status $status',
         );
         if (!allowOrbitFallback || !_isOrbitFallbackStatus(status)) {
+          if (status == 503) {
+            throw BackendApiRequestException(
+              statusCode: status,
+              path: uri.path,
+              body: primaryResponse.body,
+              retryAfter:
+                  parseHttpRetryAfter(primaryResponse.headers['retry-after']),
+            );
+          }
           throw Exception('Request failed: $status');
         }
         primaryFailure = 'Request failed: $status';
@@ -2993,8 +3017,27 @@ class BackendApiService
       return data;
     }
     if (fallbackResponse.statusCode == 429) {
+      final retryAfter =
+          parseHttpRetryAfter(fallbackResponse.headers['retry-after']);
       _markRateLimited(key, fallbackResponse, defaultWindowMs: 900000);
-      throw Exception(_rateLimitMessage(key));
+      throw BackendApiRequestException(
+        statusCode: 429,
+        path: uri.path,
+        body: _rateLimitMessage(key),
+        retryAfter:
+            retryAfter ?? _rateLimitResets[key]?.difference(DateTime.now()),
+      );
+    }
+    if (fallbackResponse.statusCode == 503) {
+      throw BackendApiRequestException(
+        statusCode: 503,
+        path: uri.path,
+        body: fallbackResponse.body,
+        retryAfter: parseHttpRetryAfter(
+              fallbackResponse.headers['retry-after'],
+            ) ??
+            parseHttpRetryAfter(primaryResponse?.headers['retry-after']),
+      );
     }
     _debugLogThrottled(
       'fetch_json_orbit_failed:${fallbackUri.path}:${fallbackResponse.statusCode}',
@@ -3609,6 +3652,19 @@ class BackendApiService
       final dataMap = data is Map
           ? data.map((key, value) => MapEntry(key.toString(), value))
           : const <String, Object?>{};
+      final receiptVersion =
+          (dataMap['termsAcceptedVersion'] ?? envelope['termsAcceptedVersion'])
+              ?.toString()
+              .trim();
+      final acceptedAt =
+          (dataMap['termsAcceptedAt'] ?? envelope['termsAcceptedAt'])
+              ?.toString()
+              .trim();
+      if (receiptVersion == expected['version'] &&
+          acceptedAt != null &&
+          acceptedAt.isNotEmpty) {
+        return true;
+      }
       final receipt = dataMap['termsAccepted'] ?? envelope['termsAccepted'];
       if (receipt is! Map) return false;
       return receipt['version'] == expected['version'] &&
@@ -7487,7 +7543,10 @@ class BackendApiService
         }
       }
 
-      final allowFallback = followingOnly != true;
+      final allowSnapshot = followingOnly != true;
+      final normalizedSort = (sort ?? '').trim().toLowerCase();
+      final allowOrbitFallback =
+          followingOnly != true && normalizedSort == 'recent';
       return await _performPublicRead<List<CommunityPost>>(
         liveRead: (candidateBaseUrl) async {
           final data = await _fetchJsonFromBaseUrl(
@@ -7496,7 +7555,7 @@ class BackendApiService
             queryParameters: queryParams,
             includeAuth: followingOnly == true ||
                 ((surface == 'discover' || tag != null) && hasAuthSession),
-            allowOrbitFallback: allowFallback,
+            allowOrbitFallback: allowOrbitFallback,
           );
           final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
           onRawPageCount?.call(posts.length);
@@ -7512,7 +7571,7 @@ class BackendApiService
               .toList(growable: false);
         },
         snapshotRead: () async {
-          if (!allowFallback) {
+          if (!allowSnapshot) {
             throw Exception(
               'Following feed is unavailable in public snapshot fallback.',
             );
@@ -7582,7 +7641,7 @@ class BackendApiService
           final end = (start + limit).clamp(0, posts.length).toInt();
           return posts.sublist(start, end);
         },
-        allowSnapshot: allowFallback,
+        allowSnapshot: allowSnapshot,
       );
     } catch (e) {
       _debugLogThrottled(
@@ -9084,47 +9143,18 @@ class BackendApiService
     required String walletAddress,
     int page = 1,
     int limit = 50,
-  }) async {
+  }) {
     final int safeLimit = limit.clamp(1, 200).toInt();
     final int safePage = page.clamp(1, 1000000).toInt();
     final int offset = (safePage - 1) * safeLimit;
     final encoded = Uri.encodeComponent(walletAddress);
-
-    try {
-      final queryParams = <String, String>{
-        'limit': safeLimit.toString(),
-        'offset': offset.toString(),
-      };
-
-      final uri = Uri.parse(
-        '$baseUrl/api/community/followers/$encoded',
-      ).replace(queryParameters: queryParams);
-      final response = await _get(
-        uri,
-        includeAuth: false,
-        headers: _getHeaders(includeAuth: false),
-      );
-
-      if (response.statusCode == 200) {
-        final payload = jsonDecode(response.body);
-        if (payload is Map<String, dynamic>) {
-          final raw = payload['data'] ??
-              payload['followers'] ??
-              payload['result'] ??
-              payload['payload'] ??
-              [];
-          if (raw is List) {
-            return raw.whereType<Map<String, dynamic>>().toList();
-          }
-        }
-        return <Map<String, dynamic>>[];
-      } else {
-        throw Exception('Failed to get followers: ${response.statusCode}');
-      }
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.getFollowers failed: $e');
-      rethrow;
-    }
+    final uri = Uri.parse(
+      '$baseUrl/api/community/followers/$encoded',
+    ).replace(queryParameters: <String, String>{
+      'limit': safeLimit.toString(),
+      'offset': offset.toString(),
+    });
+    return _singleFlightCommunityPeopleRead(uri, 'followers');
   }
 
   /// Get users that a user is following
@@ -9151,45 +9181,56 @@ class BackendApiService
     required String walletAddress,
     int page = 1,
     int limit = 50,
-  }) async {
+  }) {
     final int safeLimit = limit.clamp(1, 200).toInt();
     final int safePage = page.clamp(1, 1000000).toInt();
     final int offset = (safePage - 1) * safeLimit;
     final encoded = Uri.encodeComponent(walletAddress);
+    final uri = Uri.parse(
+      '$baseUrl/api/community/following/$encoded',
+    ).replace(queryParameters: <String, String>{
+      'limit': safeLimit.toString(),
+      'offset': offset.toString(),
+    });
+    return _singleFlightCommunityPeopleRead(uri, 'following');
+  }
 
+  Future<List<Map<String, dynamic>>> _singleFlightCommunityPeopleRead(
+    Uri uri,
+    String kind,
+  ) {
+    final key = uri.toString();
+    final pending = _pendingCommunityPeopleReads[key];
+    if (pending != null) return pending;
+    final future = _readCommunityPeoplePage(uri, kind);
+    _pendingCommunityPeopleReads[key] = future;
+    return future.whenComplete(() {
+      if (identical(_pendingCommunityPeopleReads[key], future)) {
+        _pendingCommunityPeopleReads.remove(key);
+      }
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> _readCommunityPeoplePage(
+    Uri uri,
+    String kind,
+  ) async {
     try {
-      final queryParams = <String, String>{
-        'limit': safeLimit.toString(),
-        'offset': offset.toString(),
-      };
-
-      final uri = Uri.parse(
-        '$baseUrl/api/community/following/$encoded',
-      ).replace(queryParameters: queryParams);
-      final response = await _get(
+      final payload = await _fetchJson(
         uri,
         includeAuth: false,
-        headers: _getHeaders(includeAuth: false),
+        allowOrbitFallback: false,
       );
-
-      if (response.statusCode == 200) {
-        final payload = jsonDecode(response.body);
-        if (payload is Map<String, dynamic>) {
-          final raw = payload['data'] ??
-              payload['following'] ??
-              payload['result'] ??
-              payload['payload'] ??
-              [];
-          if (raw is List) {
-            return raw.whereType<Map<String, dynamic>>().toList();
-          }
-        }
-        return <Map<String, dynamic>>[];
-      } else {
-        throw Exception('Failed to get following: ${response.statusCode}');
-      }
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.getFollowing failed: $e');
+      final raw = payload['data'] ??
+          payload[kind] ??
+          payload['result'] ??
+          payload['payload'] ??
+          const <dynamic>[];
+      return raw is List
+          ? raw.whereType<Map<String, dynamic>>().toList()
+          : <Map<String, dynamic>>[];
+    } catch (error) {
+      AppConfig.debugPrint('BackendApiService.get$kind failed: $error');
       rethrow;
     }
   }
@@ -10513,7 +10554,11 @@ class BackendApiService
 
           final start = offset.clamp(0, events.length).toInt();
           final end = (start + limit).clamp(0, events.length).toInt();
-          return events.sublist(start, end);
+          final rows = events.sublist(start, end);
+          if (preserveFailure && rows.isEmpty) {
+            throw StateError('No events snapshot');
+          }
+          return rows;
         },
         allowSnapshot: true,
       );
@@ -12113,25 +12158,56 @@ class BackendApiService
     int page = 1,
     int limit = 20,
     String? legacyWalletAddress,
+  }) =>
+      _getOwnerCollections(
+        walletAddress: walletAddress,
+        page: page,
+        limit: limit,
+        legacyWalletAddress: legacyWalletAddress,
+        preserveFailure: false,
+      );
+
+  Future<List<Map<String, dynamic>>> _getOwnerCollections({
+    required String? walletAddress,
+    required int page,
+    required int limit,
+    required String? legacyWalletAddress,
+    required bool preserveFailure,
   }) async {
-    final primary = await _getCollectionsByKey(
-      walletAddress: walletAddress,
-      page: page,
-      limit: limit,
-    );
     final key = (walletAddress ?? '').trim();
     final legacy = (legacyWalletAddress ?? '').trim();
-    if (key.isEmpty ||
-        legacy.isEmpty ||
-        collectionsOwnerQueryKey(key) != 'ownerId' ||
-        collectionsOwnerQueryKey(legacy) != 'walletAddress') {
+    final hasLegacyWalletLookup = key.isNotEmpty &&
+        legacy.isNotEmpty &&
+        collectionsOwnerQueryKey(key) == 'ownerId' &&
+        collectionsOwnerQueryKey(legacy) == 'walletAddress';
+    var primary = const <Map<String, dynamic>>[];
+    (Object, StackTrace)? primaryFailure;
+    try {
+      primary = await _getCollectionsByKey(
+        walletAddress: walletAddress,
+        page: page,
+        limit: limit,
+        preserveFailure: preserveFailure,
+      );
+    } catch (error, stack) {
+      // The same profile still has its own legacy wallet key to check.
+      if (!hasLegacyWalletLookup) rethrow;
+      primaryFailure = (error, stack);
+    }
+    if (!hasLegacyWalletLookup) {
       return primary;
     }
     final legacyRows = await _getCollectionsByKey(
       walletAddress: legacy,
       page: page,
       limit: limit,
+      preserveFailure: preserveFailure,
     );
+    // A failed account read with nothing under the wallet is a failure, never
+    // a profile without collections.
+    if (primaryFailure != null && legacyRows.isEmpty) {
+      Error.throwWithStackTrace(primaryFailure.$1, primaryFailure.$2);
+    }
     return mergeCollectionLists(primary, legacyRows, limit: limit);
   }
 
@@ -12141,11 +12217,13 @@ class BackendApiService
   Future<List<Map<String, dynamic>>> getCollectionsForProfile({
     required String walletAddress,
     int limit = 20,
+    String? legacyWalletAddress,
   }) =>
-      _getCollectionsByKey(
+      _getOwnerCollections(
         walletAddress: walletAddress,
         page: 1,
         limit: limit,
+        legacyWalletAddress: legacyWalletAddress,
         preserveFailure: true,
       );
 
@@ -12240,7 +12318,12 @@ class BackendApiService
           final start =
               ((page - 1) * limit).clamp(0, collections.length).toInt();
           final end = (start + limit).clamp(0, collections.length).toInt();
-          return collections.sublist(start, end);
+          final rows = collections.sublist(start, end);
+          // A snapshot that holds nothing of this owner is not an answer.
+          if (preserveFailure && rows.isEmpty) {
+            throw StateError('No collections snapshot');
+          }
+          return rows;
         },
       );
     } catch (e) {

@@ -14,6 +14,7 @@ import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
 import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
 import 'package:art_kubus/widgets/common/artwork_wall.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/widgets/artist_badge.dart';
 import 'package:art_kubus/widgets/institution_badge.dart';
@@ -71,12 +72,12 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('phone, desktop, overlay and canonical entries share one painter',
+  testWidgets('phone and desktop pages share one profile painter',
       (tester) async {
     final surfaces = <ProfileSurface>[
       ProfileSurface.mobilePublic,
       ProfileSurface.desktopPublic,
-      ProfileSurface.communityOverlay,
+      ProfileSurface.desktopPublicInShellStack,
     ];
 
     for (final surface in surfaces) {
@@ -683,6 +684,28 @@ void main() {
           compareReadingOrder(publicArtPosition, postsPosition), lessThan(0));
       expectNoUnexpectedRenderErrors();
     }
+  });
+
+  testWidgets('on desktop a post stands on the edge of its heading',
+      (tester) async {
+    await pumpProfileSurface(
+      tester,
+      surface: ProfileSurface.desktopPublic,
+      user: ProfileFixtures.user(isArtist: true),
+      size: const Size(1440, 900),
+      posts: ProfileFixtures.posts(),
+    );
+    final heading = find.descendant(
+      of: find.byType(ProfilePostsPreviewBlock),
+      matching: find.byType(KubusSquareTitle),
+    );
+    final author = find
+        .byKey(ValueKey<String>(
+            'community-post-author-${ProfileFixtures.posts().first.id}'))
+        .first;
+    expect(tester.getTopLeft(author).dx,
+        closeTo(tester.getTopLeft(heading).dx, 0.5));
+    expectNoUnexpectedRenderErrors();
   });
 
   testWidgets('verified role names keep the seal with the last name line',

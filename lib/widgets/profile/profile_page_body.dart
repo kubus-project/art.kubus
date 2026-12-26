@@ -22,6 +22,7 @@ import '../home/home_parts.dart';
 import '../navigation/kubus_island.dart';
 import '../states/kubus_product_states.dart';
 import '../community/community_post_card.dart';
+import 'profile_section_heading.dart';
 import 'profile_posts_preview_section.dart';
 import 'family_page_measure.dart';
 import 'profile_facts.dart';
@@ -42,9 +43,9 @@ class ProfileHeadAction {
   final Key? key;
 }
 
-/// Shared visitor-profile composition for phone, desktop, overlay and direct
-/// public entry. Hosts keep identity state and callbacks; this widget owns the
-/// reading measure, section order, gaps and painting.
+/// Shared visitor-profile composition for phone, desktop and direct public
+/// entry. Hosts keep identity state and callbacks; this widget owns the reading
+/// measure, section order, gaps and painting.
 class ProfilePageBody extends StatelessWidget {
   const ProfilePageBody({
     super.key,
@@ -55,7 +56,6 @@ class ProfilePageBody extends StatelessWidget {
     required this.onRefresh,
     required this.refreshColor,
     required this.desktopSurface,
-    required this.isOverlay,
     required this.railOwnsBack,
     required this.viewerIsSubject,
     required this.isFollowing,
@@ -77,7 +77,6 @@ class ProfilePageBody extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final Color refreshColor;
   final bool desktopSurface;
-  final bool isOverlay;
   final bool railOwnsBack;
   final bool viewerIsSubject;
   final bool isFollowing;
@@ -126,8 +125,7 @@ class ProfilePageBody extends StatelessWidget {
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
         final grid = KubusGrid.forWidth(width);
-        final wide =
-            desktopSurface && (isOverlay ? width >= 840 : width >= 1200);
+        final wide = desktopSurface && width >= 1200;
         final content = _orderedSections(
           context,
           facts: facts,
@@ -135,7 +133,7 @@ class ProfilePageBody extends StatelessWidget {
           sectionWidgets: sectionWidgets,
           relationshipActions: relationshipActions,
           toolbar: toolbar,
-          cover: isOverlay ? null : cover,
+          cover: cover,
           wide: wide,
           titleWidth: grid.titleWidth - grid.gap,
           readingGap: grid.gap,
@@ -191,7 +189,7 @@ class ProfilePageBody extends StatelessWidget {
   Widget? _toolbar(BuildContext context, AppLocalizations l10n) {
     if (!desktopSurface) return null;
     final actions = <ProfileHeadAction>[
-      if (!isOverlay && !railOwnsBack && onBack != null)
+      if (!railOwnsBack && onBack != null)
         ProfileHeadAction(
           glyph: KubusGlyph.back,
           tooltip: l10n.commonBack,
@@ -341,7 +339,7 @@ class ProfilePageBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (desktopSurface && !isOverlay && toolbar != null) ...[
+        if (desktopSurface && toolbar != null) ...[
           Align(alignment: AlignmentDirectional.centerEnd, child: toolbar),
           const SizedBox(height: KubusSpace.s21),
         ],
@@ -680,6 +678,7 @@ class ProfileRelationSection extends StatelessWidget {
     this.isLoading = false,
     this.loadFailed = false,
     this.onRetry,
+    this.onViewAll,
   });
 
   final String title;
@@ -688,20 +687,25 @@ class ProfileRelationSection extends StatelessWidget {
   final bool loadFailed;
   final VoidCallback? onRetry;
 
+  /// Opens the whole list, at the end of the heading's line.
+  final VoidCallback? onViewAll;
+
   @override
   Widget build(BuildContext context) {
     if (!isLoading && !loadFailed && rows.isEmpty) {
       return const SizedBox.shrink();
     }
     final children = <Widget>[
-      Text(
+      ProfileSectionHeading(
         title,
-        style: KubusTypography.content(
-          fontSize: 21,
-          fontWeight: FontWeight.w600,
-        ).copyWith(height: 26 / 21),
+        action: AppLocalizations.of(context)!.commonViewAll,
+        onAction: rows.isEmpty ? null : onViewAll,
       ),
-      const SizedBox(height: KubusSpace.s21),
+      // A link's target already adds 9 under the words.
+      SizedBox(
+        height:
+            rows.isEmpty || onViewAll == null ? KubusSpace.s21 : KubusSpace.s13,
+      ),
       if (isLoading)
         const KubusSectionLoading(rows: 2, rowHeight: 55)
       else if (loadFailed) ...[
@@ -746,10 +750,15 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
     required this.onOpenPost,
     required this.onViewAll,
     this.desktop = false,
+    this.emptyText,
   });
 
   /// Desktop uses the board's type scale and spacing for a post.
   final bool desktop;
+
+  /// One short line for the owner, who is told that nothing is posted yet. A
+  /// visitor gets no section instead.
+  final String? emptyText;
   final List<CommunityPost> posts;
   final bool isLoading;
   final String? error;
@@ -761,12 +770,9 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!isLoading &&
-        error == null &&
-        posts.isEmpty &&
-        (totalCount ?? 0) <= 0) {
-      return const SizedBox.shrink();
-    }
+    final empty =
+        !isLoading && error == null && posts.isEmpty && (totalCount ?? 0) <= 0;
+    if (empty && emptyText == null) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -782,21 +788,34 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
           ),
         ),
         const SizedBox(height: KubusSpace.s21),
-        ProfilePostsPreviewSection(
-          desktop: desktop,
-          posts: posts,
-          isLoading: isLoading,
-          error: error,
-          onRetry: onRetry,
-          totalCount: totalCount,
-          accentColor: accentColor,
-          onOpenPost: onOpenPost,
-          onViewAll: onViewAll,
-        ),
+        if (empty)
+          Padding(
+            padding: const EdgeInsets.only(
+              left: CommunityPostCard.flatActionReach,
+            ),
+            child: Text(emptyText!, style: KubusFamilyType.of(context).small),
+          )
+        else
+          ProfilePostsPreviewSection(
+            desktop: desktop,
+            posts: posts,
+            isLoading: isLoading,
+            error: error,
+            onRetry: onRetry,
+            totalCount: totalCount,
+            accentColor: accentColor,
+            onOpenPost: onOpenPost,
+            onViewAll: onViewAll,
+          ),
       ],
     );
   }
 }
+
+/// The owner's post count for the preview: the server's figure where it is
+/// larger than what was read. No post read is no post, whatever a count says.
+int ownerPostsTotal(int read, int? known) =>
+    read == 0 || known == null || known < read ? read : known;
 
 /// The content of the shared More sheet; the screen keeps authorization and
 /// the actions and supplies only callbacks.

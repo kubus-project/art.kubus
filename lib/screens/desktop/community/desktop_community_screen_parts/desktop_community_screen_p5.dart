@@ -725,14 +725,14 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                   institutionId: navigationId,
                   profileTargetId: profileTargetId,
                   title: identity.label,
-                  openProfileTarget: (profileTargetId) => _openUserProfileModal(
+                  openProfileTarget: (profileTargetId) => _openUserProfile(
                     userId: profileTargetId,
                     username: identity.username,
                   ),
                 ))
         : (navigationId.isEmpty
             ? null
-            : () => _openUserProfileModal(
+            : () => _openUserProfile(
                   userId: navigationId,
                   username: identity.username,
                 ));

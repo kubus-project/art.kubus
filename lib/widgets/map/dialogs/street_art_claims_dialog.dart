@@ -34,6 +34,7 @@ class StreetArtClaimsDialog extends StatefulWidget {
   }) {
     return showKubusDialog<void>(
       context: context,
+      closesWithAccount: true,
       transitionDuration: MediaQuery.of(context).disableAnimations
           ? Duration.zero
           : const Duration(milliseconds: 220),

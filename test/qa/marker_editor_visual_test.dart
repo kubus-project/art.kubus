@@ -89,6 +89,26 @@ class _MarkerApi extends Fake implements MarkerBackendApi {
       null;
 }
 
+class _VisualSignerWallet extends WalletProvider {
+  _VisualSignerWallet() : super(deferInit: true);
+
+  @override
+  String? get currentWalletAddress => '11111111111111111111111111111111';
+
+  @override
+  bool get hasWalletIdentity => true;
+
+  @override
+  bool get canTransact => true;
+
+  @override
+  Future<bool> ensureBackendSessionForActiveSigner({
+    String? walletAddress,
+    int? expectedAuthEpoch,
+  }) async =>
+      true;
+}
+
 ArtMarker _marker(
   String id,
   String name, {
@@ -200,7 +220,7 @@ Widget _wrapped({
           create: (_) => ArtworkProvider(),
         ),
         ChangeNotifierProvider<WalletProvider>(
-          create: (_) => WalletProvider(),
+          create: (_) => _VisualSignerWallet(),
         ),
       ],
       child: MaterialApp(

@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../core/public_entry_navigation.dart';
 import '../../../widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../community/profile_section_order.dart';
@@ -120,6 +121,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   bool _authoredArtworksUnavailable = false;
   List<Map<String, dynamic>> _artistCollections = [];
   List<Map<String, dynamic>> _artistEvents = [];
+  Object? _addressClaim;
+  Object? _pendingAddressClaimRelease;
+  String? _pageAddress;
+  bool _pageAddressVisible = true;
 
   bool _canOpenAnalyticsForViewedUser() {
     final viewedId = user?.id.trim() ?? '';
@@ -235,6 +240,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   @override
   void dispose() {
+    PublicEntryNavigation.instance.releasePageAddress(_addressClaim);
+    PublicEntryNavigation.instance.releasePageAddress(
+      _pendingAddressClaimRelease,
+    );
     _pendingActions?.removeListener(_onPendingActionsChanged);
     _profileController.removeListener(_syncProfileControllerState);
     _profileController.dispose();
@@ -346,23 +355,23 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => GalleryHostScope(
-        type: GalleryHostType.profile,
-        hostId: user?.profileId,
-        builder: (context) => Focus(
-          focusNode: _pageFocus,
-          skipTraversal: true,
-          includeSemantics: false,
-          child: _buildProfileWithGallery(context),
-        ),
-      );
+  Widget build(BuildContext context) {
+    _syncPageAddress();
+    return GalleryHostScope(
+      type: GalleryHostType.profile,
+      hostId: user?.profileId,
+      builder: (context) => Focus(
+        focusNode: _pageFocus,
+        skipTraversal: true,
+        includeSemantics: false,
+        child: _buildProfileWithGallery(context),
+      ),
+    );
+  }
 
   Widget _buildProfileWithGallery(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
     final l10n = AppLocalizations.of(context)!;
-    final isCommunityOverlay =
-        DesktopProfilePresentationScope.maybeOf(context) ==
-            DesktopProfilePresentation.communityOverlay;
     final isPublicEntityView = isCanonicalPublicEntityView(
       context,
       type: 'profile',
@@ -394,14 +403,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         ),
     };
     final toolbarActions = <ProfileHeadAction>[
-      if (isCommunityOverlay)
-        ProfileHeadAction(
-          glyph: KubusGlyph.close,
-          tooltip: l10n.commonClose,
-          onPressed: () {
-            Navigator.of(context).maybePop();
-          },
-        ),
       if (_shareTarget != null)
         ProfileHeadAction(
           glyph: KubusGlyph.share,
@@ -435,7 +436,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           onRefresh: _handleRefresh,
           refreshColor: KubusColorRoles.of(context).active,
           desktopSurface: true,
-          isOverlay: isCommunityOverlay,
           railOwnsBack: KubusIslandScope.railHasBackOf(context),
           viewerIsSubject: _viewerIsSubject,
           isFollowing: user!.isFollowing,
@@ -764,6 +764,50 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
+  void _syncPageAddress() {
+    final target = _shareTarget;
+    final nextAddress = target == null
+        ? null
+        : ShareService()
+            .buildShareUrl(
+              target,
+              locale: Localizations.localeOf(context).languageCode,
+            )
+            .path;
+    final shell = DesktopShellScope.of(context);
+    final visible = shell?.isCurrentScreen?.call(widget) ?? true;
+    final changed =
+        nextAddress != _pageAddress || visible != _pageAddressVisible;
+
+    _pageAddress = nextAddress;
+    _pageAddressVisible = visible;
+    if (nextAddress == null) {
+      final claim = _addressClaim;
+      if (claim != null) {
+        _addressClaim = null;
+        _pendingAddressClaimRelease = claim;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          PublicEntryNavigation.instance.releasePageAddress(claim);
+          if (identical(_pendingAddressClaimRelease, claim)) {
+            _pendingAddressClaimRelease = null;
+          }
+        });
+      }
+      return;
+    }
+
+    _addressClaim ??= PublicEntryNavigation.instance.claimPageAddress(
+      context,
+      address: () => _pageAddressVisible ? _pageAddress : null,
+      restore: (_) => false,
+    );
+    if (changed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) PublicEntryNavigation.instance.visibilityChanged();
+      });
+    }
+  }
+
   void _handleShare() {
     final target = _shareTarget;
     if (target == null) return;
@@ -837,34 +881,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Widget _unreadyPage(Widget body) {
-    final overlay = DesktopProfilePresentationScope.maybeOf(context) ==
-        DesktopProfilePresentation.communityOverlay;
     final pushed = !KubusIslandScope.railHasBackOf(context) &&
         ((DesktopShellScope.of(context)?.canPop ?? false) ||
             (ModalRoute.of(context)?.canPop ?? false));
     return _holdProfileUrl(Scaffold(
-      backgroundColor:
-          overlay ? Colors.transparent : KubusFamilyColors.of(context).ground,
+      backgroundColor: KubusFamilyColors.of(context).ground,
       body: Column(
         children: [
-          if (overlay)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                KubusSpacing.lg,
-                KubusSpacing.lg,
-                KubusSpacing.lg,
-                KubusSpacing.none,
-              ),
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: HomeSquare(
-                  KubusGlyph.close,
-                  MaterialLocalizations.of(context).closeButtonTooltip,
-                  () => Navigator.of(context).maybePop(),
-                ),
-              ),
-            )
-          else if (pushed)
+          if (pushed)
             Padding(
               // Where every family page has its Back.
               padding: EdgeInsets.only(
@@ -980,7 +1004,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   /// Identity hero: the cover is the canvas, the avatar and the glass identity
   /// plate sit on it, and Follow/Message belong to the same composition —
-  /// the same authored system the mobile profile and the community overlay use.
+  /// the same authored system the mobile profile uses.
   ///
   /// There is deliberately no outer card around it. Wrapping a cover in a
   /// bordered surface produced the card-in-card look that made the old header
@@ -999,6 +1023,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       dataState: _profileController.achievementPreviewDataState,
       publicProgress: _profileController.package?.achievementProgress,
       publicDefinitions: _profileController.package?.achievementDefinitions,
+      onRetry: _retryExtendedLoad,
       // Visitors should not scroll past an empty-state card for a
       // section the profile owner has no content in.
       showWhenEmpty: false,

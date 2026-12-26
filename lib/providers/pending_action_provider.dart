@@ -777,6 +777,7 @@ class PendingActionProvider extends ChangeNotifier {
     required PendingActionType actionType,
     required PendingActionTargetType targetType,
     required String targetId,
+    PendingActionIntent? expectedIntent,
   }) async {
     if (_disposed || !actionType.opensFormAfterConfirmation) return null;
     await restore();
@@ -784,6 +785,12 @@ class PendingActionProvider extends ChangeNotifier {
     final currentOwner = (_currentUserId() ?? '').trim();
     final storedOwner = (intent?.capturedByUserId ?? '').trim();
     if (intent == null ||
+        (expectedIntent != null &&
+            (intent.identityKey != expectedIntent.identityKey ||
+                intent.createdAtUtc.toUtc() !=
+                    expectedIntent.createdAtUtc.toUtc() ||
+                (intent.capturedByUserId ?? '').trim() !=
+                    (expectedIntent.capturedByUserId ?? '').trim())) ||
         intent.actionType != actionType ||
         intent.targetType != targetType ||
         intent.targetId != targetId ||
@@ -813,6 +820,26 @@ class PendingActionProvider extends ChangeNotifier {
     _executedKeys.remove(intent.identityKey);
     notifyListeners();
     return intent;
+  }
+
+  /// Forgets one completed form entry when its map route or owning account is
+  /// left before the wallet signature succeeds. The exact capture guard keeps
+  /// a newer pending action in storage intact.
+  Future<void> discardOpenEntry(PendingActionIntent intent) async {
+    if (_disposed || !intent.actionType.opensFormAfterConfirmation) return;
+    final removed = await _service.takeOpenEntry(intent);
+    if (!removed || _disposed || _pending?.identityKey != intent.identityKey) {
+      return;
+    }
+    _pending = null;
+    _awaitingConfirmation = false;
+    if (_settled?.identityKey == intent.identityKey) _settled = null;
+    if (_lastSettled?.identityKey == intent.identityKey) {
+      _lastSettled = null;
+      _lastSettledResult = null;
+    }
+    _executedKeys.remove(intent.identityKey);
+    notifyListeners();
   }
 
   /// Remembers the control to refocus when the account journey it opened is

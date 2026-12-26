@@ -4,9 +4,16 @@ import 'dart:ui' show Size;
 
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/widgets/profile/profile_facts.dart';
+import 'package:art_kubus/widgets/profile/profile_owner_identity.dart';
+import 'package:art_kubus/screens/community/profile_screen.dart'
+    as mobile_owner;
+import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
+    as desktop_owner;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -150,8 +157,87 @@ void main() {
           isTrue,
           reason: 'the artist data is loaded by profile id, not by wallet',
         );
-        expect(find.text('$serverTotal'), findsWidgets);
-        expect(find.text('6'), findsNothing);
+        // the family identity paints a figure and its label as one rich line
+        expect(find.textContaining(RegExp('^$serverTotal\\b')), findsWidgets);
+        expect(find.textContaining(RegExp(r'^6\b')), findsNothing);
+      });
+    }
+  });
+
+  group('analytics is unavailable without a wallet identity', () {
+    for (final (name, surface, size) in <(String, ProfileSurface, Size)>[
+      ('mobile', ProfileSurface.mobileOwner, const Size(390, 844)),
+      ('desktop', ProfileSurface.desktopOwner, const Size(1440, 900)),
+    ]) {
+      testWidgets('$name hides Analytics for a walletless owner',
+          (tester) async {
+        await pumpProfileSurface(
+          tester,
+          surface: surface,
+          // a walletless account is known by its profile id
+          user: ProfileFixtures.user(
+            id: '10000000-0000-4000-8000-000000000098',
+            isArtist: true,
+          ),
+          ownerWalletless: true,
+          size: size,
+        );
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(surface == ProfileSurface.mobileOwner
+              ? mobile_owner.ProfileScreen
+              : desktop_owner.ProfileScreen)),
+        )!;
+
+        if (surface == ProfileSurface.mobileOwner) {
+          final more = find.byTooltip(l10n.profileMoreOptionsTitle);
+          await tester.ensureVisible(more);
+          await tester.pump();
+          await tester.tap(more);
+          await tester.pump();
+        }
+        expect(find.text(l10n.navigationScreenAnalytics), findsNothing);
+        expect(find.byTooltip(l10n.navigationScreenAnalytics), findsNothing);
+      });
+    }
+  });
+
+  group('unknown walletless artwork totals stay out of the stats row', () {
+    const profileId = '10000000-0000-4000-8000-000000000097';
+    for (final (name, surface, size) in <(String, ProfileSurface, Size)>[
+      ('mobile', ProfileSurface.mobileOwner, const Size(390, 1600)),
+      ('desktop', ProfileSurface.desktopOwner, const Size(1440, 1600)),
+    ]) {
+      testWidgets('$name omits the unknown artwork figure after a failed read',
+          (tester) async {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        BackendApiService().setHttpClient(legacyProfileClient((request) async {
+          if (request.url.path == '/api/profiles/$profileId/artworks' &&
+              request.url.queryParameters['relationship'] == 'authored') {
+            return http.Response('author total unavailable', 503);
+          }
+          return _jsonResponse(<String, Object?>{'data': <Object?>[]});
+        }));
+
+        await pumpProfileSurface(
+          tester,
+          surface: surface,
+          user: ProfileFixtures.user(id: profileId, isArtist: true),
+          ownerWalletless: true,
+          size: size,
+        );
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 150));
+        }
+
+        final l10n = AppLocalizations.of(tester.element(find.byType(
+          surface == ProfileSurface.mobileOwner
+              ? mobile_owner.ProfileScreen
+              : desktop_owner.ProfileScreen,
+        )))!;
+        // Packet 3.5: an unread work count has no numeral or old Artworks
+        // tile; the shared statistics painter owns the remaining figures.
+        expect(find.text(l10n.userProfileArtworksTitle), findsNothing);
+        expect(find.byType(ProfileFactsStatistics), findsOneWidget);
       });
     }
   });
@@ -207,7 +293,8 @@ void main() {
                 request.url.queryParameters['authorProfileId'] == profileId),
             isTrue,
           );
-          expect(find.text('Not available'), findsWidgets);
+          expect(find.text('This did not load.'), findsWidgets,
+              reason: 'R69 gives every failed read its retry line');
           expect(find.text('Retry'), findsWidgets);
           if (withCollection) {
             expect(find.text('Collection beside retry'), findsWidgets);
@@ -233,6 +320,7 @@ void main() {
         final requests = <http.Request>[];
         var supportsAuthorFilter = false;
         var failCollections = false;
+        var failArtworks = false;
         var collectionFailures = 0;
         const profileId = '10000000-0000-4000-8000-000000000003';
         BackendApiService().setHttpClient(legacyProfileClient((request) async {
@@ -264,6 +352,9 @@ void main() {
           }
           if (request.url.path == '/api/artworks' &&
               request.url.queryParameters['authorProfileId'] == profileId) {
+            if (failArtworks) {
+              return http.Response('artworks unavailable', 503);
+            }
             return supportsAuthorFilter
                 ? _jsonResponse(<String, Object?>{
                     'appliedFilters': <String, Object?>{
@@ -293,24 +384,44 @@ void main() {
               request.url.queryParameters['authorProfileId'] == profileId),
           isTrue,
         );
-        expect(find.text('Not available'), findsWidgets);
+        expect(find.text('This did not load.'), findsWidgets,
+            reason: 'R69 gives every failed read its retry line');
         expect(find.text('Retry'), findsWidgets);
         expect(find.text('Collections still load'), findsWidgets);
         expect(find.text('Events still load'), findsWidgets);
 
-        if (surface == ProfileSurface.desktopOwner) {
-          supportsAuthorFilter = true;
-          failCollections = true;
-          await tester.tap(find.text('Retry').last);
-          for (var i = 0; i < 8; i++) {
-            await tester.pump(const Duration(milliseconds: 150));
-          }
-
-          expect(find.text('Recovered artwork'), findsWidgets);
-          expect(find.text('Not available'), findsNothing);
-          expect(find.text('1'), findsWidgets);
-          expect(collectionFailures, greaterThan(0));
+        supportsAuthorFilter = true;
+        failCollections = true;
+        final retry = find.text('Retry').last;
+        await tester.ensureVisible(retry);
+        await tester.pump();
+        await tester.tap(retry);
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 150));
         }
+
+        expect(find.text('Recovered artwork'), findsWidgets);
+        expect(find.text('Collections still load'), findsWidgets,
+            reason: 'failed refresh keeps previously read relationship rows');
+        expect(find.text('This did not load.'), findsWidgets);
+        expect(find.text('Not available'), findsNothing);
+        // phone figures have scrolled away; desktop paints '1 · Artworks'
+        expect(find.textContaining(RegExp(r'^1\b'), skipOffstage: false),
+            findsWidgets);
+        expect(collectionFailures, greaterThan(0));
+
+        failArtworks = true;
+        final artworkRetry = find.text('Retry').last;
+        await tester.ensureVisible(artworkRetry);
+        await tester.pump();
+        await tester.tap(artworkRetry);
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 150));
+        }
+        expect(find.text('Recovered artwork'), findsWidgets,
+            reason: 'failed artwork refresh keeps the last successful wall');
+        expect(find.text('Collections still load'), findsWidgets);
+        expect(find.text('This did not load.'), findsWidgets);
       });
 
       testWidgets('$name discards delayed A showcase after switching to B',
@@ -458,6 +569,78 @@ void main() {
         }
         expect(find.text('B after A error'), findsWidgets);
         expect(find.text('Not available'), findsNothing);
+      });
+
+      testWidgets(
+          '$name paints no previous account identity or private block while B loads',
+          (tester) async {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final profileProvider = ProfileProvider();
+        AccountSessionFixture.start(accountId: accountA);
+        BackendApiService().setHttpClient(legacyProfileClient());
+
+        await pumpProfileSurface(
+          tester,
+          surface: surface,
+          user: ProfileFixtures.user(
+            id: profileA,
+            name: 'Owner A profile name',
+            username: 'owner_a',
+            isArtist: true,
+          ).copyWith(userId: accountA),
+          ownerWalletless: true,
+          injectedProfileProvider: profileProvider,
+          size: size,
+        );
+        expect(find.text('Owner A profile name'), findsWidgets);
+
+        AccountSessionFixture.start(accountId: accountB);
+        AccountIdentity.notifyListenersChanged();
+        await tester.pump();
+
+        expect(find.text('Owner A profile name'), findsNothing);
+        final ownerScreen = find.byType(
+          surface == ProfileSurface.mobileOwner
+              ? mobile_owner.ProfileScreen
+              : desktop_owner.ProfileScreen,
+        );
+        // Packet 3.5: during account hydration, the prior identity and
+        // measured figure row are withheld with the private account tools.
+        expect(
+          find.descendant(
+            of: ownerScreen,
+            matching: find.byType(ProfileOwnerPortrait),
+          ),
+          findsNothing,
+          reason: 'the former account picture and identity must be withheld',
+        );
+        expect(
+          find.descendant(
+            of: ownerScreen,
+            matching: find.byType(ProfileFactsStatistics),
+          ),
+          findsNothing,
+          reason: 'the former account numbers must be withheld',
+        );
+        expect(
+          find.descendant(
+            of: ownerScreen,
+            matching: find.text(
+              AppLocalizations.of(tester.element(ownerScreen))!
+                  .settingsGroupAccount,
+            ),
+          ),
+          findsNothing,
+          reason: 'private account tools must disappear during hydration',
+        );
+
+        profileProvider.setCurrentUser(
+          _owner(profileB, accountB)
+              .copyWith(displayName: 'Owner B profile name'),
+        );
+        await tester.pump();
+        expect(find.text('Owner B profile name'), findsWidgets);
+        expect(find.text('Owner A profile name'), findsNothing);
       });
     }
   });

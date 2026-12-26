@@ -215,7 +215,11 @@ class KubusSquareTitle extends StatelessWidget {
           slot: _Slot.heading,
           child: headingFocusNode == null
               ? heading
-              : Focus(focusNode: headingFocusNode, child: heading),
+              // Its own node: words under the title are not part of its name.
+              : Semantics(
+                  container: true,
+                  child: Focus(focusNode: headingFocusNode, child: heading),
+                ),
         ),
         if (low != null && !rising) low,
         if (besideHighEnd != null)

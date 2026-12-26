@@ -108,14 +108,14 @@ class CommunityTimeline {
       final api = BackendApiService();
       await api.ensureAuthLoaded(walletAddress: wallet);
       if (!current()) return;
+      final blocked = await BlockListService().readBlockedWallets();
+      if (!current()) return;
       final page = await _fetchPage(
         api,
         fetch: fetch,
         page: 1,
         sort: sort,
       );
-      if (!current()) return;
-      final blocked = await BlockListService().loadBlockedWallets();
       if (!current()) return;
       final next = page.posts
           .where((p) => !owner.isPostDeleted(p.id))
@@ -206,6 +206,8 @@ class CommunityTimeline {
       if (!current()) return;
       for (var attempt = 0; attempt < 3; attempt++) {
         final nextPage = _page + 1;
+        final blocked = await BlockListService().readBlockedWallets();
+        if (!current()) return;
         final page = await _fetchPage(
           api,
           fetch: fetch,
@@ -232,8 +234,6 @@ class CommunityTimeline {
           return;
         }
 
-        final blocked = await BlockListService().loadBlockedWallets();
-        if (!current()) return;
         final next = uniquePagePosts
             .where((post) => !owner.isPostDeleted(post.id))
             .where((post) => !BlockListService.blocksAuthor(blocked,

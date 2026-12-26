@@ -7,12 +7,13 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/user_profile_screen.dart' as mobile;
 import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
     as desktop;
-import 'package:art_kubus/utils/user_profile_navigation.dart';
 import 'package:art_kubus/widgets/app_loading.dart';
 import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+
+import '../support/profile_screen_harness.dart';
 
 void main() {
   testWidgets('mobile public profile shows page loading until critical package',
@@ -100,23 +101,46 @@ void main() {
     });
   }
 
-  testWidgets('the community overlay closes with Close while it loads',
-      (tester) async {
+  testWidgets(
+    'the desktop shell profile is a page with one Back while loading',
+    (tester) async {
+      final pending =
+          Completer<PublicEntityLoadOutcome<ProfileCriticalPackage>>();
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.desktopPublicInShellStack,
+        size: const Size(1440, 900),
+        loadOutcome: pending.future,
+      );
+
+      expect(find.byType(KubusPageLoading), findsOneWidget);
+      expect(find.byKey(const Key('page_back')), findsOneWidget);
+      expect(find.byTooltip('Close'), findsNothing);
+      await tester.tap(find.byKey(const Key('page_back')));
+      await tester.pump();
+      expect(find.byType(desktop.UserProfileScreen), findsNothing);
+      pending.complete(const PublicEntityNotFound());
+    },
+  );
+
+  testWidgets('the desktop shell profile keeps Retry after a failed read', (
+    tester,
+  ) async {
     final pending =
         Completer<PublicEntityLoadOutcome<ProfileCriticalPackage>>();
-    await _push(
+    await pumpProfileSurface(
       tester,
-      DesktopProfilePresentationScope(
-        presentation: DesktopProfilePresentation.communityOverlay,
-        child: _surfaces['desktop']!(pending.future),
-      ),
+      surface: ProfileSurface.desktopPublicInShellStack,
+      size: const Size(1440, 900),
+      loadOutcome: pending.future,
     );
 
-    expect(find.byType(KubusPageLoading), findsOneWidget);
-    await tester.tap(find.byTooltip('Close'));
+    pending.completeError(StateError('synthetic failure'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('open'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
+    expect(find.byTooltip('Close'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

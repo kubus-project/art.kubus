@@ -10,7 +10,6 @@ import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.
     as desktop;
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/utils/user_profile_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,7 +18,7 @@ import 'package:provider/provider.dart';
 import '../support/qa_font_loader.dart';
 
 /// Frames of the profile states without a profile: loading, failed and not
-/// found, pushed (Back) and in the community overlay (Close). Set
+/// found and on a pushed page with Back. Set
 /// KUBUS_RUN_VISUAL_QA=1 and KUBUS_FRAMES to the folder.
 void main() {
   final out = Platform.environment['KUBUS_FRAMES'] ?? 'build/qa/venue-1';
@@ -35,7 +34,6 @@ void main() {
       required Size size,
       required Brightness brightness,
       required String state,
-      String host = 'page',
       String locale = 'en',
       double scale = 1,
     }) async {
@@ -49,12 +47,6 @@ void main() {
               userId: id, initialCriticalPackageFuture: load.future)
           : desktop.UserProfileScreen(
               userId: id, initialCriticalPackageFuture: load.future);
-      if (host == 'overlay') {
-        page = DesktopProfilePresentationScope(
-          presentation: DesktopProfilePresentation.communityOverlay,
-          child: page,
-        );
-      }
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(
         RepaintBoundary(
@@ -119,11 +111,6 @@ void main() {
               size: size, brightness: brightness, state: state);
         }
       }
-      await shoot('$state-overlay-1440',
-          size: const Size(1440, 900),
-          brightness: Brightness.light,
-          state: state,
-          host: 'overlay');
       await shoot('$state-320-text2-sl',
           size: const Size(320, 700),
           brightness: Brightness.light,

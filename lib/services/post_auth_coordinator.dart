@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -19,6 +20,7 @@ import '../providers/saved_items_provider.dart';
 import '../providers/security_gate_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../services/auth_onboarding_service.dart';
+import '../services/account_identity.dart';
 import '../services/auth_redirect_controller.dart';
 import '../services/introduction_journey.dart';
 import '../services/backend_api_service.dart';
@@ -40,6 +42,28 @@ enum PostAuthStage {
   checkingOnboarding,
   openingWorkspace,
   failed,
+}
+
+const String _pendingTermsAcceptanceKey = 'terms_acceptance_pending_v1';
+
+/// An unconfirmed acceptance is sent again at this many later starts.
+const int _pendingTermsAttempts = 5;
+
+Map<String, String>? _decodePendingTermsAcceptance(String raw) {
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return null;
+    final version = (decoded['version'] ?? '').toString().trim();
+    final locale = (decoded['locale'] ?? '').toString().trim().toLowerCase();
+    if (version.isEmpty || locale.isEmpty) return null;
+    return <String, String>{
+      'version': version,
+      'locale': locale,
+      'attempt': (decoded['attempt'] ?? '0').toString(),
+    };
+  } catch (_) {
+    return null;
+  }
 }
 
 /// Identifies the committed session a post-auth continuation belongs to.
@@ -264,6 +288,45 @@ class PostAuthCoordinator {
       final prefs = await SharedPreferences.getInstance();
       if (!sessionIsCurrent()) return standAside();
 
+      final pendingTermsKey = AccountIdentity.scopedKey(
+        _pendingTermsAcceptanceKey,
+        accountKey: sessionAtStart,
+      );
+      var retriedPendingTerms = false;
+      if (!modalReauth && pendingTermsKey != null) {
+        final pendingRaw = prefs.getString(pendingTermsKey);
+        if (pendingRaw != null) {
+          final pendingTerms = _decodePendingTermsAcceptance(pendingRaw);
+          if (pendingTerms == null) {
+            await prefs.remove(pendingTermsKey);
+          } else {
+            retriedPendingTerms = true;
+            final attempt =
+                (int.tryParse(pendingTerms.remove('attempt') ?? '') ?? 0) + 1;
+            var confirmed = false;
+            try {
+              confirmed = await backendApi.recordTermsAcceptance(
+                termsAccepted: pendingTerms,
+              );
+            } catch (error) {
+              AppConfig.debugPrint(
+                'PostAuthCoordinator: pending terms receipt unavailable: $error',
+              );
+            }
+            // Kept until the server confirms it, but never sent for ever.
+            if (confirmed || attempt >= _pendingTermsAttempts) {
+              await prefs.remove(pendingTermsKey);
+            } else {
+              await prefs.setString(
+                pendingTermsKey,
+                jsonEncode({...pendingTerms, 'attempt': '$attempt'}),
+              );
+            }
+            if (!sessionIsCurrent()) return standAside();
+          }
+        }
+      }
+
       setStage(PostAuthStage.preparingSession);
       if (normalizedUserId.isNotEmpty) {
         if (!sessionIsCurrent()) return standAside();
@@ -273,20 +336,35 @@ class PostAuthCoordinator {
       }
 
       if (!modalReauth &&
+          !retriedPendingTerms &&
           isNewAccount &&
           (origin == AuthOrigin.google ||
               origin == AuthOrigin.googleOnboarding ||
               origin == AuthOrigin.passkey ||
               origin == AuthOrigin.wallet)) {
+        final termsAccepted =
+            AuthOnboardingService.termsAcceptedForLocale(termsLocale);
+        var termsConfirmed = false;
         try {
-          await backendApi.recordTermsAcceptance(
-            termsAccepted:
-                AuthOnboardingService.termsAcceptedForLocale(termsLocale),
+          termsConfirmed = await backendApi.recordTermsAcceptance(
+            termsAccepted: termsAccepted,
           );
         } catch (error) {
           AppConfig.debugPrint(
             'PostAuthCoordinator: terms receipt unavailable: $error',
           );
+        }
+        if (!termsConfirmed && pendingTermsKey != null) {
+          try {
+            await prefs.setString(
+              pendingTermsKey,
+              jsonEncode(termsAccepted),
+            );
+          } catch (error) {
+            AppConfig.debugPrint(
+              'PostAuthCoordinator: pending terms receipt could not be saved: $error',
+            );
+          }
         }
         if (!sessionIsCurrent()) return standAside();
       }

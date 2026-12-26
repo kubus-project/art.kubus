@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -418,6 +419,16 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
     // While the first read failed, its own Retry is the only way to ask again.
     final canRefresh = !provider.readFailed || provider.markers.isNotEmpty;
 
+    // A new marker is saved by a wallet signer; a store build has none, so it
+    // is not offered one (the same boundary as the map's add controls).
+    final Widget newMarkerButton = AppConfig.markerWritesEnabled
+        ? CreatorButton(
+            label: l10n.manageMarkersNewButton,
+            icon: KubusGlyph.add,
+            onPressed: startNewMarker,
+          )
+        : const SizedBox.shrink();
+
     Widget buildListColumn() {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -441,21 +452,9 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
                   ),
                   const SizedBox(width: KubusSpace.s8),
                 ],
-                Expanded(
-                  child: CreatorButton(
-                    label: l10n.manageMarkersNewButton,
-                    icon: KubusGlyph.add,
-                    onPressed: startNewMarker,
-                  ),
-                ),
+                Expanded(child: newMarkerButton),
               ] else ...[
-                Expanded(
-                  child: CreatorButton(
-                    label: l10n.manageMarkersNewButton,
-                    icon: KubusGlyph.add,
-                    onPressed: startNewMarker,
-                  ),
-                ),
+                Expanded(child: newMarkerButton),
                 const SizedBox(width: KubusSpace.s8),
                 if (canRefresh)
                   HomeSquare(

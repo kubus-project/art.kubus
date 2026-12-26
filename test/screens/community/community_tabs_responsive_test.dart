@@ -23,6 +23,7 @@ import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import 'package:art_kubus/providers/community_comments_provider.dart';
 import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
+import 'package:art_kubus/providers/deep_link_provider.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
@@ -37,6 +38,8 @@ import 'package:art_kubus/screens/community/group_feed_screen.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
+import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
+    as desktop_profile;
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart'
     show KubusBackSquare;
@@ -3362,53 +3365,169 @@ void main() {
     }
 
     testWidgets(
-        'opening a desktop group pushes one shell detail and delegates Back',
+      'opening a desktop group pushes one shell detail and delegates Back',
+      (tester) async {
+        // The routed Feed is in its desktop shell: the group must open inside
+        // it, not as a route over it.
+        final backend = _FakeBackend(const [])
+          ..groups = [
+            {'id': 'g', 'name': 'River walkers', 'isPublic': true}
+          ];
+        await _pumpCommunity(
+          tester,
+          size: const Size(1440, 1500),
+          backend: backend,
+          desktopShell: true,
+        );
+        await _letFeedLoad(tester);
+        final l10n = AppLocalizations.of(
+            tester.element(find.byType(DesktopCommunityScreen)))!;
+        await tester.tap(find.text(l10n.desktopCommunityTabGroups).first);
+        await _settleTabs(tester);
+        await _letFeedLoad(tester);
+
+        final open = find.descendant(
+          of: find.byType(CommunityGroupCard),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is KubusPressable &&
+                widget.label.startsWith('River walkers,'),
+          ),
+        );
+        await tester.tap(open);
+        await _settleTabs(tester);
+
+        final detail = tester.widget<DesktopSubScreen>(
+            find.byType(DesktopSubScreen, skipOffstage: false));
+        expect(detail.title, 'River walkers');
+        expect(detail.child, isA<GroupFeedScreen>());
+        expect((detail.child as GroupFeedScreen).embedded, isTrue);
+        expect(find.byType(GroupFeedScreen), findsOneWidget);
+        // A person opened from the group stands over it; Back returns to the
+        // very same group page, not to one built again.
+        final groupPage = tester.element(find.byType(GroupFeedScreen));
+        DesktopShellScope.of(groupPage)!.pushScreen(
+          const desktop_profile.UserProfileScreen(userId: 'someone-else'),
+        );
+        await _settleTabs(tester);
+        expect(find.byType(desktop_profile.UserProfileScreen), findsOneWidget);
+        expect(find.byType(GroupFeedScreen), findsNothing);
+        await tester.tap(find.byKey(const Key('page_back')));
+        await _settleTabs(tester);
+        expect(find.byType(desktop_profile.UserProfileScreen), findsNothing);
+        expect(tester.element(find.byType(GroupFeedScreen)), same(groupPage));
+        // One Back on the whole page, and it returns to the directory.
+        final back = find.byWidgetPredicate((widget) =>
+            widget is KubusBackSquare ||
+            widget is IconButton && widget.tooltip == l10n.commonBack);
+        expect(back, findsOneWidget);
+        await tester.tap(back);
+        await _settleTabs(tester);
+        expect(find.byType(GroupFeedScreen), findsNothing);
+        expect(
+            find.byType(DesktopSubScreen, skipOffstage: false), findsNothing);
+        expect(find.byType(DesktopCommunityScreen), findsOneWidget);
+        expect(
+          find.byType(CommunityGroupCard),
+          findsOneWidget,
+          reason: 'Back keeps the Groups section selected',
+        );
+        await _closeFeed(tester);
+      },
+    );
+
+    testWidgets(
+        'desktop author profile Back returns to the same section and open post',
         (tester) async {
-      // The routed Feed stands in its own desktop shell: the group must open
-      // inside it, not as a route over it.
-      final backend = _FakeBackend(const [])
-        ..groups = [
-          {'id': 'g', 'name': 'River walkers', 'isPublic': true}
-        ];
+      final posts = [
+        for (var index = 0; index < 8; index++)
+          <String, dynamic>{
+            ..._photoPost(id: 'profile-post-$index'),
+            'content': 'Profile post $index',
+          },
+      ];
       await _pumpCommunity(
         tester,
-        size: const Size(1440, 1500),
-        backend: backend,
+        size: const Size(1440, 1000),
+        backend: _FakeBackend(posts),
+        desktopShell: true,
       );
       await _letFeedLoad(tester);
-      final l10n = AppLocalizations.of(
-          tester.element(find.byType(DesktopCommunityScreen)))!;
-      await tester.tap(find.text(l10n.desktopCommunityTabGroups).first);
-      await _settleTabs(tester);
-      await _letFeedLoad(tester);
 
-      final open = find.descendant(
-        of: find.byType(CommunityGroupCard),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is KubusPressable &&
-              widget.label.startsWith('River walkers,'),
-        ),
+      final communityElement = tester.element(
+        find.byType(DesktopCommunityScreen),
       );
-      await tester.tap(open);
+      final tabIndex = tester
+          .widget<CommunityFeedSections>(find.byType(CommunityFeedSections))
+          .selectedIndex;
+      final lastPost = find.text('Profile post 7');
+      // The list builds lazily: take it from a post that stands, and hold that
+      // element, since the first post is gone once the list has moved.
+      final feedList = tester.element(find
+          .ancestor(
+              of: find.text('Profile post 0'),
+              matching: find.byType(Scrollable))
+          .first);
+      final feedScrollable = find.byElementPredicate(
+          (element) => identical(element, feedList),
+          skipOffstage: false);
+      await tester.scrollUntilVisible(
+        lastPost,
+        280,
+        scrollable: feedScrollable,
+        maxScrolls: 20,
+      );
+      await tester.pump();
+      final feedScrollableElement = tester.element(feedScrollable);
+      final feedScrollableState = tester.state<ScrollableState>(
+        feedScrollable,
+      );
+      final scrollOffset = feedScrollableState.position.pixels;
+
+      await tester.tap(lastPost);
+      await _settleTabs(tester);
+      final postDetailFinder = find.byType(PostDetailScreen);
+      expect(postDetailFinder, findsOneWidget);
+      final postDetailElement = tester.element(postDetailFinder);
+      await tester.tap(
+        find
+            .descendant(
+              of: postDetailFinder,
+              matching: find.text('Ana Umetnica'),
+            )
+            .first,
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byType(desktop_profile.UserProfileScreen), findsOneWidget);
+      expect(feedScrollableElement.mounted, isTrue);
+      expect(postDetailElement.mounted, isTrue);
+      await tester.tap(find.byKey(const Key('page_back')));
       await _settleTabs(tester);
 
-      final detail = tester.widget<DesktopSubScreen>(
-          find.byType(DesktopSubScreen, skipOffstage: false));
-      expect(detail.title, 'River walkers');
-      expect(detail.child, isA<GroupFeedScreen>());
-      expect((detail.child as GroupFeedScreen).embedded, isTrue);
-      expect(find.byType(GroupFeedScreen), findsOneWidget);
-      // One Back on the whole page, and it returns to the directory.
-      final back = find.byWidgetPredicate((widget) =>
-          widget is KubusBackSquare ||
-          widget is IconButton && widget.tooltip == l10n.commonBack);
-      expect(back, findsOneWidget);
-      await tester.tap(back);
-      await _settleTabs(tester);
-      expect(find.byType(GroupFeedScreen), findsNothing);
-      expect(find.byType(DesktopSubScreen, skipOffstage: false), findsNothing);
-      expect(find.byType(DesktopCommunityScreen), findsOneWidget);
+      expect(find.byType(desktop_profile.UserProfileScreen), findsNothing);
+      expect(
+        tester.element(find.byType(DesktopCommunityScreen)),
+        same(communityElement),
+      );
+      expect(
+        tester.element(find.byType(PostDetailScreen)),
+        same(postDetailElement),
+      );
+      expect(tester.element(feedScrollable), same(feedScrollableElement));
+      expect(
+        tester.state<ScrollableState>(feedScrollable),
+        same(feedScrollableState),
+      );
+      expect(feedScrollableState.position.pixels, scrollOffset);
+      expect(
+        tester
+            .widget<CommunityFeedSections>(
+                find.byType(CommunityFeedSections, skipOffstage: false))
+            .selectedIndex,
+        tabIndex,
+      );
+      expect(find.text('Profile post 7'), findsOneWidget);
       await _closeFeed(tester);
     });
 
@@ -6276,6 +6395,7 @@ Future<List<String>> _pumpCommunity(
   ProfileProvider? profile,
   HomeFollowingProvider? followingProvider,
   Widget Function(Widget feed)? wrap,
+  bool desktopShell = false,
   List<NavigatorObserver> observers = const <NavigatorObserver>[],
 }) async {
   if (backend != null) {
@@ -6285,9 +6405,12 @@ Future<List<String>> _pumpCommunity(
   final handler = FlutterError.onError;
   final errors = await pumpProductSurface(
     tester,
-    child: wrap == null
-        ? Builder(builder: ShellRoutes.builders[ShellRoutes.community]!)
-        : wrap(Builder(builder: ShellRoutes.builders[ShellRoutes.community]!)),
+    child: desktopShell
+        ? const DesktopShell(initialIndex: 2)
+        : wrap == null
+            ? Builder(builder: ShellRoutes.builders[ShellRoutes.community]!)
+            : wrap(
+                Builder(builder: ShellRoutes.builders[ShellRoutes.community]!)),
     size: size,
     locale: locale,
     textScale: textScale,
@@ -6319,6 +6442,9 @@ Future<List<String>> _pumpCommunity(
       ChangeNotifierProvider(create: (_) => MapDeepLinkProvider()),
       ChangeNotifierProvider(create: (_) => ActivationPromptProvider()),
       ChangeNotifierProvider(create: (_) => PublicEntityTakeoverProvider()),
+      if (desktopShell)
+        ChangeNotifierProvider<DeepLinkProvider>(
+            create: (_) => DeepLinkProvider()),
     ],
     settle: const Duration(milliseconds: 600),
   );

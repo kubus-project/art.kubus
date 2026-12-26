@@ -6,6 +6,7 @@ import 'package:art_kubus/community/community_timeline.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/block_list_service.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -227,6 +228,60 @@ void main() {
     release.complete();
     await Future.wait(<Future<void>>[first, second]);
     expect(reads, 1);
+  });
+
+  test('a failed block read withholds the first timeline page until Retry',
+      () async {
+    AccountIdentity.setAccountKey(_accountA);
+    var blockReads = 0;
+    BlockListService().setReadAccountSetOverrideForTesting((_) async {
+      blockReads++;
+      if (blockReads == 1) throw StateError('store unavailable');
+      return <String>{};
+    });
+    addTearDown(
+        () => BlockListService().setReadAccountSetOverrideForTesting(null));
+    final owner = CommunityInteractionsProvider();
+    addTearDown(owner.dispose);
+    final timeline = CommunityTimeline(false);
+    var postReads = 0;
+
+    Future<void> read() => timeline.read(
+          owner,
+          sort: 'hybrid',
+          changed: () {},
+          mounted: () => true,
+          prime: (_) {},
+          fetch: ({
+            required int page,
+            required int limit,
+            required void Function(int rawPageCount) onRawPageCount,
+          }) async {
+            postReads++;
+            onRawPageCount(1);
+            return <CommunityPost>[
+              CommunityPost(
+                id: 'retry-community-post',
+                authorName: 'Ana',
+                content: 'Visible after retry',
+                timestamp: DateTime.utc(2026, 12, 12),
+              ),
+            ];
+          },
+        );
+
+    await read();
+    expect(timeline.error, isNotNull);
+    expect(timeline.posts, isEmpty);
+    expect(postReads, 0,
+        reason: 'the timeline page is not fetched before block-list success');
+
+    await read();
+
+    expect(blockReads, 2);
+    expect(postReads, 1);
+    expect(timeline.error, isNull);
+    expect(timeline.posts.single.content, 'Visible after retry');
   });
 
   test(

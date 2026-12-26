@@ -11,9 +11,11 @@ import '../../config/config.dart';
 import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
 import '../../models/map_marker_subject.dart';
+import '../../features/map/shared/marker_signer_ready.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../providers/marker_management_provider.dart';
 import '../../providers/wallet_provider.dart';
+import '../../widgets/inline_loading.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/storage_config.dart';
 import '../../services/telemetry/telemetry_uuid.dart';
@@ -85,6 +87,9 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   bool _deleteFailed = false;
   int _reveal = 0;
   bool _subjectsStarted = false;
+  bool _markerSignerPrepareStarted = false;
+  bool _markerSignerReady = false;
+  bool Function()? _markerEditorAccountStillCurrent;
   late final String _draftClientNonce = TelemetryUuid.v4();
   late String _savedSnapshot;
   final Set<String> _deleteDialogOpenMarkerIds = <String>{};
@@ -167,6 +172,13 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (widget.isNew && !_markerSignerPrepareStarted) {
+      _markerSignerPrepareStarted = true;
+      _markerEditorAccountStillCurrent = kubusSameAccount(context);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_prepareNewMarkerSigner());
+      });
+    }
     if (_subjectsStarted) return;
     _subjectsStarted = true;
     _bootstrapSubjects(widget.marker);
@@ -174,6 +186,45 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_refreshSubjects(force: true));
     });
+  }
+
+  Future<void> _prepareNewMarkerSigner() async {
+    final accountStillCurrent = _markerEditorAccountStillCurrent;
+    if (accountStillCurrent == null || !accountStillCurrent()) return;
+    final ready = await ensureMarkerSignerReady(
+      context,
+      // Back during the wait ends it: nothing is said on the page left behind.
+      isAccountCurrent: () =>
+          accountStillCurrent() && kubusRouteIsOpen(context),
+    );
+    if (!mounted || !accountStillCurrent()) return;
+    if (!ready) {
+      _closeNewMarkerEditor();
+      return;
+    }
+    setState(() => _markerSignerReady = true);
+  }
+
+  /// A place that already stands is changed and deleted by the same signature
+  /// that put it there. The words typed so far stay on the page.
+  Future<bool> _signerReadyForChange() async {
+    final sameAccount = kubusSameAccount(context);
+    final ready = await ensureMarkerSignerReady(context, editing: true);
+    return ready && mounted && sameAccount();
+  }
+
+  void _closeNewMarkerEditor() {
+    if (widget.hosted) {
+      widget.onClose?.call();
+      return;
+    }
+    closeKubusRoute(context);
+  }
+
+  void _handleEditorAccountChange(
+      BuildContext changedContext, bool hadAccount) {
+    if (!widget.isNew || !hadAccount || !mounted) return;
+    _closeNewMarkerEditor();
   }
 
   @override
@@ -750,6 +801,20 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
 
     setState(() => _saving = true);
     try {
+      if (widget.isNew) {
+        final accountStillCurrent = _markerEditorAccountStillCurrent;
+        if (accountStillCurrent == null || !accountStillCurrent()) return;
+        final signerReady = await ensureMarkerSignerReady(
+          context,
+          isAccountCurrent: accountStillCurrent,
+        );
+        if (!mounted || !accountStillCurrent()) return;
+        if (!signerReady) return;
+      } else {
+        final signerReady = await _signerReadyForChange();
+        if (!mounted || !signerReady) return;
+      }
+
       String? coverImageUrl = _existingCoverImageUrl;
       if (_coverImageBytes != null && _coverImageBytes!.isNotEmpty) {
         coverImageUrl = await BackendApiService().uploadMarkerCoverImage(
@@ -761,7 +826,11 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
               widget.isNew ? 'marker_editor_create' : 'marker_editor_update',
         );
 
-        if (!mounted) return;
+        if (!mounted ||
+            (widget.isNew &&
+                !(_markerEditorAccountStillCurrent?.call() ?? false))) {
+          return;
+        }
         if (coverImageUrl == null || coverImageUrl.isEmpty) {
           messenger.showKubusSnackBar(
             SnackBar(content: Text(l10n.manageMarkersSaveFailed)),
@@ -951,6 +1020,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
 
       ArtMarker? saved;
       if (widget.isNew) {
+        if (!(_markerEditorAccountStillCurrent?.call() ?? false)) return;
         saved = await provider.createMarker(payload);
       } else {
         final id = widget.marker?.id;
@@ -958,7 +1028,11 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         saved = await provider.updateMarker(id, payload);
       }
 
-      if (!mounted) return;
+      if (!mounted ||
+          (widget.isNew &&
+              !(_markerEditorAccountStillCurrent?.call() ?? false))) {
+        return;
+      }
       if (saved == null) {
         if (kDebugMode) {
           debugPrint(
@@ -1120,6 +1194,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     try {
       final markerProvider = context.read<MarkerManagementProvider>();
       final messenger = ScaffoldMessenger.of(context);
+      if (!await _signerReadyForChange()) return;
       final ok = await markerProvider.deleteMarker(marker.id);
       if (!mounted) return;
       if (!ok) {
@@ -1588,6 +1663,30 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    if (widget.isNew && !_markerSignerReady) {
+      return KubusAccountWatch(
+        onChanged: _handleEditorAccountChange,
+        child: CreatorFrame(
+          title: l10n.manageMarkersNewButton,
+          steps: const <CreatorStep>[],
+          current: 0,
+          onStep: (_) {},
+          hosted: widget.hosted,
+          closeLabel: l10n.commonClose,
+          showClose: false,
+          onBack: _closeNewMarkerEditor,
+          children: <Widget>[
+            Center(
+              child: InlineLoading(
+                width: 40,
+                height: 40,
+                tileSize: 4,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     final listeners = Listenable.merge(<Listenable>[
       _nameController,
       _descriptionController,
@@ -1599,48 +1698,51 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       _imageAuthorController,
       _imageLicenseController,
     ]);
-    return ListenableBuilder(
-      listenable: listeners,
-      builder: (context, _) => CreatorUnsavedGuard(
-        dirty: _dirty,
-        busy: _saving,
-        onLeft: () => _savedSnapshot = _currentSnapshot(),
-        child: CreatorFrame(
-          title: widget.isNew
-              ? l10n.manageMarkersNewButton
-              : l10n.manageMarkersEditTitle,
-          steps: const <CreatorStep>[],
-          current: 0,
-          onStep: (_) {},
-          hosted: widget.hosted,
-          closeLabel: l10n.commonClose,
-          showClose: false,
-          reveal: _reveal,
-          onBack: _requestClose,
-          footer: widget.isNew
-              ? null
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_deleteFailed) ...[
-                      CreatorProblem(l10n.manageMarkersDeleteFailed),
-                      const SizedBox(height: KubusSpace.s13),
+    return KubusAccountWatch(
+      onChanged: _handleEditorAccountChange,
+      child: ListenableBuilder(
+        listenable: listeners,
+        builder: (context, _) => CreatorUnsavedGuard(
+          dirty: _dirty,
+          busy: _saving,
+          onLeft: () => _savedSnapshot = _currentSnapshot(),
+          child: CreatorFrame(
+            title: widget.isNew
+                ? l10n.manageMarkersNewButton
+                : l10n.manageMarkersEditTitle,
+            steps: const <CreatorStep>[],
+            current: 0,
+            onStep: (_) {},
+            hosted: widget.hosted,
+            closeLabel: l10n.commonClose,
+            showClose: false,
+            reveal: _reveal,
+            onBack: _requestClose,
+            footer: widget.isNew
+                ? null
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_deleteFailed) ...[
+                        CreatorProblem(l10n.manageMarkersDeleteFailed),
+                        const SizedBox(height: KubusSpace.s13),
+                      ],
+                      CreatorButton(
+                        label: l10n.manageMarkersDeleteButton,
+                        onPressed: _saving ? null : _delete,
+                        filled: false,
+                        destructive: true,
+                        icon: KubusGlyph.trash,
+                      ),
                     ],
-                    CreatorButton(
-                      label: l10n.manageMarkersDeleteButton,
-                      onPressed: _saving ? null : _delete,
-                      filled: false,
-                      destructive: true,
-                      icon: KubusGlyph.trash,
-                    ),
-                  ],
-                ),
-          children: <Widget>[
-            AbsorbPointer(
-              absorbing: _saving,
-              child: _editorForm(l10n),
-            ),
-          ],
+                  ),
+            children: <Widget>[
+              AbsorbPointer(
+                absorbing: _saving,
+                child: _editorForm(l10n),
+              ),
+            ],
+          ),
         ),
       ),
     );

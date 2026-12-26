@@ -7,8 +7,8 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/stored_wallet_address.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_backup_protection_screen.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
-import 'package:art_kubus/widgets/kubus_card.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/profile/profile_account_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -135,75 +135,13 @@ class _WalletBackupBannerCardState extends State<WalletBackupBannerCard> {
     if (!_loaded || !_shouldShow) return const SizedBox.shrink();
 
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
 
-    Widget card = KubusCard(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      color: scheme.surfaceContainerHigh,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.vpn_key_outlined,
-                color: scheme.onSurface.withValues(alpha: 0.85),
-                size: 20,
-              ),
-              const SizedBox(width: KubusSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.walletBackupBannerTitle,
-                      style: KubusTextStyles.sectionTitle.copyWith(
-                        fontSize: KubusChromeMetrics.navLabel,
-                        fontWeight: FontWeight.w800,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.xs),
-                    Text(
-                      l10n.walletBackupBannerSubtitle,
-                      style: KubusTextStyles.navMetaLabel.copyWith(
-                        height: 1.3,
-                        color: scheme.onSurface.withValues(alpha: 0.75),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          Align(
-            alignment: Alignment.centerRight,
-            child: OutlinedButton.icon(
-              onPressed: _openBackupFlow,
-              icon: const Icon(Icons.visibility_outlined, size: 18),
-              label: Text(
-                l10n.walletBackupBannerAction,
-                style: KubusTextStyles.navLabel.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: scheme.primary,
-                side: BorderSide(color: scheme.primary.withValues(alpha: 0.45)),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: KubusSpacing.md,
-                  vertical: KubusSpacing.sm,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(KubusRadius.md),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+    Widget card = ProfileAccountNotice(
+      glyph: KubusGlyph.key,
+      title: l10n.walletBackupBannerTitle,
+      text: l10n.walletBackupBannerSubtitle,
+      action: l10n.walletBackupBannerAction,
+      onAction: _openBackupFlow,
     );
 
     if (widget.padding != EdgeInsets.zero) {

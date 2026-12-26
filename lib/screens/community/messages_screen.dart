@@ -1124,9 +1124,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   /// True when this page takes up what it had before it was covered.
   bool _resume() {
-    _shellEntry = context
-        .getInheritedWidgetOfExactType<DesktopShellScope>()
-        ?.currentScreenIdentity;
+    _shellEntry = DesktopShellScope.read(context)?.currentScreenIdentity;
     final entry = _shellEntry;
     final held = entry == null ? null : _covered[entry];
     if (held == null ||

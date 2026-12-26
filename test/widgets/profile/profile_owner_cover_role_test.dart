@@ -1,11 +1,17 @@
+import 'dart:convert';
+
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
-import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/profile/profile_cover_field.dart';
 import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
+import 'package:art_kubus/widgets/profile/profile_owner_identity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 
 import '../../support/profile_fixtures.dart';
 import '../../support/profile_screen_harness.dart';
@@ -18,6 +24,24 @@ Future<void> _pumpOwnerProfile(
   String? approvedRole,
   String? coverImageUrl,
 }) async {
+  // Packet 3.3 point 5 draws the role only for an account known to have no
+  // work, so every read answers with an empty list.
+  final api = BackendApiService();
+  api.setHttpClient(legacyProfileClient((request) async {
+    final relationship = request.url.queryParameters['relationship'];
+    final author = request.url.queryParameters['authorProfileId'];
+    return http.Response(
+      jsonEncode({
+        'data': const <Object>[],
+        if (relationship != null) 'relationship': relationship,
+        if (author != null) 'appliedFilters': {'authorProfileId': author},
+        'pagination': {'total': 0},
+      }),
+      200,
+      headers: const {'content-type': 'application/json; charset=utf-8'},
+    );
+  }));
+  addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
   await pumpProfileSurface(
     tester,
     surface: ProfileSurface.mobileOwner,
@@ -129,6 +153,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       final drawing =
           find.byKey(ValueKey('assets/profile_covers/$role-3-$palette.svg'));
+      // Packet 3.4: your own desktop page draws no default cover.
+      if (surface == ProfileSurface.desktopOwner ||
+          surface == ProfileSurface.desktopOwnerInShell) {
+        expect(drawing, findsNothing);
+        expect(tester.takeException(), isNull);
+        return;
+      }
       expect(drawing, findsOneWidget);
       final size = tester.getSize(drawing);
       expect(size.width, greaterThan(0));
@@ -162,16 +193,30 @@ void main() {
           userIsInstitution: userIsInstitution,
           approvedRole: approvedRole,
         );
-        final identity = tester.widget<ProfileIdentityBlock>(
-          find.byType(ProfileIdentityBlock),
+        // R73 and packet 3.5: the role is said in words in the owner head.
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(ProfileOwnerIdentityText)),
+        )!;
+        final artist = userIsArtist || approvedRole == 'artist';
+        final institution = userIsInstitution || approvedRole == 'institution';
+        final head = tester.widget<ProfileOwnerIdentityText>(
+          find.byType(ProfileOwnerIdentityText),
         );
-        expect(identity.isArtist, userIsArtist || approvedRole == 'artist');
-        expect(identity.isInstitution,
-            userIsInstitution || approvedRole == 'institution');
-        final role = identity.isArtist || identity.isInstitution;
-        expect(find.byType(ProfileCoverField),
+        expect(
+          head.roleLabel,
+          institution
+              ? l10n.settingsRoleInstitutionTitle
+              : artist
+                  ? l10n.settingsRoleArtistTitle
+                  : null,
+        );
+        final role = artist || institution;
+        expect(find.byType(ProfileCoverField, skipOffstage: false),
             role ? findsOneWidget : findsNothing);
-        expect(tester.getSize(find.byType(ProfileCoverMedia)).height,
+        expect(
+            tester
+                .getSize(find.byType(ProfileCoverMedia, skipOffstage: false))
+                .height,
             role ? greaterThan(0) : isZero);
       });
     }
@@ -181,16 +226,18 @@ void main() {
       (tester) async {
     const coverUrl = 'https://example.invalid/owner-cover.png';
     await _pumpOwnerProfile(tester, coverImageUrl: coverUrl);
-    final hero = find.byType(ProfileIdentityHero);
-    final cover = find.byType(ProfileCoverMedia);
+    // R73: the owner head ends with Edit profile.
+    final hero = find.byType(ProfileOwnerActions);
+    final cover = find.byType(ProfileCoverMedia, skipOffstage: false);
     final image = tester.widget<KubusCachedImage>(find.descendant(
       of: cover,
-      matching: find.byType(KubusCachedImage),
+      matching: find.byType(KubusCachedImage, skipOffstage: false),
+      skipOffstage: false,
     ));
     expect(image.imageUrl, coverUrl);
     expect(tester.getTopLeft(cover).dy,
         greaterThanOrEqualTo(tester.getBottomLeft(hero).dy));
     expect(tester.getSize(cover).height, greaterThan(0));
-    expect(find.byType(ProfileCoverField), findsNothing);
+    expect(find.byType(ProfileCoverField, skipOffstage: false), findsNothing);
   });
 }

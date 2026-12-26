@@ -1749,7 +1749,12 @@
   "mapLocationUnavailableToast": "Tvoje lokacije ne moremo določiti.",
   "mapTargetMarkerUnavailableToast": "Za ta predmet ni označevalca na zemljevidu. Prikazana je njegova shranjena lokacija.",
   "mapTargetNotFoundToast": "Ta predmet ni na voljo na zemljevidu.",
-  "mapMarkerCreateWalletRequired": "Ustvari profil in dostop z denarnico, preden postaviš označevalec za svojo umetnino.",
+  "mapMarkerCreateWalletRequired": "Za dodajanje kraja si najprej uredi denarnico.",
+  "mapAddPlaceGateWalletNote": "Za dodajanje kraja potrebuješ še denarnico. Po prijavi jo ustvariš v enem koraku.",
+  "mapMarkerWalletNotHere": "Na tej napravi denarnica še ni nastavljena. Obnovi jo, nato dodaj kraj.",
+  "mapMarkerEditWalletRequired": "Za spremembo kraja si najprej uredi denarnico.",
+  "mapMarkerEditWalletNotHere": "Na tej napravi denarnica še ni nastavljena. Obnovi jo, nato poskusi znova.",
+  "mapMarkerSignNotConfirmed": "Denarnice nam ni uspelo potrditi. Poskusi znova.",
   "mapMarkerCreateNoArArtworks": "S tem računom še ni povezanih umetnin, pripravljenih za zemljevid. Najprej ustvari umetnino, nato jo postavi na odprti zemljevid umetnosti.",
   "mapMarkerDialogTitle": "Dodaj na odprti zemljevid umetnosti",
   "mapMarkerDialogRefreshSubjectsTooltip": "Osveži predmete",
@@ -2391,7 +2396,6 @@
   "userProfileConversationOpenGenericErrorToast": "Pogovora ni bilo mogoče odpreti. Poskusi znova.",
   "userProfileAchievementsTitle": "Značke",
   "profileBadgesVerificationTitle": "Profilne značke",
-  "profileBadgesVerificationSubtitle": "Vloge, potrditve in signali sodelovanja tega profila.",
   "walletBadgesVerificationTitle": "Denarniške značke",
   "walletBadgesVerificationSubtitle": "Značke, povezane s to denarnico in njeno aktivnostjo na art.kubus.",
   "profileAchievementsPreviewTitle": "Značke",
@@ -5409,8 +5413,7 @@
       }
     }
   },
-  "profileEditAvatarClickToChange": "Klikni za spremembo avatarja",
-  "profileEditAvatarTapToChange": "Tapni za spremembo avatarja",
+  "profileChangePictureLabel": "Zamenjaj sliko",
   "profileEditProfilePictureTitle": "Profilna slika",
   "profileEditBasicInformationTitle": "Osnovni podatki",
   "profileEditPublicProfileDetailsSubtitle": "Podrobnosti javnega profila",
@@ -5883,7 +5886,7 @@
   "desktopProfilePortfolioTitle": "Portfelj",
   "desktopProfilePortfolioSubtitle": "Tvoje umetnine in ustvarjalno delo",
   "desktopProfileNoCollectionsDescription": "Ustvari zbirke za organizacijo in kuriranje svojega dela.",
-  "desktopProfileEventsTitle": "Dogodki in razstave",
+  "desktopProfileEventsTitle": "Dogodki",
   "desktopProfileEventsSubtitle": "Tvoji prihajajoči in pretekli dogodki",
   "desktopProfileNoEventsTitle": "Še ni dogodkov",
   "desktopProfileNoEventsDescription": "Načrtuj razstave, delavnice ali srečanja za povezovanje s skupnostjo.",
@@ -5897,7 +5900,7 @@
   "desktopProfileRecentlyViewedTitle": "Nedavno ogledano",
   "desktopProfileRecentlyViewedSubtitle": "Umetnine, ki si jih odkril(-a)",
   "desktopProfileNoViewedArtworksTitle": "Še ni ogledanih umetnin",
-  "desktopProfileNoViewedArtworksDescription": "Raziskuj zemljevid, odkrij umetnine in zgradi zgodovino ogledov.",
+  "desktopProfileNoViewedArtworksDescription": "Umetnine, ki jih odpreš, so zbrane tukaj.",
   "desktopProfilePerformanceSubtitle": "Tvoja aktivnost in metrika vključenosti",
   "desktopProfilePerformanceCreatedTitle": "Ustvarjeno",
   "desktopProfilePerformanceNftsOwnedTitle": "Digitalne izdaje v lasti",
@@ -5912,9 +5915,8 @@
   "daoTreasuryTotalLabel": "Skupaj",
   "profileInvitesTooltip": "Vabila",
   "profileMenuViewHistoryTitle": "Zgodovina ogledov",
-  "profileNoPostsYetDescription": "Deli svoj pogled s skupnostjo, da se prikaže tukaj.",
+  "profileNoPostsYetDescription": "Ni še objav.",
   "profileArtistArtworksEmptyLabel": "Naloži svojo prvo umetnino, da jo predstaviš tukaj.",
-  "profileAchievementsEmptyTitle": "Še ni značk",
   "profilePerformanceSectionTitle": "Uspešnost",
   "profilePerformanceArtworksViewedTitle": "Ogledane umetnine",
   "profilePerformanceDiscoveriesTitle": "Odkritja",
@@ -6167,8 +6169,6 @@
   "promotionCampaignLabel": "Kampanja",
   "promotionCheckoutLabel": "Plačilo",
   "profileAchievementsProgressOnlyTitle": "Zabeležen mejnik",
-  "profileAchievementsUnavailableTitle": "Značke niso na voljo",
-  "profileAchievementsUnavailableDescription": "Podrobnosti značk trenutno ni mogoče naložiti.",
   "recognitionBadgePanelLoadFailed": "Priznanj trenutno ni mogoče naložiti.",
   "recognitionBadgePanelEmpty": "Za zdaj še ni priznanj. Obišči dogodke in sodeluj pri odobritvah, da si prislužiš značke.",
   "recognitionBadgePanelAttendance": "Obiski",
@@ -6318,7 +6318,7 @@
       "itemType": {}
     }
   },
-  "savedItemsEmptySectionDescription": "Shrani {itemType}, da ostanejo tukaj.",
+  "savedItemsEmptySectionDescription": "Ko jih shraniš, te {itemType} čakajo tukaj.",
   "@savedItemsEmptySectionDescription": {
     "placeholders": {
       "itemType": {}

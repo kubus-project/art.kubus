@@ -245,6 +245,9 @@ void main() {
         .read<HomeFollowingProvider>();
     following.initialize();
     await tester.pump();
+    // The stored block list of a signed-in account is read first.
+    await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect((events, posts), (1, 1));
     await tester.pump(const Duration(milliseconds: 300));

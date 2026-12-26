@@ -9,9 +9,9 @@ import '../institution_badge.dart';
 /// How much vertical/typographic weight the identity should carry.
 ///
 /// Deliberately a small typed enum rather than a bag of layout booleans: these
-/// are the only two real variants across the five profile surfaces.
+/// are the only two real variants across the owner and public profile pages.
 enum ProfileIdentityDensity {
-  /// Cover overlays and the community overlay header — tighter leading and the
+  /// Cover overlays and compact profile headers — tighter leading and the
   /// screen-title type ramp.
   compact,
 
@@ -23,8 +23,8 @@ enum ProfileIdentityDensity {
 /// verification, and the `@handle`.
 ///
 /// This is the **one** implementation used by every profile surface — mobile
-/// owner, mobile public, desktop owner, desktop public and the community
-/// overlay — so wrapping, badge placement, verification placement, title sizing
+/// owner, mobile public, desktop owner and desktop public — so wrapping, badge
+/// placement, verification placement, title sizing
 /// and accessibility can no longer drift between them.
 ///
 /// ## What it owns

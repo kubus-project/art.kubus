@@ -692,19 +692,6 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     });
   }
 
-  Color _paneBackdropColor(ThemeProvider themeProvider) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final tintedSurface = Color.lerp(
-          scheme.surface,
-          themeProvider.accentColor,
-          isDark ? 0.05 : 0.025,
-        ) ??
-        scheme.surface;
-    return tintedSurface.withValues(alpha: isDark ? 0.96 : 0.92);
-  }
-
   Widget _buildTagFeedPane(String tag, ThemeProvider theme) {
     final l = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
@@ -736,8 +723,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
             if (list.loading)
               _feedLoading(l.desktopCommunityTagFeedLoadingPostsLabel(tag))
             else if (list.error != null)
-              _feedNotice(l.userProfilePostsLoadFailedDescription,
-                  l.commonRetry, refresh)
+              _feedNotice(l.commonDidNotLoad, l.commonRetry, refresh)
             else if (posts.isEmpty)
               _feedNotice(l.desktopCommunityTagFeedNoPostsFoundError(tag),
                   l.commonRefresh, refresh),
@@ -773,7 +759,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
   }) {
     return Container(
       key: ValueKey('post-pane-${post.id}'),
-      color: _paneBackdropColor(themeProvider),
+      // It covers the feed below on the page's own ground.
+      color: KubusFamilyColors.of(context).ground,
       child: PostDetailScreen(
         post: post,
         initialAction: initialAction,

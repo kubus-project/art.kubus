@@ -7,16 +7,16 @@ import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
-import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
-import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/profile/profile_facts.dart';
 import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
+import 'package:art_kubus/widgets/profile/profile_owner_identity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/profile_fixtures.dart';
 import '../support/profile_screen_harness.dart';
@@ -28,7 +28,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   AppLocalizations l10nOf(WidgetTester tester) => AppLocalizations.of(
-        tester.element(find.byType(ProfileIdentityBlock).first),
+        tester.element(find.byType(Scaffold).first),
       )!;
 
   Offset at(WidgetTester tester, String text) {
@@ -39,12 +39,22 @@ void main() {
       }
       var metric = false;
       element.visitAncestorElements((ancestor) {
-        metric = ancestor.widget is KubusStatCard;
+        metric = ancestor.widget is KubusStatCard ||
+            ancestor.widget is ProfileFactsStatistics;
         return !metric;
       });
       return !metric;
     });
-    final finder = headings.evaluate().isNotEmpty ? headings : find.text(text);
+    // The family's section titles are painted by KubusSquareTitle.
+    final titles = find.byWidgetPredicate(
+        (widget) => widget is KubusSquareTitle && widget.title == text);
+    // a figure's label is never taken for a section title; only the figures
+    // themselves are looked up there (the statistics row)
+    final finder = titles.evaluate().isNotEmpty
+        ? titles
+        : headings.evaluate().isNotEmpty
+            ? headings
+            : find.text(text);
     expect(finder, findsWidgets, reason: '"$text" is not rendered');
     return tester.getTopLeft(finder.first);
   }
@@ -266,7 +276,8 @@ void main() {
       expectOrder(tester, [
         ('identity', user.bio),
         ('statistics', l10n.userProfileFollowersStatLabel),
-        ('work', l10n.userProfileArtistHighlightsTitle),
+        // Packet 3.5 and 5: the highlights band is the "Works." wall.
+        ('work', l10n.exhibitionCreatorWorksStep),
         ('activity', l10n.userProfilePostsTitle),
         ('recognition', l10n.userProfileAchievementsTitle),
         ('owner tools', l10n.settingsGroupAccount),
@@ -286,8 +297,9 @@ void main() {
       expectOrder(tester, [
         ('identity', user.bio),
         ('statistics', l10n.userProfileFollowersStatLabel),
-        ('work', 'Portfolio'),
-        ('activity', 'Your posts'),
+        // Packet 3.4 and 5: "Works." and "Posts.".
+        ('work', l10n.exhibitionCreatorWorksStep),
+        ('activity', l10n.userProfilePostsTitle),
         ('recognition', l10n.userProfileAchievementsTitle),
         ('owner tools', l10n.settingsGroupAccount),
       ]);
@@ -324,29 +336,34 @@ void main() {
       );
       final l10n = l10nOf(tester);
       final bio = at(tester, user.bio);
-      Finder artwork(int index) => find.byWidgetPredicate((widget) =>
-          widget is KubusEntityCard && widget.title == 'Board artwork $index');
+      Finder artwork(int index) => find.text('Board artwork $index');
       final work = tester.getTopLeft(artwork(1));
-      final posts = at(tester, l10n.desktopProfileYourPostsTitle);
+      final posts = at(tester, l10n.userProfilePostsTitle);
       final recognition = at(tester, l10n.userProfileAchievementsTitle);
       final stats = tester.getTopLeft(find.descendant(
-        of: find.byType(ProfileIdentityStatsSummary),
+        of: find.byType(ProfileFactsStatistics),
         matching: find.textContaining(l10n.userProfileFollowersStatLabel,
             findRichText: true),
       ));
       final tools = at(tester, l10n.settingsGroupAccount);
 
       expect(work.dy, greaterThan(bio.dy));
+      // the owner's works are the same wall as a visitor's: all of them, in
+      // data order, read row by row
       var previousWork = work;
-      for (var index = 2; index <= 4; index++) {
+      for (var index = 2; index <= 5; index++) {
         final nextWork = tester.getTopLeft(artwork(index));
-        expect(nextWork.dx, greaterThan(previousWork.dx));
-        expect(nextWork.dy, greaterThan(previousWork.dy));
+        expect(
+          nextWork.dy > previousWork.dy || nextWork.dx > previousWork.dx,
+          isTrue,
+          reason: 'artwork $index follows artwork ${index - 1}',
+        );
         previousWork = nextWork;
       }
-      expect(artwork(5), findsNothing);
       expect(posts.dy, greaterThan(previousWork.dy));
-      expect(recognition.dx, greaterThan(posts.dx + 200));
+      // Packet 3.4: Posts and documented occupy the two columns after Works;
+      // recognition follows Posts in its column.
+      expect(recognition.dy, greaterThan(posts.dy));
       expect(stats.dy, lessThan(posts.dy));
       expect(stats.dy, lessThan(recognition.dy));
       expect(tools.dy, greaterThan(posts.dy));
@@ -370,16 +387,16 @@ void main() {
         contentWidth: 720,
       );
 
+      // Packet 3.5 keeps the owner head in the family identity parts at this
+      // narrower shell width too.
+      expect(find.byType(ProfileOwnerPortrait), findsOneWidget);
+      expect(find.byType(ProfileIdentityHero), findsNothing);
       expect(
-          tester
-              .widget<ProfileIdentityHero>(find.byType(ProfileIdentityHero))
-              .desktopBoardComposition,
-          false);
-      expect(find.byType(ProfileCoverMedia), findsOneWidget);
+          find.byType(ProfileCoverMedia, skipOffstage: false), findsOneWidget);
       final l10n = l10nOf(tester);
       expectOrder(tester, [
-        ('work', 'Portfolio'),
-        ('activity', 'Your posts'),
+        ('work', l10n.exhibitionCreatorWorksStep),
+        ('activity', l10n.userProfilePostsTitle),
         ('recognition', l10n.userProfileAchievementsTitle),
         ('owner tools', l10n.settingsGroupAccount),
       ]);
@@ -401,25 +418,24 @@ void main() {
         return http.Response('', 400);
       }));
       addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
+      // The view history is a section of this account's page. Without stored
+      // values its read never answers here, and its loading square never ends.
+      SharedPreferences.setMockInitialValues(<String, Object>{});
       await pumpProfileSurface(
         tester,
         surface: ProfileSurface.desktopOwner,
         size: const Size(1440, 1000),
       );
-      expect(
-        tester
-            .widget<ProfileIdentityHero>(find.byType(ProfileIdentityHero))
-            .desktopBoardComposition,
-        isTrue,
-      );
+      // Packet 3.4 places the owner facts in the shared measured figure row.
+      expect(find.byType(ProfileFactsStatistics), findsOneWidget);
       final l10n = l10nOf(tester);
       for (final label in [
         l10n.userProfileFollowersStatLabel,
         l10n.userProfileFollowingStatLabel
       ]) {
         final count = find.descendant(
-          of: find.byType(ProfileIdentityStatsSummary),
-          matching: find.textContaining(label, findRichText: true),
+          of: find.byType(ProfileFactsStatistics),
+          matching: find.text(label),
         );
         expect(count, findsOneWidget);
         await tester.tap(count);
@@ -438,7 +454,10 @@ void main() {
           findsOneWidget,
         );
         await tester.tap(find.byKey(const Key('page_back')));
-        await tester.pumpAndSettle();
+        // The badges below are still being read here, so the page keeps moving.
+        for (var frame = 0; frame < 6; frame++) {
+          await tester.pump(const Duration(milliseconds: 200));
+        }
         expect(page, findsNothing);
       }
       expect(peopleRequests, {'followers', 'following'});

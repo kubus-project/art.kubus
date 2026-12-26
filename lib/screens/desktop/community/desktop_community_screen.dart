@@ -459,50 +459,50 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     hub.showDirectory();
     _syncRailStep();
 
-    final screen = DesktopProfilePresentationScope(
-      presentation: DesktopProfilePresentation.communityOverlay,
-      child: PopScope(
-        // A pushed page also holds its place while the inline composer has
-        // pictures: they go with the page, a place stays in the shared draft.
-        canPop: !_isPosting &&
-            _paneStack.isEmpty &&
-            !_showComposeDialog &&
-            !(_composerMedia.isNotEmpty &&
-                (DesktopShellScope.of(context)?.canPop ?? false)),
-        onPopInvokedWithResult: (didPop, result) {
-          if (!didPop) _stepBack();
-        },
-        child: Scaffold(
-          backgroundColor: KubusFamilyColors.of(context).ground,
-          body: CommunityMediaViewport(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _desktopBoard(themeProvider),
-                if (_searchOpen && _paneStack.isEmpty)
-                  kubus_search.KubusSearchResultsOverlay(
-                    controller: _communitySearchController,
-                    minCharsHint: AppLocalizations.of(
-                      context,
-                    )!
-                        .desktopCommunitySearchMinCharsHint,
-                    onResultTap: (result) {
-                      unawaited(_handleSearchResultTap(result));
-                    },
-                  ),
+    final screen = PopScope(
+      // A pushed page also holds its place while the inline composer has
+      // pictures: they go with the page, a place stays in the shared draft.
+      // Under a pushed page Back belongs to that page, not to what is open
+      // here.
+      canPop: (DesktopShellScope.of(context)?.isCovered ?? false) ||
+          (!_isPosting &&
+              _paneStack.isEmpty &&
+              !_showComposeDialog &&
+              !(_composerMedia.isNotEmpty &&
+                  (DesktopShellScope.of(context)?.canPop ?? false))),
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _stepBack();
+      },
+      child: Scaffold(
+        backgroundColor: KubusFamilyColors.of(context).ground,
+        body: CommunityMediaViewport(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _desktopBoard(themeProvider),
+              if (_searchOpen && _paneStack.isEmpty)
+                kubus_search.KubusSearchResultsOverlay(
+                  controller: _communitySearchController,
+                  minCharsHint: AppLocalizations.of(
+                    context,
+                  )!
+                      .desktopCommunitySearchMinCharsHint,
+                  onResultTap: (result) {
+                    unawaited(_handleSearchResultTap(result));
+                  },
+                ),
 
-                // Compose dialog
-                if (_showComposeDialog)
-                  CallbackShortcuts(
-                      bindings: {
-                        const SingleActivator(LogicalKeyboardKey.escape):
-                            _stepBack,
-                      },
-                      child: FocusScope(
-                          node: _composerFocus,
-                          child: _buildComposeDialog(themeProvider))),
-              ],
-            ),
+              // Compose dialog
+              if (_showComposeDialog)
+                CallbackShortcuts(
+                    bindings: {
+                      const SingleActivator(LogicalKeyboardKey.escape):
+                          _stepBack,
+                    },
+                    child: FocusScope(
+                        node: _composerFocus,
+                        child: _buildComposeDialog(themeProvider))),
+            ],
           ),
         ),
       ),

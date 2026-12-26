@@ -4707,7 +4707,27 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get mapMarkerCreateWalletRequired =>
-      'Ustvari profil in dostop z denarnico, preden postaviš označevalec za svojo umetnino.';
+      'Za dodajanje kraja si najprej uredi denarnico.';
+
+  @override
+  String get mapAddPlaceGateWalletNote =>
+      'Za dodajanje kraja potrebuješ še denarnico. Po prijavi jo ustvariš v enem koraku.';
+
+  @override
+  String get mapMarkerWalletNotHere =>
+      'Na tej napravi denarnica še ni nastavljena. Obnovi jo, nato dodaj kraj.';
+
+  @override
+  String get mapMarkerEditWalletRequired =>
+      'Za spremembo kraja si najprej uredi denarnico.';
+
+  @override
+  String get mapMarkerEditWalletNotHere =>
+      'Na tej napravi denarnica še ni nastavljena. Obnovi jo, nato poskusi znova.';
+
+  @override
+  String get mapMarkerSignNotConfirmed =>
+      'Denarnice nam ni uspelo potrditi. Poskusi znova.';
 
   @override
   String get mapMarkerCreateNoArArtworks =>
@@ -6099,10 +6119,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get profileBadgesVerificationTitle => 'Profilne značke';
-
-  @override
-  String get profileBadgesVerificationSubtitle =>
-      'Vloge, potrditve in signali sodelovanja tega profila.';
 
   @override
   String get walletBadgesVerificationTitle => 'Denarniške značke';
@@ -13824,10 +13840,7 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get profileEditAvatarClickToChange => 'Klikni za spremembo avatarja';
-
-  @override
-  String get profileEditAvatarTapToChange => 'Tapni za spremembo avatarja';
+  String get profileChangePictureLabel => 'Zamenjaj sliko';
 
   @override
   String get profileEditProfilePictureTitle => 'Profilna slika';
@@ -14780,8 +14793,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Tapni \"Uredi profil\" za dodajanje kratkega opisa.';
 
   @override
-  String get profileNoPostsYetDescription =>
-      'Deli svoj pogled s skupnostjo, da se prikaže tukaj.';
+  String get profileNoPostsYetDescription => 'Ni še objav.';
 
   @override
   String get profileUpcomingEventsTitle => 'Prihajajoči dogodki';
@@ -14833,9 +14845,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get profileEventLocationTba => 'Še ni določeno';
-
-  @override
-  String get profileAchievementsEmptyTitle => 'Še ni značk';
 
   @override
   String get profilePerformanceSectionTitle => 'Uspešnost';
@@ -14942,7 +14951,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String savedItemsEmptySectionDescription(Object itemType) {
-    return 'Shrani $itemType, da ostanejo tukaj.';
+    return 'Ko jih shraniš, te $itemType čakajo tukaj.';
   }
 
   @override
@@ -15390,7 +15399,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ustvari zbirke za organizacijo in kuriranje svojega dela.';
 
   @override
-  String get desktopProfileEventsTitle => 'Dogodki in razstave';
+  String get desktopProfileEventsTitle => 'Dogodki';
 
   @override
   String get desktopProfileEventsSubtitle =>
@@ -15440,7 +15449,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get desktopProfileNoViewedArtworksDescription =>
-      'Raziskuj zemljevid, odkrij umetnine in zgradi zgodovino ogledov.';
+      'Umetnine, ki jih odpreš, so zbrane tukaj.';
 
   @override
   String get desktopProfilePerformanceSubtitle =>
@@ -15827,13 +15836,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get profileAchievementsProgressOnlyTitle => 'Zabeležen mejnik';
-
-  @override
-  String get profileAchievementsUnavailableTitle => 'Značke niso na voljo';
-
-  @override
-  String get profileAchievementsUnavailableDescription =>
-      'Podrobnosti značk trenutno ni mogoče naložiti.';
 
   @override
   String get recognitionBadgePanelLoadFailed =>

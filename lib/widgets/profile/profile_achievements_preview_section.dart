@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -8,10 +10,13 @@ import '../../models/achievements.dart' as backend;
 import '../../providers/profile_provider.dart';
 import '../../providers/task_provider.dart';
 import '../../screens/web3/achievements/achievements_page.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/achievement/badge_board.dart';
 import '../../widgets/achievement/badge_cell.dart';
-import '../../widgets/empty_state_card.dart';
+import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/home/home_parts.dart' show HomeLink;
+import '../../widgets/inline_loading.dart';
+import 'profile_section_heading.dart';
 
 enum ProfileAchievementsPreviewMode {
   ownProfile,
@@ -27,6 +32,7 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
     this.onViewAll,
     this.publicProgress,
     this.publicDefinitions,
+    this.onRetry,
     this.dataState = AchievementPreviewDataState.ready,
     this.showWhenEmpty = true,
     this.padding,
@@ -38,6 +44,7 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
   final VoidCallback? onViewAll;
   final List<legacy.AchievementProgress>? publicProgress;
   final List<backend.AchievementDefinition>? publicDefinitions;
+  final VoidCallback? onRetry;
   final AchievementPreviewDataState dataState;
   final bool showWhenEmpty;
   final EdgeInsetsGeometry? padding;
@@ -68,6 +75,9 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
                   context,
                   null,
                   state: AchievementPreviewDataState.unavailable,
+                  onRetry: () => unawaited(
+                    taskProvider.refreshAchievementsForCurrentUser(),
+                  ),
                 );
               }
             }
@@ -83,7 +93,12 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
       case ProfileAchievementsPreviewMode.publicProfile:
         if (dataState == AchievementPreviewDataState.loading ||
             dataState == AchievementPreviewDataState.unavailable) {
-          return _buildSection(context, null, state: dataState);
+          return _buildSection(
+            context,
+            null,
+            state: dataState,
+            onRetry: onRetry,
+          );
         }
         final progress = publicProgress ?? const <legacy.AchievementProgress>[];
         final definitions =
@@ -134,64 +149,59 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
     BadgeBoard? board, {
     AchievementPreviewDataState state = AchievementPreviewDataState.ready,
     Map<String, String> names = const {},
+    VoidCallback? onRetry,
   }) {
     final items = board?.preview(limit) ?? const <AchievementBadge>[];
-    if (items.isEmpty && !showWhenEmpty) return const SizedBox.shrink();
+    if (items.isEmpty &&
+        !showWhenEmpty &&
+        state != AchievementPreviewDataState.loading &&
+        state != AchievementPreviewDataState.unavailable) {
+      return const SizedBox.shrink();
+    }
 
     final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    final failed = state == AchievementPreviewDataState.unavailable;
+    final empty = !failed &&
+        state != AchievementPreviewDataState.loading &&
+        items.isEmpty;
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    l10n.profileAchievementsPreviewTitle,
-                    style: KubusTextStyles.detailCardTitle.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontSize: compact ? 17 : 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: KubusSpacing.xxs),
-                  Text(
-                    l10n.profileAchievementsPreviewSubtitle,
-                    style: KubusTextStyles.detailCaption.copyWith(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.68),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (mode == ProfileAchievementsPreviewMode.ownProfile)
-              TextButton.icon(
-                onPressed: onViewAll ?? () => _openAchievementsPage(context),
-                icon: const Icon(Icons.arrow_forward, size: 18),
-                label: Text(l10n.commonViewAll),
-              ),
-          ],
+        _buildHeading(
+          context,
+          title: l10n.profileAchievementsPreviewTitle,
+          showViewAll:
+              mode == ProfileAchievementsPreviewMode.ownProfile && !failed,
+          onViewAll: onViewAll ?? () => _openAchievementsPage(context),
         ),
-        SizedBox(height: compact ? KubusSpacing.md : KubusSpacing.lg),
+        if (!failed && !empty) ...<Widget>[
+          const SizedBox(height: KubusSpace.s8),
+          KubusFamilyBrandText(
+            l10n.profileAchievementsPreviewSubtitle,
+            style: type.small,
+          ),
+        ],
+        const SizedBox(height: KubusSpace.s13),
         if (state == AchievementPreviewDataState.loading)
-          _buildLoadingGrid(context)
-        else if (state == AchievementPreviewDataState.unavailable)
-          EmptyStateCard(
-            title: l10n.profileAchievementsUnavailableTitle,
-            description: l10n.profileAchievementsUnavailableDescription,
-            icon: Icons.emoji_events_outlined,
+          const InlineLoading(
+            key: ValueKey<String>('profile-achievements-loading'),
+            width: 40,
+            height: 40,
           )
-        else if (items.isEmpty)
-          EmptyStateCard(
-            title: l10n.profileAchievementsEmptyTitle,
-            description: l10n.userProfileAchievementsEmptyDescription,
-            icon: Icons.emoji_events_outlined,
+        else if (failed)
+          Wrap(
+            spacing: KubusSpace.s13,
+            runSpacing: KubusSpace.s8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Text(l10n.commonDidNotLoad, style: type.small),
+              if (onRetry != null)
+                HomeLink(l10n.commonRetry, onRetry, start: true),
+            ],
           )
+        else if (empty)
+          Text(l10n.userProfileAchievementsEmptyDescription, style: type.small)
         else
           Opacity(
             opacity: state == AchievementPreviewDataState.fallback ? 0.72 : 1,
@@ -214,42 +224,23 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
     );
   }
 
+  Widget _buildHeading(
+    BuildContext context, {
+    required String title,
+    required bool showViewAll,
+    required VoidCallback onViewAll,
+  }) {
+    return ProfileSectionHeading(
+      title,
+      action: showViewAll ? AppLocalizations.of(context)!.commonViewAll : null,
+      onAction: onViewAll,
+    );
+  }
+
   void _openAchievementsPage(BuildContext context) {
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const AchievementsPage()),
-    );
-  }
-
-  Widget _buildLoadingGrid(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final availableWidth = constraints.maxWidth;
-        final minCardWidth = compact ? 132.0 : 156.0;
-        final cardWidth = availableWidth < 420
-            ? ((availableWidth - KubusSpacing.md) / 2)
-            : minCardWidth;
-
-        return Wrap(
-          key: const ValueKey<String>('profile-achievements-loading'),
-          spacing: KubusSpacing.md,
-          runSpacing: KubusSpacing.md,
-          children: List<Widget>.generate(3, (index) {
-            return Container(
-              width: cardWidth,
-              height: compact ? 96 : 104,
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHighest.withValues(alpha: 0.42),
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-                border: Border.all(
-                  color: scheme.outline.withValues(alpha: 0.08),
-                ),
-              ),
-            );
-          }),
-        );
-      },
     );
   }
 }

@@ -95,7 +95,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     await CommunitySearchActions.handle(
       context,
       result,
-      onProfile: (userId) => _openUserProfileModal(userId: userId),
+      onProfile: (userId) => _openUserProfile(userId: userId),
       onArtwork: (artworkId) =>
           openArtwork(context, artworkId, source: 'desktop_community_search'),
       onCollection: (collectionId, title) =>
@@ -132,7 +132,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
           data: data,
           title: title,
           openProfileTarget: (resolvedProfileTargetId) =>
-              _openUserProfileModal(userId: resolvedProfileTargetId),
+              _openUserProfile(userId: resolvedProfileTargetId),
         );
       },
     );

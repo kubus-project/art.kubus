@@ -100,7 +100,7 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
     await _controller.loadPosts(
       savedItemsProvider: context.read<SavedItemsProvider>(),
       interactionsProvider: context.read<CommunityInteractionsProvider>(),
-      errorMessage: l10n?.userProfilePostsLoadFailedDescription,
+      errorMessage: l10n?.commonDidNotLoad,
     );
   }
 

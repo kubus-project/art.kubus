@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../home/home_parts.dart' show HomeLink;
 import '../secure_account_banner_card.dart';
 import '../wallet_backup_banner_card.dart';
 
@@ -11,8 +12,9 @@ typedef ProfileAccountNoticeBuilder = Widget Function(
   ValueChanged<bool> onVisibilityResolved,
 );
 
-/// Groups account/security notices under one compact "Account health" area
-/// instead of stacking full-width banners ahead of cultural content.
+/// Groups account and security notices in the page's Account part instead of
+/// stacking banners ahead of cultural content. The part is already headed
+/// "Account", so the notices carry no heading of their own.
 ///
 /// Severity rules:
 /// - critical notices (wallet backup required) always render inline and
@@ -20,8 +22,8 @@ typedef ProfileAccountNoticeBuilder = Widget Function(
 /// - advisory notices (add email/password) render inline when they are the
 ///   only notice, but collapse behind a compact "Account suggestions"
 ///   disclosure while a critical notice is present;
-/// - when nothing fires, the section renders nothing at all (no header, no
-///   reserved space).
+/// - when nothing fires, the section renders nothing at all (no reserved
+///   space).
 class ProfileAccountHealthSection extends StatefulWidget {
   const ProfileAccountHealthSection({
     super.key,
@@ -59,7 +61,6 @@ class _ProfileAccountHealthSectionState
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
 
     final critical = widget.criticalBuilder?.call(_resolveCritical) ??
@@ -75,68 +76,20 @@ class _ProfileAccountHealthSectionState
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (anyVisible) ...[
-          // A typographic label: each notice below carries its own state
-          // icon, so a shield here would only repeat "security".
-          Text(
-            l10n.profileAccountHealthTitle,
-            style: KubusTextStyles.sectionTitle.copyWith(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: scheme.onSurface.withValues(alpha: 0.72),
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-        ],
         // Both notices stay mounted so their async visibility can resolve;
         // hidden ones render SizedBox.shrink on their own.
         critical,
-        if (_criticalVisible && _advisoryVisible)
-          const SizedBox(height: KubusSpacing.sm),
         if (collapseAdvisory)
           Semantics(
-            button: true,
             expanded: _advisoryExpanded,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(KubusRadius.sm),
-              onTap: () =>
-                  setState(() => _advisoryExpanded = !_advisoryExpanded),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: KubusSpacing.md,
-                  vertical: KubusSpacing.sm,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.30),
-                  borderRadius: BorderRadius.circular(KubusRadius.sm),
-                  border: KubusBorders.hairline(context),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.profileAccountHealthAdvisoryLabel,
-                        style: KubusTextStyles.navLabel.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: scheme.onSurface.withValues(alpha: 0.75),
-                        ),
-                      ),
-                    ),
-                    Icon(
-                      _advisoryExpanded
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                      size: 18,
-                      color: scheme.onSurface.withValues(alpha: 0.55),
-                    ),
-                  ],
-                ),
-              ),
+            child: HomeLink(
+              l10n.profileAccountHealthAdvisoryLabel,
+              () => setState(() => _advisoryExpanded = !_advisoryExpanded),
+              start: true,
             ),
           ),
         if (collapseAdvisory && _advisoryExpanded)
-          const SizedBox(height: KubusSpacing.sm),
+          const SizedBox(height: KubusSpace.s8),
         Offstage(offstage: advisoryOffstage, child: advisory),
       ],
     );

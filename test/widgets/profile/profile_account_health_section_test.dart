@@ -79,7 +79,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Account health'), findsOneWidget);
+    expect(find.text('Account health'), findsNothing);
     expect(find.text('critical-notice'), findsOneWidget);
     expect(find.text('Account suggestions'), findsNothing);
   });
@@ -91,7 +91,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Account health'), findsOneWidget);
+    expect(find.text('Account health'), findsNothing);
     expect(find.text('advisory-notice'), findsOneWidget);
     expect(find.text('Account suggestions'), findsNothing);
   });
@@ -104,7 +104,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Account health'), findsOneWidget);
+    expect(find.text('Account health'), findsNothing);
     expect(find.text('critical-notice'), findsOneWidget);
     expect(find.text('Account suggestions'), findsOneWidget);
 

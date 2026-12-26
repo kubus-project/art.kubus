@@ -27,6 +27,7 @@ Future<ActivationGateChoice> showContextualActivationSheet(
   required PendingActionType? actionType,
   required PendingActionTargetType? targetType,
   required String fallbackActionLabel,
+  String? body,
 }) async {
   final l10n = AppLocalizations.of(context)!;
   final choice = await showKubusSheet<ActivationGateChoice>(
@@ -38,16 +39,20 @@ Future<ActivationGateChoice> showContextualActivationSheet(
       targetType: targetType,
       fallbackActionLabel: fallbackActionLabel,
     ),
-    builder: (_) => _ActivationChoices(actionKept: actionType != null),
+    builder: (_) => _ActivationChoices(
+      actionKept: actionType != null,
+      body: body,
+    ),
   );
   return choice ?? ActivationGateChoice.dismissed;
 }
 
 class _ActivationChoices extends StatelessWidget {
-  const _ActivationChoices({required this.actionKept});
+  const _ActivationChoices({required this.actionKept, this.body});
 
   /// Whether the person pressed something that waits for the account.
   final bool actionKept;
+  final String? body;
 
   @override
   Widget build(BuildContext context) {
@@ -84,9 +89,10 @@ class _ActivationChoices extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          actionKept
-              ? l10n.introActionBeforeMethod
-              : ActivationCopy.gateBody(l10n),
+          body ??
+              (actionKept
+                  ? l10n.introActionBeforeMethod
+                  : ActivationCopy.gateBody(l10n)),
           style: type.body,
         ),
         const SizedBox(height: KubusSpace.s21),

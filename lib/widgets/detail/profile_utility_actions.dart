@@ -34,8 +34,8 @@ class ProfileUtilityAction {
 ///
 /// Every profile surface routes Share / Analytics / More / Close / Back through
 /// this one widget, so the geometry, hit area, focus treatment, tooltips and
-/// semantics can no longer diverge between mobile, desktop and the community
-/// overlay. It replaces the profile-specific use of `DesktopActionButton`,
+/// semantics can no longer diverge between mobile and desktop profile pages.
+/// It replaces the profile-specific use of `DesktopActionButton`,
 /// which rendered a wider `ElevatedButton.icon` that competed with the identity
 /// for horizontal width.
 ///
@@ -46,7 +46,7 @@ class ProfileUtilityAction {
 ///   glass, no per-action colour; hover and keyboard focus answer in the
 ///   family teal ([KubusColorRoles.active] / [KubusColorRoles.focus]);
 /// * each control carries a tooltip and an explicit semantics label;
-/// * the toolbar wraps instead of overflowing on narrow overlays.
+/// * the toolbar wraps instead of overflowing on narrow screens.
 ///
 /// It intentionally contains **no** text: it must never be placed in a row that
 /// also holds the profile handle. Compose it above or below

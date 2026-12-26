@@ -4662,7 +4662,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapMarkerCreateWalletRequired =>
-      'Create a profile and Wallet access before placing a marker tied to your own artwork.';
+      'To add a place, set up your wallet first.';
+
+  @override
+  String get mapAddPlaceGateWalletNote =>
+      'Adding a place also needs a wallet. After you sign in, you can make one in one step.';
+
+  @override
+  String get mapMarkerWalletNotHere =>
+      'Your wallet is not set up on this device. Restore it, then add the place.';
+
+  @override
+  String get mapMarkerEditWalletRequired =>
+      'To change a place, set up your wallet first.';
+
+  @override
+  String get mapMarkerEditWalletNotHere =>
+      'Your wallet is not set up on this device. Restore it, then try again.';
+
+  @override
+  String get mapMarkerSignNotConfirmed =>
+      'We could not confirm your wallet. Try again.';
 
   @override
   String get mapMarkerCreateNoArArtworks =>
@@ -6030,10 +6050,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileBadgesVerificationTitle => 'Profile badges';
-
-  @override
-  String get profileBadgesVerificationSubtitle =>
-      'Role, verification and participation signals for this profile.';
 
   @override
   String get walletBadgesVerificationTitle => 'Wallet badges';
@@ -13660,10 +13676,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get profileEditAvatarClickToChange => 'Click to change avatar';
-
-  @override
-  String get profileEditAvatarTapToChange => 'Tap to change avatar';
+  String get profileChangePictureLabel => 'Change picture';
 
   @override
   String get profileEditProfilePictureTitle => 'Profile picture';
@@ -14597,8 +14610,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tap \"Edit Profile\" to add a short bio about yourself.';
 
   @override
-  String get profileNoPostsYetDescription =>
-      'Share your perspective with the community to see it here.';
+  String get profileNoPostsYetDescription => 'No posts yet.';
 
   @override
   String get profileUpcomingEventsTitle => 'Upcoming events';
@@ -14650,9 +14662,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileEventLocationTba => 'TBA';
-
-  @override
-  String get profileAchievementsEmptyTitle => 'No badges yet';
 
   @override
   String get profilePerformanceSectionTitle => 'Performance';
@@ -14758,7 +14767,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String savedItemsEmptySectionDescription(Object itemType) {
-    return 'Bookmark $itemType to keep it here.';
+    return 'Save $itemType to keep them here.';
   }
 
   @override
@@ -15203,7 +15212,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Create collections to organize and curate your work.';
 
   @override
-  String get desktopProfileEventsTitle => 'Events & Exhibitions';
+  String get desktopProfileEventsTitle => 'Events';
 
   @override
   String get desktopProfileEventsSubtitle => 'Your upcoming and past events';
@@ -15241,7 +15250,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Curate collections to highlight your institutional holdings.';
 
   @override
-  String get desktopProfileRecentlyViewedTitle => 'Recently Viewed';
+  String get desktopProfileRecentlyViewedTitle => 'Recently viewed';
 
   @override
   String get desktopProfileRecentlyViewedSubtitle =>
@@ -15252,7 +15261,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopProfileNoViewedArtworksDescription =>
-      'Explore the map to discover artworks and build your viewing history.';
+      'Artworks you open are listed here.';
 
   @override
   String get desktopProfilePerformanceSubtitle =>
@@ -15632,13 +15641,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileAchievementsProgressOnlyTitle => 'Milestone recorded';
-
-  @override
-  String get profileAchievementsUnavailableTitle => 'Badges unavailable';
-
-  @override
-  String get profileAchievementsUnavailableDescription =>
-      'Badge details could not be loaded right now.';
 
   @override
   String get recognitionBadgePanelLoadFailed =>

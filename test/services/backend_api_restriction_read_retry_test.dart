@@ -15,6 +15,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+final _outage = isA<BackendApiRequestException>()
+    .having((error) => error.statusCode, 'statusCode', 503);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -280,7 +283,7 @@ void main() {
     final result = await read;
 
     expect(result, isA<Exception>());
-    expect(result.toString(), contains('503'));
+    expect(result, _outage);
     expect(primaryRequests(), hasLength(1));
     expect(authorization(primaryRequests().single), 'Bearer $oldToken');
     expect(waits, isEmpty);
@@ -389,7 +392,7 @@ void main() {
       final result = await outcome(api.getArtworks(mine: true));
 
       expect(result, isA<Exception>(), reason: door);
-      expect(result.toString(), contains('503'), reason: door);
+      expect(result, _outage, reason: door);
       expect(
         primaryRequests(),
         hasLength(door == 'restriction retry request' ? 1 : 2),
@@ -494,7 +497,7 @@ void main() {
     final newResult = await newRead;
 
     expect(oldResult, isA<Exception>());
-    expect(oldResult.toString(), contains('503'));
+    expect(oldResult, _outage);
     expect(newResult, isEmpty);
     expect(startedNewRetry, isTrue);
     expect(oldRetryWaiting.isCompleted, isFalse);
@@ -569,7 +572,7 @@ void main() {
     final result = await read;
 
     expect(result, isA<Exception>());
-    expect(result.toString(), contains('503'));
+    expect(result, _outage);
     expect(primaryRequests(), hasLength(1));
     expect(authorization(primaryRequests().single), 'Bearer $oldToken');
     expect(waits, const <Duration>[Duration(seconds: 1)]);
@@ -628,8 +631,8 @@ void main() {
       everyElement(isA<Exception>()),
     );
     expect(
-      oldCallerResults.map((error) => error.toString()),
-      everyElement(contains('503')),
+      oldCallerResults,
+      everyElement(_outage),
     );
     expect(newArtworks, isEmpty);
     expect(primary, hasLength(4));

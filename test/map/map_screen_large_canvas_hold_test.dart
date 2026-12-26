@@ -20,6 +20,7 @@ import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
 import 'package:art_kubus/screens/map_screen.dart';
 import 'package:art_kubus/services/large_canvas_hold.dart';
 import 'package:art_kubus/widgets/art_map_view.dart';
+import 'package:art_kubus/widgets/map_marker_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart' as ll;
@@ -159,6 +160,46 @@ void main() {
     release();
     await settle(tester);
     expect(find.byType(ArtMapView), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('phone web marker placement hands over and restores the map',
+      (tester) async {
+    await pumpMap(tester);
+    final view = find.byType(ArtMapView);
+    expect(view, findsOneWidget);
+
+    final release = holdLargeCanvasForMarkerPlacement(
+      isWeb: true,
+      shortestSide: size.shortestSide,
+    );
+    expect(release, isNotNull);
+    await settle(tester);
+    expect(view, findsNothing);
+
+    release!();
+    await settle(tester);
+    expect(view, findsOneWidget);
+    final map = tester.widget<ArtMapView>(view);
+    expect(map.initialCenter, center);
+    expect(map.initialZoom, 16);
+
+    expect(
+      holdLargeCanvasForMarkerPlacement(
+        isWeb: true,
+        shortestSide: 900,
+      ),
+      isNull,
+      reason: 'desktop web can keep its existing map surface',
+    );
+    expect(
+      holdLargeCanvasForMarkerPlacement(
+        isWeb: false,
+        shortestSide: size.shortestSide,
+      ),
+      isNull,
+      reason: 'native map placement does not take the browser canvas lease',
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

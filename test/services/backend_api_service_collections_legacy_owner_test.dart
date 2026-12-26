@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/utils/profile_data_key.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -74,8 +75,9 @@ void main() {
     return rows.map((row) => row['id'].toString()).toList();
   }
 
-  setUp(() {
+  setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    await PublicFallbackService().resetForTesting();
     BackendApiService().setAuthTokenForTesting(null);
   });
 
@@ -189,6 +191,81 @@ void main() {
 
     expect(rows, hasLength(1));
     expect(requests, hasLength(1));
+  });
+
+  test('an empty owner snapshot still checks the profile wallet snapshot',
+      () async {
+    final prefs = await SharedPreferences.getInstance();
+    final datasets = <String, Object?>{
+      for (final key in PublicFallbackService.requiredDatasetKeys)
+        key: {'cid': 'snapshot-$key'},
+    };
+    await prefs.setString(
+      'public_snapshot_registry_cache_v1',
+      jsonEncode({'version': 'test', 'datasets': datasets}),
+    );
+    await prefs.setString(
+      'public_snapshot_dataset_cid_cache_v1_collections',
+      'snapshot-collections',
+    );
+    await prefs.setString(
+      'public_snapshot_dataset_raw_cache_v1_collections',
+      jsonEncode([
+        {
+          ..._collection('legacy-owned', name: 'Own legacy collection'),
+          'walletAddress': _wallet,
+        },
+        {
+          ..._collection('other-owner'),
+          'walletAddress': _otherWallet,
+        },
+      ]),
+    );
+    requests = <http.Request>[];
+    BackendApiService().setHttpClient(MockClient((request) async {
+      requests.add(request);
+      return http.Response('{"error":"offline"}', 503);
+    }));
+
+    final rows = await BackendApiService().getCollectionsForProfile(
+      walletAddress: _profileId,
+      legacyWalletAddress: _wallet,
+      limit: 6,
+    );
+
+    expect(rows.map((row) => row['id']), ['legacy-owned']);
+    expect(
+      requests.any(
+          (request) => request.url.queryParameters['ownerId'] == _profileId),
+      isTrue,
+    );
+    expect(
+      requests.any(
+          (request) => request.url.queryParameters['walletAddress'] == _wallet),
+      isTrue,
+    );
+    expect(
+      requests.any((request) =>
+          request.url.queryParameters['walletAddress'] == _otherWallet),
+      isFalse,
+    );
+  });
+
+  test('a failed account read with nothing under the wallet stays a failure',
+      () async {
+    BackendApiService().setHttpClient(MockClient((request) async =>
+        request.url.queryParameters.containsKey('ownerId')
+            ? http.Response('{"error":"refused"}', 422)
+            : _json({'data': const []})));
+
+    await expectLater(
+      BackendApiService().getCollectionsForProfile(
+        walletAddress: _profileId,
+        legacyWalletAddress: _wallet,
+        limit: 6,
+      ),
+      throwsA(anything),
+    );
   });
 
   test('merging keeps entries without an id and drops repeated ids', () {

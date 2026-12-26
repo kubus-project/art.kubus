@@ -29,6 +29,8 @@ import '../../features/web3/web3_entry_gate.dart';
 import 'desktop_home_screen.dart';
 import 'desktop_map_screen.dart';
 import 'community/desktop_community_screen.dart';
+import 'community/desktop_user_profile_screen.dart' as desktop_profile;
+import '../community/group_feed_screen.dart';
 import 'web3/desktop_marketplace_screen.dart';
 import '../node/kubus_node_screen.dart';
 import 'web3/desktop_wallet_screen.dart';
@@ -587,9 +589,16 @@ class _DesktopShellState extends State<DesktopShell> {
   void _popScreenFromStack() {
     if (_screenStack.isNotEmpty) {
       final shellEntry = _screenStack.last;
-      PublicEntryNavigation.instance.recordShellRouteNavigation(
-        ShellRouteNavigation.back,
-      );
+      // Under the last shell page stands the routed page, whose history entry
+      // is not a shell page's. Reported as a shell Back, the web router would
+      // rebuild it from its address and lose its section and scroll.
+      if (_screenStack.length > 1) {
+        PublicEntryNavigation.instance.recordShellRouteNavigation(
+          ShellRouteNavigation.back,
+        );
+      } else {
+        PublicEntryNavigation.instance.visibilityChanged();
+      }
       _backHandlers.remove(shellEntry);
       setState(() {
         _history.removeLast().remove();
@@ -1108,39 +1117,38 @@ class _DesktopShellState extends State<DesktopShell> {
               final openingPublicEntry = _maybeConsumePendingDeepLink(
                 shellContext,
               );
-              final Widget mainScreen;
-              if (_screenStack.isNotEmpty) {
-                final top = _screenStack.last.screen;
-                final hostedScreen = switch (top) {
+              final Widget routeScreen;
+              if (openingPublicEntry) {
+                // The requested detail owns this entry. Mounting Home for
+                // the startup frame would start requests for a hidden page.
+                routeScreen = const SizedBox.expand();
+              } else {
+                routeScreen = _buildCurrentScreen(effectiveRoute);
+              }
+
+              Widget hostedScreen(_DesktopShellEntry entry) {
+                final screen = entry.screen;
+                return switch (screen) {
                   SavedItemsScreen(embedded: true) => _savedPage(
                       shellContext,
-                      top,
+                      screen,
                     ),
                   InvitesInboxScreen(embedded: true) => DesktopSubScreen(
                       title: AppLocalizations.of(
                         shellContext,
                       )!
                           .profileInvitesTooltip,
-                      child: top,
+                      child: screen,
                     ),
-                  _ => top,
+                  _ => screen,
                 };
-                mainScreen = KeyedSubtree(
-                  key: ObjectKey(_screenStack.last),
-                  child: PageStorage(
-                    bucket: _screenStack.last.storage,
-                    child: hostedScreen,
-                  ),
-                );
-              } else if (openingPublicEntry) {
-                // The requested detail owns this entry. Mounting Home for
-                // the startup frame would start requests for a hidden page.
-                mainScreen = const SizedBox.expand();
-              } else {
-                mainScreen = _buildCurrentScreen(effectiveRoute);
               }
 
-              final showingHome = mainScreen is DesktopHomeScreen;
+              final Widget topScreen = _screenStack.isEmpty
+                  ? routeScreen
+                  : hostedScreen(_screenStack.last);
+
+              final showingHome = topScreen is DesktopHomeScreen;
               return FocusTraversalGroup(
                 policy: OrderedTraversalPolicy(),
                 child: Stack(
@@ -1154,9 +1162,9 @@ class _DesktopShellState extends State<DesktopShell> {
                       ),
                     ),
                     DesktopShellFrame(
-                      fullWidth: DesktopShellFrame.hostedPage(mainScreen)
+                      fullWidth: DesktopShellFrame.hostedPage(topScreen)
                               is DesktopMapScreen ||
-                          DesktopShellFrame.usesRailBack(mainScreen),
+                          DesktopShellFrame.usesRailBack(topScreen),
                       messengerPadding: messengerPadding,
                       island: _ordered(
                         1,
@@ -1192,7 +1200,7 @@ class _DesktopShellState extends State<DesktopShell> {
                                   Expanded(
                                     child: DesktopHomeSlot(
                                       showingMap: kIsWeb &&
-                                          mainScreen is DesktopMapScreen,
+                                          topScreen is DesktopMapScreen,
                                       home: _clearOfIsland(
                                         context,
                                         const DesktopHomeScreen(),
@@ -1200,16 +1208,26 @@ class _DesktopShellState extends State<DesktopShell> {
                                       ),
                                       current: showingHome
                                           ? null
-                                          : _clearOfIsland(
-                                              context,
-                                              mainScreen,
-                                              railHasBack:
-                                                  _screenStack.isNotEmpty ||
-                                                      _routeStep != null,
-                                              setRailStep: _screenStack.isEmpty
-                                                  ? _setRailStep
-                                                  : null,
-                                            ),
+                                          // The web map is retained by the
+                                          // slot itself, so it stands alone.
+                                          : kIsWeb &&
+                                                  topScreen is DesktopMapScreen
+                                              ? _clearOfIsland(
+                                                  context,
+                                                  topScreen,
+                                                  railHasBack:
+                                                      _screenStack.isNotEmpty ||
+                                                          _routeStep != null,
+                                                  setRailStep:
+                                                      _screenStack.isEmpty
+                                                          ? _setRailStep
+                                                          : null,
+                                                )
+                                              : _pageStack(
+                                                  shellContext,
+                                                  routeScreen,
+                                                  hostedScreen,
+                                                ),
                                     ),
                                   ),
 
@@ -1323,6 +1341,84 @@ class _DesktopShellState extends State<DesktopShell> {
           child: FocusTraversalGroup(child: child),
         ),
       );
+
+  /// A person's page and a group's page are looked at and left again: what
+  /// stands beneath them stays mounted, so Back finds the same section, scroll
+  /// position and open post. Every other page replaces what is beneath it.
+  static bool _keepsBeneath(Widget screen) {
+    final page = DesktopShellFrame.hostedPage(screen);
+    return page is desktop_profile.UserProfileScreen || page is GroupFeedScreen;
+  }
+
+  /// The routed page and the pages pushed over it, each in its own place so
+  /// that the one which stays mounted keeps its state.
+  Widget _pageStack(
+    BuildContext shellContext,
+    Widget routeScreen,
+    Widget Function(_DesktopShellEntry entry) hostedScreen,
+  ) {
+    final top = _screenStack.length;
+    // Slot 0 is the routed page, slot n the n-th pushed one.
+    var lowest =
+        _screenStack.indexWhere((entry) => _keepsBeneath(entry.screen));
+    if (lowest < 0) lowest = top;
+    Widget slot(Key key, int index, Widget Function() page) {
+      final shown = index == top;
+      return Offstage(
+        key: key,
+        offstage: !shown,
+        child: ExcludeFocus(
+          excluding: !shown,
+          child: TickerMode(
+            enabled: shown,
+            child: index >= lowest
+                ? DesktopShellPage(
+                    identity: index == 0 ? null : _screenStack[index - 1],
+                    canPop: index > 0,
+                    covered: !shown,
+                    child: page(),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ),
+      );
+    }
+
+    final webMapRoute = kIsWeb && routeScreen is DesktopMapScreen;
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        slot(
+          const ValueKey<String>('desktop-shell-routed-page'),
+          0,
+          () => routeScreen is DesktopHomeScreen || webMapRoute
+              ? const SizedBox.shrink()
+              : _clearOfIsland(
+                  shellContext,
+                  routeScreen,
+                  railHasBack: _routeStep != null,
+                  setRailStep: _setRailStep,
+                ),
+        ),
+        for (var index = 0; index < top; index++)
+          slot(
+            ObjectKey(_screenStack[index]),
+            index + 1,
+            () => _clearOfIsland(
+              shellContext,
+              KeyedSubtree(
+                key: ObjectKey(_screenStack[index]),
+                child: PageStorage(
+                  bucket: _screenStack[index].storage,
+                  child: hostedScreen(_screenStack[index]),
+                ),
+              ),
+              railHasBack: true,
+            ),
+          ),
+      ],
+    );
+  }
 
   Widget _clearOfIsland(
     BuildContext context,

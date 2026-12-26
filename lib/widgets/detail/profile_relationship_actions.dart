@@ -4,7 +4,7 @@ import '../../utils/design_tokens.dart';
 import '../kubus_button.dart';
 
 /// Canonical Follow + Message relationship actions shared by every profile
-/// surface (mobile/desktop public profile, community overlay).
+/// surface (mobile/desktop public profile pages).
 ///
 /// This is the single source of truth for relationship-action vocabulary and
 /// sizing so no surface hand-rolls its own `ElevatedButton`/`KubusGlassIconButton`

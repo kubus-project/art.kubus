@@ -21,7 +21,7 @@ production use:
 
 | Surface | Seam |
 | --- | --- |
-| mobile/desktop public profile, community overlay | `UserProfileScreen(initialCriticalPackage:, initialExtendedPackageFuture:)` |
+| mobile/desktop public profile page | `UserProfileScreen(initialCriticalPackage:, initialExtendedPackageFuture:)` |
 | mobile/desktop owner profile | `ProfileProvider.setCurrentUser(...)` |
 
 No authentication check is disabled, no debug flag is introduced, and nothing in

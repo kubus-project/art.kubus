@@ -21,6 +21,7 @@ import 'package:art_kubus/models/collab_invite.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/collections_provider.dart';
 import 'package:art_kubus/screens/art/collection_detail_screen.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/collab_api.dart';
 import 'package:art_kubus/models/artwork.dart';
@@ -480,11 +481,19 @@ Future<void> _surface(WidgetTester tester, Widget child,
 }
 
 void main() {
-  setUpAll(QaFontLoader.ensureLoaded);
+  setUpAll(() async {
+    await QaFontLoader.ensureLoaded();
+    // The one clean-up of old records runs outside the fake clock, or every
+    // later read of the block list would wait for it.
+    SharedPreferences.setMockInitialValues({});
+    await AccountIdentity.adoptLegacyRecords('first-account');
+  });
   // A session read left in an earlier test's clock would hold this test's.
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
-    BackendApiService().resetCredentialStoreForTesting();
+    BackendApiService()
+      ..resetCredentialStoreForTesting()
+      ..setAuthTokenForTesting(null);
   });
 
   final shots = [

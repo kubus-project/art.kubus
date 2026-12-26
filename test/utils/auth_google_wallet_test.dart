@@ -14,12 +14,15 @@ import 'package:art_kubus/services/google_auth_service.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
 import 'package:art_kubus/services/post_auth_coordinator.dart';
 import 'package:art_kubus/utils/auth_google_wallet.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/account_session_fixture.dart';
 
 class _RecordingProfileProvider extends ProfileProvider {
   int authenticatedLoads = 0;
@@ -193,6 +196,7 @@ void main() {
   tearDown(() {
     final api = BackendApiService();
     api.setAuthTokenForTesting(null);
+    AccountSessionFixture.end();
   });
 
   test('returns null when no signer-backed wallet is available', () {
@@ -452,6 +456,79 @@ void main() {
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('jwt_token'), isNot('refreshed-token'));
+  });
+
+  testWidgets('an unconfirmed terms receipt is sent again until confirmed',
+      (tester) async {
+    const firstAccount = 'terms-account-a';
+    const otherAccount = 'terms-account-b';
+    final api = BackendApiService();
+    var termsCalls = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/auth/terms') {
+        termsCalls += 1;
+        if (termsCalls <= 2) return http.Response('{}', 503);
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'success': true,
+            'data': <String, dynamic>{
+              'termsAcceptedVersion': '2026-12-24',
+              'termsAcceptedAt': '2026-12-25T10:00:00.000Z',
+            },
+          }),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      return http.Response('{}', 404);
+    }));
+
+    Future<void> startAccount(String accountId, {required bool isNew}) async {
+      AccountSessionFixture.start(accountId: accountId);
+      final context = await _pumpPostAuthContext(
+        tester,
+        _RecordingProfileProvider(account: accountId),
+      );
+      await const PostAuthCoordinator().complete(
+        context: context,
+        origin: AuthOrigin.google,
+        payload: <String, dynamic>{
+          'success': true,
+          'data': <String, dynamic>{
+            'isNewUser': isNew,
+            'user': <String, dynamic>{'id': accountId},
+          },
+        },
+        onStageChanged: (_) {},
+      );
+    }
+
+    await startAccount(firstAccount, isNew: true);
+    expect(termsCalls, 1);
+    final prefs = await SharedPreferences.getInstance();
+    final pendingKey = AccountIdentity.scopedKey(
+      'terms_acceptance_pending_v1',
+      accountKey: firstAccount,
+    )!;
+    expect(prefs.getString(pendingKey), isNotNull,
+        reason: 'the unconfirmed receipt stays with account A');
+
+    await startAccount(otherAccount, isNew: false);
+    expect(termsCalls, 1,
+        reason: 'account A pending terms must not be sent as account B');
+
+    await startAccount(firstAccount, isNew: false);
+    expect(termsCalls, 2,
+        reason: 'the next start for account A retries its unconfirmed receipt');
+    expect(prefs.getString(pendingKey), isNotNull,
+        reason: 'a second outage does not lose the acceptance');
+
+    await startAccount(firstAccount, isNew: false);
+    expect(termsCalls, 3);
+    expect(prefs.containsKey(pendingKey), isFalse);
+
+    await startAccount(firstAccount, isNew: false);
+    expect(termsCalls, 3, reason: 'a confirmed acceptance is not sent again');
   });
 
   testWidgets(
