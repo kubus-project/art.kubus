@@ -11,7 +11,6 @@ import 'package:art_kubus/screens/activity/saved_items_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/search_service.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/search/kubus_search_config.dart';
 import 'package:art_kubus/widgets/search/kubus_search_controller.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result.dart';
@@ -86,6 +85,10 @@ class _Saved extends SavedItemsProvider {
   int get totalSavedCount => 1;
   @override
   bool get isInitialized => true;
+
+  // No storage here: a removal simply succeeds.
+  @override
+  Future<void> removeItem(SavedItemType type, String id) async {}
 }
 
 /// The first read is overtaken by a change of account and leaves no trace.
@@ -266,14 +269,12 @@ void main() {
               matching: find.text(l.savedItemsClearAllDialogAction)));
       await tester.tap(find.text(l.commonCancel));
       await _pumps(tester);
-      await tester.tap(find
-          .byWidgetPredicate((w) =>
-              w is IconButton &&
-              w.icon is KubusIcon &&
-              (w.icon as KubusIcon).glyph == KubusGlyph.save)
-          .first);
+      // Removing one item asks nothing: it goes at once and Undo brings it
+      // back, so no destructive question is left to draw.
+      await tester.tap(find.byTooltip(l.commonRemove).first);
       await _pumps(tester);
-      _destructiveWord(tester, find.text(l.savedItemsRemoveDialogAction));
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text(l.commonUndo), findsOneWidget);
       await _close(tester);
     });
   }

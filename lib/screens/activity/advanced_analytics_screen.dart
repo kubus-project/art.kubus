@@ -38,6 +38,7 @@ class AdvancedAnalyticsScreen extends StatelessWidget with DesktopPageHead {
       entityId: walletAddress,
       initialMetricId: StatsApiService.metricFromUiStatType(statType),
       availablePresetKinds: available,
+      profileFigures: initialContext == AnalyticsExperienceContext.profile,
       embedded: embedded || DesktopPagePresentation.maybeOf(context) != null,
     );
   }

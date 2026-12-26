@@ -376,10 +376,11 @@ class KubusBackSquare extends StatelessWidget {
 /// The family square, top left on desktop: four small squares in the family's
 /// colours that open the family header.
 class KubusFamilySquare extends StatelessWidget {
-  const KubusFamilySquare({super.key});
+  const KubusFamilySquare({super.key, this.squareSize});
 
   static const Size size = Size(56, 48);
   static const double top = 40;
+  final Size? squareSize;
 
   @override
   Widget build(BuildContext context) {
@@ -395,7 +396,7 @@ class KubusFamilySquare extends StatelessWidget {
         onPressed: () => unawaited(showKubusFamilyHeader(context)),
         child: KubusOffsetBlock(
           child: SizedBox.fromSize(
-            size: size,
+            size: squareSize ?? size,
             child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,

@@ -74,7 +74,9 @@ class WalletCustodyStatusPanel extends StatelessWidget {
           label: l10n.walletSecurityPasskeyLabel,
           value: authority.hasPasskeyProtection
               ? l10n.walletSecurityConfigured
-              : l10n.walletSecurityNotConfigured,
+              : authority.encryptedBackupStatusKnown
+                  ? l10n.walletSecurityNotConfigured
+                  : l10n.walletSecurityUnknown,
           narrow: narrow,
         ),
         if (authority.recoveryNeeded)

@@ -44,8 +44,7 @@ void main() {
     expect(provider.initializeCalls, 2);
     expect(find.text('This did not load.'), findsNothing);
     expect(
-      find.text(
-          'Save artworks, institutions and other items to find them here later.'),
+      find.textContaining('Nothing saved yet.'),
       findsOneWidget,
     );
   });
@@ -79,8 +78,7 @@ void main() {
 
     expect(find.text('This did not load.'), findsNothing);
     expect(
-      find.text(
-          'Save artworks, institutions and other items to find them here later.'),
+      find.textContaining('Nothing saved yet.'),
       findsOneWidget,
     );
   });

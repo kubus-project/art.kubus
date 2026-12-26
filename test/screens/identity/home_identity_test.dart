@@ -1,3 +1,4 @@
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
@@ -23,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import '../../support/forced_sign_out_fixture.dart';
+import '../../support/account_session_fixture.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
 import 'identity_test_wallets.dart';
@@ -246,9 +248,23 @@ void main() {
             signedIn: true,
             stats: stats,
             followingProvider: following);
-        expect(find.byWidgetPredicate((w) => w is HomeHeader && w.role != null),
-            findsWidgets,
-            reason: 'artist badge');
+        if (desktop) {
+          expect(find.byKey(const Key('desktop-home-greeting-fact')),
+              findsOneWidget,
+              reason: 'the desktop greeting keeps the artist fact');
+          expect(
+              tester
+                  .widget<HomeProgrammeChapter>(
+                      find.byType(HomeProgrammeChapter))
+                  .stair,
+              isEmpty,
+              reason: 'the opening already carries Studio and Node');
+        } else {
+          expect(
+              find.byWidgetPredicate((w) => w is HomeHeader && w.role != null),
+              findsWidgets,
+              reason: 'artist badge');
+        }
         expect(copyChip, AppConfig.enableWeb3 ? findsWidgets : findsNothing,
             reason: 'wallet chip');
         expect(find.text(l10n.homeNoStatsAvailableDescription), findsNothing);
@@ -374,7 +390,11 @@ void main() {
             .byLabel(RegExp(RegExp.escape(l10n.homeBoardArrange)));
         expect(reachable(), isNotEmpty);
         expect(spoken(), findsOne);
-        tester.widget<HomeHeader>(find.byType(HomeHeader)).search();
+        if (desktop) {
+          await tester.tap(find.byKey(const Key('desktop-home-search-field')));
+        } else {
+          tester.widget<HomeHeader>(find.byType(HomeHeader)).search();
+        }
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(milliseconds: 300));
         expect(find.byType(HomeSearch), findsOneWidget);
@@ -393,4 +413,50 @@ void main() {
       });
     });
   }
+
+  testWidgets('desktop greeting clears the previous name during account switch',
+      (tester) async {
+    const firstId = '11111111-1111-4111-8111-111111111111';
+    const secondId = '22222222-2222-4222-8222-222222222222';
+    final profile = ProfileProvider();
+    addTearDown(profile.dispose);
+    AccountSessionFixture.start(accountId: firstId);
+    addTearDown(AccountSessionFixture.end);
+    profile.setCurrentUser(qaOwner().copyWith(
+      id: firstId,
+      userId: firstId,
+      walletAddress: '',
+      displayName: 'First Account Name',
+    ));
+
+    final previousOnError = FlutterError.onError;
+    final errors = await pumpProductSurface(
+      tester,
+      child: qaShellHost(const DesktopHomeScreen()),
+      profileProvider: profile,
+      size: const Size(1440, 1800),
+    );
+    FlutterError.onError = previousOnError;
+
+    expect(errors, isEmpty, reason: errors.join(' | '));
+    expect(find.textContaining('First Account Name'), findsOneWidget);
+
+    AccountSessionFixture.start(accountId: secondId);
+    expect(profile.currentUser, isNull,
+        reason: 'the old profile is cleared synchronously with the session');
+    // The app announces a switch of accounts (BackendApiService does).
+    AccountIdentity.notifyListenersChanged();
+    await tester.pump();
+    expect(find.textContaining('First Account Name'), findsNothing);
+
+    profile.setCurrentUser(qaOwner().copyWith(
+      id: secondId,
+      userId: secondId,
+      walletAddress: '',
+      displayName: 'Second Account Name',
+    ));
+    await tester.pump();
+    expect(find.textContaining('Second Account Name'), findsOneWidget);
+    expect(find.textContaining('First Account Name'), findsNothing);
+  });
 }

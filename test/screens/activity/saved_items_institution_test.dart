@@ -209,10 +209,7 @@ void main() {
     final errors = await _pumpSavedItems(tester, provider: provider);
 
     expect(errors, isEmpty);
-    expect(
-        find.text(
-            'Save artworks, institutions and other items to find them here later.'),
-        findsOneWidget);
+    expect(find.textContaining('Nothing saved yet.'), findsOneWidget);
     expect(find.text('Institutions'), findsNothing);
   });
 
@@ -250,12 +247,9 @@ void main() {
     );
 
     expect(errors, isEmpty);
-    expect(
-      find.text(
-        'Shrani umetnine, institucije in druge vsebine, da jih pozneje najdeš na enem mestu.',
-      ),
-      findsOneWidget,
-    );
+    // The shared empty state: one sentence and an action addressed with "ti".
+    expect(find.textContaining('Nič še ni shranjeno.'), findsOneWidget);
+    expect(find.text('Raziskuj zemljevid'), findsOneWidget);
   });
 
   testWidgets('institution section heading is grammatical in Slovene', (
@@ -421,15 +415,13 @@ void main() {
 
     await tester.tap(find.byTooltip('Remove'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Remove'));
-    await tester.pumpAndSettle();
 
+    expect(find.byType(AlertDialog), findsNothing);
     expect(provider.records, isEmpty);
+    expect(find.text('Removed from saved items'), findsOneWidget);
+    expect(find.text('Undo'), findsOneWidget);
     expect(find.text('Institutions'), findsNothing);
-    expect(
-        find.text(
-            'Save artworks, institutions and other items to find them here later.'),
-        findsOneWidget);
+    expect(find.textContaining('Nothing saved yet.'), findsOneWidget);
   });
 
   testWidgets('failed institution removal shows error and keeps the row', (
@@ -449,8 +441,6 @@ void main() {
     final errors = await _pumpSavedItems(tester, provider: provider);
     expect(errors, isEmpty);
     await tester.tap(find.byTooltip('Remove'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Remove'));
     await tester.pumpAndSettle();
 
     expect(find.text('Synthetic Reading Room'), findsOneWidget);
@@ -477,8 +467,6 @@ void main() {
     expect(errors, isEmpty);
 
     await tester.tap(find.byTooltip('Remove'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Remove'));
     await tester.pumpAndSettle();
     final lastSave =
         provider.setInstitutionSaved(id, true, title: record.title);
@@ -511,8 +499,6 @@ void main() {
     expect(errors, isEmpty);
 
     await tester.tap(find.byTooltip('Remove'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Remove'));
     await tester.pumpAndSettle();
     repository.releaseSave(record);
 

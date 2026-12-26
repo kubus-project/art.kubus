@@ -525,7 +525,8 @@ class HomeFollow extends StatelessWidget {
             following.events.status == HomeFollowingStatus.loading);
     final panelsHaveItems = following != null &&
         (following.posts.items.isNotEmpty || following.events.items.isNotEmpty);
-    final explore = HomeLink(l10n.homeExploreCommunity, more, ink: true);
+    final explore = HomeLink(l10n.homeExploreCommunity, more,
+        ink: !KubusGrid.of(context).isDesktop);
     if (!data.signedIn) {
       // A guest meets the community once, at the end of the feed.
       return HomeChapter(
@@ -533,7 +534,7 @@ class HomeFollow extends StatelessWidget {
         HomeMessage(l10n.homeFollowGuest,
             action: HomeLink(l10n.commonSignIn,
                 () => Navigator.of(context).pushNamed('/sign-in'),
-                ink: true)),
+                ink: !KubusGrid.of(context).isDesktop)),
       );
     }
     return FutureBuilder<HomePage<Map<String, dynamic>>>(
