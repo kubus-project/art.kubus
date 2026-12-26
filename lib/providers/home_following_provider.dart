@@ -129,7 +129,15 @@ class HomeFollowingProvider extends ChangeNotifier {
     _syncAccount();
   }
 
-  void _onBlocksChanged() => notifyListeners();
+  void _onBlocksChanged() {
+    notifyListeners();
+    // A block can hide every post held so far while older ones remain.
+    if (_posts.state.status == HomeFollowingStatus.ready &&
+        _posts.state.nextCursor != null &&
+        posts.items.isEmpty) {
+      unawaited(_loadPosts());
+    }
+  }
 
   void _onFollowingRevisionChanged() {
     final revision = ProfilePackageMutationTracker.followingRevision.value;
@@ -227,6 +235,7 @@ class HomeFollowingProvider extends ChangeNotifier {
         },
         (post) => post.id,
         firstPage: firstPage,
+        isShown: (post) => !CommunityTimeline.isBlocked(post),
       );
 
   Future<void> _loadEvents({bool firstPage = false}) {
@@ -250,6 +259,7 @@ class HomeFollowingProvider extends ChangeNotifier {
     Future<HomeFollowingPageDto<T>> Function(String? cursor) fetch,
     String Function(T item) idOf, {
     required bool firstPage,
+    bool Function(T item)? isShown,
   }) async {
     final account = _account;
     if (!_followingEnabled ||
@@ -279,6 +289,11 @@ class HomeFollowingProvider extends ChangeNotifier {
     );
     if (!firstPage) notifyListeners();
 
+    final itemsById = <String, T>{
+      for (final item in previous.items) idOf(item): item,
+    };
+    var next = cursor;
+
     bool isCurrentAccount() =>
         accountGeneration == _accountGeneration &&
         account == _account &&
@@ -294,25 +309,32 @@ class HomeFollowingProvider extends ChangeNotifier {
         await _blockList.readBlockedWallets();
         if (!isCurrent()) return;
       }
-      final page = await fetch(cursor);
-      if (!isCurrent()) return;
-      if (page.nextCursor != null &&
-          !collection.seenCursors.add(page.nextCursor!)) {
-        throw const FormatException('Following cursor repeated');
-      }
-      final itemsById = <String, T>{
-        for (final item in previous.items) idOf(item): item,
-      };
-      // A rescheduled event can recur beyond the cursor. Keep the first
-      // occurrence so its displayed time still matches its position.
-      for (final item in page.items) {
-        itemsById.putIfAbsent(idOf(item), () => item);
-      }
+      // A page that shows nothing, all of it by blocked people, would leave the
+      // reader before an empty list with no way to the older posts: read on.
+      bool more;
+      do {
+        final page = await fetch(next);
+        if (!isCurrent()) return;
+        if (page.nextCursor != null &&
+            !collection.seenCursors.add(page.nextCursor!)) {
+          throw const FormatException('Following cursor repeated');
+        }
+        next = page.nextCursor;
+        more = next != null && isShown != null;
+        // A rescheduled event can recur beyond the cursor. Keep the first
+        // occurrence so its displayed time still matches its position.
+        for (final item in page.items) {
+          itemsById.putIfAbsent(idOf(item), () {
+            if (isShown?.call(item) ?? false) more = false;
+            return item;
+          });
+        }
+      } while (more);
       final items = List<T>.unmodifiable(itemsById.values);
       collection.state = HomeFollowingState(
         items.isEmpty ? HomeFollowingStatus.empty : HomeFollowingStatus.ready,
         items: items,
-        nextCursor: page.nextCursor,
+        nextCursor: next,
       );
     } on HomeFollowingFeatureHiddenException {
       if (isCurrent()) {
@@ -340,8 +362,9 @@ class HomeFollowingProvider extends ChangeNotifier {
       final denied = code == 403;
       collection.state = HomeFollowingState(
         HomeFollowingStatus.failure,
-        items: denied ? const <Never>[] : previous.items,
-        nextCursor: denied ? null : cursor,
+        items:
+            denied ? const <Never>[] : List<T>.unmodifiable(itemsById.values),
+        nextCursor: denied ? null : next,
         statusCode: code,
       );
     } finally {

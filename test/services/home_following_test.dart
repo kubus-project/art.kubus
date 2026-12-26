@@ -5,6 +5,7 @@ import 'package:art_kubus/providers/app_refresh_provider.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/providers/institution_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/services/profile_package_mutation_tracker.dart';
 import 'package:art_kubus/services/user_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -810,6 +811,82 @@ void main() {
         ['venue-event-a', 'venue-event-b']);
     expect(provider.events.nextCursor, isNull);
     expect(eventCursors, [null, 'venue-events-b']);
+  });
+
+  Map<String, Object?> postBy(String id, String account) => {
+        ..._post(id),
+        'author': {'userId': account, 'displayName': 'Fixture author'},
+      };
+  void blockAuthorB() {
+    BlockListService()
+        .setReadAccountSetOverrideForTesting((_) async => {_accountB});
+    addTearDown(
+        () => BlockListService().setReadAccountSetOverrideForTesting(null));
+  }
+
+  test('a page by blocked people alone does not hide the older posts',
+      () async {
+    blockAuthorB();
+    final cursors = <String?>[];
+    var cut = true;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == _eventsPath) return _page('events', []);
+      final cursor = request.url.queryParameters['cursor'];
+      cursors.add(cursor);
+      if (cursor == 'posts-c' && cut) {
+        cut = false;
+        return _json({'success': false}, status: 404);
+      }
+      return switch (cursor) {
+        null => _page('data', [postBy('hidden-a', _accountB)], next: 'posts-b'),
+        'posts-b' => _page('data', [], next: 'posts-c'),
+        'posts-c' =>
+          _page('data', [postBy('shown', _organizer)], next: 'posts-d'),
+        _ => _page('data', [postBy('hidden-d', _accountB)]),
+      };
+    }));
+
+    api.setAuthTokenForTesting(_walletlessJwt(_accountA));
+    await _when(
+        provider, () => provider.posts.status == HomeFollowingStatus.failure);
+    // The retry goes on where the reading was cut, not from the start.
+    await provider.loadMorePosts();
+    expect(provider.posts.status, HomeFollowingStatus.ready);
+    expect(provider.posts.items.map((post) => post.id), ['shown']);
+    expect(provider.posts.nextCursor, 'posts-d');
+    expect(cursors, [null, 'posts-b', 'posts-c', 'posts-c']);
+
+    await provider.loadMorePosts();
+    expect(provider.posts.items.map((post) => post.id), ['shown']);
+    expect(provider.posts.nextCursor, isNull);
+  });
+
+  test('a block that hides every post held so far reads the older ones',
+      () async {
+    const wallet = 'Fixture1111111111111111111111111111111111111';
+    BlockListService().setReadAccountSetOverrideForTesting((_) async => {});
+    addTearDown(
+        () => BlockListService().setReadAccountSetOverrideForTesting(null));
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == _eventsPath) return _page('events', []);
+      return request.url.queryParameters['cursor'] == null
+          ? _page(
+              'data',
+              [
+                {...postBy('held', _accountB), 'walletAddress': wallet}
+              ],
+              next: 'posts-b')
+          : _page('data', [postBy('older', _organizer)]);
+    }));
+    api.setAuthTokenForTesting(_walletlessJwt(_accountA));
+    await _when(
+        provider, () => provider.posts.status == HomeFollowingStatus.ready);
+    expect(provider.posts.items.map((post) => post.id), ['held']);
+
+    await BlockListService().blockWallet(wallet);
+    await _when(provider,
+        () => provider.posts.items.map((post) => post.id).join() == 'older');
+    expect(provider.posts.nextCursor, isNull);
   });
 
   test('disabled Following flag sends no private feed requests', () async {
