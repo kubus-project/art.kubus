@@ -30,8 +30,9 @@ const _name = ValueKey('venue-name');
 const _official = ValueKey('institution-visitor-source-link');
 const _booking = ValueKey('institution-booking-link');
 const _address = ValueKey('institution-address');
+const _drawing = ValueKey('venue-cover-drawing');
 const _map = ValueKey('institution-open-on-map');
-const _website = ValueKey('institution-website-link');
+const _website = ValueKey('institution-website-action');
 const _credits = ValueKey('institution-image-credits');
 const _sources = ValueKey('institution-data-sources');
 const _logo = ValueKey('institution-logo-mark');
@@ -257,60 +258,62 @@ Future<void> _settlePicture(WidgetTester tester) async {
         .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
     await tester.pump(const Duration(milliseconds: 500));
   }
+  // Within the test: the binding checks the painting variables at its end.
   debugNetworkImageHttpClientProvider = null;
 }
 
 Finder _word(String title) =>
     find.byWidgetPredicate((w) => w is KubusSquareTitle && w.title == title);
 
-/// The lowest square of a title, and the right end of its word.
-Offset _inkEnd(WidgetTester tester, String title) {
-  final box = tester.renderObject<RenderKubusSquareTitle>(_word(title).first);
-  return box
-      .localToGlobal(Offset(box.ramp!.width, box.wordTop + box.ramp!.lowest));
-}
-
-double _left(WidgetTester tester, String text) =>
-    tester.getTopLeft(find.text(text)).dx;
-
 void main() {
   installEmptySecureStorage();
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(QaFontLoader.ensureLoaded);
+  var imageClientBeforeTest = debugNetworkImageHttpClientProvider;
 
   setUp(() {
+    imageClientBeforeTest = debugNetworkImageHttpClientProvider;
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService().setAuthTokenForTesting(null);
   });
   tearDown(() {
-    debugNetworkImageHttpClientProvider = null;
+    debugNetworkImageHttpClientProvider = imageClientBeforeTest;
     BackendApiService().setHttpClient(createPlatformHttpClient());
   });
 
-  for (final width in <double>[390, 900, 1440]) {
-    testWidgets('visit links stand under the facts at ${width.toInt()}',
+  // R77: the measured places of the record opening. `x` is the edge the name
+  // stands on, `visit` the content edge of what follows the opening.
+  for (final (width, x, visit) in [
+    (390.0, 21.0, 21.0),
+    (900.0, 573.24, 309.46),
+    (1440.0, 920.0, 419.0),
+  ]) {
+    testWidgets(
+        'facts stay in the opening and visit links follow at ${width.toInt()}',
         (tester) async {
       _install(_venue());
       expect(await _pump(tester, size: Size(width, 5000)), isEmpty);
-      final column = _left(tester, 'Opening hours');
+      final hours = tester.getRect(find.text('Tue-Sun 10:00-18:00'));
       final facts = tester.getRect(find.text('Step-free entrance.'));
-      final official =
-          tester.getRect(find.text('Official visitor information'));
-      final booking = tester.getRect(find.text('Book a visit'));
-      expect(official.left, closeTo(column, .01));
-      expect(booking.left, closeTo(column, .01));
-      // What is seen keeps 13; the targets are 44 and only touch.
-      expect(official.top - facts.bottom, closeTo(13, .01));
-      expect(booking.top - official.bottom, closeTo(13, .01));
-      final first = tester.getRect(find.byKey(_official));
-      final second = tester.getRect(find.byKey(_booking));
-      expect(first.height, greaterThanOrEqualTo(44));
-      expect(second.height, greaterThanOrEqualTo(44));
-      expect(second.top, greaterThanOrEqualTo(first.bottom - .01));
-      final word = _inkEnd(tester, 'Visit');
-      expect(official.left, greaterThan(word.dx));
-      final address = tester.getRect(find.byKey(_address));
-      expect(address.top - word.dy, greaterThanOrEqualTo(34 - .01));
+      if (width < 760) {
+        // On the phone the hours stand under the square, with no label.
+        expect(find.text('Opening hours'), findsNothing);
+        expect(hours.left, closeTo(x, .01));
+        expect(hours.top,
+            greaterThan(tester.getRect(find.byKey(_drawing)).bottom));
+      } else {
+        final label = tester.getRect(find.text('Opening hours'));
+        expect(label.left, closeTo(x, .01));
+        expect(hours.left, closeTo(x + 106.21, .01));
+      }
+      final official = tester.getRect(find.byKey(_official));
+      final booking = tester.getRect(find.byKey(_booking));
+      expect(official.left, closeTo(visit, .01));
+      expect(booking.left, closeTo(visit, .01));
+      expect(official.height, greaterThanOrEqualTo(44));
+      expect(booking.height, greaterThanOrEqualTo(44));
+      expect(booking.top, closeTo(official.bottom, .01));
+      expect(official.top, greaterThan(facts.bottom));
     });
   }
 
@@ -318,43 +321,56 @@ void main() {
     _install(_venue(info: const {}));
     expect(await _pump(tester), isEmpty);
     final official = tester.getRect(find.byKey(_official));
-    expect(official.left, closeTo(201.5, .01));
-    final word = tester.getRect(_word('Visit'));
-    // In the corner the facts would have, 8 under the word's box.
-    expect(official.top - word.top, closeTo(8, .01));
+    expect(official.left, closeTo(21, .01));
+    expect(official.top, closeTo(tester.getRect(_word('Visit')).bottom, .01));
+    expect(tester.getRect(find.byKey(_booking)).top,
+        closeTo(official.bottom, .01));
+    expect(find.text('Opening hours'), findsNothing);
+    expect(find.text('Accessibility'), findsNothing);
   });
 
-  testWidgets('the address, its links and the numbers are one block',
+  testWidgets('the address, its actions and the figures share the edges',
       (tester) async {
     _install(_venue());
     expect(await _pump(tester), isEmpty);
+    final name = tester.getRect(find.byKey(_name));
     final address = tester.getRect(find.byKey(_address));
-    final map = tester.getRect(find.text('Open on map'));
-    expect(map.top - address.bottom, closeTo(13, .01));
-    expect(tester.getTopLeft(find.text('1,204')).dy - map.bottom,
-        closeTo(34, .01));
+    final directions = tester
+        .getRect(find.byKey(const ValueKey('institution-directions-action')));
+    final website = tester.getRect(find.byKey(_website));
+    expect(name.left, 21);
+    expect(address.left, 21);
+    expect(directions.left, 21);
+    expect(address.top, closeTo(name.bottom + 8, .01));
+    expect(website.right, closeTo(390 - 21, .01));
     expect(tester.getSize(find.byKey(_map)).height, greaterThanOrEqualTo(44));
-    // The second link, the second number and the facts share one column.
-    expect(tester.getTopLeft(find.byKey(_website)).dx, closeTo(201.5, .01));
-    expect(_left(tester, '340'), closeTo(201.5, .01));
-    expect(_left(tester, 'Opening hours'), closeTo(201.5, .01));
+    expect(tester.getTopLeft(find.text('1,204')).dx, closeTo(21, .01));
+    expect(tester.getTopLeft(find.text('340')).dx, closeTo(201.5, .01));
   });
 
-  for (final width in <double>[1024, 1280, 1440, 1920, 2400]) {
+  for (final (width, x, right) in [
+    (1024.0, 652.87, 0.0),
+    (1280.0, 817.26, 1244.57),
+    (1440.0, 920.0, 1400.0),
+    (1920.0, 1160.0, 1640.0),
+    (2400.0, 1400.0, 1880.0),
+  ]) {
     testWidgets('one column line at ${width.toInt()}', (tester) async {
       _install(_venue());
       expect(await _pump(tester, size: Size(width, 5000)), isEmpty);
-      final grid = width > 1440 ? 1440.0 : width;
-      final margin = (width - grid) / 2;
-      final column = (grid - 80 - 11 * 21) / 12;
-      double x(int index) => margin + 40 + index * (column + 21);
-      expect(_left(tester, 'Opening hours'), closeTo(x(8), .01));
-      if (width >= 1280) {
-        expect(_left(tester, 'Coming up'), closeTo(x(8), .01));
-        expect(_left(tester, 'Admission'), closeTo(x(10), .01));
+      expect(tester.getRect(find.byKey(_name)).left, closeTo(x, .01));
+      expect(tester.getRect(find.byKey(_address)).left, closeTo(x, .01));
+      expect(
+          tester
+              .getRect(
+                  find.byKey(const ValueKey('institution-directions-action')))
+              .left,
+          closeTo(x, .01));
+      expect(tester.getRect(find.text('Opening hours')).left, closeTo(x, .01));
+      expect(tester.getRect(find.text('Admission')).left, closeTo(x, .01));
+      if (right > 0) {
+        expect(tester.getRect(find.byKey(_website)).right, closeTo(right, .01));
       }
-      expect(tester.getTopLeft(find.byKey(_website)).dx, closeTo(x(6), .01));
-      expect(_left(tester, '340'), closeTo(x(6), .01));
     });
   }
 
@@ -371,12 +387,54 @@ void main() {
     final author =
         tester.getRect(find.text('Cover photo: Synthetic photographer'));
     final licence = tester.getRect(find.text('CC BY-SA 4.0'));
-    expect(licence.left, closeTo(author.left, .01));
-    expect(licence.top, greaterThanOrEqualTo(author.bottom));
+    final source = tester.getRect(find.text('Source'));
+    // One wrapping line, not a row for each.
+    expect(licence.left, greaterThan(author.right));
+    expect(licence.center.dy, closeTo(author.center.dy, .5));
+    expect(source.left, closeTo(author.left, .01));
+    for (final link in ['CC BY-SA 4.0', 'Source']) {
+      expect(
+          tester
+              .getSize(find.ancestor(
+                  of: find.text(link), matching: find.byType(TextButton)))
+              .height,
+          greaterThanOrEqualTo(44));
+    }
   });
 
-  for (final width in <double>[390, 1440]) {
-    testWidgets('the parts of a stacked credit stand evenly, ${width.toInt()}',
+  for (final width in <double>[1440, 2400]) {
+    testWidgets('under the opening: two left edges at ${width.toInt()}',
+        (tester) async {
+      await _picture(tester);
+      _install(_venue(photo: true, imported: true), works: true);
+      expect(await _pump(tester, size: Size(width, 5000)), isEmpty);
+      await _settlePicture(tester);
+      // The page stops at 1440 and stands in the middle.
+      final page = (width - 1440) / 2;
+      final square =
+          tester.getRect(find.byKey(const ValueKey('record-opening-square')));
+      expect(square.left, closeTo(page + 144, .01));
+      for (final title in ['Works', 'Visit']) {
+        final word = tester.getRect(_word(title));
+        expect(word.left, closeTo(square.left, .01), reason: title);
+        expect(word.top, greaterThanOrEqualTo(square.bottom), reason: title);
+      }
+      final content = page + 419;
+      expect(tester.getRect(find.text('A shown work')).left,
+          closeTo(content, .01));
+      for (final finder in [
+        find.byKey(_official),
+        find.byKey(_sources),
+        find.text('1,204'),
+      ]) {
+        expect(tester.getRect(finder).left, closeTo(content, .01),
+            reason: '$finder');
+      }
+    });
+  }
+
+  for (final (width, rows) in [(390.0, 2), (1440.0, 1)]) {
+    testWidgets('the parts of a credit run on as lines, ${width.toInt()}',
         (tester) async {
       await _picture(tester);
       _install(_venue(photo: true));
@@ -384,10 +442,8 @@ void main() {
       await _settlePicture(tester);
       final author =
           tester.getRect(find.text('Cover photo: Synthetic photographer'));
-      final licence = tester.getRect(find.text('CC BY-SA 4.0'));
       final source = tester.getRect(find.text('Source'));
-      expect(licence.top - author.bottom,
-          closeTo(source.top - licence.bottom, .01));
+      expect(source.center.dy - author.center.dy, closeTo((rows - 1) * 25, .5));
     });
   }
 
@@ -429,7 +485,9 @@ void main() {
     // A file no earlier test has decoded.
     _install(_venue(photo: true, cover: 'never.jpg'));
     expect(await _pump(tester), isEmpty);
-    expect(find.byKey(const ValueKey('venue-cover-photo')), findsNothing);
+    // R77: a photograph that cannot be read gives way to the drawing.
+    expect(find.byKey(const ValueKey('record-opening-picture')), findsNothing);
+    expect(find.byKey(_drawing), findsOneWidget);
     expect(find.textContaining('Cover photo'), findsNothing);
   });
 
@@ -439,13 +497,18 @@ void main() {
     _install(_venue(photo: true, cover: 'failure.png'));
     expect(await _pump(tester), isEmpty);
     await _settlePicture(tester);
-    final failure = find.ancestor(
-        of: find.text('The photo didn’t load.'),
+    // R77: the one sentence a failed part says.
+    // Said in the opening, where the photograph would have been.
+    final failure = find.descendant(
+        of: find.byKey(const ValueKey('record-opening-lower-details')),
         matching: find.byType(ProgrammeLoadFailure));
+    expect(
+        find.descendant(of: failure, matching: find.text('This did not load.')),
+        findsOneWidget);
     expect(failure, findsOneWidget);
     expect(find.descendant(of: failure, matching: find.text('Retry')),
         findsOneWidget);
-    expect(find.byKey(const ValueKey('venue-cover-photo')), findsNothing);
+    expect(find.byKey(const ValueKey('record-opening-picture')), findsNothing);
     expect(find.byKey(_credits), findsNothing);
     expect(find.textContaining('Cover photo'), findsNothing);
   });
@@ -498,30 +561,25 @@ void main() {
 
   for (final (locale, word) in [('en', 'Visit'), ('sl', 'Obisk')]) {
     for (final width in <double>[360, 390, 430]) {
-      testWidgets('$word stands level with the facts at ${width.toInt()}',
+      testWidgets('$word follows the opening at ${width.toInt()}',
           (tester) async {
         _install(_venue());
         expect(
             await _pump(tester,
                 size: Size(width, 5000), locale: Locale(locale)),
             isEmpty);
-        final box =
-            tester.renderObject<RenderKubusSquareTitle>(_word(word).first);
-        expect(box.ramp, isNotNull);
-        final top = box.localToGlobal(Offset.zero).dy;
-        final facts = tester.getTopLeft(find
-            .descendant(of: _word(word), matching: find.byType(Column))
-            .first);
-        // The word starts at the top of the title, the facts 8 under it.
-        expect(box.wordTop, box.ramp!.overshoot);
-        expect(facts.dy - top, closeTo(8, .01));
-        expect(box.localToGlobal(Offset(box.ramp!.width, 0)).dx,
-            lessThanOrEqualTo(facts.dx));
+        final title = tester.getRect(_word(word));
+        final official = tester.getRect(find.byKey(_official));
+        expect(title.left, closeTo(21, .01));
+        expect(official.left, closeTo(21, .01));
+        expect(official.top, closeTo(title.bottom, .01));
+        expect(title.top,
+            greaterThan(tester.getRect(find.byKey(_website)).bottom));
       });
     }
   }
 
-  testWidgets('an imported logo is square, unframed and above the name',
+  testWidgets('an imported logo is square, unframed and under the name',
       (tester) async {
     await _picture(tester);
     _install(_venue(logo: true, imported: true));
@@ -531,7 +589,7 @@ void main() {
     final name = tester.getRect(find.byKey(_name));
     expect(mark.left, 21);
     expect(name.left, 21);
-    expect(mark.bottom, lessThan(name.top));
+    expect(mark.top, greaterThan(name.bottom));
     for (final box in tester.widgetList<DecoratedBox>(find.descendant(
         of: find.byKey(_logo), matching: find.byType(DecoratedBox)))) {
       final decoration = box.decoration as BoxDecoration;
@@ -569,9 +627,14 @@ void main() {
           await _pump(tester, size: Size(width, 900), child: pushed(_unread)),
           isEmpty);
       await tester.pump(const Duration(seconds: 1));
+      // R77: the opening keeps its shape; the kind stands for the name and the
+      // failure follows it on the name's edge.
+      final title = tester.getRect(
+          find.byKey(const ValueKey<String>('institution-state-title')));
       final failure = tester.getTopLeft(find.byType(ProgrammeLoadFailure));
+      expect(title.left, closeTo(name.dx, .01));
       expect(failure.dx, closeTo(name.dx, .01));
-      expect(failure.dy, closeTo(name.dy, .01));
+      expect(failure.dy, closeTo(title.bottom + 8, .01));
       expect(tester.getRect(find.byType(KubusBackSquare)), back);
     });
   }

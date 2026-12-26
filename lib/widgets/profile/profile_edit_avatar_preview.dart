@@ -16,6 +16,7 @@ class ProfileEditAvatarPreview extends StatelessWidget {
     required this.diameter,
     required this.url,
     required this.localBytes,
+    this.margin = 0,
   });
 
   final UserProfile? profile;
@@ -24,6 +25,7 @@ class ProfileEditAvatarPreview extends StatelessWidget {
   final double diameter;
   final String? url;
   final Uint8List? localBytes;
+  final double margin;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +39,7 @@ class ProfileEditAvatarPreview extends StatelessWidget {
       isInstitution: isInstitution,
       avatarUrl: url,
       radius: diameter / 2,
+      margin: margin,
       fetchMissingAvatar: false,
       enableProfileNavigation: false,
       showStatusIndicator: false,

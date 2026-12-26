@@ -431,6 +431,12 @@ class AppLocalizationsSl extends AppLocalizations {
   String get markerWorkPainting => 'Slika';
 
   @override
+  String get markerWorkMosaic => 'Mozaik';
+
+  @override
+  String get artworkCloseByTitle => 'V bližini';
+
+  @override
   String get markerWorkMural => 'Stenska poslikava';
 
   @override
@@ -16006,6 +16012,30 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
+  String get recordFactStarts => 'Začetek';
+
+  @override
+  String get recordFactEnds => 'Konec';
+
+  @override
+  String get recordSoonTitle => 'Kmalu';
+
+  @override
+  String get recordFactWhere => 'Kje';
+
+  @override
+  String get recordFactOpenToday => 'Danes odprto';
+
+  @override
+  String get recordFactWorks => 'Dela';
+
+  @override
+  String get recordFactHostedBy => 'Organizator';
+
+  @override
+  String get recordOpeningInvite => 'Povabi';
+
+  @override
   String get exhibitionDetailManagementTitle => 'Upravljanje';
 
   @override
@@ -24025,6 +24055,43 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get introActionBeforeMethod =>
       'Tvoje dejanje te počaka. Nadaljuje se, ko imaš račun.';
+
+  @override
+  String get profileCoverPlacementTitle => 'Naslovna slika';
+
+  @override
+  String get profileCoverPlacementInstruction =>
+      'Povečaj sliko in premakni enega od izrezov.';
+
+  @override
+  String get profileCoverPlacementDesktop => 'Računalnik';
+
+  @override
+  String get profileCoverPlacementPhone => 'Telefon';
+
+  @override
+  String get profileCoverPlacementZoom => 'Povečava';
+
+  @override
+  String get profileCoverPlacementShowSafeArea => 'Pokaži varno območje';
+
+  @override
+  String get profileCoverPlacementSharedHelp =>
+      'Za oba izreza uporabi eno sliko. Poskusi z 1920 × 1080.';
+
+  @override
+  String get profileCoverPlacementReset => 'Ponastavi';
+
+  @override
+  String get profileCoverPlacementUseCover => 'Uporabi sliko';
+
+  @override
+  String get profileCoverPlacementMoving =>
+      'Gibljive slike ohranijo svoj izrez.';
+
+  @override
+  String get profileCoverPlacementSmall =>
+      'Slika je majhna in bo morda videti mehka.';
 
   @override
   String get gangTipBillyClosedMonday => '';

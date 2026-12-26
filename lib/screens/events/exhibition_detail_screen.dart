@@ -49,15 +49,10 @@ import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_kind_square.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../utils/media_url_resolver.dart';
-import '../../widgets/common/kubus_cached_image.dart';
-import '../../widgets/common/programme_cover_fallback.dart';
-import '../../widgets/common/programme_cover.dart';
-import '../../widgets/common/programme_detail_head.dart';
-import '../../widgets/common/programme_action_row.dart';
-import '../../widgets/common/programme_place_row.dart';
 import '../../widgets/common/programme_load_failure.dart';
 import '../../widgets/common/programme_host_line.dart';
 import '../../widgets/common/programme_source_credit.dart';
+import '../../widgets/kubus_button.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
@@ -66,7 +61,12 @@ import '../../widgets/detail/account_reload.dart';
 import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/detail/public_venue_map_action.dart';
 import '../../widgets/detail/poap_detail_card.dart';
+import '../../widgets/detail/record_date_square.dart';
+import '../../widgets/detail/record_columns.dart';
+import '../../widgets/detail/record_opening.dart';
+import '../../widgets/detail/record_when.dart';
 import '../../utils/artwork_navigation.dart';
+import '../../utils/app_color_utils.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/map_navigation.dart';
 import '../../utils/institution_navigation.dart';
@@ -79,6 +79,8 @@ import '../../widgets/profile/family_page_measure.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../providers/activation_prompt_provider.dart';
+import '../../widgets/common/artwork_wall.dart';
+import '../../models/artwork.dart';
 
 class ExhibitionDetailScreen extends StatefulWidget
     with DesktopPageHead
@@ -1150,106 +1152,105 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
           visualDensity: VisualDensity.standard,
         ),
       ),
-      child: ProgrammeCoverPhotoGate(
-        imageUrl: MediaUrlResolver.resolveDisplayUrl(ex.coverUrl),
-        builder: (context, photo) => LayoutBuilder(
-          builder: (context, constraints) {
-            final grid = KubusGrid.forWidth(constraints.maxWidth);
-            final isWide = grid.isDesktop;
-            // No photograph, one still loading and one that failed all open on the
-            // drawing.
-            final drawn = photo.size == null;
-            // Beside a drawing More stands in the head; over a photograph it floats
-            // on it.
-            final moreInHead = isWide || drawn && !grid.isPhone;
-            final hasValidCoordinates = isUsableMapCoordinate(ex.lat, ex.lng);
-            final saved = savedItems.isExhibitionSaved(ex.id);
-            final toolbar = ProgrammeActionRow(
-              label: l10n.subjectActionsSocialHeading,
-              leadingGlyph: KubusGlyph.save,
-              children: [
-                Semantics(
-                  toggled: saved,
-                  child: IconButton(
-                    tooltip: saved ? l10n.commonSavedToast : l10n.commonSave,
-                    style: IconButton.styleFrom(
-                      alignment: AlignmentDirectional.centerStart,
-                      padding: EdgeInsets.zero,
-                    ),
-                    // Nothing to keep or send before the record or its
-                    // preview is here.
-                    onPressed: exactExhibition == null
-                        ? null
-                        : () => unawaited(_toggleExhibitionSaved(ex)),
-                    icon: KubusIcon(
-                      KubusGlyph.save,
-                      size: 24,
-                      color: saved ? colors.active : colors.ink,
-                    ),
-                  ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final hasValidCoordinates = isUsableMapCoordinate(ex.lat, ex.lng);
+          final saved = savedItems.isExhibitionSaved(ex.id);
+          final share = IconButton(
+            key: const ValueKey<String>('exhibition-share'),
+            tooltip: l10n.commonShare,
+            onPressed: exactExhibition == null ? null : () => _share(ex),
+            icon: const KubusIcon(KubusGlyph.share, size: 24),
+          );
+          final saveAction = KubusButton(
+            key: const ValueKey<String>('exhibition-save-action'),
+            onPressed: exactExhibition == null
+                ? null
+                : () => unawaited(_toggleExhibitionSaved(ex)),
+            label: saved ? l10n.commonSavedToast : l10n.commonSave,
+            glyph: KubusGlyph.save,
+            backgroundColor: saved ? colors.active : null,
+            foregroundColor:
+                saved ? AppColorUtils.onColor(colors.active) : null,
+            isFullWidth: true,
+            form: true,
+            horizontalPadding: KubusSpace.s8,
+          );
+          final inviteAction = KubusButton(
+            key: const ValueKey<String>('exhibition-invite-action'),
+            onPressed: _openInvites,
+            label: l10n.recordOpeningInvite,
+            glyph: KubusGlyph.mail,
+            variant: KubusButtonVariant.secondary,
+            isFullWidth: true,
+            form: true,
+            horizontalPadding: KubusSpace.s8,
+          );
+          final actionPair = RecordOpeningActionPair(
+            key: const ValueKey<String>('programme-actions'),
+            first: Semantics(toggled: saved, child: saveAction),
+            firstLabel: saved ? l10n.commonSavedToast : l10n.commonSave,
+            second: inviteAction,
+            secondLabel: l10n.recordOpeningInvite,
+          );
+          // On the phone only Back and More stand on the picture, so Share is
+          // the first entry of More.
+          Widget moreButton({required bool withShare}) => IconButton(
+                key: const ValueKey<String>('exhibition-more'),
+                tooltip: l10n.commonActions,
+                icon: const KubusIcon(KubusGlyph.more),
+                onPressed: () => showSubjectOptionsSheet(
+                  context: context,
+                  onRouteOpened: closeWithAccount,
+                  title: ex.title,
+                  actions: [
+                    for (final action in actions)
+                      if (withShare || action.id != 'share') action,
+                  ],
                 ),
-                IconButton(
-                  tooltip: l10n.commonShare,
-                  onPressed: exactExhibition == null ? null : () => _share(ex),
-                  icon: const KubusIcon(KubusGlyph.share, size: 24),
+              );
+          final details = _ExhibitionDetails(
+            exhibition: ex,
+            venueProjection: _venueProjectionForExhibition(ex),
+            openMap: hasValidCoordinates
+                ? () => MapNavigation.open(
+                      context,
+                      center: LatLng(ex.lat!, ex.lng!),
+                      zoom: 16,
+                      autoFollow: false,
+                    )
+                : null,
+            poap: poap,
+            isSignedIn: isSignedIn,
+            isClaimingPoap: _isClaimingPoap,
+            isPoapLoading: provider.isPoapLoading,
+            isPoapFailed: _poapLoadFailed,
+            canManage: canManage,
+            onClaimPoap: poap?.claimed == true ? null : _claimExhibitionPoap,
+            onRetryPoap: () => unawaited(_load()),
+            showAttendanceHint:
+                (widget.attendanceMarkerId ?? '').trim().isNotEmpty,
+            actionPair: actionPair,
+            share: share,
+            more: moreButton(withShare: false),
+            phoneMore: moreButton(withShare: true),
+            attendance: _buildAttendanceConfirmSection(),
+          );
+          final artworksCard = GalleryPanel(
+            exhibitionDetail: true,
+            fallback: RecordChapter(
+              head: KubusSquareTitle(
+                title: l10n.exhibitionCreatorWorksStep,
+                headingLevel: 2,
+                slant: KubusSlant.falling,
+                beside: Text(
+                  ex.artworkIds.length.toString(),
+                  style: KubusFamilyType.of(context).smallStrong,
                 ),
-                IconButton(
-                  tooltip: l10n.exhibitionDetailInvitesTooltip,
-                  onPressed: _openInvites,
-                  icon: const KubusIcon(KubusGlyph.mail, size: 24),
-                ),
-              ],
-            );
-            final more = IconButton(
-              tooltip: l10n.commonActions,
-              icon: const KubusIcon(KubusGlyph.more),
-              onPressed: () => showSubjectOptionsSheet(
-                context: context,
-                onRouteOpened: closeWithAccount,
-                title: ex.title,
-                subtitle: l10n.commonActions,
-                actions: actions,
               ),
-            );
-            final details = _ExhibitionDetails(
-              exhibition: ex,
-              venueProjection: _venueProjectionForExhibition(ex),
-              openMap: hasValidCoordinates
-                  ? () => MapNavigation.open(
-                        context,
-                        center: LatLng(ex.lat!, ex.lng!),
-                        zoom: 16,
-                        autoFollow: false,
-                      )
-                  : null,
-              poap: poap,
-              isSignedIn: isSignedIn,
-              isClaimingPoap: _isClaimingPoap,
-              isPoapLoading: provider.isPoapLoading,
-              isPoapFailed: _poapLoadFailed,
-              canManage: canManage,
-              onClaimPoap: poap?.claimed == true ? null : _claimExhibitionPoap,
-              onRetryPoap: () => unawaited(_load()),
-              showAttendanceHint:
-                  (widget.attendanceMarkerId ?? '').trim().isNotEmpty,
-              toolbar: toolbar,
-              more: moreInHead ? more : null,
-              attendance: _buildAttendanceConfirmSection(),
-            );
-            final artworksCard = GalleryPanel(
-              exhibitionDetail: true,
-              fallback: Column(
+              body: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  KubusSquareTitle(
-                    title: l10n.exhibitionCreatorWorksStep,
-                    headingLevel: 2,
-                    slant: KubusSlant.falling,
-                    beside: Text(
-                      ex.artworkIds.length.toString(),
-                      style: KubusFamilyType.of(context).smallStrong,
-                    ),
-                  ),
                   _LinkedArtworksList(exhibition: ex),
                   if (canManage)
                     Padding(
@@ -1261,138 +1262,148 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                     ),
                 ],
               ),
-            );
+            ),
+          );
 
-            final programCard = _ProgramSection(
-              exhibition: ex,
-              canManage: canManage,
-              hasFailed: _programLoadFailed,
-              onRetry: () => unawaited(_load()),
-              onOpenEvent: _openEvent,
-              onLinkEvent: () => _showLinkEventsDialog(ex),
-              onCreateEvent: () => _createProgramEvent(ex),
-              onUnlinkEvent: (event) => _unlinkProgramEvent(ex, event),
-            );
+          final programCard = _ProgramSection(
+            exhibition: ex,
+            canManage: canManage,
+            hasFailed: _programLoadFailed,
+            onRetry: () => unawaited(_load()),
+            onOpenEvent: _openEvent,
+            onLinkEvent: () => _showLinkEventsDialog(ex),
+            onCreateEvent: () => _createProgramEvent(ex),
+            onUnlinkEvent: (event) => _unlinkProgramEvent(ex, event),
+          );
 
-            final galleryPanels = orderedGallerySections(context, {
-              if (provider.programEventsFor(ex.id).isNotEmpty ||
-                  canManage ||
-                  _programLoadFailed)
-                'program': programCard,
-              if (ex.artworkIds.isNotEmpty || canManage)
-                'artworks': artworksCard,
-            });
+          final galleryPanels = orderedGallerySections(context, {
+            if (provider.programEventsFor(ex.id).isNotEmpty ||
+                canManage ||
+                _programLoadFailed)
+              'program': programCard,
+            if (ex.artworkIds.isNotEmpty || canManage) 'artworks': artworksCard,
+          });
 
-            // The panel applies its own gates; a visitor has no session.
-            final collab = loadedExhibition != null && isSignedIn
-                ? CollaborationPanel(
-                    entityType: 'exhibitions',
-                    entityId: widget.exhibitionId,
-                    myRole: loadedExhibition.myRole,
-                    onOwnedRouteOpened: closeWithAccount,
-                  )
-                : null;
+          // The panel applies its own gates; a visitor has no session.
+          final collab = loadedExhibition != null && isSignedIn
+              ? CollaborationPanel(
+                  entityType: 'exhibitions',
+                  entityId: widget.exhibitionId,
+                  myRole: loadedExhibition.myRole,
+                  onOwnedRouteOpened: closeWithAccount,
+                )
+              : null;
 
-            final body = Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                details,
-                for (final panel in galleryPanels) ...[
-                  const SizedBox(height: KubusSpace.s55),
-                  panel,
-                ],
-                if (canManage ||
-                    actions.any((action) => action.id == 'promote')) ...[
-                  const SizedBox(height: KubusSpace.s55),
-                  if (canManage)
-                    Text(
-                      l10n.exhibitionDetailStatusRowLabel(
-                        _labelForStatus(l10n, ex.status),
-                      ),
-                      style: KubusFamilyType.of(
-                        context,
-                      ).small.copyWith(fontSize: 15, height: 21 / 15),
-                    ),
-                  if (canManage) const SizedBox(height: KubusSpace.s21),
-                  Wrap(
-                    key: const ValueKey<String>('programme-manage-actions'),
-                    spacing: KubusSpace.s13,
-                    runSpacing: KubusSpace.s13,
-                    children: [
-                      for (final action in actions)
-                        if (action.id != 'share' &&
-                            action.id != 'refresh' &&
-                            !action.isDestructive)
-                          _ManageAction(
-                            label: action.id == 'link_artworks'
-                                ? l10n.exhibitionCreatorWorksHint
-                                : action.label,
-                            onPressed: action.onSelected,
-                            glyph: switch (action.id) {
-                              'edit' => KubusGlyph.edit,
-                              'change_cover' => KubusGlyph.camera,
-                              'link_artworks' => KubusGlyph.artwork,
-                              'unpublish' => KubusGlyph.eyeoff,
-                              'publish' => KubusGlyph.check,
-                              'promote' => KubusGlyph.chart,
-                              _ => null,
-                            },
+          final body = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final panel in galleryPanels) ...[
+                const SizedBox(height: KubusSpace.s55),
+                panel,
+              ],
+              RecordContent(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (canManage ||
+                        actions.any((action) => action.id == 'promote')) ...[
+                      const SizedBox(height: KubusSpace.s55),
+                      if (canManage)
+                        Text(
+                          l10n.exhibitionDetailStatusRowLabel(
+                            _labelForStatus(l10n, ex.status),
                           ),
+                          style: KubusFamilyType.of(
+                            context,
+                          ).small.copyWith(fontSize: 15, height: 21 / 15),
+                        ),
+                      if (canManage) const SizedBox(height: KubusSpace.s21),
+                      Wrap(
+                        key: const ValueKey<String>('programme-manage-actions'),
+                        spacing: KubusSpace.s13,
+                        runSpacing: KubusSpace.s13,
+                        children: [
+                          for (final action in actions)
+                            if (action.id != 'share' &&
+                                action.id != 'refresh' &&
+                                !action.isDestructive)
+                              _ManageAction(
+                                label: action.id == 'link_artworks'
+                                    ? l10n.exhibitionCreatorWorksHint
+                                    : action.label,
+                                onPressed: action.onSelected,
+                                glyph: switch (action.id) {
+                                  'edit' => KubusGlyph.edit,
+                                  'change_cover' => KubusGlyph.camera,
+                                  'link_artworks' => KubusGlyph.artwork,
+                                  'unpublish' => KubusGlyph.eyeoff,
+                                  'publish' => KubusGlyph.check,
+                                  'promote' => KubusGlyph.chart,
+                                  _ => null,
+                                },
+                              ),
+                        ],
+                      ),
                     ],
-                  ),
-                ],
-                if (collab != null) ...[
-                  const SizedBox(height: KubusSpace.s34),
-                  collab,
-                ],
-                if (ProgrammeSourceCredit.hasContent(ex.sourceAttribution)) ...[
-                  const SizedBox(height: KubusSpace.s34),
-                  ProgrammeSourceCredit(
-                    key: const ValueKey<String>('programme-exhibition-sources'),
-                    credit: ex.sourceAttribution,
-                    officialSourceKey: const ValueKey<String>(
-                      'exhibition-official-source',
-                    ),
-                  ),
-                ],
-              ],
-            );
-            return Stack(
-              children: [
-                KubusPage(
-                  title: ex.title,
-                  place: KubusPlace.map,
-                  embedded: !standalone,
-                  // Pushed over a desktop window without a shell, an embedded page
-                  // still needs its own way back.
-                  onBack: DesktopPagePresentation.maybeOf(context)?.onBack ??
-                      (widget.embedded &&
-                              DesktopShellScope.of(context) == null &&
-                              (ModalRoute.of(context)?.canPop ?? false)
-                          ? () => unawaited(Navigator.of(context).maybePop())
-                          : null),
-                  actions: moreInHead ? null : more,
-                  coverBeside: drawn,
-                  cover: _ExhibitionCoverFrame(
-                    photo: photo,
-                    exhibition: ex,
-                    grid: grid,
-                    availableHeight: constraints.maxHeight -
-                        MediaQuery.paddingOf(context).vertical,
-                  ),
-                  slivers: [SliverToBoxAdapter(child: body)],
+                    if (collab != null) ...[
+                      const SizedBox(height: KubusSpace.s34),
+                      collab,
+                    ],
+                    if (MediaUrlResolver.resolveDisplayUrl(ex.coverUrl) ==
+                            null &&
+                        ProgrammeSourceCredit.hasContent(
+                            ex.sourceAttribution)) ...[
+                      const SizedBox(height: KubusSpace.s34),
+                      ProgrammeSourceCredit(
+                        key: const ValueKey<String>(
+                            'programme-exhibition-sources'),
+                        credit: ex.sourceAttribution,
+                        officialSourceKey: const ValueKey<String>(
+                          'exhibition-official-source',
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                if (provider.isDetailLoading)
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: InlineLoading(height: 4, color: colors.active),
+              ),
+            ],
+          );
+          return Stack(
+            children: [
+              RecordColumns(
+                  child: KubusPage(
+                title: ex.title,
+                place: KubusPlace.map,
+                embedded: !standalone,
+                // Pushed over a desktop window without a shell, an embedded page
+                // still needs its own way back.
+                onBack: DesktopPagePresentation.maybeOf(context)?.onBack ??
+                    (widget.embedded &&
+                            DesktopShellScope.of(context) == null &&
+                            (ModalRoute.of(context)?.canPop ?? false)
+                        ? () => unawaited(Navigator.of(context).maybePop())
+                        : null),
+                coverFullWidth: true,
+                cover: details,
+                coverHasPhoto:
+                    MediaUrlResolver.resolveDisplayUrl(ex.coverUrl) != null,
+                slivers: [
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: KubusSpace.s21),
                   ),
-              ],
-            );
-          },
-        ),
+                  SliverToBoxAdapter(child: body),
+                ],
+              )),
+              if (provider.isDetailLoading)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: InlineLoading(height: 4, color: colors.active),
+                ),
+            ],
+          );
+        },
       ),
     );
     return PublicEntityTakeoverReady(
@@ -1453,7 +1464,6 @@ class _LinkedArtworksListState extends State<_LinkedArtworksList> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    final colors = KubusFamilyColors.of(context);
     final artworkProvider = context.watch<ArtworkProvider>();
     final ids = widget.exhibition.artworkIds
         .map((id) => id.trim())
@@ -1462,73 +1472,24 @@ class _LinkedArtworksListState extends State<_LinkedArtworksList> {
     if (ids.isEmpty) {
       return Text(l10n.exhibitionDetailNoArtworksLinkedYet, style: type.small);
     }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 640;
-        final count = wide ? 4 : 2;
-        final gap = wide ? KubusSpace.s21 : KubusSpace.s13;
-        final width = (constraints.maxWidth - gap * (count - 1)) / count;
-        Widget tile(String id) {
-          final art = artworkProvider.getArtworkById(id);
-          final title = (art?.title ?? '').trim().isNotEmpty
-              ? art!.title
-              : l10n.commonUntitled;
-          final url = ArtworkMediaResolver.resolveCover(artwork: art);
-          final missing = AspectRatio(
-            aspectRatio: 1,
-            child: ColoredBox(
-              color: colors.photo,
-              child: const Center(child: KubusIcon(KubusGlyph.nopicture)),
-            ),
-          );
-          return Semantics(
-            button: true,
-            child: InkWell(
-              onTap: () =>
-                  openArtwork(context, id, source: 'exhibition_detail'),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (url == null)
-                    missing
-                  else
-                    KubusCachedImage(
-                      imageUrl: url,
-                      fit: BoxFit.contain,
-                      placeholderBuilder: (_) => missing,
-                      errorBuilder: (_, __, ___) => missing,
-                    ),
-                  const SizedBox(height: KubusSpace.s8),
-                  Text(title, style: type.rowTitle),
-                  if (art != null && art.artist.trim().isNotEmpty)
-                    Text(art.artist, style: type.small),
-                ],
-              ),
-            ),
-          );
-        }
-
-        return Wrap(
-          spacing: gap,
-          runSpacing: KubusSpace.s21,
-          children: [
-            for (var i = 0; i < ids.length; i++)
-              SizedBox(
-                width: width,
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    top: wide
-                        ? (i % count) * gap
-                        : (i.isEven ? KubusSpace.s55 : 0),
-                  ),
-                  child: tile(ids[i]),
-                ),
-              ),
-          ],
-        );
-      },
+    return ArtworkWall(
+      maxColumns: 3,
+      tileRatio: 4 / 5,
+      step: KubusSpace.s34,
+      phoneFalls: true,
+      items: [
+        for (final id in ids) _item(id, artworkProvider.getArtworkById(id)),
+      ],
     );
   }
+
+  ArtworkWallItem _item(String id, Artwork? artwork) => ArtworkWallItem(
+        id: id,
+        title: artwork?.title ?? '',
+        credit: artwork?.artist,
+        imageUrl: ArtworkMediaResolver.resolveCover(artwork: artwork),
+        onOpen: () => openArtwork(context, id, source: 'exhibition_detail'),
+      );
 }
 
 class _ExhibitionDetails extends StatelessWidget {
@@ -1545,7 +1506,9 @@ class _ExhibitionDetails extends StatelessWidget {
     this.isPoapFailed = false,
     this.canManage = false,
     this.onRetryPoap,
-    required this.toolbar,
+    required this.actionPair,
+    required this.share,
+    required this.phoneMore,
     required this.more,
     required this.attendance,
   });
@@ -1562,8 +1525,10 @@ class _ExhibitionDetails extends StatelessWidget {
   final bool isPoapFailed;
   final bool canManage;
   final VoidCallback? onRetryPoap;
-  final Widget toolbar;
+  final Widget actionPair;
+  final Widget share;
   final Widget? more;
+  final Widget phoneMore;
   final Widget attendance;
 
   @override
@@ -1643,15 +1608,14 @@ class _ExhibitionDetails extends StatelessWidget {
       placeLabel = l10n.commonInstitution;
     }
     final description = exhibition.description?.trim() ?? '';
+    final coverUrl = MediaUrlResolver.resolveDisplayUrl(exhibition.coverUrl);
     final hasPlace =
         placeLabel.isNotEmpty || openMap != null || mapInstitutionId != null;
     final coordinatesAction = openMap == null
         ? null
-        : TextButton.icon(
+        : TextButton(
             key: const ValueKey<String>('exhibition-open-map'),
             onPressed: openMap,
-            icon: const KubusIcon(KubusGlyph.map, size: 20),
-            label: Text(l10n.commonOpenOnMap),
             style: TextButton.styleFrom(
               alignment: AlignmentDirectional.topStart,
               padding: EdgeInsets.zero,
@@ -1660,9 +1624,11 @@ class _ExhibitionDetails extends StatelessWidget {
                 fontSize: 15,
                 height: 21 / 15,
                 letterSpacing: 0,
+                decoration: TextDecoration.underline,
               ),
               foregroundColor: colors.active,
             ),
+            child: Text(l10n.commonOpenOnMap),
           );
     Widget? poapCard;
     if (poap?.poap == null && isPoapFailed) {
@@ -1719,63 +1685,10 @@ class _ExhibitionDetails extends StatelessWidget {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: KubusSpace.s8,
-                children: [
-                  const KubusKindSquare(kind: KubusEntityKind.exhibition),
-                  Text(
-                    schedule.isEnded
-                        ? '${l10n.commonExhibition} · ${l10n.programmeEnded}'
-                        : l10n.commonExhibition,
-                    style: type.smallStrong,
-                  ),
-                ],
-              ),
-            ),
-            if (more != null) more!,
-          ],
-        ),
-        const SizedBox(height: KubusSpace.s8),
-        ProgrammeRecordName(
-          exhibition.title,
-          desktop: KubusGrid.of(context).isDesktop,
-          textKey: const ValueKey<String>('public-exhibition-title'),
-          semanticsKey: const ValueKey<String>(
-            'public-exhibition-title-heading',
-          ),
-        ),
-        if (schedule.shape != ProgrammeScheduleShape.none) ...[
-          const SizedBox(height: KubusSpace.s21),
-          ProgrammeScheduleHead(
-            projection: schedule,
-            desktop: KubusGrid.of(context).isDesktop,
-            exhibition: true,
-          ),
-        ],
-        if (hasPlace) ...[
-          const SizedBox(height: KubusSpace.s21),
-          ProgrammePlaceRow(
+    final phonePlace = hasPlace
+        ? RecordOpeningPhonePlace(
             key: const ValueKey<String>('exhibition-place'),
-            name: placeLabel,
-            opensVenue: mapInstitutionId != null,
-            venueKey: const ValueKey<String>('exhibition-open-venue'),
-            onOpenVenue: mapInstitutionId == null
-                ? null
-                : () => InstitutionNavigation.open(
-                      context,
-                      institutionId: mapInstitutionId,
-                      title: placeName.isEmpty ? placeLabel : placeName,
-                      recordOnly: true,
-                    ),
-            // The venue's marker for this exhibition comes first; the raw
-            // coordinates only when there is no such projection.
+            label: placeLabel,
             mapAction: mapProjection != null && mapInstitutionId != null
                 ? PublicVenueMapAction(
                     institutionId: mapInstitutionId,
@@ -1786,27 +1699,44 @@ class _ExhibitionDetails extends StatelessWidget {
                     fallback: coordinatesAction,
                   )
                 : coordinatesAction,
-            mapActionWidth: ProgrammePlaceRow.recommendedMapActionWidth(
-              context,
-              l10n.commonOpenOnMap,
-            ),
-          ),
-        ],
-        // Under the place row both targets are 48 px, so 8 reads as 34.
-        SizedBox(height: hasPlace ? KubusSpace.s8 : KubusSpace.s21),
-        KeyedSubtree(
-          key: const ValueKey<String>('programme-actions'),
-          child: toolbar,
+          )
+        : null;
+    final workCount = exhibition.artworkIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .length;
+    final exhibitionHost = exhibition.host;
+    final hasExhibitionHostName = exhibitionHost != null &&
+        ((exhibitionHost.displayName?.trim().isNotEmpty ?? false) ||
+            (exhibitionHost.username?.trim().isNotEmpty ?? false));
+    final when = RecordWhen(schedule, l10n, exhibition: true);
+    final recordFacts = <RecordFact>[
+      if (workCount > 0)
+        RecordFact(
+          label: l10n.recordFactWorks,
+          value: Text('$workCount'),
         ),
+      if (hasExhibitionHostName)
+        RecordFact(
+          label: l10n.recordFactHostedBy,
+          value: ProgrammeHostLine(
+            host: exhibitionHost,
+            includeLabel: false,
+          ),
+        ),
+    ];
+    final openingFacts = <RecordFact>[...when.facts, ...recordFacts];
+    final openingFactTable =
+        openingFacts.isEmpty ? null : RecordFactTable(facts: openingFacts);
+    final phoneFactTable =
+        recordFacts.isEmpty ? null : RecordFactTable(facts: recordFacts);
+    final whenNotes = when.desktopNoteLines(context);
+    final phoneWhen = when.phoneLines(context);
+    final afterOpening = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         attendance,
-        if (description.isNotEmpty) ...[
-          const SizedBox(height: KubusSpace.s21),
-          ExpandableDetailText(text: description, style: type.body),
-        ],
-        if (exhibition.host != null) ...[
-          const SizedBox(height: KubusSpace.s34),
-          ProgrammeHostLine(host: exhibition.host!),
-        ],
         if (poapCard != null) ...[
           const SizedBox(height: KubusSpace.s34),
           poapCard,
@@ -1820,6 +1750,103 @@ class _ExhibitionDetails extends StatelessWidget {
         ],
       ],
     );
+    return RecordOpening(
+      picture: coverUrl == null
+          ? null
+          : RecordOpeningPicture(
+              url: coverUrl,
+              semanticLabel: '${l10n.commonExhibition}: ${exhibition.title}',
+            ),
+      square: schedule.shape == ProgrammeScheduleShape.none
+          ? const SizedBox.shrink()
+          : KeyedSubtree(
+              key: const ValueKey<String>('public-exhibition-schedule'),
+              child: RecordDateSquare(
+                key: const ValueKey<String>('programme-schedule-head'),
+                projection: schedule,
+                exhibition: true,
+              ),
+            ),
+      kindLine: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: KubusSpace.s8,
+        children: [
+          const KubusKindSquare(kind: KubusEntityKind.exhibition),
+          Text(
+            schedule.isEnded
+                ? '${l10n.commonExhibition} · ${l10n.programmeEnded}'
+                : l10n.commonExhibition,
+            style: type.smallStrong,
+          ),
+        ],
+      ),
+      name: exhibition.title,
+      nameTextKey: const ValueKey<String>('public-exhibition-title'),
+      nameSemanticsKey:
+          const ValueKey<String>('public-exhibition-title-heading'),
+      actions: [actionPair],
+      description: description.isEmpty
+          ? null
+          : ExpandableDetailText(text: description, style: type.lede),
+      facts: [
+        if (openingFactTable != null) openingFactTable,
+        if (whenNotes != null) whenNotes,
+      ],
+      phoneFacts: [if (phoneFactTable != null) phoneFactTable],
+      phoneTextBesideSquare: phonePlace == null && phoneWhen.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ...phoneWhen,
+                if (phonePlace != null) phonePlace,
+              ],
+            ),
+      headTools: [share, if (more != null) more!],
+      phoneHeadTools: [phoneMore],
+      lineUnderName: placeLabel.isEmpty
+          ? null
+          : KeyedSubtree(
+              key: const ValueKey<String>('exhibition-under-name-place'),
+              child: mapInstitutionId == null
+                  ? Text(placeLabel, style: type.body)
+                  : TextButton(
+                      key: const ValueKey<String>('exhibition-open-venue'),
+                      onPressed: () => InstitutionNavigation.open(
+                        context,
+                        institutionId: mapInstitutionId,
+                        title: placeName.isEmpty ? placeLabel : placeName,
+                        recordOnly: true,
+                      ),
+                      style: TextButton.styleFrom(
+                        alignment: AlignmentDirectional.centerStart,
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(48, 48),
+                        textStyle: type.body.copyWith(
+                          decoration: TextDecoration.underline,
+                        ),
+                        foregroundColor: colors.active,
+                      ),
+                      child: Text(placeLabel),
+                    ),
+            ),
+      captionCreditsRecord: true,
+      pictureCaption: coverUrl != null &&
+              ProgrammeSourceCredit.hasContent(exhibition.sourceAttribution)
+          ? KeyedSubtree(
+              key: const ValueKey<String>('exhibition-photo-credits'),
+              child: ProgrammeSourceCredit(
+                key: const ValueKey<String>('programme-exhibition-sources'),
+                credit: exhibition.sourceAttribution,
+                officialSourceKey: const ValueKey<String>(
+                  'exhibition-official-source',
+                ),
+              ),
+            )
+          : null,
+      below: afterOpening,
+    );
   }
 }
 
@@ -1829,52 +1856,6 @@ String _labelForStatus(AppLocalizations l10n, String? raw) {
   if (v == 'published') return l10n.commonPublished;
   if (v == 'draft') return l10n.commonDraft;
   return v;
-}
-
-class _ExhibitionCoverFrame extends StatelessWidget {
-  const _ExhibitionCoverFrame({
-    required this.exhibition,
-    required this.grid,
-    required this.availableHeight,
-    required this.photo,
-  });
-  final Exhibition exhibition;
-  final KubusGrid grid;
-  final double availableHeight;
-  final ProgrammeCoverPhoto photo;
-
-  @override
-  Widget build(BuildContext context) {
-    final url = MediaUrlResolver.resolveDisplayUrl(exhibition.coverUrl);
-    final drawing = ProgrammeCoverFallback(
-      kind: ProgrammeCoverKind.exhibition,
-      recordId: exhibition.id,
-    );
-    return ProgrammeCoverOpening(
-      pictureKey: const ValueKey<String>('public-exhibition-cover'),
-      grid: grid,
-      drawing: drawing,
-      drawingAspectRatio: 2,
-      drawingBleedsOnPhone: true,
-      photographBuilder: photo.size == null
-          ? null
-          : (onImageSize) => ProgrammePhotoImage(
-                imageUrl: url!,
-                onImageSize: onImageSize,
-                fallback: drawing,
-              ),
-      photoIdentity: url,
-      knownAspectRatio:
-          photo.size == null ? null : photo.size!.width / photo.size!.height,
-      drawingCaption: photo.retry == null
-          ? null
-          : ProgrammeLoadFailure(
-              message: AppLocalizations.of(context)!.workPhotoFailed,
-              onRetry: photo.retry!,
-            ),
-      availableHeight: availableHeight * .9,
-    );
-  }
 }
 
 class _ManageAction extends StatelessWidget {
@@ -1957,22 +1938,22 @@ class _ProgramSection extends StatelessWidget {
     final provider = context.watch<ExhibitionsProvider>();
     final events = provider.programEventsFor(exhibition.id);
     final eventsProvider = context.watch<EventsProvider>();
-    return Column(
+    final head = KubusSquareTitle(
+      title: l10n.exhibitionDetailProgramTitle,
+      headingLevel: 2,
+      slant: KubusSlant.falling,
+      overLowEnd: provider.isRelationSyncing
+          ? const InlineLoading(tileSize: 4)
+          : events.isEmpty
+              ? null
+              : Text(
+                  l10n.venueProgrammeEventsCount(events.length),
+                  style: type.smallStrong.copyWith(fontSize: 15),
+                ),
+    );
+    final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        KubusSquareTitle(
-          title: l10n.exhibitionDetailProgramTitle,
-          headingLevel: 2,
-          slant: KubusSlant.falling,
-          overLowEnd: provider.isRelationSyncing
-              ? const InlineLoading(tileSize: 4)
-              : events.isEmpty
-                  ? null
-                  : Text(
-                      l10n.venueProgrammeEventsCount(events.length),
-                      style: type.smallStrong.copyWith(fontSize: 15),
-                    ),
-        ),
         if (events.isEmpty && hasFailed)
           ProgrammeLoadFailure(
             message: l10n.programmeProgramLoadFailed,
@@ -2041,6 +2022,7 @@ class _ProgramSection extends StatelessWidget {
         ],
       ],
     );
+    return RecordChapter(head: head, body: body);
   }
 }
 

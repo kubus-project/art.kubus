@@ -422,6 +422,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get markerWorkPainting => 'Painting';
 
   @override
+  String get markerWorkMosaic => 'Mosaic';
+
+  @override
+  String get artworkCloseByTitle => 'Close by';
+
+  @override
   String get markerWorkMural => 'Mural';
 
   @override
@@ -15811,6 +15817,30 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get recordFactStarts => 'Starts';
+
+  @override
+  String get recordFactEnds => 'Ends';
+
+  @override
+  String get recordSoonTitle => 'Soon';
+
+  @override
+  String get recordFactWhere => 'Where';
+
+  @override
+  String get recordFactOpenToday => 'Open today';
+
+  @override
+  String get recordFactWorks => 'Works';
+
+  @override
+  String get recordFactHostedBy => 'Hosted by';
+
+  @override
+  String get recordOpeningInvite => 'Invite';
+
+  @override
   String get exhibitionDetailManagementTitle => 'Management';
 
   @override
@@ -23707,6 +23737,43 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get introActionBeforeMethod =>
       'What you started is kept. It goes on once you have an account.';
+
+  @override
+  String get profileCoverPlacementTitle => 'Cover picture';
+
+  @override
+  String get profileCoverPlacementInstruction =>
+      'Zoom in, then drag either picture.';
+
+  @override
+  String get profileCoverPlacementDesktop => 'Desktop';
+
+  @override
+  String get profileCoverPlacementPhone => 'Phone';
+
+  @override
+  String get profileCoverPlacementZoom => 'Zoom';
+
+  @override
+  String get profileCoverPlacementShowSafeArea => 'Show safe area';
+
+  @override
+  String get profileCoverPlacementSharedHelp =>
+      'Both views share one cover. Try 1920 × 1080.';
+
+  @override
+  String get profileCoverPlacementReset => 'Reset';
+
+  @override
+  String get profileCoverPlacementUseCover => 'Use cover';
+
+  @override
+  String get profileCoverPlacementMoving =>
+      'Moving pictures keep their own crop.';
+
+  @override
+  String get profileCoverPlacementSmall =>
+      'This picture is small and may look soft.';
 
   @override
   String get gangTipBillyClosedMonday =>

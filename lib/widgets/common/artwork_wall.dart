@@ -103,7 +103,23 @@ class ArtworkWall extends StatefulWidget {
     this.pageSize = 12,
     this.onShowMore,
     this.riseToRight = false,
+    this.maxColumns,
+    this.tileRatio,
+    this.step = columnStep,
+    this.phoneFalls = false,
   }) : assert(pageSize > 0);
+
+  /// Fewer columns than the width would hold.
+  final int? maxColumns;
+
+  /// One width over height for every picture, filled and uncapped.
+  final double? tileRatio;
+
+  /// How much lower each column starts than the one before it.
+  final double step;
+
+  /// On a phone the right column stands lower, under a word that falls to it.
+  final bool phoneFalls;
 
   final List<ArtworkWallItem> items;
 
@@ -132,10 +148,15 @@ class ArtworkWall extends StatefulWidget {
   }
 
   /// How far under the wall's top column [column] starts.
-  static double offsetFor(int column, {required int columns}) {
+  static double offsetFor(
+    int column, {
+    required int columns,
+    double step = columnStep,
+    bool phoneFalls = false,
+  }) {
     if (columns < 2) return 0;
-    if (columns == 2) return column == 0 ? phoneStep : 0;
-    return column * columnStep;
+    if (columns == 2) return (column == 0) == phoneFalls ? 0 : phoneStep;
+    return column * step;
   }
 
   @override
@@ -158,10 +179,11 @@ class _ArtworkWallState extends State<ArtworkWall>
     if (widget.items.isEmpty) return const SizedBox.shrink();
     final shown = math.min(_limit, widget.items.length);
     return LayoutBuilder(builder: (context, constraints) {
-      final columns = ArtworkWall.columnsFor(
+      final fitting = ArtworkWall.columnsFor(
         constraints.maxWidth,
         textScale: MediaQuery.textScalerOf(context).scale(1),
       );
+      final columns = math.min(fitting, widget.maxColumns ?? fitting);
       final gap = columns > 2 ? KubusSpace.s21 : KubusSpace.s13;
       final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
       // A single work stands at the top, with no step for a missing neighbour.
@@ -180,7 +202,12 @@ class _ArtworkWallState extends State<ArtworkWall>
                   top: widget.riseToRight
                       ? math.max(0, risingColumns - column - 1).toDouble() *
                           KubusSpace.s34
-                      : ArtworkWall.offsetFor(column, columns: stepped),
+                      : ArtworkWall.offsetFor(
+                          column,
+                          columns: stepped,
+                          step: widget.step,
+                          phoneFalls: widget.phoneFalls,
+                        ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -205,6 +232,7 @@ class _ArtworkWallState extends State<ArtworkWall>
                               child: _WallTile(
                                 item: widget.items[i],
                                 width: width,
+                                ratio: widget.tileRatio,
                                 selected: widget.selected
                                     ?.contains(widget.items[i].id),
                               ),
@@ -288,8 +316,12 @@ class _ArriveState extends State<_Arrive> {
 
 class _WallTile extends StatefulWidget {
   const _WallTile(
-      {required this.item, required this.width, required this.selected});
+      {required this.item,
+      required this.width,
+      required this.selected,
+      this.ratio});
 
+  final double? ratio;
   final ArtworkWallItem item;
   final double width;
   final bool? selected;
@@ -311,6 +343,8 @@ class _WallTileState extends State<_WallTile> {
   }
 
   double get _height {
+    final fixed = widget.ratio;
+    if (fixed != null) return widget.width / fixed;
     final ratio = widget.item.aspectRatio;
     return math.min(
       _maxHeight,
@@ -335,7 +369,7 @@ class _WallTileState extends State<_WallTile> {
       imageUrl: url,
       width: widget.width,
       height: _height,
-      fit: BoxFit.contain,
+      fit: widget.ratio == null ? BoxFit.contain : BoxFit.cover,
       // A narrower picture keeps the column's edge and stands on its caption.
       alignment: Alignment.bottomLeft,
       decodeToDisplaySize: true,

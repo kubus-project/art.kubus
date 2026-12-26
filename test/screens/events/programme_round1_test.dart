@@ -21,7 +21,6 @@ import 'package:art_kubus/widgets/collaboration_panel.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
-import 'package:art_kubus/widgets/common/programme_cover.dart';
 import 'package:art_kubus/widgets/common/programme_host_line.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
@@ -307,30 +306,35 @@ void main() {
     expect(find.textContaining(_zone), findsOneWidget);
   });
 
-  for (final (name, start, end, startTime, endTime) in [
+  for (final (name, start, end, startTime, ending) in [
     (
       'over three days',
       '2027-03-10T10:00:00+01:00',
       '2027-03-12T18:00:00+01:00',
       '10:00',
-      '18:00'
+      'ends Mar 12, 2027, 18:00'
     ),
     (
       'overnight for 14 hours',
       '2027-03-10T19:00:00+01:00',
       '2027-03-11T09:00:00+01:00',
       '19:00',
-      '09:00'
+      'ends Mar 11, 2027, 09:00'
     ),
   ]) {
     testWidgets('1b an event $name shows two endpoints', (tester) async {
       await _pumpEvent(tester, _event({'startsAt': start, 'endsAt': end}));
-      expect(_key('programme-schedule-start'), findsOneWidget);
-      expect(_key('programme-schedule-end'), findsOneWidget);
-      expect(tester.widget<Text>(_key('programme-schedule-start-time')).data,
-          startTime);
-      expect(tester.widget<Text>(_key('programme-schedule-end-time')).data,
-          endTime);
+      expect(_key('public-event-day-number'), findsOneWidget);
+      expect(_key('programme-schedule-start'), findsNothing);
+      expect(_key('programme-schedule-end'), findsNothing);
+      // R77: the square draws one day; the hours and the last day stand
+      // beside it, in that order.
+      expect(
+          tester.widget<Text>(_key('public-event-time-range')).data, startTime);
+      expect(
+          _rect(tester, find.text(ending)).top,
+          greaterThanOrEqualTo(
+              _rect(tester, _key('public-event-time-range')).bottom));
       expect(find.textContaining(_zone), findsOneWidget);
     });
   }
@@ -339,17 +343,18 @@ void main() {
       (tester) async {
     await _pumpEvent(tester, _event({'startsAt': '2027-03-10'}));
     expect(_key('public-event-day-number'), findsOneWidget);
-    expect(find.textContaining('2027'), findsOneWidget,
-        reason: 'the year of the large date, not the date written again');
+    // R77: next year is not written, and the date is not written again.
+    expect(find.textContaining('2027'), findsNothing);
   });
 
   testWidgets('2 several days without times show two endpoints',
       (tester) async {
     await _pumpEvent(
         tester, _event({'startsAt': '2027-03-10', 'endsAt': '2027-03-12'}));
-    expect(_key('programme-schedule-start'), findsOneWidget);
-    expect(_key('programme-schedule-end'), findsOneWidget);
-    expect(_key('programme-schedule-start-time'), findsNothing);
+    expect(_key('public-event-day-number'), findsOneWidget);
+    expect(_key('programme-schedule-start'), findsNothing);
+    expect(_key('programme-schedule-end'), findsNothing);
+    expect(find.text('ends Mar 12, 2027'), findsOneWidget);
   });
 
   testWidgets('3 a lone start of an exhibition is the word alone',
@@ -421,7 +426,8 @@ void main() {
     expect(_key('exhibition-open-map'), findsOneWidget);
   });
 
-  testWidgets('5 event sections stand 34 px apart', (tester) async {
+  testWidgets('5 event host stays under its title and before the actions',
+      (tester) async {
     final record = _event({
       'startsAt': '2027-03-10T19:00:00+01:00',
       'host': {'id': 'account-guest', 'displayName': 'Reader'},
@@ -439,11 +445,14 @@ void main() {
     final l10n =
         AppLocalizations.of(tester.element(find.byType(EventDetailScreen)))!;
     final host = _rect(tester, find.byType(ProgrammeHostLine));
-    final before = _rect(tester, _key('programme-action-row'));
-    expect(host.top - before.bottom, 34, reason: 'above the host');
+    final title = _rect(tester, _key('public-event-title'));
+    final actions = _rect(tester, _key('programme-actions'));
+    expect(host.top - title.bottom, 8, reason: 'under the title');
+    expect(actions.top - host.bottom, 21, reason: 'below the host');
     final linked =
         _rect(tester, find.text(l10n.eventDetailLinkedExhibitionsTitle));
-    expect(linked.top - host.bottom, 34, reason: 'above linked exhibitions');
+    expect(linked.top, greaterThan(actions.bottom),
+        reason: 'linked exhibitions follow the opening');
     final tools = _rect(tester, _key('programme-event-tools'));
     final card = _rect(tester, _key('programme-linked-exhibitions'));
     expect(tools.top - card.bottom, 34, reason: 'above the tools');
@@ -479,17 +488,17 @@ void main() {
     );
   });
 
-  testWidgets('5 absent event sections take no room', (tester) async {
+  testWidgets('5 event source remains after the opening', (tester) async {
     final record = _event({
       'sourceAttribution': {'label': 'museum.example'},
     });
     await _pumpEvent(tester, record);
-    final before = _rect(tester, _key('programme-action-row'));
     final sources = _rect(tester, _key('programme-event-sources'));
-    expect(sources.top - before.bottom, 34);
+    expect(sources.top,
+        greaterThan(_rect(tester, _key('programme-actions')).bottom));
   });
 
-  testWidgets('5 exhibition host and sources stand 34 px apart',
+  testWidgets('5 exhibition host is a fact and its source stays present',
       (tester) async {
     await _pumpExhibition(
         tester,
@@ -497,11 +506,13 @@ void main() {
           'host': {'id': 'x', 'displayName': 'Reader'},
           'sourceUrl': 'https://museum.example/a',
         }));
+    expect(find.byType(ProgrammeHostLine), findsOneWidget);
+    expect(find.text('Hosted by'), findsOneWidget);
     final host = _rect(tester, find.byType(ProgrammeHostLine));
-    final row = _rect(tester, _key('programme-action-row'));
-    expect(host.top - row.bottom, 34);
     final sources = _rect(tester, _key('programme-exhibition-sources'));
-    expect(sources.top - host.bottom, 34);
+    // R77: the host is the last fact of the opening; the page body starts
+    // 55 under it (21 of sliver and 34 above the sources).
+    expect(sources.top - host.bottom, 89);
   });
 
   testWidgets('7 a signed-in reader gets the panel on both pages',
@@ -529,7 +540,9 @@ void main() {
         _exhibition({
           'venueInstitution': {'id': _venueId},
         }));
-    expect(find.text('Institution'), findsOneWidget);
+    // R77: beside the square and, as a link, under the name.
+    expect(find.text('Institution'), findsNWidgets(2));
+    expect(_key('exhibition-open-venue'), findsOneWidget);
     expect(_key('exhibition-open-venue'), findsOneWidget);
   });
 
@@ -552,12 +565,25 @@ void main() {
           'startsAt': '2027-03-10T19:00:00+01:00',
           'endsAt': '2027-03-10T21:00:00+01:00',
         }));
+    // The square says its day; the words beside it say the hours and the zone.
     final node = tester.getSemantics(_key('programme-schedule-head'));
-    expect(node.label, contains('19:00'));
-    expect(node.label, contains('21:00'));
-    expect(node.label, contains(_zone));
-    expect(node.label.split('19:00').length, 2, reason: node.label);
+    expect(node.label, 'Mar 10, 2027');
     expect(node.childrenCount, 0);
+    final spoken = <String>[];
+    void read(SemanticsNode part) {
+      spoken.add(part.label);
+      part.visitChildren((child) {
+        read(child);
+        return true;
+      });
+    }
+
+    read(tester.binding.rootPipelineOwner.semanticsOwner?.rootSemanticsNode ??
+        tester.getSemantics(find.byType(EventDetailScreen)));
+    final page = spoken.join('\n');
+    for (final said in ['Mar 10, 2027', '19:00', '21:00', _zone]) {
+      expect(said.allMatches(page).length, 1, reason: '$said in\n$page');
+    }
     semantics.dispose();
   });
 
@@ -663,15 +689,13 @@ void main() {
   });
 
   for (final size in const [Size(390, 2400), Size(1440, 1600)]) {
-    // Round 2, point 7: both rows are 48 px targets, so 8 px box to box is what
-    // the eye reads as 34 px between the venue text and the icons.
-    testWidgets('22/23 place and action rows stand 21 and 8 px apart at $size',
-        (tester) async {
+    // R77: the two actions stand 21 under the words above them, and on the
+    // phone the hours start 13 under the square.
+    testWidgets('22/23 opening rows keep their gaps at $size', (tester) async {
       const at = {
         'startsAt': '2027-03-10T19:00:00+01:00',
         'endsAt': '2027-03-12T21:00:00+01:00',
       };
-      final gaps = <(double, double)>[];
       for (final exhibition in [false, true]) {
         if (exhibition) {
           await _pumpExhibition(
@@ -681,14 +705,20 @@ void main() {
           await _pumpEvent(tester, _event({...at, 'locationName': 'Old mill'}),
               size: size);
         }
-        final schedule = _rect(tester, _key('programme-schedule-head'));
-        final place = _rect(tester,
-            _key(exhibition ? 'exhibition-place' : 'public-event-place'));
         final actions = _rect(tester, _key('programme-actions'));
-        gaps.add((place.top - schedule.bottom, actions.top - place.bottom));
+        final above = _rect(
+            tester,
+            _key(exhibition
+                ? 'exhibition-under-name-place'
+                : 'public-event-title-heading'));
+        expect(actions.top - above.bottom, closeTo(21, .01));
+        if (size.width < 760) {
+          final square = _rect(tester, _key('record-opening-square'));
+          final time = _rect(tester, _key('public-event-time-range'));
+          expect(time.top - square.bottom, closeTo(13, .01));
+        }
         await tester.pumpWidget(const SizedBox());
       }
-      expect(gaps, const [(21.0, 8.0), (21.0, 8.0)]);
     });
   }
 
@@ -863,8 +893,13 @@ void main() {
     }
 
     for (final width in const [390.0, 900.0, 1440.0]) {
-      testWidgets('r2-1 pending and failed photos draw as no photo at $width',
+      testWidgets(
+          'r2-1 a pending photo reserves space; failure restores the drawing at $width',
           (tester) async {
+        final previousImageClient = debugNetworkImageHttpClientProvider;
+        addTearDown(() {
+          debugNetworkImageHttpClientProvider = previousImageClient;
+        });
         pictures.keepPending('pending.png');
         debugNetworkImageHttpClientProvider =
             () => pictures.createHttpClient(null);
@@ -879,36 +914,49 @@ void main() {
           });
           await _pumpEvent(tester, record, size: Size(width, 1600));
           await photoSettle(tester);
-          if (name == 'wide.png') {
-            expect(find.byType(ProgrammePhotoFrame), findsOneWidget);
+          if (name == 'pending.png' || name == 'wide.png') {
+            expect(_key('record-opening-picture'), findsOneWidget);
           } else {
-            expect(find.byType(ProgrammePhotoFrame), findsNothing);
+            expect(_key('record-opening-picture'), findsNothing);
             rects.add((
-              _rect(tester, _key('public-event-cover')),
+              _rect(tester, _key('record-opening-square')),
               _rect(tester, _key('public-event-title')),
             ));
             if (name == 'failure.png') {
-              // Retry stands under the drawing and nothing above it moves.
-              expect(_rect(tester, find.text('Retry')).top,
-                  greaterThanOrEqualTo(rects.last.$1.bottom));
+              // R77: under the drawing on the phone, in the side column on a
+              // wide window; nothing above it moves.
+              final retry = _rect(tester, find.text('Retry'));
+              if (width < 760) {
+                expect(retry.top, greaterThanOrEqualTo(rects.last.$1.bottom));
+              } else {
+                expect(retry.left, greaterThan(rects.last.$1.right));
+              }
             }
           }
           expect(find.text('Retry'),
               name == 'failure.png' ? findsOneWidget : findsNothing);
           await tester.pumpWidget(const SizedBox());
         }
-        expect(rects[1], rects[0]);
-        expect(rects[2].$1, rects[0].$1);
-        if (width > 700) expect(rects[2].$2, rects[0].$2);
-        debugNetworkImageHttpClientProvider = null;
+        expect(rects[1].$1, rects[0].$1);
+        // R77: Retry joins the lower group; where more than 120 is free, half
+        // of that room stands above the name, so at 1440 the name rises 24.
+        expect(
+            rects[1].$2, rects[0].$2.shift(Offset(0, width == 1440 ? -24 : 0)));
+        // Painting variables are checked before tear-downs run.
+        debugNetworkImageHttpClientProvider = previousImageClient;
       });
     }
 
     for (final exhibition in [false, true]) {
-      for (final photo in [false, true]) {
+      for (final picture in ['none', 'wide.png', 'failure.png']) {
+        final photo = picture == 'wide.png';
         testWidgets(
             'r7 phone More and Back: a block only over a photograph '
-            '(exhibition: $exhibition, photo: $photo)', (tester) async {
+            '(exhibition: $exhibition, photo: $picture)', (tester) async {
+          final previousImageClient = debugNetworkImageHttpClientProvider;
+          addTearDown(() {
+            debugNetworkImageHttpClientProvider = previousImageClient;
+          });
           await tester.runAsync(() async {
             pictures.registerImage(
                 'wide.png', await pictures.imageBytes(width: 960, height: 360));
@@ -916,7 +964,8 @@ void main() {
           debugNetworkImageHttpClientProvider =
               () => pictures.createHttpClient(null);
           final extra = {
-            if (photo) 'coverUrl': 'https://pictures.example.test/wide.png',
+            if (picture != 'none')
+              'coverUrl': 'https://pictures.example.test/$picture',
           };
           final events = _event(extra);
           final shows = _exhibition(extra);
@@ -945,7 +994,6 @@ void main() {
           await tester.tap(find.text('open'));
           await photoSettle(tester);
           FlutterError.onError = handler;
-          debugNetworkImageHttpClientProvider = null;
           final back = find.byKey(const Key('page_back'));
           final more = exhibition
               ? find.byTooltip(
@@ -965,11 +1013,78 @@ void main() {
                 tester.getSize(control).shortestSide, greaterThanOrEqualTo(44));
           }
           expect(tester.getTopLeft(back), const Offset(21, 21));
+          // Painting variables are checked before tear-downs run.
+          debugNetworkImageHttpClientProvider = previousImageClient;
         });
       }
     }
 
-    testWidgets('r2-2 the time stands under the date at 320, text 2.0',
+    for (final width in const [1440.0, 2400.0]) {
+      for (final exhibition in [false, true]) {
+        testWidgets(
+            'r77 under the opening: two left edges '
+            '(exhibition: $exhibition) at ${width.toInt()}', (tester) async {
+          final previousImageClient = debugNetworkImageHttpClientProvider;
+          addTearDown(() {
+            debugNetworkImageHttpClientProvider = previousImageClient;
+          });
+          await tester.runAsync(() async {
+            pictures.registerImage(
+                'wide.png', await pictures.imageBytes(width: 960, height: 540));
+          });
+          debugNetworkImageHttpClientProvider =
+              () => pictures.createHttpClient(null);
+          const extra = {
+            'coverUrl': 'https://pictures.example.test/wide.png',
+            'myRole': 'owner',
+            'startsAt': '2027-03-10T19:00:00+01:00',
+          };
+          final l10n = exhibition
+              ? await _pumpExhibition(tester, _exhibition(extra),
+                  exhibitions:
+                      _Exhibitions(_exhibition(extra), program: [_event()]),
+                  size: Size(width, 2400),
+                  profile: _visitorAccount())
+              : await _pumpEvent(tester, _event(extra),
+                  size: Size(width, 2400), profile: _visitorAccount());
+          await photoSettle(tester);
+          // The page stops at 1440 and stands in the middle.
+          final page = (width - 1440) / 2;
+          final square = _rect(tester, _key('record-opening-square'));
+          expect(square.left, closeTo(page + 144, .01));
+          if (exhibition) {
+            final word = _rect(
+                tester,
+                find.byWidgetPredicate((w) =>
+                    w is KubusSquareTitle &&
+                    w.title == l10n.exhibitionDetailProgramTitle));
+            expect(word.left, closeTo(square.left, .01));
+            expect(word.top, greaterThanOrEqualTo(square.bottom));
+            expect(_rect(tester, find.text('Print evening')).left,
+                closeTo(page + 419, .01));
+            expect(
+                _rect(
+                        tester,
+                        find.text(l10n.exhibitionDetailStatusRowLabel(
+                            l10n.commonPublished)))
+                    .left,
+                closeTo(page + 419, .01));
+          } else {
+            expect(
+                _rect(tester, find.text(l10n.eventDetailLinkedExhibitionsTitle))
+                    .left,
+                closeTo(page + 419, .01));
+            expect(_rect(tester, _key('programme-event-tools')).left,
+                closeTo(page + 419, .01));
+          }
+          await tester.pumpWidget(const SizedBox());
+          // Painting variables are checked before tear-downs run.
+          debugNetworkImageHttpClientProvider = previousImageClient;
+        });
+      }
+    }
+
+    testWidgets('r2-2 the time stays on one line at 320, text 2.0',
         (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -991,10 +1106,14 @@ void main() {
         size: const Size(320, 2600),
       );
       final time = _key('public-event-time-range');
-      expect(
-          _rect(tester, time).top,
-          greaterThanOrEqualTo(
-              _rect(tester, _key('public-event-year')).bottom));
+      expect(time, findsOneWidget);
+      final bounds = _rect(tester, time);
+      final square = _rect(tester, _key('record-opening-square'));
+      expect(bounds.left, greaterThanOrEqualTo(21));
+      expect(bounds.right, lessThanOrEqualTo(320 - 21));
+      expect(bounds.top, greaterThanOrEqualTo(0));
+      // Beside the date square or under it, never on it.
+      expect(bounds.overlaps(square), isFalse);
       final paragraph = tester.renderObject<RenderParagraph>(
           find.descendant(of: time, matching: find.byType(RichText)));
       final boxes = paragraph.getBoxesForSelection(
@@ -1110,7 +1229,7 @@ void main() {
     });
 
     for (final size in const [Size(390, 2400), Size(1440, 1600)]) {
-      testWidgets('r2-8 action icons stand evenly, on the text edge at $size',
+      testWidgets('r2-8 equal actions stand under the name at $size',
           (tester) async {
         for (final exhibition in [false, true]) {
           const at = {'startsAt': '2027-03-10T19:00:00+01:00'};
@@ -1119,23 +1238,32 @@ void main() {
           } else {
             await _pumpEvent(tester, _event(at), size: size);
           }
-          final icons = find.descendant(
-              of: _key('programme-action-row'),
-              matching: find.byType(KubusIcon));
-          expect(icons, findsNWidgets(3));
-          final rects = [
-            for (var i = 0; i < 3; i++) tester.getRect(icons.at(i))
-          ];
-          expect(rects[1].left - rects[0].left, closeTo(48, .01));
-          expect(rects[2].left - rects[1].left, closeTo(48, .01));
-          final glyph = tester.widget<KubusIcon>(icons.at(0)).glyph;
-          final margin =
-              (24 - (glyph.ink.right + 1 - glyph.ink.left) * 24 / glyph.cells) /
-                  2;
+          final first = _rect(
+              tester,
+              _key(
+                  exhibition ? 'exhibition-save-action' : 'event-save-action'));
+          final second = _rect(
+              tester,
+              _key(exhibition
+                  ? 'exhibition-invite-action'
+                  : 'event-invite-action'));
+          expect(first.width, closeTo(second.width, .01));
+          // The shared form button: 55 and its 2 px side, 60 measured.
+          expect(first.height, closeTo(60, .01));
+          expect(second.height, closeTo(60, .01));
+          // R77 drawing: the two stand side by side, on the phone too.
+          expect(second.top, closeTo(first.top, .01));
+          expect(second.left - first.right, closeTo(13, .01));
           expect(
-              rects[0].left + margin,
+              first.left,
               closeTo(
-                  _rect(tester, _key('programme-schedule-head')).left, .01));
+                  _rect(
+                          tester,
+                          _key(exhibition
+                              ? 'public-exhibition-title'
+                              : 'public-event-title'))
+                      .left,
+                  .01));
           await tester.pumpWidget(const SizedBox());
         }
       });
@@ -1148,7 +1276,11 @@ void main() {
         });
         final l10n = await _pumpEvent(tester, record,
             size: size, profile: _visitorAccount());
-        final edge = _rect(tester, _key('programme-schedule-head')).left;
+        // R77: the sections stand in the opening's inner column; beside the
+        // picture the title stands in the side column.
+        final edge = size.width < 760
+            ? _rect(tester, _key('public-event-title')).left
+            : 419.0;
         final buttons = find.descendant(
             of: _key('programme-event-tools'),
             matching: find.bySubtype<TextButton>());
@@ -1210,7 +1342,11 @@ void main() {
     await _settle(tester);
     FlutterError.onError = handler;
     expect(errors.map((e) => e.toString()).toList(), isEmpty);
-    final end = _rect(tester, _key('programme-schedule-start-time').last);
-    expect(end.right, lessThanOrEqualTo(320));
+    final square = _rect(tester, _key('record-opening-square'));
+    final first = _rect(tester, _key('programme-schedule-start-day-number'));
+    final last = _rect(tester, _key('programme-schedule-end-day-number'));
+    expect(first.left, greaterThanOrEqualTo(square.left));
+    expect(last.right, lessThanOrEqualTo(square.right));
+    expect(first.center.dy, closeTo(last.center.dy, .01));
   });
 }

@@ -1,0 +1,221 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/art_marker.dart';
+import 'package:art_kubus/widgets/detail/close_by_row.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+void main() {
+  final opened = <String>[];
+  setUp(opened.clear);
+
+  test('R77: formats distances in metres and localized decimal kilometres', () {
+    expect(CloseByRow.formatDistance(120, 'en'), '120 m');
+    expect(CloseByRow.formatDistance(120, 'sl'), '120 m');
+    expect(CloseByRow.formatDistance(1200, 'en'), '1.2 km');
+    expect(CloseByRow.formatDistance(1200, 'sl'), '1,2 km');
+  });
+
+  testWidgets('R77: reads once and shows the localized category and distance',
+      (tester) async {
+    for (final locale in const [Locale('en'), Locale('sl')]) {
+      var requests = 0;
+      await tester.pumpWidget(_app(
+        CloseByRow(
+          artworkId: 'current-work',
+          place: const LatLng(0, 0),
+          onOpenWork: opened.add,
+          readNearby: (_) async {
+            requests++;
+            return [_marker(id: 'near-work', category: 'Mosaic')];
+          },
+          readBlockedAuthors: () async => <String>{},
+        ),
+        locale: locale,
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      final expected =
+          locale.languageCode == 'sl' ? 'Mozaik · 111 m' : 'Mosaic · 111 m';
+      expect(find.text(expected), findsOneWidget);
+      expect(requests, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets('R77: a successful empty read removes the whole part',
+      (tester) async {
+    await tester.pumpWidget(_app(
+      CloseByRow(
+        artworkId: 'current-work',
+        place: const LatLng(0, 0),
+        onOpenWork: opened.add,
+        readNearby: (_) async => <ArtMarker>[],
+        readBlockedAuthors: () async => <String>{},
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    final l10n = AppLocalizations.of(tester.element(find.byType(CloseByRow)))!;
+    expect(find.text(l10n.artworkCloseByTitle), findsNothing);
+    expect(find.text(l10n.commonDidNotLoad), findsNothing);
+  });
+
+  testWidgets(
+      'R77: failure shows only the sentence and Retry; retry reads again',
+      (tester) async {
+    var requests = 0;
+    await tester.pumpWidget(_app(
+      CloseByRow(
+        artworkId: 'current-work',
+        place: const LatLng(0, 0),
+        onOpenWork: opened.add,
+        readNearby: (_) async {
+          requests++;
+          if (requests == 1) throw StateError('not shown');
+          return [_marker(id: 'near-work', category: 'Mosaic')];
+        },
+        readBlockedAuthors: () async => <String>{},
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    final l10n = AppLocalizations.of(tester.element(find.byType(CloseByRow)))!;
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(find.text(l10n.artworkCloseByTitle), findsNothing);
+
+    await tester.tap(find.text(l10n.commonRetry));
+    await tester.pump();
+    await tester.pump();
+    expect(requests, 2);
+    expect(find.text('Mosaic · 111 m'), findsOneWidget);
+  });
+
+  testWidgets('R77: excludes the current and blocked works', (tester) async {
+    await tester.pumpWidget(_app(
+      CloseByRow(
+        artworkId: 'current-work',
+        place: const LatLng(0, 0),
+        onOpenWork: opened.add,
+        readNearby: (_) async => [
+          _marker(
+            id: 'self-marker',
+            artworkId: 'current-work',
+            title: 'Current work',
+          ),
+          _marker(
+            id: 'blocked-marker',
+            artworkId: 'blocked-work',
+            title: 'Blocked work',
+            creator: 'blocked-owner',
+          ),
+          _marker(
+            id: 'visible-marker',
+            artworkId: 'visible-work',
+            title: 'Visible work',
+          ),
+        ],
+        readBlockedAuthors: () async => {'blocked-owner'},
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Current work'), findsNothing);
+    expect(find.text('Blocked work'), findsNothing);
+    expect(find.text('Visible work'), findsOneWidget);
+  });
+
+  testWidgets('R77: shows at most three nearby works', (tester) async {
+    await tester.pumpWidget(_app(
+      CloseByRow(
+        artworkId: 'current-work',
+        place: const LatLng(0, 0),
+        onOpenWork: opened.add,
+        readNearby: (_) async => [
+          _marker(id: 'work-1', title: 'Work one'),
+          _marker(id: 'work-2', title: 'Work two'),
+          _marker(id: 'work-3', title: 'Work three'),
+          _marker(id: 'work-4', title: 'Work four'),
+        ],
+        readBlockedAuthors: () async => <String>{},
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Text && (widget.data?.startsWith('Work ') ?? false),
+      ),
+      findsNWidgets(3),
+    );
+  });
+
+  testWidgets('R77: no photo uses the artwork drawing', (tester) async {
+    await tester.pumpWidget(_app(
+      CloseByRow(
+        artworkId: 'current-work',
+        place: const LatLng(0, 0),
+        onOpenWork: opened.add,
+        readNearby: (_) async => [_marker(id: 'near-work')],
+        readBlockedAuthors: () async => <String>{},
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byKey(const Key('close-by-artwork-drawing-near-work')),
+        findsOneWidget);
+  });
+
+  testWidgets('R77: a work close by opens, and is one button when read aloud',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_app(
+      CloseByRow(
+        artworkId: 'current-work',
+        place: const LatLng(0, 0),
+        onOpenWork: opened.add,
+        readNearby: (_) async => [_marker(id: 'near-work', title: 'Blue eye')],
+        readBlockedAuthors: () async => <String>{},
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.bySemanticsLabel(RegExp('Blue eye')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('close-by-work-near-work')));
+    expect(opened, ['near-work']);
+    semantics.dispose();
+  });
+}
+
+Widget _app(Widget child, {Locale locale = const Locale('en')}) => MaterialApp(
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: child),
+    );
+
+ArtMarker _marker({
+  required String id,
+  String? artworkId,
+  String title = 'Mosaic work',
+  String category = 'Mosaic',
+  String creator = 'creator-1',
+}) =>
+    ArtMarker(
+      id: id,
+      name: title,
+      description: '',
+      position: const LatLng(0, 0.001),
+      artworkId: artworkId ?? id,
+      type: ArtMarkerType.artwork,
+      category: category,
+      createdAt: DateTime.utc(2026),
+      createdBy: creator,
+    );

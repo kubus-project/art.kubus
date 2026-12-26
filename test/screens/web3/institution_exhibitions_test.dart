@@ -9,6 +9,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -249,7 +250,12 @@ void main() {
               {..._show(_second, 'Event'), 'type': 'event'},
             ]),
         locale: 'sl');
-    expect(find.text('Kmalu'), findsOneWidget);
+    // With nothing on now the page's word says what is coming (R77).
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is KubusSquareTitle && w.title.startsWith('Kmalu')),
+        findsOneWidget);
+    expect(find.text('Kmalu'), findsNothing);
     expect(find.text('Future room'), findsOneWidget);
     for (final title in [
       'Past',

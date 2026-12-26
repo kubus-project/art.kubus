@@ -1,0 +1,686 @@
+import 'dart:async';
+
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
+import 'package:art_kubus/screens/community/profile_cover_placement_screen.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/widgets/profile/profile_cover_placement.dart';
+import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as image_lib;
+import 'package:provider/provider.dart';
+
+import '../support/account_session_fixture.dart';
+
+Uint8List _markedPng(int width, int height) {
+  final image = image_lib.Image(width: width, height: height);
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      image.setPixelRgb(x, y, x % 251, y % 251, (x + y) % 251);
+    }
+  }
+  return Uint8List.fromList(image_lib.encodePng(image));
+}
+
+Uint8List _smallPng() {
+  final image = image_lib.Image(width: 192, height: 108);
+  image.clear(image_lib.ColorRgb8(30, 80, 120));
+  return Uint8List.fromList(image_lib.encodePng(image));
+}
+
+UserProfile _profileForAccount(String accountId) => UserProfile(
+      id: 'profile-$accountId',
+      userId: accountId,
+      walletAddress: '',
+      username: 'cover-test',
+      displayName: 'Cover test',
+      bio: '',
+      avatar: '',
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    );
+
+Uint8List _widePng() {
+  final image = image_lib.Image(width: 384, height: 108);
+  image.clear(image_lib.ColorRgb8(30, 80, 120));
+  return Uint8List.fromList(image_lib.encodePng(image));
+}
+
+// Sixteen pixels: the encoder turns a two pixel frame black.
+Uint8List _animatedGif() {
+  final first = image_lib.Image(width: 16, height: 16)
+    ..clear(image_lib.ColorRgb8(255, 0, 0));
+  first.addFrame(
+    image_lib.Image(width: 16, height: 16)
+      ..clear(image_lib.ColorRgb8(0, 0, 255)),
+  );
+  return Uint8List.fromList(image_lib.encodeGif(first));
+}
+
+Rect _portraitJoinInSource(
+  ProfileOpeningGeometry geometry,
+  Size source,
+  ProfileCoverPlacement placement,
+) {
+  final visible = geometry.sourceRect(
+    source: source,
+    zoom: placement.zoom,
+    focus: placement.focus,
+  );
+  final pixelScale = visible.width / source.width;
+  return Rect.fromLTRB(
+    (geometry.plateLeft - visible.left) / pixelScale,
+    (geometry.plateTop - visible.top) / pixelScale,
+    (geometry.plateLeft + geometry.plate - visible.left) / pixelScale,
+    (geometry.coverHeight - visible.top) / pixelScale,
+  );
+}
+
+Widget _withIslandProviders(
+  Widget child, {
+  ProfileProvider? profile,
+}) =>
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<ProfileProvider>(
+          create: (_) => profile ?? ProfileProvider(),
+        ),
+        ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProvider(create: (_) => CollabProvider()),
+      ],
+      child: child,
+    );
+
+void _useTallPhoneSurface(WidgetTester tester) {
+  tester.view.physicalSize = const Size(390, 1500);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+/// Pixel cropping runs in a second isolate, which the test clock does not move.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 40)),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+  }
+}
+
+void main() {
+  group('profile cover source crop', () {
+    test('starts wide, square, and tall pictures at the agreed vertical focus',
+        () {
+      expect(
+        ProfileCoverPlacement.initial(const Size(1600, 900)).focus.dy,
+        0.35,
+      );
+      expect(
+        ProfileCoverPlacement.initial(const Size(1200, 1200)).focus.dy,
+        0.4,
+      );
+      expect(
+        ProfileCoverPlacement.initial(const Size(900, 1600)).focus.dy,
+        0.5,
+      );
+    });
+
+    test('keeps the portrait corner pixels for wide, square and tall sources',
+        () async {
+      for (final sourceSize in const [
+        Size(1920, 1080),
+        Size(1500, 1500),
+        Size(1000, 1600),
+      ]) {
+        final source = _markedPng(
+          sourceSize.width.toInt(),
+          sourceSize.height.toInt(),
+        );
+        final placement = ProfileCoverPlacement.initial(sourceSize);
+        final desktop = ProfileOpeningGeometry.desktop(
+          width: 1440,
+          coverRatio: sourceSize.width / sourceSize.height,
+        );
+        final phone = ProfileOpeningGeometry.phone(
+          width: 390,
+          coverRatio: desktop.masterRatio,
+        );
+        final expectedSource = desktop.sourceCrop(
+          source: sourceSize,
+          zoom: placement.zoom,
+          focus: placement.focus,
+        );
+        final joinDesktop =
+            _portraitJoinInSource(desktop, sourceSize, placement);
+        final joinPhone = _portraitJoinInSource(phone, sourceSize, placement);
+        expect(joinPhone.left, closeTo(joinDesktop.left, 0.02));
+        expect(joinPhone.top, closeTo(joinDesktop.top, 0.02));
+
+        final cropped = await ProfileCoverImageProcessor.crop(
+          bytes: source,
+          fileName: 'marked.png',
+          sourceSize: sourceSize,
+          placement: placement,
+        );
+        final output = image_lib.decodeImage(cropped.bytes)!;
+        expect(
+            output.width / output.height, closeTo(desktop.masterRatio, 0.002));
+
+        final cropLeft = expectedSource.left.round();
+        final cropTop = expectedSource.top.round();
+        final decodedSource = image_lib.decodeImage(source)!;
+        for (final join in [joinDesktop, joinPhone]) {
+          final sourceMarkerX = join.left.round();
+          final sourceMarkerY = join.top.round();
+          final outputMarker = output.getPixel(
+            sourceMarkerX - cropLeft,
+            sourceMarkerY - cropTop,
+          );
+          final sourceMarker = decodedSource.getPixel(
+            sourceMarkerX,
+            sourceMarkerY,
+          );
+          expect(outputMarker.r, sourceMarker.r);
+          expect(outputMarker.g, sourceMarker.g);
+          expect(outputMarker.b, sourceMarker.b);
+        }
+      }
+    });
+
+    test('applies EXIF orientation before measuring and cropping', () async {
+      final image = image_lib.Image(width: 800, height: 400);
+      image.clear(image_lib.ColorRgb8(0, 0, 0));
+      image.exif.imageIfd.orientation = 6;
+      final bytes =
+          Uint8List.fromList(image_lib.encodeJpg(image, quality: 100));
+      final prepared = await ProfileCoverImageProcessor.inspect(
+        bytes: bytes,
+      );
+
+      expect(prepared.sourceSize, const Size(400, 800));
+      expect(prepared.animated, isFalse);
+      final preview = image_lib.decodeImage(prepared.previewBytes)!;
+      expect(preview.width, 400);
+      expect(preview.height, 800);
+
+      final result = await ProfileCoverImageProcessor.crop(
+        bytes: bytes,
+        fileName: 'turned.jpg',
+        sourceSize: prepared.sourceSize,
+        placement: ProfileCoverPlacement.initial(prepared.sourceSize),
+      );
+      final cropped = image_lib.decodeImage(result.bytes)!;
+      expect(cropped.width, 400);
+      expect(cropped.height, 300);
+      expect(result.masterRatio, closeTo(4 / 3, 0.001));
+    });
+
+    test('keeps moving GIF bytes unchanged', () async {
+      final bytes = _animatedGif();
+      final prepared = await ProfileCoverImageProcessor.inspect(
+        bytes: bytes,
+      );
+      final result = await ProfileCoverImageProcessor.crop(
+        bytes: bytes,
+        fileName: 'moving.gif',
+        sourceSize: prepared.sourceSize,
+        placement: ProfileCoverPlacement.initial(prepared.sourceSize),
+        animated: prepared.animated,
+      );
+
+      expect(prepared.animated, isTrue);
+      final preview = image_lib.decodeImage(prepared.previewBytes)!;
+      expect(preview.getPixel(0, 0).r, greaterThan(preview.getPixel(0, 0).b));
+      expect(result.bytes, orderedEquals(bytes));
+      expect(result.fileName, 'moving.gif');
+    });
+
+    test('bounds a large decode and keeps the source and crop proportions',
+        () async {
+      const sourceWidth = 5000;
+      const sourceHeight = 2813;
+      final sourceImage = image_lib.Image(
+        width: sourceWidth,
+        height: sourceHeight,
+      )..clear(image_lib.ColorRgb8(90, 110, 130));
+      final bytes = Uint8List.fromList(image_lib.encodePng(sourceImage));
+
+      final prepared = await ProfileCoverImageProcessor.inspect(bytes: bytes);
+      expect(prepared.sourceSize.longestSide, 4096);
+      expect(
+        prepared.sourceSize.width / prepared.sourceSize.height,
+        closeTo(sourceWidth / sourceHeight, 0.002),
+      );
+
+      final placement = ProfileCoverPlacement.initial(prepared.sourceSize);
+      final result = await ProfileCoverImageProcessor.crop(
+        bytes: bytes,
+        fileName: 'large.png',
+        sourceSize: prepared.sourceSize,
+        placement: placement,
+      );
+      final output = image_lib.decodeImage(result.bytes)!;
+      expect(output.width, 1920);
+      expect(output.width / output.height, closeTo(result.masterRatio, 0.002));
+    });
+
+    test('does not enlarge small pictures and caps large crops at 1920px',
+        () async {
+      final small = _smallPng();
+      final smallResult = await ProfileCoverImageProcessor.crop(
+        bytes: small,
+        fileName: 'small.png',
+        sourceSize: const Size(192, 108),
+        placement: ProfileCoverPlacement.initial(const Size(192, 108)),
+      );
+      final smallOutput = image_lib.decodeImage(smallResult.bytes)!;
+      expect(smallOutput.width, lessThanOrEqualTo(192));
+      expect(smallOutput.height, lessThanOrEqualTo(108));
+
+      final largeSize = const Size(2400, 1600);
+      final largePicture = image_lib.Image(width: 2400, height: 1600)
+        ..clear(image_lib.ColorRgb8(90, 110, 130));
+      final large = Uint8List.fromList(image_lib.encodePng(largePicture));
+      final largeResult = await ProfileCoverImageProcessor.crop(
+        bytes: large,
+        fileName: 'large.png',
+        sourceSize: largeSize,
+        placement: ProfileCoverPlacement.initial(largeSize),
+      );
+      final largeOutput = image_lib.decodeImage(largeResult.bytes)!;
+      expect(largeOutput.width, 1920);
+      expect(largeOutput.width / largeOutput.height,
+          closeTo(largeResult.masterRatio, 0.002));
+    });
+  });
+
+  group('profile cover placement controls', () {
+    testWidgets('drag and zoom clamp and either view shares the crop',
+        (tester) async {
+      final key = GlobalKey<ProfileCoverPlacementScreenState>();
+      tester.view.physicalSize = const Size(1440, 1100);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ProfileCoverPlacementScreen(
+          key: key,
+          bytes: _smallPng(),
+          fileName: 'small.png',
+          portraitBuilder: (_) => const ColoredBox(color: Colors.black),
+          onUseCover: (_, __, ___) async => true,
+        ),
+      )));
+      await _settle(tester);
+
+      expect(
+          find.byKey(const Key('profile_cover_view_desktop')), findsOneWidget);
+      expect(find.byKey(const Key('profile_cover_view_phone')), findsOneWidget);
+      final slider = find.byKey(const Key('profile_cover_zoom'));
+      await tester.ensureVisible(slider);
+      final sliderRect = tester.getRect(slider);
+      await tester.tapAt(Offset(sliderRect.right - 8, sliderRect.center.dy));
+      await _settle(tester);
+      expect(key.currentState!.debugZoom, greaterThan(1));
+
+      await tester.drag(
+        find.byKey(const Key('profile_cover_view_phone')),
+        const Offset(-3000, -3000),
+      );
+      await _settle(tester);
+      expect(key.currentState!.debugFocus.dx, 1);
+      expect(key.currentState!.debugFocus.dy, 1);
+      final phoneCrop = key.currentState!.debugPhoneCrop;
+      final desktopCrop = key.currentState!.debugDesktopCrop;
+      expect(phoneCrop.left, closeTo(desktopCrop.left, 0.02));
+      expect(phoneCrop.top, closeTo(desktopCrop.top, 0.02));
+
+      await tester.drag(
+        find.byKey(const Key('profile_cover_view_desktop')),
+        const Offset(5000, 5000),
+      );
+      await _settle(tester);
+      expect(key.currentState!.debugFocus, Offset.zero);
+      tester.view.reset();
+    });
+
+    testWidgets('Reset restores the aspect-specific starting placement',
+        (tester) async {
+      final key = GlobalKey<ProfileCoverPlacementScreenState>();
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ProfileCoverPlacementScreen(
+          key: key,
+          bytes: _smallPng(),
+          fileName: 'wide.png',
+          portraitBuilder: (_) => const SizedBox.expand(),
+          onUseCover: (_, __, ___) async => true,
+        ),
+      )));
+      await _settle(tester);
+      final slider = find.byKey(const Key('profile_cover_zoom'));
+      await tester.ensureVisible(slider);
+      final sliderRect = tester.getRect(slider);
+      await tester.tapAt(Offset(sliderRect.right - 8, sliderRect.center.dy));
+      await _settle(tester);
+      await tester.ensureVisible(find.byKey(const Key('profile_cover_reset')));
+      await tester.tap(find.byKey(const Key('profile_cover_reset')));
+      await _settle(tester);
+
+      expect(key.currentState!.debugZoom, 1);
+      expect(key.currentState!.debugFocus.dy, closeTo(0.35, 0.001));
+    });
+
+    testWidgets('keeps the selected placement after upload failure and retries',
+        (tester) async {
+      _useTallPhoneSurface(tester);
+      final key = GlobalKey<ProfileCoverPlacementScreenState>();
+      var attempts = 0;
+      final gate = Completer<bool>();
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ProfileCoverPlacementScreen(
+          key: key,
+          bytes: _smallPng(),
+          fileName: 'wide.png',
+          portraitBuilder: (_) => const SizedBox.expand(),
+          onUseCover: (_, __, ___) {
+            attempts++;
+            if (attempts == 1) return gate.future;
+            return Future<bool>.value(true);
+          },
+        ),
+      )));
+      await _settle(tester);
+      final slider = find.byKey(const Key('profile_cover_zoom'));
+      await tester.ensureVisible(slider);
+      final sliderRect = tester.getRect(slider);
+      await tester.tapAt(Offset(sliderRect.right - 8, sliderRect.center.dy));
+      await _settle(tester);
+      final focus = key.currentState!.debugFocus;
+      final zoom = key.currentState!.debugZoom;
+
+      await tester.ensureVisible(find.byKey(const Key('profile_cover_use')));
+      await tester.tap(find.byKey(const Key('profile_cover_use')));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('profile_cover_use')));
+      expect(attempts, 1);
+      gate.complete(false);
+      await _settle(tester);
+      expect(find.text('Cover image upload failed. Please try again.'),
+          findsOneWidget);
+      expect(key.currentState!.debugFocus, focus);
+      expect(key.currentState!.debugZoom, zoom);
+
+      await tester.tap(find.byKey(const Key('profile_cover_retry')));
+      await _settle(tester);
+      expect(attempts, 2);
+    });
+
+    testWidgets('closes an idle placement when its account changes',
+        (tester) async {
+      _useTallPhoneSurface(tester);
+      AccountSessionFixture.start(accountId: 'cover-account-a');
+      addTearDown(AccountSessionFixture.end);
+      AccountCacheStore.bindAccount('cover-account-a');
+      addTearDown(() => AccountCacheStore.bindAccount(''));
+      final profile = ProfileProvider()
+        ..setCurrentUser(_profileForAccount('cover-account-a'));
+
+      await tester.pumpWidget(_withIslandProviders(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                key: const Key('open_cover_placement'),
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ProfileCoverPlacementScreen(
+                      bytes: _smallPng(),
+                      fileName: 'wide.png',
+                      portraitBuilder: (_) => const SizedBox.expand(),
+                      onUseCover: (_, __, ___) async => true,
+                    ),
+                  ),
+                ),
+                child: const Text('Profile editor'),
+              ),
+            ),
+          ),
+        ),
+        profile: profile,
+      ));
+      await tester.tap(find.byKey(const Key('open_cover_placement')));
+      await _settle(tester);
+      expect(find.byKey(const Key('profile_cover_view_phone')), findsOneWidget);
+
+      AccountCacheStore.bindAccount('cover-account-b');
+      AccountSessionFixture.start(accountId: 'cover-account-b');
+      profile.setCurrentUser(_profileForAccount('cover-account-b'));
+      await _settle(tester);
+
+      expect(find.text('Profile editor'), findsOneWidget);
+      expect(find.byKey(const Key('profile_cover_view_phone')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('closes during upload and drops the stale save result',
+        (tester) async {
+      _useTallPhoneSurface(tester);
+      AccountSessionFixture.start(accountId: 'cover-account-a');
+      addTearDown(AccountSessionFixture.end);
+      AccountCacheStore.bindAccount('cover-account-a');
+      addTearDown(() => AccountCacheStore.bindAccount(''));
+      final profile = ProfileProvider()
+        ..setCurrentUser(_profileForAccount('cover-account-a'));
+      final entered = Completer<void>();
+      final response = Completer<bool>();
+      var saves = 0;
+      await tester.pumpWidget(_withIslandProviders(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                key: const Key('open_cover_placement'),
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ProfileCoverPlacementScreen(
+                      bytes: _smallPng(),
+                      fileName: 'wide.png',
+                      portraitBuilder: (_) => const SizedBox.expand(),
+                      onUseCover: (_, __, routeIsCurrent) async {
+                        entered.complete();
+                        final saved = await response.future;
+                        if (!saved || !routeIsCurrent()) return false;
+                        saves++;
+                        return true;
+                      },
+                    ),
+                  ),
+                ),
+                child: const Text('Profile editor'),
+              ),
+            ),
+          ),
+        ),
+        profile: profile,
+      ));
+      await tester.tap(find.byKey(const Key('open_cover_placement')));
+      await _settle(tester);
+      await tester.ensureVisible(find.byKey(const Key('profile_cover_use')));
+      await tester.tap(find.byKey(const Key('profile_cover_use')));
+      await _settle(tester);
+      await tester
+          .runAsync(() => entered.future.timeout(const Duration(seconds: 5)));
+
+      AccountCacheStore.bindAccount('cover-account-b');
+      AccountSessionFixture.start(accountId: 'cover-account-b');
+      profile.setCurrentUser(_profileForAccount('cover-account-b'));
+      response.complete(true);
+      await _settle(tester);
+
+      expect(find.text('Profile editor'), findsOneWidget);
+      expect(find.byKey(const Key('profile_cover_view_phone')), findsNothing);
+      expect(saves, 0);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('failed picture read shows Retry and another picture can open',
+        (tester) async {
+      _useTallPhoneSurface(tester);
+      _useTallPhoneSurface(tester);
+      var selectedBytes = Uint8List.fromList([0, 1, 2, 3]);
+      GlobalKey<ProfileCoverPlacementScreenState>? placementKey;
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              key: const Key('choose_another_picture'),
+              onPressed: () {
+                placementKey = GlobalKey<ProfileCoverPlacementScreenState>();
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ProfileCoverPlacementScreen(
+                      key: placementKey,
+                      bytes: selectedBytes,
+                      fileName: 'selected.png',
+                      portraitBuilder: (_) => const SizedBox.expand(),
+                      onUseCover: (_, __, ___) async => true,
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Choose another picture'),
+            ),
+          ),
+        ),
+      )));
+      await tester.tap(find.byKey(const Key('choose_another_picture')));
+      await _settle(tester);
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ProfileCoverPlacementScreen)),
+      )!;
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+      expect(find.text(l10n.commonRetry), findsOneWidget);
+      expect(find.text(l10n.profileEditPickImageFailedToast), findsNothing);
+      expect(placementKey!.currentState!.debugInspectionAttempts, 1);
+      final failedPicture = selectedBytes;
+
+      await tester.tap(find.byKey(const Key('profile_cover_inspect_retry')));
+      await _settle(tester);
+      expect(placementKey!.currentState!.debugInspectionAttempts, 2);
+      expect(
+        identical(placementKey!.currentState!.widget.bytes, failedPicture),
+        isTrue,
+      );
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+      expect(find.text(l10n.commonRetry), findsOneWidget);
+
+      selectedBytes = _smallPng();
+      await tester.tap(find.byKey(const Key('page_back')));
+      await _settle(tester);
+      expect(find.byKey(const Key('choose_another_picture')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('choose_another_picture')));
+      await _settle(tester);
+      expect(find.text(l10n.commonDidNotLoad), findsNothing);
+      expect(find.byKey(const Key('profile_cover_view_phone')), findsOneWidget);
+    });
+
+    testWidgets('asks before leaving a changed placement', (tester) async {
+      _useTallPhoneSurface(tester);
+      final key = GlobalKey<ProfileCoverPlacementScreenState>();
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => ProfileCoverPlacementScreen(
+                    key: key,
+                    bytes: _widePng(),
+                    fileName: 'wide.png',
+                    portraitBuilder: (_) => const SizedBox.expand(),
+                    onUseCover: (_, __, ___) async => true,
+                  ),
+                ),
+              ),
+              child: const Text('Open placement'),
+            ),
+          ),
+        ),
+      )));
+      await tester.tap(find.text('Open placement'));
+      await _settle(tester);
+      await tester.drag(
+        find.byKey(const Key('profile_cover_view_phone')),
+        const Offset(-40, 0),
+      );
+      await _settle(tester);
+      expect(key.currentState!.debugFocus.dx, greaterThan(0.5));
+      await tester.tap(find.byKey(const Key('page_back')));
+      await _settle(tester);
+
+      expect(find.text('Leave without saving?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await _settle(tester);
+      expect(find.text('Cover picture'), findsOneWidget);
+    });
+
+    testWidgets(
+        'has named adjustable views, keyboard movement, and no overflow at 320px with Slovene 200% text',
+        (tester) async {
+      final key = GlobalKey<ProfileCoverPlacementScreenState>();
+      final semantics = tester.ensureSemantics();
+      tester.view.physicalSize = const Size(320, 1500);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        locale: const Locale('sl'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: ProfileCoverPlacementScreen(
+            key: key,
+            bytes: _widePng(),
+            fileName: 'wide.png',
+            portraitBuilder: (_) => const SizedBox.expand(),
+            onUseCover: (_, __, ___) async => true,
+          ),
+        ),
+      )));
+      await _settle(tester);
+      expect(find.text('Naslovna slika'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      final views = tester.getSemantics(find.byKey(
+        const Key('profile_cover_view_phone'),
+      ));
+      expect(views.label, contains('Telefon'));
+      expect(views.value, '100%');
+
+      await tester.tap(find.byKey(const Key('profile_cover_view_phone')));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await _settle(tester);
+      // The key pushes the picture, as a drag does: pushed right, its left part shows.
+      expect(key.currentState!.debugFocus.dx, lessThan(0.5));
+      semantics.dispose();
+    });
+  });
+}

@@ -15,7 +15,8 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/institution/institution_follow_button.dart';
-import 'package:art_kubus/widgets/profile/profile_cover_field.dart';
+import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
+import 'package:art_kubus/widgets/detail/record_opening.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -37,12 +38,12 @@ const _otherId = '11111111-2222-4333-8444-555555555555';
 const _userId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const _wallet = 'G1mUnv6Yv3xq8mzbwb9c8rD2zYw3Lk5nVq4tJ7yHp2Ar';
 
-const _accountProfile = ValueKey('institution-linked-account-profile');
+const _accountProfile = ValueKey('institution-verified-handle');
 const _accountFollow = ValueKey('institution-account-follow');
 const _accountMessage = ValueKey('institution-account-message');
 const _claimButton = ValueKey('institution-claim-button');
 const _save = ValueKey('institution_save_action_button');
-const _photo = ValueKey('venue-cover-photo');
+const _photo = ValueKey('record-opening-picture');
 const _drawing = ValueKey('venue-cover-drawing');
 const _name = ValueKey('venue-name');
 
@@ -153,7 +154,8 @@ Future<List<String>> _pump(
   WidgetTester tester,
   _Backend backend, {
   String id = _id,
-  Size size = const Size(390, 844),
+  // Tall: what follows the opening on a phone (R77) starts under the fold.
+  Size size = const Size(390, 2400),
   Widget? child,
   PendingActionProvider? pendingActions,
   ProfileProvider? profileProvider,
@@ -228,6 +230,8 @@ Future<void> _settlePicture(WidgetTester tester) async {
         .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
     await tester.pump(const Duration(milliseconds: 500));
   }
+  // Within the test: the binding checks the painting variables at its end.
+  debugNetworkImageHttpClientProvider = null;
 }
 
 Future<void> _installPicture(WidgetTester tester) async {
@@ -244,14 +248,16 @@ void main() {
   installEmptySecureStorage();
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(QaFontLoader.ensureLoaded);
+  var imageClientBeforeTest = debugNetworkImageHttpClientProvider;
 
   setUp(() {
+    imageClientBeforeTest = debugNetworkImageHttpClientProvider;
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService().setAuthTokenForTesting(_token);
   });
 
   tearDown(() {
-    debugNetworkImageHttpClientProvider = null;
+    debugNetworkImageHttpClientProvider = imageClientBeforeTest;
     BackendApiService().setAuthTokenForTesting(null);
     BackendApiService().setHttpClient(createPlatformHttpClient());
   });
@@ -279,7 +285,8 @@ void main() {
           find.byKey(_accountFollow), follow ? findsOneWidget : findsNothing);
       expect(
           find.byKey(_accountMessage), message ? findsOneWidget : findsNothing);
-      expect(find.byKey(_save), findsOneWidget);
+      expect(find.byKey(_save), findsNothing,
+          reason: 'phone exposes Save through More');
     });
   }
 
@@ -292,14 +299,22 @@ void main() {
     expect(find.byType(InstitutionFollowButton), findsOneWidget);
   });
 
-  testWidgets('Open account profile is set in 15', (tester) async {
+  testWidgets('the verified handle links to its account under the name',
+      (tester) async {
     final errors = await _pump(tester, _Backend([_venue(account: _account())]));
     expect(errors, isEmpty);
-    final text = tester.widget<RichText>(find.descendant(
-        of: find.text('Open account profile'),
-        matching: find.byType(RichText)));
-    expect(text.text.style!.fontSize, 15);
-    expect(text.text.style!.decoration, TextDecoration.underline);
+    expect(find.text('@citymuseum'), findsOneWidget);
+    expect(find.byKey(_accountProfile), findsOneWidget);
+    expect(tester.getTopLeft(find.byKey(_accountProfile)).dy,
+        greaterThan(tester.getBottomLeft(find.byKey(_name)).dy));
+    // A link is underlined, and no text on the page is under 15 px.
+    final handle = tester
+        .widget<RichText>(find.descendant(
+            of: find.text('@citymuseum'), matching: find.byType(RichText)))
+        .text
+        .style!;
+    expect(handle.decoration, TextDecoration.underline);
+    expect(handle.fontSize, greaterThanOrEqualTo(15));
   });
 
   final claims = <String, (int?, bool, String, bool)>{
@@ -479,10 +494,16 @@ void main() {
     expect(find.text('City Museum'), findsNothing);
   });
 
-  testWidgets('a share icon offers this venue', (tester) async {
+  testWidgets('on the phone Share is the first entry of More', (tester) async {
     final errors = await _pump(tester, _Backend([_venue()]));
     expect(errors, isEmpty);
-    expect(find.byTooltip('Share'), findsOneWidget);
+    // R77: only Back and More stand on the opening.
+    expect(find.byTooltip('Share'), findsNothing);
+    expect(
+        find.byKey(const ValueKey<String>('institution-more')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('institution-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Share'), findsOneWidget);
   });
 
   testWidgets('an address carrying credentials is never a link',
@@ -491,19 +512,25 @@ void main() {
         tester, _Backend([_venue(website: 'https://user:pass@example.test/')]));
     expect(errors, isEmpty);
     expect(
-        find.byKey(const ValueKey('institution-website-link')), findsNothing);
+        find.byKey(const ValueKey('institution-website-action')), findsNothing);
   });
 
   testWidgets('without a photograph the drawing opens the phone page',
       (tester) async {
     final errors = await _pump(tester, _Backend([_venue()]));
     expect(errors, isEmpty);
-    expect(find.byType(ProfileCoverField), findsOneWidget);
+    expect(find.byType(RecordOpening), findsOneWidget);
     final drawing = tester.getRect(find.byKey(_drawing));
-    expect(drawing.left, 0);
-    expect(drawing.width, 390);
-    expect(drawing.height, closeTo(195, .1));
+    expect(drawing.left, 21);
+    expect(drawing.top, 103);
+    expect(drawing.width, 348);
+    expect(drawing.height, 348);
     expect(find.byKey(_photo), findsNothing);
+    expect(
+        find.descendant(
+            of: find.byKey(const Key('page_back')),
+            matching: find.byType(KubusOffsetBlock)),
+        findsNothing);
   });
 
   testWidgets('a photograph opens the phone page and no drawing is under it',
@@ -528,37 +555,56 @@ void main() {
     expect(photo.top, 0);
     expect(photo.width, 390);
     expect(photo.height, closeTo(390 * 720 / 960, .1));
-    expect(find.byType(ProfileCoverField), findsNothing);
+    expect(find.byType(RecordOpening), findsOneWidget);
     final name = tester.getRect(find.byKey(_name));
     expect(name.left, 21);
     expect(name.top, greaterThan(photo.bottom));
     final follow = tester.getRect(find.byType(InstitutionFollowButton));
-    final save = tester.getRect(find.byKey(_save));
     expect(follow.left, 21);
     expect(follow.top, greaterThan(name.bottom));
-    expect(save.right, closeTo(390 - 21, 2));
-    expect(save.size, const Size(48, 48));
+    expect(find.byKey(_save), findsNothing,
+        reason: 'phone keeps Save inside More');
+    expect(
+        find.ancestor(
+            of: find.byKey(const ValueKey<String>('institution-more')),
+            matching: find.byType(KubusOffsetBlock)),
+        findsOneWidget);
+    expect(find.byTooltip('Share'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey<String>('institution-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Save institution'), findsOneWidget);
+    expect(find.text('Share'), findsOneWidget);
     // Back floats on its offset block, clear of the edges.
     final back = tester.getRect(find.byKey(const Key('page_back')));
     expect(back.left, 21);
     expect(back.top, 21);
-    debugNetworkImageHttpClientProvider = null;
+    expect(
+        find.descendant(
+            of: find.byKey(const Key('page_back')),
+            matching: find.byType(KubusOffsetBlock)),
+        findsOneWidget);
   });
 
   testWidgets(
       'at 1440 the drawing stands left and the name on the reading edge',
       (tester) async {
-    final errors =
-        await _pump(tester, _Backend([_venue()]), size: const Size(1440, 900));
+    final errors = await _pump(
+        tester,
+        _Backend([
+          _venue(name: 'Moderna galerija in Muzej sodobne umetnosti Metelkova')
+        ]),
+        size: const Size(1440, 900));
     expect(errors, isEmpty);
     final drawing = tester.getRect(find.byKey(_drawing));
     final name = tester.getRect(find.byKey(_name));
-    expect(drawing.left, closeTo(155, 1));
-    expect(drawing.right, lessThanOrEqualTo(480));
-    expect(drawing.top, closeTo(34, 1));
-    expect(name.left, closeTo(500, 1));
+    expect(drawing.left, closeTo(419, 1));
+    expect(drawing.right, lessThanOrEqualTo(856));
+    expect(drawing.top, closeTo(35, 1));
+    expect(name.left, closeTo(920, 1));
+    expect(name.right, lessThanOrEqualTo(1400));
+    // R77: following is one of the things under the opening, in the opening's
+    // inner column.
     final follow = tester.getRect(find.byType(InstitutionFollowButton));
-    expect(follow.left, closeTo(500, 1));
-    expect(follow.width, closeTo(320, 1));
+    expect(follow.left, closeTo(419, 1));
   });
 }

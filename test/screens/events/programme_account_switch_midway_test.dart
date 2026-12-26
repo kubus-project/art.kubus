@@ -474,12 +474,15 @@ void main() {
           return null;
         };
       final page = await _open(tester, kind, server);
-      for (final tooltip in [page.l10n.commonSave, page.l10n.commonShare]) {
-        final button = tester.widget<IconButton>(find.ancestor(
-            of: find.byTooltip(tooltip, skipOffstage: false),
-            matching: find.byType(IconButton, skipOffstage: false)));
-        expect(button.onPressed, isNull, reason: tooltip);
-      }
+      final saveAction = find.byKey(ValueKey<String>(
+        kind == 'event' ? 'event-save-action' : 'exhibition-save-action',
+      ));
+      final saveButton = find.descendant(
+        of: saveAction,
+        matching: find.byType(ElevatedButton, skipOffstage: false),
+      );
+      expect(tester.widget<ElevatedButton>(saveButton).onPressed, isNull,
+          reason: page.l10n.commonSave);
       if (kind == 'exhibition') {
         await _tap(tester, find.byTooltip(page.l10n.commonActions));
         expect(find.byType(BottomSheet), findsOneWidget);
@@ -488,6 +491,9 @@ void main() {
                 of: find.byType(BottomSheet),
                 matching: find.text(page.l10n.commonShare)),
             findsNothing);
+      } else {
+        await _tap(tester, find.byTooltip(page.l10n.commonMore));
+        expect(find.text(page.l10n.commonShare), findsNothing);
       }
       read.complete();
       await _settle(tester);

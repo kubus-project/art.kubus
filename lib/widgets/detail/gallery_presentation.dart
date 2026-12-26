@@ -24,6 +24,7 @@ import '../glass_components.dart';
 import '../inline_loading.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../creator/flat/creator_fields.dart';
+import 'record_columns.dart';
 
 class _GalleryMedia {
   _GalleryMedia() : epoch = BackendApiService().authSessionEpoch;
@@ -260,78 +261,87 @@ class GalleryPanel extends StatelessWidget {
         },
       ),
     );
-    Widget section({bool unread = false}) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (hideWhenEmpty)
-              SizedBox(
-                height:
-                    topGap ?? (worksWall ? KubusSpace.s55 : KubusSpacing.lg),
-              ),
-            if (exhibitionDetail || worksWall)
-              KubusSquareTitle(
-                title: l10n.exhibitionCreatorWorksStep,
-                headingLevel: 2,
-                slant: KubusSlant.falling,
-                overLowEnd: worksWall && (worksCount != null || editor != null)
-                    ? Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: KubusSpace.s8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (worksCount != null) worksCount!,
-                          if (editor != null)
-                            GalleryCurateButton(controller: controller),
-                        ],
-                      )
-                    : null,
-                beside: !worksWall && editor != null
-                    ? GalleryCurateButton(controller: controller)
-                    : null,
-              )
-            else
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: KubusSpacing.md,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(l10n.galleryTitle,
-                        style: Theme.of(context).textTheme.titleLarge),
-                  ),
-                  if (editor != null)
-                    GalleryCurateButton(controller: controller),
-                ],
-              ),
-            if (!exhibitionDetail && !worksWall)
-              const SizedBox(height: KubusSpacing.md),
-            if (unread)
-              failure
-            else if (published != null && worksWall && !forVisitor)
-              _WhenAnyPublic(
-                key: ObjectKey(published),
-                artworkIds: published.artworkIds,
-                media: media,
-                fallback: _works(published, media),
-                failed: failure,
-                child: _works(published, media),
-              )
-            else if (published != null)
-              _works(published, media)
-            else if (controller.busy)
-              const InlineLoading(width: 96, height: 4)
-            else if (error != null && worksWall)
-              failure
-            else if (error != null && exhibitionDetail)
-              ProgrammeLoadFailure(
-                message: l10n.programmeWorksLoadFailed,
-                onRetry: () => unawaited(controller.reload()),
-              )
-            else if (error != null)
-              Text(l10n.galleryUnavailable),
-          ],
-        );
+    Widget section({bool unread = false}) {
+      // On a record page the word stands beside its works.
+      final head = !(exhibitionDetail || worksWall)
+          ? null
+          : KubusSquareTitle(
+              title: l10n.exhibitionCreatorWorksStep,
+              headingLevel: 2,
+              slant: KubusSlant.falling,
+              overLowEnd: worksWall && (worksCount != null || editor != null)
+                  ? Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: KubusSpace.s8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (worksCount != null) worksCount!,
+                        if (editor != null)
+                          GalleryCurateButton(controller: controller),
+                      ],
+                    )
+                  : null,
+              beside: !worksWall && editor != null
+                  ? GalleryCurateButton(controller: controller)
+                  : null,
+            );
+      final body = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (head == null)
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: KubusSpacing.md,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(l10n.galleryTitle,
+                      style: Theme.of(context).textTheme.titleLarge),
+                ),
+                if (editor != null) GalleryCurateButton(controller: controller),
+              ],
+            ),
+          if (!exhibitionDetail && !worksWall)
+            const SizedBox(height: KubusSpacing.md),
+          if (unread)
+            failure
+          else if (published != null && worksWall && !forVisitor)
+            _WhenAnyPublic(
+              key: ObjectKey(published),
+              artworkIds: published.artworkIds,
+              media: media,
+              fallback: _works(published, media),
+              failed: failure,
+              child: _works(published, media),
+            )
+          else if (published != null)
+            _works(published, media)
+          else if (controller.busy)
+            const InlineLoading(width: 96, height: 4)
+          else if (error != null && worksWall)
+            failure
+          else if (error != null && exhibitionDetail)
+            ProgrammeLoadFailure(
+              message: l10n.programmeWorksLoadFailed,
+              onRetry: () => unawaited(controller.reload()),
+            )
+          else if (error != null)
+            Text(l10n.galleryUnavailable),
+        ],
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (hideWhenEmpty)
+            SizedBox(
+              height: topGap ?? (worksWall ? KubusSpace.s55 : KubusSpacing.lg),
+            ),
+          if (head == null) body else RecordChapter(head: head, body: body),
+        ],
+      );
+    }
+
     if (!forVisitor || published == null) return section();
     return _WhenAnyPublic(
       key: ObjectKey(published),
@@ -487,7 +497,10 @@ class _GalleryGridState extends State<_GalleryGrid> {
       final width = constraints.maxWidth;
       final wall = (widget.exhibitionDetail || widget.profileWall) &&
           layout.mode == GalleryMode.wall;
-      final columns = width >= 740
+      // A record page's works: three 4:5 pictures, stepping down.
+      final record = wall && RecordColumns.isRecordPage(context);
+      final step = record ? KubusSpace.s34 : KubusSpace.s21;
+      final columns = width >= (record ? double.infinity : 740)
           ? 4
           : width >= 530
               ? 3
@@ -506,9 +519,14 @@ class _GalleryGridState extends State<_GalleryGrid> {
             key: ValueKey(ids[index]),
             exhibitionDetail: widget.exhibitionDetail,
             profileWall: widget.profileWall,
-            inset: wall && columns > 2 && layout.artworkSizes.isEmpty
-                ? index % columns * KubusSpace.s21
+            inset: wall && layout.artworkSizes.isEmpty
+                ? columns > 2
+                    ? index % columns * step
+                    : record && columns == 2
+                        ? index % 2 * ArtworkWall.phoneStep
+                        : 0
                 : 0,
+            record: record,
             id: ids[index],
             media: widget.media,
             width: switch (layout.artworkSizes[ids[index]]) {
@@ -639,9 +657,15 @@ class _AutomaticWallState extends State<_AutomaticWall> {
               onOpen: () => openArtwork(context, artwork.id),
             ));
     }
+    // A record page's works: three 4:5 pictures, stepping down.
+    final record = RecordColumns.isRecordPage(context);
     return ArtworkWall(
       items: items,
       pageSize: _page,
+      maxColumns: record ? 3 : null,
+      tileRatio: record ? 4 / 5 : null,
+      step: record ? KubusSpace.s34 : ArtworkWall.columnStep,
+      phoneFalls: record,
       onShowMore: (shown) => setState(() => _limit = shown),
     );
   }
@@ -657,9 +681,11 @@ class _GalleryTile extends StatefulWidget {
     required this.width,
     required this.describe,
     required this.media,
+    this.record = false,
   });
 
   final String id;
+  final bool record;
   final bool exhibitionDetail;
   final bool profileWall;
   final double inset;
@@ -694,21 +720,24 @@ class _GalleryTileState extends State<_GalleryTile> {
         final family = widget.exhibitionDetail || widget.profileWall
             ? KubusFamilyType.of(context)
             : null;
-        final profilePicture = widget.profileWall
+        final height = widget.record
+            ? widget.width * 1.25
+            : math.min(360.0, widget.width * 1.2);
+        final profilePicture = widget.profileWall || widget.record
             ? SizedBox(
                 width: widget.width,
-                height: math.min(360.0, widget.width * 1.2),
+                height: height,
                 child: cover == null
                     ? ArtworkWallDrawing(
                         recordId: artwork.id,
                         width: widget.width,
-                        height: math.min(360.0, widget.width * 1.2),
+                        height: height,
                       )
                     : KubusCachedImage(
                         imageUrl: cover,
                         width: widget.width,
-                        height: math.min(360.0, widget.width * 1.2),
-                        fit: BoxFit.contain,
+                        height: height,
+                        fit: widget.record ? BoxFit.cover : BoxFit.contain,
                         excludeFromSemantics: true,
                       ),
               )

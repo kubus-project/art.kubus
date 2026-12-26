@@ -71,6 +71,10 @@ Future<void> press(WidgetTester tester, String id) async {
   await tester.pump(const Duration(milliseconds: 500));
 }
 
+/// Closes what lies on top: a sheet on a phone, a panel on a wide window.
+void closeTop(WidgetTester tester) =>
+    tester.state<NavigatorState>(find.byType(Navigator).last).pop();
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -240,7 +244,7 @@ void main() {
               matching:
                   find.textContaining('https://source.example.test/gallery')),
           findsOneWidget);
-      await tester.tap(find.byTooltip('Close').last);
+      closeTop(tester);
       await tester.pump(const Duration(milliseconds: 350));
 
       final promoted = provider.getArtworkById(artworkKey)!;
@@ -585,7 +589,7 @@ void main() {
             AppConfig.enableNFTMinting;
         expect(find.text(l.artworkDetailMintNft),
             enabled ? findsOneWidget : findsNothing);
-        Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+        closeTop(tester);
         await tester.pumpAndSettle();
       }
     });
@@ -691,9 +695,6 @@ void main() {
           ));
       final l10n =
           AppLocalizations.of(tester.element(find.byType(ArtworkName)))!;
-      final closeTooltip =
-          MaterialLocalizations.of(tester.element(find.byType(ArtworkName)))
-              .closeButtonTooltip;
 
       Future<void> expectUnpublishDisabled() async {
         await press(tester, 'more');
@@ -703,7 +704,7 @@ void main() {
         );
         expect(unpublishRow, findsOneWidget);
         expect(tester.widget<ListTile>(unpublishRow).onTap, isNull);
-        await tester.tap(find.byTooltip(closeTooltip).last);
+        closeTop(tester);
         await tester.pump(const Duration(milliseconds: 350));
         await tester.pump();
       }
@@ -876,7 +877,7 @@ void main() {
         matching: find.byType(ListTile),
       );
       expect(tester.widget<ListTile>(deleteRow).enabled, isFalse);
-      Navigator.of(tester.element(find.byType(BottomSheet).last)).pop();
+      closeTop(tester);
       await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text(l10n.commonCancel).last);
       await tester.pumpAndSettle();
@@ -892,7 +893,7 @@ void main() {
         matching: find.byType(ListTile),
       );
       expect(tester.widget<ListTile>(editionRow).enabled, isFalse);
-      Navigator.of(tester.element(find.byType(BottomSheet).last)).pop();
+      closeTop(tester);
       await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text(l10n.commonCancel).last);
       await tester.pumpAndSettle();
@@ -928,7 +929,7 @@ void main() {
       await tester.pump();
       expect(provider.publishCallCount, 1);
 
-      Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+      closeTop(tester);
       await tester.pump(const Duration(milliseconds: 350));
       gate.complete();
       await tester.pumpAndSettle();
@@ -1227,7 +1228,7 @@ void main() {
       expect(part('share'), findsNothing);
       await press(tester, 'more');
       expect(find.text('Share'), findsNothing);
-      await tester.tap(find.byTooltip('Close').last);
+      closeTop(tester);
       await tester.pump(const Duration(milliseconds: 350));
 
       provider.addOrUpdateArtwork(provider

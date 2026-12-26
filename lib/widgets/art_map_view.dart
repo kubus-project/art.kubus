@@ -59,6 +59,7 @@ class ArtMapView extends StatefulWidget {
     this.attributionButtonMargins,
     this.onStyleLoaded,
     this.onStyleReloading,
+    this.onStyleFailure,
     this.onCameraMove,
     this.onCameraIdle,
     this.onMapClick,
@@ -90,6 +91,11 @@ class ArtMapView extends StatefulWidget {
   final ml.AttributionButtonPosition? attributionButtonPosition;
   final math.Point<double>? attributionButtonMargins;
   final VoidCallback? onStyleLoaded;
+
+  /// Called when this view determines that its style or platform view failed
+  /// to start. Ordinary map screens keep their existing error and fallback UI;
+  /// short-lived previews can replace the view with their local drawing.
+  final ValueChanged<String>? onStyleFailure;
 
   /// Called right before this view swaps the style on a live map (theme
   /// change, fallback). Everything the app installed on the old style is about
@@ -565,10 +571,12 @@ class _ArtMapViewState extends State<ArtMapView> {
       // failure while the browser is still recovering.
       return;
     }
+    final wasFailed = _styleFailed;
     setState(() {
       _styleFailed = true;
       _styleFailureReason = reason;
     });
+    if (!wasFailed) widget.onStyleFailure?.call(reason);
   }
 
   Future<void> _attemptFallbackStyle() async {

@@ -46,11 +46,10 @@ class ProgrammePlaceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
-    final style = type.rowTitle.copyWith(
-      fontSize: 17,
-      height: 21 / 17,
-      fontWeight: FontWeight.w700,
+    final style = type.body.copyWith(
       color: opensVenue ? colors.active : colors.ink,
+      decoration: opensVenue ? TextDecoration.underline : null,
+      decorationColor: colors.active,
     );
     final place = Text(name, softWrap: true, style: style);
     final placeControl = onOpenVenue == null
@@ -102,7 +101,8 @@ class ProgrammePlaceRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
               Flexible(
                 fit: wide ? FlexFit.loose : FlexFit.tight,
@@ -115,7 +115,7 @@ class ProgrammePlaceRow extends StatelessWidget {
             ],
           ),
           if (action != null && stacked)
-            _GapAboveIfAny(
+            GapAboveIfAny(
               gap: 8,
               child: Align(
                   alignment: AlignmentDirectional.centerEnd, child: action),
@@ -127,9 +127,9 @@ class ProgrammePlaceRow extends StatelessWidget {
 }
 
 /// Room above [child] only when it draws something: a map action may turn out
-/// to have nothing to offer.
-class _GapAboveIfAny extends SingleChildRenderObjectWidget {
-  const _GapAboveIfAny({required this.gap, required super.child});
+/// to have nothing to offer, and a section may be empty.
+class GapAboveIfAny extends SingleChildRenderObjectWidget {
+  const GapAboveIfAny({super.key, required this.gap, required super.child});
 
   final double gap;
 
@@ -139,8 +139,8 @@ class _GapAboveIfAny extends SingleChildRenderObjectWidget {
 
   @override
   void updateRenderObject(
-          BuildContext context, _RenderGapAboveIfAny renderObject) =>
-      renderObject.gap = gap;
+          BuildContext context, covariant RenderObject renderObject) =>
+      (renderObject as _RenderGapAboveIfAny).gap = gap;
 }
 
 class _RenderGapAboveIfAny extends RenderShiftedBox {

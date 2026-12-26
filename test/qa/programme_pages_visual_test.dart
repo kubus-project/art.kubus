@@ -170,7 +170,8 @@ const _wide = [
 final _cases = <_Case>[
   const _Case('event-drawing', event: {..._evening, ..._source}, sizes: _wide),
   _Case('event-photo-wide',
-      event: {..._evening, 'coverUrl': _url('wide.png')}, sizes: _wide),
+      event: {..._evening, ..._source, 'coverUrl': _url('wide.png')},
+      sizes: _wide),
   _Case('event-photo-portrait',
       event: {..._evening, 'coverUrl': _url('portrait.png')}),
   _Case('event-photo-16x9', event: {..._evening, 'coverUrl': _url('16x9.png')}),
@@ -207,6 +208,7 @@ final _cases = <_Case>[
       sizes: _wide),
   _Case('exhibition-photo-programme',
       exhibition: {
+        ..._source,
         'startsAt': '2027-03-10T10:00:00+01:00',
         'endsAt': '2027-05-30T18:00:00+02:00',
         'coverUrl': _url('wide.png'),
@@ -276,6 +278,10 @@ void main() {
     for (final size in entry.sizes) {
       final name = '${entry.name}-${size.width.toInt()}x${size.height.toInt()}';
       testWidgets(name, (tester) async {
+        final previousImageClient = debugNetworkImageHttpClientProvider;
+        addTearDown(() {
+          debugNetworkImageHttpClientProvider = previousImageClient;
+        });
         SharedPreferences.setMockInitialValues(<String, Object>{});
         FlutterSecureStorage.setMockInitialValues(<String, String>{});
         BackendApiService().setHttpClient(MockClient((request) async =>
@@ -355,6 +361,35 @@ void main() {
             },
           ),
         );
+        if (size.width == 1440) {
+          final title = event != null
+              ? find.byKey(const ValueKey<String>('public-event-title'))
+              : find.byKey(const ValueKey<String>('public-exhibition-title'));
+          expect(title, findsOneWidget);
+          expect(tester.getRect(title).right, lessThanOrEqualTo(1400));
+        }
+        if (entry.name == 'event-photo-wide') {
+          final credits =
+              find.byKey(const ValueKey<String>('event-photo-credits'));
+          expect(credits, findsOneWidget);
+          if (size.width == 1440) {
+            expect(tester.getRect(credits).left, closeTo(419, .01));
+            expect(tester.getRect(credits).right, lessThanOrEqualTo(1400));
+          } else if (size.width == 390) {
+            expect(tester.getRect(credits).left, closeTo(21, .01));
+          }
+        }
+        if (entry.name == 'exhibition-photo-programme') {
+          final credits =
+              find.byKey(const ValueKey<String>('exhibition-photo-credits'));
+          expect(credits, findsOneWidget);
+          if (size.width == 1440) {
+            expect(tester.getRect(credits).left, closeTo(419, .01));
+            expect(tester.getRect(credits).right, lessThanOrEqualTo(1400));
+          } else if (size.width == 390) {
+            expect(tester.getRect(credits).left, closeTo(21, .01));
+          }
+        }
         if (entry.pushed) await tester.tap(find.text('open'));
         for (var frame = 0; frame < 16; frame++) {
           await tester.runAsync(
@@ -372,8 +407,9 @@ void main() {
         });
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(seconds: 12));
-        debugNetworkImageHttpClientProvider = null;
         expect(errors, isEmpty);
+        // Painting variables are checked before tear-downs run.
+        debugNetworkImageHttpClientProvider = previousImageClient;
       });
     }
   }

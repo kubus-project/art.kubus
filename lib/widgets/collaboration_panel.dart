@@ -371,11 +371,13 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     final style = KubusFamilyType.of(context)
         .small
         .copyWith(fontSize: 15, height: 21 / 15, letterSpacing: 0);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    // Retry stands beside its sentence, and under it only where there is no
+    // room for both.
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: KubusSpace.s13,
       children: [
         Text(l10n.stateReadFailedTitle, style: style),
-        const SizedBox(height: KubusSpace.s8),
         if (retrying)
           const SizedBox(
             width: KubusSizes.trailingChevron + KubusSpacing.xxs,

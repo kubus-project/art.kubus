@@ -14,11 +14,15 @@ class DefaultPortrait extends StatefulWidget {
     required this.subjectId,
     required this.isInstitution,
     required this.size,
+    this.margin = 0,
   });
 
   final String subjectId;
   final bool isInstitution;
   final double size;
+
+  /// Paper left around the ink, measured in the portrait's 44-unit drawing.
+  final double margin;
 
   @override
   State<DefaultPortrait> createState() => _DefaultPortraitState();
@@ -39,11 +43,33 @@ class _DefaultPortraitState extends State<DefaultPortrait> {
           isInstitution: widget.isInstitution, brightness: mode);
       _last = key;
     }
-    return SvgPicture.string(
+    final portrait = SvgPicture.string(
       _svg,
       width: widget.size,
       height: widget.size,
       excludeFromSemantics: true,
+    );
+    final margin = widget.margin.clamp(0, 5.5).toDouble();
+    if (margin == 0) return portrait;
+
+    const inkStart = 7.0;
+    const inkEnd = 40.0;
+    final scale = (44 - 2 * margin) / (inkEnd - inkStart);
+    final shift = margin - inkStart * scale;
+    final unit = widget.size / 44;
+    return ClipRect(
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: Transform.translate(
+          offset: Offset(shift * unit, shift * unit),
+          child: Transform.scale(
+            alignment: Alignment.topLeft,
+            scale: scale,
+            child: portrait,
+          ),
+        ),
+      ),
     );
   }
 }

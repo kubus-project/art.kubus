@@ -1,17 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/institution.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
-import 'package:art_kubus/widgets/profile/profile_cover_field.dart';
+import 'package:art_kubus/widgets/map/map_record_drawing.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -139,12 +141,15 @@ void _serve(
 Future<List<String>> _pump(
   WidgetTester tester, {
   required Map<String, Object?> institution,
-  Size size = const Size(390, 844),
+  // Tall: what follows the record opening on a phone (R77) starts under the fold.
+  Size size = const Size(390, 2400),
   Locale locale = const Locale('en'),
   List<Uri>? requestedUrls,
   SavedItemsProvider? savedItems,
+  MapDeepLinkProvider? mapDeepLinks,
   http.Client? client,
   UserProfile? signedInProfile,
+  Widget Function(Widget screen)? around,
 }) async {
   _serve(institution, requestedUrls: requestedUrls, client: client);
   final prior = FlutterError.onError;
@@ -153,10 +158,14 @@ Future<List<String>> _pump(
     size: size,
     locale: locale,
     signedInProfile: signedInProfile,
-    extraProviders: savedItems == null
-        ? const []
-        : [ChangeNotifierProvider<SavedItemsProvider>.value(value: savedItems)],
-    child: const InstitutionDetailScreen(institutionId: 'inst-layout'),
+    extraProviders: [
+      if (savedItems != null)
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: savedItems),
+      if (mapDeepLinks != null)
+        ChangeNotifierProvider<MapDeepLinkProvider>.value(value: mapDeepLinks),
+    ],
+    child: (around ?? (screen) => screen)(
+        const InstitutionDetailScreen(institutionId: 'inst-layout')),
   );
   FlutterError.onError = prior;
   await tester.pump();
@@ -284,7 +293,8 @@ void main() {
     },
   );
 
-  testWidgets('wide venue cover scales with the column and keeps its credit',
+  testWidgets(
+      'wide institution opening uses the record square and keeps its credit',
       (tester) async {
     final errors = await _pump(
       tester,
@@ -296,14 +306,13 @@ void main() {
     );
     expect(errors, isEmpty);
     final cover = tester.getRect(find.byKey(_coverKey));
-    // R50, R51: on the desktop the drawing has the left column, on the title
-    // line, and the head reads beside it.
-    expect(cover.left, closeTo(155, 1));
+    expect(cover.left, closeTo(419, 1));
+    expect(cover.width, closeTo(437, 1));
+    expect(cover.height, closeTo(437, 1));
     expect(
-        cover.right,
-        lessThan(
-            tester.getTopLeft(find.byKey(const ValueKey('venue-name'))).dx));
-    expect(cover.height, closeTo(cover.width / 2, 0.1));
+      tester.getTopLeft(find.byKey(const ValueKey('venue-name'))).dx,
+      closeTo(920, 1),
+    );
     // No credit for a photograph that is not shown.
     expect(find.textContaining('Cover photo'), findsNothing);
 
@@ -318,8 +327,9 @@ void main() {
       ),
     );
     await settleVenuePhoto(tester);
-    final photo =
-        tester.getRect(find.byKey(const ValueKey('venue-cover-photo')));
+    final photo = tester.getRect(
+      find.byKey(const ValueKey<String>('record-opening-picture')),
+    );
     expect(photo.left, 0);
     // R48.3: the credit stands once under the picture, with no button over it.
     expect(find.byKey(const ValueKey('institution-cover-credit-button')),
@@ -330,7 +340,7 @@ void main() {
         greaterThanOrEqualTo(photo.bottom));
   });
 
-  testWidgets('the logo mark stands below the full drawn cover', (
+  testWidgets('the logo mark stays with the institution name without a cover', (
     tester,
   ) async {
     final errors = await _pump(
@@ -341,16 +351,20 @@ void main() {
       ),
     );
     expect(errors, isEmpty);
-    // Packet 3.1: without a manager picture the logo is the venue's portrait;
-    // there is no generated one.
+    // The logo remains a separate mark under the name; it is not the profile
+    // picture shown in the square.
     expect(find.byKey(_avatarKey), findsNothing);
     final mark =
         tester.getRect(find.byKey(const ValueKey('institution-logo-mark')));
     final cover = tester.getRect(find.byKey(_coverKey));
     expect(mark.size, const Size(55, 55));
-    expect(cover.width, 390);
-    expect(cover.height, closeTo(195, 0.1));
-    expect(mark.top, greaterThan(cover.bottom));
+    expect(cover.left, closeTo(21, 1));
+    expect(cover.width, closeTo(348, 1));
+    expect(cover.height, closeTo(348, 1));
+    expect(
+        mark.top,
+        greaterThan(
+            tester.getRect(find.byKey(const ValueKey('venue-name'))).bottom));
     // The separate logo retains its proportions.
     final image = tester.widget<KubusCachedImage>(
       find.descendant(
@@ -401,20 +415,14 @@ void main() {
     expect(find.byKey(_coverKey), findsOneWidget);
     expect(find.byType(AvatarWidget), findsNothing);
     expect(find.byIcon(Icons.image_outlined), findsNothing);
-    // With no approved cover the page paints its authored role field, not an
-    // icon, so the cover is a designed surface rather than a broken image.
-    expect(find.byType(ProfileCoverField), findsOneWidget);
-    expect(
-        find.byWidgetPredicate((w) =>
-            w.key.toString().contains('assets/profile_covers/institution-')),
-        findsOneWidget);
+    expect(find.byType(MapRecordDrawing), findsOneWidget);
     expect(
       find.byKey(const ValueKey('institution-image-credits')),
       findsNothing,
     );
   });
 
-  testWidgets('institution detail header exposes the shared save control', (
+  testWidgets('institution More runs the shared save action once', (
     tester,
   ) async {
     final savedItems = _RecordingInstitutionSavedItems();
@@ -425,30 +433,63 @@ void main() {
     );
     expect(errors, isEmpty);
 
-    final button = find.byKey(
-      const ValueKey<String>('institution_save_action_button'),
-    );
-    expect(button, findsOneWidget);
-    expect(tester.getSize(button), const Size(48, 48));
-    expect(tester.widget<IconButton>(button).tooltip, 'Save institution');
-
-    await tester.tap(button);
-    await tester.pump();
+    expect(find.byKey(const ValueKey<String>('institution_save_action_button')),
+        findsNothing);
+    await tester.tap(find.byKey(const ValueKey<String>('institution-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save institution'));
+    await tester.pumpAndSettle();
 
     expect(savedItems.setCalls, 1);
     expect(savedItems.isInstitutionSaved('inst-layout'), isTrue);
-    expect(
-      tester.widget<IconButton>(button).tooltip,
-      'Remove institution from saved items',
+    await tester.tap(find.byKey(const ValueKey<String>('institution-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove institution from saved items'), findsOneWidget);
+  });
+
+  testWidgets('opening directions and website each call their handler once',
+      (tester) async {
+    final routes = <String>[];
+    final mapDeepLinks = _RecordingMapDeepLinks();
+    addTearDown(mapDeepLinks.dispose);
+    final launcher = _RecordingUrlLauncher();
+    final originalLauncher = UrlLauncherPlatform.instance;
+    UrlLauncherPlatform.instance = launcher;
+    addTearDown(() => UrlLauncherPlatform.instance = originalLauncher);
+
+    final errors = await _pump(
+      tester,
+      size: const Size(1440, 900),
+      institution: _payload(),
+      mapDeepLinks: mapDeepLinks,
+      around: (screen) => DesktopShellScope(
+        pushScreen: (_) {},
+        popScreen: () {},
+        navigateToRoute: routes.add,
+        openNotifications: () {},
+        openFunctionsPanel: (_, {Widget? content}) {},
+        setFunctionsPanelContent: (_) {},
+        closeFunctionsPanel: () {},
+        canPop: true,
+        child: screen,
+      ),
     );
-    expect(
-      tester
-          .widget<Icon>(
-            find.descendant(of: button, matching: find.byType(Icon)),
-          )
-          .icon,
-      Icons.bookmark,
+    expect(errors, isEmpty);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('institution-website-action')),
     );
+    await tester.pumpAndSettle();
+    expect(launcher.launches, hasLength(1));
+    expect(launcher.launches.single.$1, 'https://example.test');
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('institution-directions-action')),
+    );
+    await tester.pump();
+    expect(mapDeepLinks.calls, 1);
+    expect(routes, ['/explore']);
+    expect(mapDeepLinks.takeShellRequest()!.target.subjectId, 'inst-layout');
   });
 
   testWidgets(
@@ -479,8 +520,15 @@ void main() {
           find.byWidgetPredicate(
               (w) => w is KubusSquareTitle && w.title == 'Visit'),
           findsOneWidget);
-      expect(find.text('Opening hours'), findsOneWidget);
-      expect(find.text('Tue-Sun 10:00-18:00'), findsOneWidget);
+      // R77: on the phone the hours stand under the square, unlabelled.
+      expect(find.text('Opening hours'), findsNothing);
+      final hours = tester.getRect(find.text('Tue-Sun 10:00-18:00'));
+      expect(hours.left, 21);
+      expect(
+          hours.top,
+          greaterThan(tester
+              .getRect(find.byKey(const ValueKey('venue-cover-drawing')))
+              .bottom));
       expect(find.text('Free and paid'), findsOneWidget);
       expect(find.text('Step-free entrance.'), findsOneWidget);
       expect(
@@ -902,5 +950,15 @@ class _RecordingUrlLauncher extends UrlLauncherPlatform {
   Future<bool> launchUrl(String url, LaunchOptions options) async {
     launches.add((url, options.mode));
     return true;
+  }
+}
+
+class _RecordingMapDeepLinks extends MapDeepLinkProvider {
+  int calls = 0;
+
+  @override
+  void showOnMap(MapShellRequest request) {
+    calls++;
+    super.showOnMap(request);
   }
 }

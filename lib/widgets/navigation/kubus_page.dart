@@ -10,6 +10,7 @@ import '../common/kubus_cube.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_square_title.dart';
+import '../detail/record_columns.dart';
 import 'kubus_family_header.dart';
 import 'kubus_island.dart';
 import 'kubus_island_mount.dart';
@@ -47,7 +48,9 @@ class KubusPage extends StatefulWidget {
     this.controller,
     this.onRefresh,
     this.cover,
+    this.coverHasPhoto = true,
     this.coverBeside = false,
+    this.coverFullWidth = false,
     this.embedded = false,
     this.appBar,
     this.holdSide = false,
@@ -96,6 +99,14 @@ class KubusPage extends StatefulWidget {
   /// A detail page can lead with media instead of a square word. The title
   /// labels that media and the slivers carry the object's full display name.
   final Widget? cover;
+
+  /// Whether this cover currently has a photograph behind its opening square.
+  /// A drawing keeps Back as a plain glyph.
+  final bool coverHasPhoto;
+
+  /// A complete opening that owns its own columns, such as a record page.
+  /// Unlike the older picture-and-side-panel frame, it spans the page width.
+  final bool coverFullWidth;
 
   /// The cover is a drawing, not a photograph: on a tablet it stands beside the
   /// head in the left third, as on the desktop.
@@ -233,10 +244,16 @@ class KubusPage extends StatefulWidget {
       back: !ownBack || backBeside
           ? null
           : cover != null
-              ? KubusBackSquare(
-                  onPressed: back,
-                  block: !(coverBeside && grid.isPhone),
-                  size: Size(grid.isDesktop ? 56 : 48, 48),
+              ? ValueListenableBuilder<bool>(
+                  valueListenable: RecordColumns.pictureFailedOf(context) ??
+                      const AlwaysStoppedAnimation<bool>(false),
+                  builder: (context, pictureFailed, _) => KubusBackSquare(
+                    onPressed: back,
+                    block: coverHasPhoto &&
+                        !pictureFailed &&
+                        !(coverBeside && grid.isPhone),
+                    size: Size(grid.isDesktop ? 56 : 48, 48),
+                  ),
                 )
               : IconButton(
                   key: const Key('page_back'),
@@ -304,12 +321,16 @@ class KubusPage extends StatefulWidget {
     required Widget? back,
   }) {
     if (cover case final media?) {
-      final beside = grid.isDesktop || coverBeside && !grid.isPhone;
+      final beside =
+          !coverFullWidth && (grid.isDesktop || coverBeside && !grid.isPhone);
       final hero = SliverToBoxAdapter(
         key: sideKey,
         child: Stack(
           children: [
-            Semantics(label: title, image: true, child: media),
+            if (coverFullWidth)
+              media
+            else
+              Semantics(label: title, image: true, child: media),
             if (back != null)
               PositionedDirectional(
                 start: grid.gutter,
@@ -328,15 +349,19 @@ class KubusPage extends StatefulWidget {
           ],
         ),
       );
+      // A record page's content keeps its opening's columns.
+      final record = coverFullWidth ? RecordColumns.maybeOf(context) : null;
       final details = SliverPadding(
         padding: EdgeInsetsDirectional.fromSTEB(
-          beside
-              ? grid.gap
-              : grid.isPhone
-                  ? grid.gutter
-                  : grid.readingX,
+          record != null
+              ? record.wordLeft
+              : beside
+                  ? grid.gap
+                  : grid.isPhone
+                      ? grid.gutter
+                      : grid.readingX,
           KubusSpace.s34,
-          grid.gutter,
+          record?.end ?? grid.gutter,
           0,
         ),
         sliver: SliverMainAxisGroup(key: contentKey, slivers: slivers),

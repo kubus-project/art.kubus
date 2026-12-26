@@ -22,6 +22,7 @@ class KubusCachedImage extends StatefulWidget {
   const KubusCachedImage({
     super.key,
     required this.imageUrl,
+    this.headers,
     this.fit = BoxFit.cover,
     this.width,
     this.height,
@@ -49,6 +50,7 @@ class KubusCachedImage extends StatefulWidget {
   State<KubusCachedImage> createState() => _KubusCachedImageState();
 
   final String? imageUrl;
+  final Map<String, String>? headers;
   final BoxFit fit;
   final double? width;
   final double? height;
@@ -203,6 +205,7 @@ class KubusCachedImage extends StatefulWidget {
 
     return Image.network(
       urlWithVersion,
+      headers: headers,
       width: width,
       height: height,
       fit: fit,

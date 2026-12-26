@@ -285,18 +285,16 @@ void main() {
   testWidgets('Invites open in the shell from both pages and return there',
       (tester) async {
     await openFirst(tester);
-    final l10n = AppLocalizations.of(
-      tester.element(find.byType(EventDetailScreen)),
-    )!;
-
-    await press(tester, find.byTooltip(l10n.eventDetailInvitesTooltip));
+    await press(
+        tester, find.byKey(const ValueKey<String>('event-invite-action')));
     expect(find.byType(InvitesInboxScreen), findsOneWidget);
     expect(stackOf(tester), hasLength(2));
     await press(tester, find.byKey(const Key('page_back')));
     expectHosted(tester, EventDetailScreen, _first.title, 1);
 
     await press(tester, find.text(_exhibition.title));
-    await press(tester, find.byTooltip(l10n.exhibitionDetailInvitesTooltip));
+    await press(
+        tester, find.byKey(const ValueKey<String>('exhibition-invite-action')));
     expect(find.byType(InvitesInboxScreen), findsOneWidget);
     expect(stackOf(tester), hasLength(3));
     await press(tester, find.byKey(const Key('page_back')));

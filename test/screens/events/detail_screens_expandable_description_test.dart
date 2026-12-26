@@ -41,6 +41,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:intl/intl.dart';
+import '../../support/profile_image_http_fixture.dart';
 import '../../support/qa_font_loader.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
@@ -245,6 +246,21 @@ Future<void> _settleNetwork(WidgetTester tester) async {
   }
 }
 
+/// Serves the photographs these records name: a photograph that cannot be
+/// read gives way to the drawing. Call the result before the test ends.
+Future<VoidCallback> _serveCovers(WidgetTester tester) async {
+  final previous = debugNetworkImageHttpClientProvider;
+  final pictures = ProfileImageHttpFixture();
+  await tester.runAsync(() async {
+    final bytes = await pictures.imageBytes(width: 960, height: 540);
+    for (final name in ['shared-currents.jpg', 'event-cover.jpg', 'proxy']) {
+      pictures.registerImage(name, bytes);
+    }
+  });
+  debugNetworkImageHttpClientProvider = () => pictures.createHttpClient(null);
+  return () => debugNetworkImageHttpClientProvider = previous;
+}
+
 /// The test view keeps the clock it started with until its metrics change.
 void _use24HourClock(WidgetTester tester) {
   tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
@@ -272,6 +288,9 @@ void main() {
     testWidgets('$localeName public exhibition shows civil dates and source',
         (tester) async {
       _use24HourClock(tester);
+      // The source stands below the opening.
+      tester.view.physicalSize = const Size(2400, 7200);
+      addTearDown(tester.view.reset);
       final exhibition = Exhibition.fromJson(const <String, dynamic>{
         'id': 'public-exhibition-fixture',
         'title': 'Synthetic public exhibition',
@@ -315,35 +334,35 @@ void main() {
           find.byKey(const ValueKey<String>('programme-schedule-end'));
       expect(startEndpoint, findsOneWidget);
       expect(endEndpoint, findsOneWidget);
-      // The dash stands between the two days, level with both and with the same
-      // gap on either side.
-      final dash = tester.getRect(find.text('\u2013'));
-      final dashColumn = tester.getRect(
-          find.byKey(const ValueKey<String>('programme-schedule-between')));
+      // R77: a thin rule at the middle of the digits, with the same room on
+      // either side.
+      final between =
+          find.byKey(const ValueKey<String>('programme-schedule-between'));
+      final dash = tester.getRect(
+          find.descendant(of: between, matching: find.byType(ColoredBox)));
+      final dashColumn = tester.getRect(between);
       final firstDay = tester.getRect(find.byKey(
           const ValueKey<String>('programme-schedule-start-day-number')));
       final lastDay = tester.getRect(find
           .byKey(const ValueKey<String>('programme-schedule-end-day-number')));
       expect(dash.center.dy, closeTo(firstDay.center.dy, 1));
+      expect(dash.height, lessThan(2.5));
+      expect(dash.width, lessThan(32));
       expect(lastDay.center.dy, closeTo(firstDay.center.dy, .01));
       expect(dashColumn.left - tester.getRect(startEndpoint).right,
-          closeTo(21, .01));
-      expect(tester.getRect(endEndpoint).left - dashColumn.right,
-          closeTo(21, .01));
+          closeTo(tester.getRect(endEndpoint).left - dashColumn.right, .01));
       final schedule = find.byKey(
         const ValueKey<String>('programme-schedule-head'),
       );
       final localeName = locale.languageCode;
-      for (final (prefix, date, time) in [
+      for (final (prefix, date) in [
         (
           'programme-schedule-start',
           DateTime(2026, 11, 20),
-          '10:15',
         ),
         (
           'programme-schedule-end',
           DateTime(2027, 1, 7),
-          '18:45',
         ),
       ]) {
         final dayNumber = find.descendant(
@@ -355,12 +374,17 @@ void main() {
         expect(tester.widget<Text>(dayNumber).data,
             localeName == 'sl' && !day.endsWith('.') ? '$day.' : day);
         expect(
-            find.text(DateFormat.E(localeName).format(date)), findsOneWidget);
+            find.text(DateFormat.EEEE(localeName).format(date)), findsNothing);
         expect(find.text(DateFormat.MMMM(localeName).format(date)),
             findsOneWidget);
-        expect(find.text('${date.year}'), findsOneWidget);
-        expect(find.text(time), findsOneWidget);
       }
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('programme-schedule-head')),
+          matching: find.textContaining(RegExp(r'\d{1,2}:\d{2}')),
+        ),
+        findsNothing,
+      );
 
       final l10n = AppLocalizations.of(
         tester.element(find.byType(ExhibitionDetailScreen)),
@@ -373,9 +397,16 @@ void main() {
       expect(find.byKey(const ValueKey<String>('exhibition-open-venue')),
           findsOneWidget);
       expect(find.text(l10n.commonPublished), findsNothing);
-      expect(find.byType(ProgrammeCoverFallback), findsOneWidget);
+      // R77: without a photograph the dates take the large place.
+      expect(find.byKey(const ValueKey<String>('record-opening-picture')),
+          findsNothing);
+      final large = tester
+          .getSize(find.byKey(const ValueKey<String>('record-opening-square')));
+      expect(large.width, large.height);
+      // Its size is the room left of the column at this width.
+      expect(large.width, closeTo(188.86, .01));
       await tester.drag(
-        find.byKey(const ValueKey<String>('public-exhibition-cover')),
+        find.byType(CustomScrollView).first,
         const Offset(0, -420),
       );
       await tester.pumpAndSettle();
@@ -434,9 +465,8 @@ void main() {
         final day = DateFormat.d(code).format(date);
         expect(tester.widget<Text>(dayNumber).data,
             code == 'sl' && !day.endsWith('.') ? '$day.' : day);
-        expect(find.text(DateFormat.E(code).format(date)), findsOneWidget);
+        expect(find.text(DateFormat.EEEE(code).format(date)), findsNothing);
         expect(find.text(DateFormat.MMMM(code).format(date)), findsOneWidget);
-        expect(find.text('${date.year}'), findsOneWidget);
       }
       expect(
           find.descendant(
@@ -447,7 +477,7 @@ void main() {
     });
   }
 
-  testWidgets('exhibition endpoints stack without overflow at 200 percent',
+  testWidgets('exhibition endpoints stay beside each other at 200 percent',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -484,7 +514,8 @@ void main() {
       const ValueKey<String>('programme-schedule-start'),
     );
     final end = find.byKey(const ValueKey<String>('programme-schedule-end'));
-    expect(tester.getTopLeft(end).dy, greaterThan(tester.getTopLeft(start).dy));
+    expect(
+        tester.getTopLeft(end).dy, closeTo(tester.getTopLeft(start).dy, .01));
     expect(tester.takeException(), isNull);
   });
 
@@ -517,10 +548,17 @@ void main() {
         findsNothing);
     expect(find.byKey(const ValueKey<String>('programme-schedule-end')),
         findsNothing);
-    expect(find.text('10:15–18:45'), findsOneWidget);
+    // R77: at this width the hours are the facts beside the picture's place.
+    expect(find.text('10:15'), findsOneWidget);
+    expect(find.text('18:45'), findsOneWidget);
     expect(
-        find.byKey(
-            const ValueKey<String>('programme-schedule-start-day-number')),
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('programme-schedule-head')),
+          matching: find.textContaining(RegExp(r'\d{1,2}:\d{2}')),
+        ),
+        findsNothing);
+    // R77: one day is drawn as an event is, and the hours stand beside it.
+    expect(find.byKey(const ValueKey<String>('public-event-day-number')),
         findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -710,17 +748,18 @@ void main() {
       const ValueKey<String>('programme-schedule-head'),
     );
     final day = find.byKey(
-      const ValueKey<String>('programme-schedule-start-day-number'),
+      const ValueKey<String>('public-event-day-number'),
     );
     expect(tester.widget<Text>(day).data,
         DateFormat.d('en').format(DateTime(2027, 12, 11)));
-    expect(find.text(DateFormat.E('en').format(DateTime(2027, 12, 11))),
+    // R77: one exhibition day names its weekday, as an event does.
+    expect(find.text(DateFormat.EEEE('en').format(DateTime(2027, 12, 11))),
         findsOneWidget);
     expect(find.text(DateFormat.MMMM('en').format(DateTime(2027, 12, 11))),
         findsOneWidget);
     expect(find.descendant(of: schedule, matching: find.text('2027')),
-        findsOneWidget);
-    expect(find.text('00:30–02:15'), findsOneWidget);
+        findsNothing);
+    expect(find.text('00:30–02:15'), findsNothing);
     expect(
       find.byKey(const ValueKey<String>('programme-schedule-end-day-number')),
       findsNothing,
@@ -877,7 +916,7 @@ void main() {
     expect(find.byType(KubusPhoneIsland), findsNothing);
     expect(backGlyph, findsOneWidget);
     expect(find.byType(BackButton), findsNothing);
-    final media = find.byKey(const ValueKey<String>('public-exhibition-cover'));
+    final media = find.byKey(const ValueKey<String>('record-opening-square'));
     expect(tester.getTopRight(media).dx,
         lessThan(tester.getTopLeft(find.text(exhibition.title)).dx));
     await tester.tap(backGlyph);
@@ -888,6 +927,7 @@ void main() {
   testWidgets(
       'compact canonical exhibition leads with its media before identity',
       (tester) async {
+    final restoreImages = await _serveCovers(tester);
     await tester.binding.setSurfaceSize(const Size(390, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -925,17 +965,29 @@ void main() {
     );
     await _settleNetwork(tester);
 
-    final media = find.byKey(const ValueKey<String>('public-exhibition-cover'));
+    final media = find.byKey(const ValueKey<String>('record-opening-picture'));
     expect(find.byType(KubusPage), findsOneWidget);
     expect(find.byType(KubusPhoneIsland), findsNothing);
     expect(backGlyph, findsNothing);
     expect(find.byType(BackButton), findsNothing);
     expect(find.text(title), findsOneWidget);
-    expect(find.text(location), findsOneWidget);
+    // R77: beside the square and under the name.
+    expect(find.text(location), findsNWidgets(2));
     expect(find.text(description), findsOneWidget);
-    expect(find.bySemanticsLabel('Social'), findsOneWidget);
-    expect(find.byTooltip('Save'), findsOneWidget);
-    expect(find.byTooltip('Share'), findsOneWidget);
+    // R77: the old action row is the equal pair under the name.
+    final save = tester
+        .getRect(find.byKey(const ValueKey<String>('exhibition-save-action')));
+    final invite = tester.getRect(
+        find.byKey(const ValueKey<String>('exhibition-invite-action')));
+    expect(save.left, 21);
+    expect(invite.right, 369);
+    expect(invite.top, greaterThanOrEqualTo(save.top));
+    expect(
+        find.byTooltip(AppLocalizations.of(
+          tester.element(find.byType(ExhibitionDetailScreen)),
+        )!
+            .commonActions),
+        findsOneWidget);
     expect(media, findsOneWidget);
     expect(tester.getTopLeft(media).dy,
         lessThan(tester.getTopLeft(find.text(title)).dy));
@@ -943,6 +995,7 @@ void main() {
         lessThan(tester.getTopLeft(find.text(description)).dy));
     expect(tester.widget<Text>(find.text(title)).style?.fontSize,
         greaterThanOrEqualTo(32));
+    restoreImages();
   });
 
   testWidgets('public exhibition keeps the ordinary phone page frame',
@@ -1039,9 +1092,9 @@ void main() {
       expect(title, findsOneWidget);
       expect(tester.widget<Text>(title).maxLines, isNull);
       final l10n = AppLocalizations.of(tester.element(title))!;
-      final cover = tester.getSize(
-          find.byKey(const ValueKey<String>('public-exhibition-cover')));
-      expect(cover.aspectRatio, closeTo(2, .01));
+      final square = tester
+          .getSize(find.byKey(const ValueKey<String>('record-opening-square')));
+      expect(square.aspectRatio, closeTo(1, .01));
       expect(find.text(l10n.venueProgrammeEventsCount(2)), findsOneWidget);
       final sections =
           tester.widgetList<KubusSquareTitle>(find.byType(KubusSquareTitle));
@@ -1068,6 +1121,7 @@ void main() {
 
   testWidgets('desktop canonical exhibition leads with media left of identity',
       (tester) async {
+    final restoreImages = await _serveCovers(tester);
     await tester.binding.setSurfaceSize(const Size(1440, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -1099,12 +1153,13 @@ void main() {
     );
     await _settleNetwork(tester);
 
-    final media = find.byKey(const ValueKey<String>('public-exhibition-cover'));
+    final media = find.byKey(const ValueKey<String>('record-opening-picture'));
     final title = find.text('Shared Currents');
     expect(media, findsOneWidget);
     expect(tester.getTopRight(media).dx, lessThan(tester.getTopLeft(title).dx));
     expect(tester.getTopLeft(media).dy,
         lessThanOrEqualTo(tester.getTopLeft(title).dy));
+    restoreImages();
   });
 
   testWidgets('EventDetailScreen clamps a long description and expands it',
@@ -1146,6 +1201,7 @@ void main() {
 
   testWidgets('compact canonical event leads with its media before identity',
       (tester) async {
+    final restoreImages = await _serveCovers(tester);
     await tester.binding.setSurfaceSize(const Size(390, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -1183,12 +1239,23 @@ void main() {
     );
     await _settleNetwork(tester);
 
-    final cover = find.byKey(const ValueKey<String>('public-event-cover'));
+    final cover = find.byKey(const ValueKey<String>('record-opening-picture'));
     expect(find.text(title), findsOneWidget);
     expect(find.text(description), findsOneWidget);
-    expect(find.bySemanticsLabel('Social'), findsOneWidget);
-    expect(find.byTooltip('Save'), findsOneWidget);
-    expect(find.byTooltip('Share'), findsOneWidget);
+    // R77: the old action row is the equal pair under the name.
+    final save =
+        tester.getRect(find.byKey(const ValueKey<String>('event-save-action')));
+    final invite = tester
+        .getRect(find.byKey(const ValueKey<String>('event-invite-action')));
+    expect(save.left, 21);
+    expect(invite.right, 369);
+    expect(invite.top, greaterThanOrEqualTo(save.top));
+    expect(
+        find.byTooltip(AppLocalizations.of(
+          tester.element(find.byType(EventDetailScreen)),
+        )!
+            .commonMore),
+        findsOneWidget);
     expect(tester.widget<Text>(find.text(title)).style?.fontSize,
         greaterThanOrEqualTo(32));
     expect(cover, findsOneWidget);
@@ -1201,10 +1268,12 @@ void main() {
         lessThan(tester.getTopLeft(find.text(title)).dy));
     expect(tester.getTopLeft(cover).dy,
         lessThan(tester.getTopLeft(find.text(description)).dy));
+    restoreImages();
   });
 
   testWidgets('ordinary compact event retains its existing media-first order',
       (tester) async {
+    final restoreImages = await _serveCovers(tester);
     await tester.binding.setSurfaceSize(const Size(390, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -1221,16 +1290,18 @@ void main() {
     );
     await _settleNetwork(tester);
 
-    final cover = find.byKey(const ValueKey<String>('public-event-cover'));
+    final cover = find.byKey(const ValueKey<String>('record-opening-picture'));
     expect(cover, findsOneWidget);
     expect(tester.getTopLeft(cover).dy,
         lessThan(tester.getTopLeft(find.text(event.title)).dy));
     expect(find.byType(KubusPage), findsOneWidget);
     expect(find.byType(KubusPhoneIsland), findsOneWidget);
+    restoreImages();
   });
 
   testWidgets('desktop canonical event keeps media beside identity',
       (tester) async {
+    final restoreImages = await _serveCovers(tester);
     await tester.binding.setSurfaceSize(const Size(1440, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -1259,12 +1330,13 @@ void main() {
     );
     await _settleNetwork(tester);
 
-    final media = find.byKey(const ValueKey<String>('public-event-cover'));
+    final media = find.byKey(const ValueKey<String>('record-opening-picture'));
     final title = find.text('Art by the River');
     expect(media, findsOneWidget);
     expect(tester.getTopLeft(media).dx, lessThan(tester.getTopLeft(title).dx));
     expect(tester.getTopLeft(media).dy,
         lessThanOrEqualTo(tester.getTopLeft(title).dy));
+    restoreImages();
   });
 
   testWidgets(

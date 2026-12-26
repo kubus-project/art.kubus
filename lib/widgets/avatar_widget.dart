@@ -36,6 +36,7 @@ class AvatarWidget extends StatefulWidget {
   final bool? isInstitution;
   final String? displayName;
   final double radius;
+  final double margin;
   final double borderWidth;
   final Color? borderColor;
   final double cornerRadiusFactor;
@@ -65,6 +66,7 @@ class AvatarWidget extends StatefulWidget {
     this.subjectId,
     this.isInstitution,
     this.radius = 18,
+    this.margin = 0,
     this.borderWidth = 0,
     this.borderColor,
     this.cornerRadiusFactor = defaultCornerRadiusFactor,
@@ -342,6 +344,7 @@ class _AvatarWidgetState extends State<AvatarWidget>
       subjectId: id,
       isInstitution: widget.isInstitution ?? cached?.isInstitution ?? false,
       size: size,
+      margin: widget.margin,
     );
     final name = widget.displayName?.trim();
     if (!widget.speakInitials || name == null || name.isEmpty) return portrait;

@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../../utils/media_url_resolver.dart';
@@ -59,7 +58,8 @@ class PoapDetailCard extends StatelessWidget {
             vertical: DetailSpacing.xs,
           ),
           decoration: BoxDecoration(
-            color: color ?? scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+            color:
+                color ?? scheme.surfaceContainerHighest.withValues(alpha: 0.55),
             borderRadius: BorderRadius.circular(DetailRadius.xl),
             border: Border.all(
               color: (color ?? scheme.outlineVariant).withValues(alpha: 0.28),
@@ -76,7 +76,8 @@ class PoapDetailCard extends StatelessWidget {
       );
     }
 
-    addBadge(stateLabel, color: isClaimed ? scheme.primary.withValues(alpha: 0.14) : null);
+    addBadge(stateLabel,
+        color: isClaimed ? scheme.primary.withValues(alpha: 0.14) : null);
     addBadge(eligibilityLabel);
     addBadge(rarityLabel);
     if (rewardLabel != null && rewardLabel!.trim().isNotEmpty) {
@@ -145,7 +146,9 @@ class PoapDetailCard extends StatelessWidget {
               style: DetailTypography.caption(context),
             ),
           ],
-          if (contextItems.where((item) => item.value.trim().isNotEmpty).isNotEmpty) ...[
+          if (contextItems
+              .where((item) => item.value.trim().isNotEmpty)
+              .isNotEmpty) ...[
             const SizedBox(height: DetailSpacing.md),
             DetailContextCluster(
               compact: true,

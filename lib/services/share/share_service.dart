@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../widgets/share/share_message_sheet.dart';
+import '../../widgets/common/kubus_sheet.dart';
 import '../../widgets/share/share_sheet.dart';
 import 'share_link_builder.dart';
 import 'share_types.dart';
@@ -112,10 +113,9 @@ class ShareService {
       ),
     );
 
-    await showAccountModalBottomSheet<void>(
+    await showKubusSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
+      title: AppLocalizations.of(context)!.commonShare,
       builder: (sheetContext) {
         onRouteOpened?.call(ModalRoute.of(sheetContext));
         void rejectContinuation(NavigatorState navigator) {

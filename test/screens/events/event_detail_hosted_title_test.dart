@@ -4,7 +4,6 @@ import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
-import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:flutter/material.dart';
@@ -127,8 +126,8 @@ void main() {
       final page = tester.getRect(find.byType(KubusPage));
       expect(page.left, 480);
       expect(page.width, 1440);
-      expect(tester.getRect(_bodyTitle(_eventTitle)).left,
-          closeTo(480 + KubusGrid.forWidth(1440).readingX, 1));
+      expect(
+          tester.getRect(_bodyTitle(_eventTitle)).left, closeTo(480 + 920, 1));
     });
   }
 

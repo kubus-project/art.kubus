@@ -2,6 +2,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../../config/config.dart';
+import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/profile_edit_form_utils.dart';
 import '../common/kubus_square_button.dart';
@@ -593,58 +594,117 @@ class _RoleLine extends StatelessWidget {
   }
 }
 
-/// Flat cover preview: the image on a square ground. Choosing is the row's
+/// Flat cover preview in its real landscape ratio. Choosing is the row's
 /// explicit action.
-class ProfileEditCoverPreview extends StatelessWidget {
+class ProfileEditCoverPreview extends StatefulWidget {
   const ProfileEditCoverPreview({
     super.key,
     required this.image,
     required this.isBusy,
-    this.height = 174,
   });
 
   final ImageProvider? image;
   final bool isBusy;
-  final double height;
+
+  @override
+  State<ProfileEditCoverPreview> createState() =>
+      _ProfileEditCoverPreviewState();
+}
+
+class _ProfileEditCoverPreviewState extends State<ProfileEditCoverPreview> {
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+  double _aspectRatio = 16 / 9;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _watchImage();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfileEditCoverPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.image != widget.image) _watchImage();
+  }
+
+  void _watchImage() {
+    final provider = widget.image;
+    if (provider == null) {
+      if (_listener != null) _stream?.removeListener(_listener!);
+      _stream = null;
+      _listener = null;
+      _aspectRatio = 16 / 9;
+      return;
+    }
+    final stream = provider.resolve(createLocalImageConfiguration(context));
+    if (_stream?.key == stream.key && _listener != null) return;
+    if (_listener != null) _stream?.removeListener(_listener!);
+    _stream = stream;
+    _listener = ImageStreamListener((image, synchronousCall) {
+      if (!mounted || !identical(_stream, stream) || image.image.height == 0) {
+        return;
+      }
+      final next = (image.image.width / image.image.height)
+          .clamp(4 / 3, 16 / 9)
+          .toDouble();
+      if ((next - _aspectRatio).abs() > 0.001) {
+        setState(() => _aspectRatio = next);
+      }
+    }, onError: (_, __) {});
+    stream.addListener(_listener!);
+  }
+
+  @override
+  void dispose() {
+    if (_listener != null) _stream?.removeListener(_listener!);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
     return ExcludeSemantics(
-      child: Container(
-        height: height,
-        width: double.infinity,
-        clipBehavior: Clip.hardEdge,
-        decoration: BoxDecoration(
-          color: colors.ground,
-          border:
-              image == null ? Border.all(color: colors.ink, width: 2) : null,
-          image: image == null
-              ? null
-              : DecorationImage(
-                  image: image!,
-                  fit: BoxFit.cover,
-                  onError: (error, stackTrace) {
-                    // Missing covers (404) must not surface as zone errors.
-                  },
-                ),
-        ),
-        child: isBusy
-            ? ColoredBox(
-                color: colors.ground.withValues(alpha: 0.6),
-                child: const Center(
-                  child: SizedBox(
-                    width: 28,
-                    height: 28,
-                    child: InlineLoading(
-                      expand: true,
-                      shape: BoxShape.circle,
-                      tileSize: 4,
+      child: AspectRatio(
+        aspectRatio: _aspectRatio,
+        child: ClipRect(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.ground,
+              border: widget.image == null
+                  ? KubusBorders.outline(colors.ink)
+                  : null,
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (widget.image != null)
+                  Image(
+                    image: widget.image!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => ColoredBox(
+                      color: colors.ground,
                     ),
                   ),
-                ),
-              )
-            : null,
+                if (widget.isBusy)
+                  ColoredBox(
+                    color: colors.ground.withValues(alpha: 0.6),
+                    child: const Center(
+                      child: SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: InlineLoading(
+                          expand: true,
+                          shape: BoxShape.circle,
+                          tileSize: 4,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

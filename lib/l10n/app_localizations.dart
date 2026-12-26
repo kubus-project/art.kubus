@@ -794,6 +794,18 @@ abstract class AppLocalizations {
   /// **'Painting'**
   String get markerWorkPainting;
 
+  /// No description provided for @markerWorkMosaic.
+  ///
+  /// In en, this message translates to:
+  /// **'Mosaic'**
+  String get markerWorkMosaic;
+
+  /// No description provided for @artworkCloseByTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Close by'**
+  String get artworkCloseByTitle;
+
   /// No description provided for @markerWorkMural.
   ///
   /// In en, this message translates to:
@@ -27193,6 +27205,54 @@ abstract class AppLocalizations {
   /// **'Hosted by {name}'**
   String exhibitionDetailHostedBy(Object name);
 
+  /// No description provided for @recordFactStarts.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts'**
+  String get recordFactStarts;
+
+  /// No description provided for @recordFactEnds.
+  ///
+  /// In en, this message translates to:
+  /// **'Ends'**
+  String get recordFactEnds;
+
+  /// Chapter word over a venue's coming programme.
+  ///
+  /// In en, this message translates to:
+  /// **'Soon'**
+  String get recordSoonTitle;
+
+  /// No description provided for @recordFactWhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Where'**
+  String get recordFactWhere;
+
+  /// No description provided for @recordFactOpenToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Open today'**
+  String get recordFactOpenToday;
+
+  /// No description provided for @recordFactWorks.
+  ///
+  /// In en, this message translates to:
+  /// **'Works'**
+  String get recordFactWorks;
+
+  /// No description provided for @recordFactHostedBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Hosted by'**
+  String get recordFactHostedBy;
+
+  /// No description provided for @recordOpeningInvite.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite'**
+  String get recordOpeningInvite;
+
   /// No description provided for @exhibitionDetailManagementTitle.
   ///
   /// In en, this message translates to:
@@ -40346,6 +40406,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'What you started is kept. It goes on once you have an account.'**
   String get introActionBeforeMethod;
+
+  /// No description provided for @profileCoverPlacementTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover picture'**
+  String get profileCoverPlacementTitle;
+
+  /// No description provided for @profileCoverPlacementInstruction.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in, then drag either picture.'**
+  String get profileCoverPlacementInstruction;
+
+  /// No description provided for @profileCoverPlacementDesktop.
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop'**
+  String get profileCoverPlacementDesktop;
+
+  /// No description provided for @profileCoverPlacementPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get profileCoverPlacementPhone;
+
+  /// No description provided for @profileCoverPlacementZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom'**
+  String get profileCoverPlacementZoom;
+
+  /// No description provided for @profileCoverPlacementShowSafeArea.
+  ///
+  /// In en, this message translates to:
+  /// **'Show safe area'**
+  String get profileCoverPlacementShowSafeArea;
+
+  /// No description provided for @profileCoverPlacementSharedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Both views share one cover. Try 1920 × 1080.'**
+  String get profileCoverPlacementSharedHelp;
+
+  /// No description provided for @profileCoverPlacementReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get profileCoverPlacementReset;
+
+  /// No description provided for @profileCoverPlacementUseCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Use cover'**
+  String get profileCoverPlacementUseCover;
+
+  /// No description provided for @profileCoverPlacementMoving.
+  ///
+  /// In en, this message translates to:
+  /// **'Moving pictures keep their own crop.'**
+  String get profileCoverPlacementMoving;
+
+  /// No description provided for @profileCoverPlacementSmall.
+  ///
+  /// In en, this message translates to:
+  /// **'This picture is small and may look soft.'**
+  String get profileCoverPlacementSmall;
 
   /// No description provided for @gangTipBillyClosedMonday.
   ///
