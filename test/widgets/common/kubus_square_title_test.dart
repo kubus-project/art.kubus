@@ -223,6 +223,8 @@ void main() {
       'Pogovor',
       'Živjo',
       'Išči',
+      'Life',
+      'Prof',
       'Łódź',
       'Győr',
       'Årsta',

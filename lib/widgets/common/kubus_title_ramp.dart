@@ -41,6 +41,9 @@ class KubusTitleRamp {
   static const double _baseline = 92.32;
   static const double _descender = 21;
 
+  /// The f hangs one row under the line, not two.
+  static const double _shortDescender = 8;
+
   /// One row of squares: 0.12 em.
   static const double _row = 11.52;
 
@@ -82,13 +85,17 @@ class KubusTitleRamp {
     return 0;
   }
 
-  double get _tail => word.contains(_descenders) ? _descender * _scale : 0;
+  double get _tail {
+    if (word.contains(_descenders)) return _descender * _scale;
+    return word.contains('f') ? _shortDescender * _scale : 0;
+  }
 
   static final RegExp _descenders =
       RegExp('[gjpqyQ,;ØøÇçýÿĄąĘęġĢģĮįĶķĻļŅņŞşŢţŲųȘșȚț]');
 
   /// Whether [letter] reaches below the line of the others.
-  static bool hasDescender(String letter) => _descenders.hasMatch(letter);
+  static bool hasDescender(String letter) =>
+      letter == 'f' || _descenders.hasMatch(letter);
   static final RegExp _capitalAccents =
       RegExp('[ÀÁÂÃÄÅÈÉÊÌÍÎÑÒÓÔÕÖÙÚÛÜÝĂĆČĎĚŃŇŐŘŚŠŤŮŰŹŽ]');
   static final RegExp _lowerAccents = RegExp('[ËÏåĀĊĒĖĠĪŪůŸŻ]');

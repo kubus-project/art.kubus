@@ -346,11 +346,11 @@ void main() {
         check('directions', 920, 308, 233.5, 60);
         check('scan', 1166.5, 308, 233.5, 60);
         check('visit', 419, 1256.4, 220, 48);
-        check('gallery-1', 419, 843, 313, 250.4);
-        check('gallery-2', 753, 864, 313, 250.4);
-        check('gallery-3', 1087, 885, 313, 250.4);
+        check('gallery-1', 419, 846, 313, 250.4);
+        check('gallery-2', 753, 867, 313, 250.4);
+        check('gallery-3', 1087, 888, 313, 250.4);
         // Round 2: the figures are one quiet table after Talk.
-        check('figures', 419, 1865.4, 480, 166);
+        check('figures', 419, 1868.4, 480, 166);
       } else {
         check('picture', 0, 0, 390, 520);
         check('name', 21, 750.5, 153.6, 38);

@@ -286,7 +286,7 @@ void main() {
   for (final (width, x, visit) in [
     (390.0, 21.0, 21.0),
     // Clear of the upright menu on a narrow window.
-    (900.0, 573.24, 327.0),
+    (900.0, 573.24, 317.0),
     (1440.0, 920.0, 419.0),
   ]) {
     testWidgets(

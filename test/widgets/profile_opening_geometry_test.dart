@@ -51,6 +51,17 @@ void main() {
     expect(narrow.personLeft, closeTo(652.9, 0.1));
   });
 
+  test('only a window with the upright menu makes room for it', () {
+    for (final width in [761.0, 899.0]) {
+      final g = ProfileOpeningGeometry.desktop(width: width);
+      expect(g.scale, closeTo(g.coverWidth / 899, 0.0001));
+      expect(g.masterTop, closeTo(0, 0.01));
+    }
+    final upright = ProfileOpeningGeometry.desktop(width: 900);
+    expect(
+        upright.plateLeft, closeTo(KubusIslandMetrics.uprightInset(900), 0.01));
+  });
+
   test('the portrait covers the same part of the picture on every width', () {
     for (final source in sources) {
       final ratio = source.width / source.height;
