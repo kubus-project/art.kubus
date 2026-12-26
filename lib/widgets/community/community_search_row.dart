@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
-import '../common/kubus_pressable.dart';
+import '../common/kubus_flat_tap.dart';
 
 /// One found record in the community search: a name, what is said about it and
-/// what a tap does. What is seen is also what is spoken.
+/// what a tap does. The row is one button named by everything it shows: a
+/// person's handle and marks as well as a tag's count.
 class CommunitySearchRow extends StatelessWidget {
   const CommunitySearchRow({
     super.key,
-    required this.label,
     required this.title,
     required this.onTap,
     this.subtitle,
@@ -17,8 +17,6 @@ class CommunitySearchRow extends StatelessWidget {
     this.trailing,
   });
 
-  /// The spoken name; [subtitle] is added to it.
-  final String label;
   final Widget title;
   final String? subtitle;
   final Widget? leading;
@@ -30,10 +28,8 @@ class CommunitySearchRow extends StatelessWidget {
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
     final said = subtitle;
-    return KubusPressable(
-      label: [label, if (said != null) said].join(', '),
-      onPressed: onTap,
-      focusGap: 0,
+    return KubusFlatTap(
+      onTap: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: KubusSpace.s55),
         child: Padding(

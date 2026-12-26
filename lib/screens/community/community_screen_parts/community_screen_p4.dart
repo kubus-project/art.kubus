@@ -68,7 +68,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       final isCustom = result['isCustom'] == true;
 
       return CommunitySearchRow(
-        label: '#$tag',
         title: KubusFamilyBrandText('#$tag', style: type.rowTitle),
         subtitle: isCustom
             ? AppLocalizations.of(context)!.communitySearchAddNewTag
@@ -86,10 +85,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       );
 
       return CommunitySearchRow(
-        label: [
-          identity.label,
-          if (identity.username != null) identity.username
-        ].join(', '),
         title: ProfileIdentitySummary(
           identity: identity,
           layout: ProfileIdentityLayout.row,
@@ -114,7 +109,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           : MediaUrlResolver.resolveDisplayUrl(image.toString());
 
       return CommunitySearchRow(
-        label: title.toString(),
         title: KubusFamilyBrandText(
           title.toString(),
           style: type.rowTitle,
@@ -150,7 +144,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       final icon = result['icon'] as IconData? ?? Icons.open_in_new;
 
       return CommunitySearchRow(
-        label: name.toString(),
         title: KubusFamilyBrandText(
           name.toString(),
           style: type.rowTitle,
@@ -177,7 +170,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           : AppLocalizations.of(context)!.communityViewPostButton;
 
       return CommunitySearchRow(
-        label: snippet,
         title: KubusFamilyBrandText(
           snippet,
           style: type.rowTitle,
@@ -195,7 +187,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
 
     // Default tile
     return CommunitySearchRow(
-      label: result.toString(),
       title: KubusFamilyBrandText(result.toString(), style: type.rowTitle),
       onTap: onTap,
     );

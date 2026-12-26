@@ -42,22 +42,24 @@ class ProfileOpeningGeometry {
   }) {
     final page = math.min(width, maxPageWidth);
     final coverWidth = (page - 40) * masterWidth / 1400;
-    final scale = coverWidth / masterWidth;
     final master = _masterHeight(coverRatio);
-    final plateLeft = math.max(
-      masterPlateLeft * scale,
-      KubusIslandMetrics.uprightRailLeft(page) +
-          KubusIslandMetrics.thickness +
-          KubusOffsetBlock.desktopDepth +
-          KubusSpace.s21,
-    );
+    // The portrait keeps clear of the upright menu. Where the window is too
+    // narrow for that, picture and portrait grow together and the picture is
+    // cut on the right and above: the join stays the one the maker drew.
+    final clearOfMenu = KubusIslandMetrics.uprightRailLeft(page) +
+        KubusIslandMetrics.thickness +
+        KubusOffsetBlock.desktopDepth +
+        KubusSpace.s21;
+    final scale =
+        math.max(coverWidth / masterWidth, clearOfMenu / masterPlateLeft);
+    final height = master * coverWidth / masterWidth;
     return ProfileOpeningGeometry._(
       coverWidth: coverWidth,
-      coverHeight: master * scale,
+      coverHeight: height,
       plate: masterPlate * scale,
-      plateLeft: plateLeft,
+      plateLeft: masterPlateLeft * scale,
       masterLeft: 0,
-      masterTop: 0,
+      masterTop: master - height / scale,
       masterHeight: master,
       pageWidth: page,
     );

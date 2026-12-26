@@ -54,6 +54,25 @@ void main() {
     expect(tall.squareTop + tall.squareSize, closeTo(tall.pictureBottom, .01));
   });
 
+  test(
+      'on a narrow window every picture ends at its column, clear of the square',
+      () {
+    for (final width in [761.0, 900.0, 1024.0, 1200.0, 1440.0]) {
+      for (final ratio in [2 / 3, 1.0, 3 / 2]) {
+        final g = RecordOpeningGeometry.desktop(
+            width: width, aspectRatio: ratio, artwork: true);
+        expect(g.personLeft, closeTo(g.pictureRight + 21, .01));
+        expect(g.pictureRight, closeTo((width - 40) * 899 / 1400, .01));
+        // Only an upright picture stands beside its square.
+        if (ratio < .9) {
+          expect(g.pictureLeft, greaterThan(g.squareLeft + g.squareSize));
+        } else {
+          expect(g.squareTop, closeTo(g.pictureBottom, .01));
+        }
+      }
+    }
+  });
+
   testWidgets('artwork picture and hanging square use the three width bands',
       (tester) async {
     tester.view.physicalSize = const Size(1440, 1200);
