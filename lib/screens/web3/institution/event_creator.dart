@@ -1531,12 +1531,14 @@ class _EventCreatorState extends State<EventCreator> {
               Image.memory(config.iconBytes!,
                   width: 55, height: 55, fit: BoxFit.cover),
             CreatorLink(
+              isInkAction: true,
               label: l10n.commonUpload,
               icon: KubusGlyph.upload,
               onPressed: _submitting ? null : () => unawaited(_pickPoapIcon()),
             ),
             if (config.iconBytes != null || config.iconUrl != null)
               CreatorLink(
+                isInkAction: true,
                 label: l10n.commonRemove,
                 icon: KubusGlyph.trash,
                 onPressed: _submitting
@@ -1837,6 +1839,7 @@ class _EventCreatorState extends State<EventCreator> {
     final Widget? secondary = _currentStep == 0
         ? null
         : CreatorLink(
+            isInkAction: true,
             label: l10n.commonBack,
             onPressed: _submitting ? null : () => _goTo(_currentStep - 1),
           );

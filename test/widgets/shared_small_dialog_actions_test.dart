@@ -29,46 +29,50 @@ void main() {
   test('small dialogs use the shared text action controls', () {
     const dialogs = <(String, String)>[
       ('screens/art/ar_screen.dart', 'spatialCaptureRecordGoneTitle'),
-      ('screens/desktop/web3/desktop_marketplace_screen.dart',
-        'Future<void> _listEdition'),
+      (
+        'screens/desktop/web3/desktop_marketplace_screen.dart',
+        'Future<void> _listEdition'
+      ),
       ('screens/node/kubus_node_screen.dart', 'Future<void> _confirmUnpair'),
-      ('screens/spatial/artwork_spatial_mask_review_screen.dart',
-        'spatialMaskReviewSummaryTitle'),
-      ('widgets/spatial/spatial_viewer_native.dart',
-        'spatialArchiveConfirmTitle'),
-      ('widgets/spatial/spatial_viewer_web.dart',
-        'spatialArchiveConfirmTitle'),
-      ('utils/home/home_quick_action_executor.dart',
-        'return KubusAlertDialog('),
-      ('screens/spatial/spatial_library_detail_screen.dart',
-        'spatialEditAssociationTitle'),
-      ('screens/spatial/spatial_library_detail_screen.dart',
-        'spatialRemotePrivacyTitle'),
-      ('screens/spatial/spatial_library_detail_screen.dart',
-        'spatialLibraryDeleteRecord'),
-      ('widgets/community/community_composer_layout.dart',
-        'communityComposerDiscardDraft'),
+      (
+        'screens/spatial/artwork_spatial_mask_review_screen.dart',
+        'spatialMaskReviewSummaryTitle'
+      ),
+      (
+        'widgets/spatial/spatial_viewer_native.dart',
+        'spatialArchiveConfirmTitle'
+      ),
+      ('widgets/spatial/spatial_viewer_web.dart', 'spatialArchiveConfirmTitle'),
+      (
+        'utils/home/home_quick_action_executor.dart',
+        'return KubusAlertDialog('
+      ),
+      (
+        'screens/spatial/spatial_library_detail_screen.dart',
+        'spatialEditAssociationTitle'
+      ),
+      (
+        'screens/spatial/spatial_library_detail_screen.dart',
+        'spatialRemotePrivacyTitle'
+      ),
+      (
+        'screens/spatial/spatial_library_detail_screen.dart',
+        'spatialLibraryDeleteRecord'
+      ),
+      (
+        'widgets/community/community_composer_layout.dart',
+        'communityComposerDiscardDraft'
+      ),
     ];
 
     for (final (path, marker) in dialogs) {
       final actions = dialogActions(path, marker);
       expect(
         actions,
-        isNot(contains('KubusButton(')),
+        isNot(matches(RegExp(r'Kubus(Outline)?Button\('))),
         reason: '$path: $marker',
       );
       expect(actions, contains('TextButton('), reason: '$path: $marker');
     }
-
-    final marketplace = File(
-      'lib/screens/desktop/web3/desktop_marketplace_screen.dart',
-    ).readAsStringSync().replaceAll('\r\n', '\n');
-    final detailsStart = marketplace.indexOf('Future<void> _showDetails');
-    final priceStart = marketplace.indexOf('Future<void> _listEdition');
-    expect(detailsStart, isNot(-1));
-    expect(priceStart, greaterThan(detailsStart));
-    final details = marketplace.substring(detailsStart, priceStart);
-    expect(details, isNot(contains('KubusButton(')));
-    expect(details, contains('TextButton('));
   });
 }

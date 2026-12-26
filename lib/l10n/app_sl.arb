@@ -4114,7 +4114,7 @@
   "communityOpenGroupFeedButton": "Odpri vir skupine",
   "communityLocationEnableServicesToast": "Vključi lokacijske storitve, da lahko priložiš lokacijo.",
   "communityLocationPermissionRequiredToast": "Za to dejanje je potrebno dovoljenje za lokacijo.",
-  "communityLocationUnableToDetermineToast": "Lokacije ni mogoče določiti. Vklopi lokacijo ali poišči kraj.",
+  "communityLocationUnableToDetermineToast": "Lokacije ni mogoče določiti. Vklopi lokacijo in poskusi znova.",
   "communityLocationUnableToAccessToast": "Do lokacije ni mogoče dostopati.",
   "communityArtFeedLocationPermissionRequiredError": "Za umetniški vir je potrebno dovoljenje za lokacijo.",
   "communityArtFeedLoadFailedError": "Umetniškega vira ni mogoče naložiti.",

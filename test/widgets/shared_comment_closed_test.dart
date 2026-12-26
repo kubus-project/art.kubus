@@ -115,12 +115,14 @@ void main() {
       tester.widget<ColoredBox>(ground).color,
       KubusFamilyColors.light.ground,
     );
-    final heading = tester.widget<Text>(find.text(l10n.commonComments));
+    // The heading carries the count the artwork reports.
+    final title = artwork.reportedCommentsCount == null
+        ? l10n.commonComments
+        : '${l10n.commonComments} (${artwork.commentsCount})';
+    final heading = tester.widget<Text>(find.text(title));
     expect(
       heading.style?.fontSize,
-      KubusFamilyType.of(tester.element(find.text(l10n.commonComments)))
-          .subheading
-          .fontSize,
+      KubusFamilyType.of(tester.element(find.text(title))).subheading.fontSize,
     );
     await frames(tester);
     await tester.tap(find.byTooltip(l10n.commonMore).first);

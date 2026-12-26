@@ -4587,7 +4587,7 @@
   "communityOpenGroupFeedButton": "Open group feed",
   "communityLocationEnableServicesToast": "Enable location services to attach your location.",
   "communityLocationPermissionRequiredToast": "Location permission is required.",
-  "communityLocationUnableToDetermineToast": "Unable to determine your location. Turn on location or search for a place.",
+  "communityLocationUnableToDetermineToast": "Unable to determine your location. Turn on location and try again.",
   "communityLocationUnableToAccessToast": "Unable to access your location.",
   "communityArtFeedLocationPermissionRequiredError": "Location permission is required for the art feed.",
   "communityArtFeedLoadFailedError": "Unable to load the art feed.",

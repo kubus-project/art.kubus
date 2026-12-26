@@ -5426,17 +5426,6 @@ void main() {
       final rail = find.byKey(const Key('desktop-feed-rail'));
       Finder entry(String text) =>
           find.descendant(of: rail, matching: find.text(text));
-      await tester.tap(find.text(l.communityGroupsTab));
-      await _settleTabs(tester);
-      final groupsSearch = tester.widget<TextField>(find.byType(TextField).first);
-      expect(groupsSearch.decoration!.hintText, l.communityGroupsSearchHint);
-      await tester.tap(find.byTooltip(l.communityFabNewPost));
-      await tester.pump();
-      expect(find.text(l.desktopCommunityCreateOptionCreateGroup), findsNothing,
-          reason: 'New group remains the one desktop group creation action');
-      expect(find.text(l.desktopCommunityCreateOptionGroupPost), findsOneWidget);
-      await tester.tap(find.byTooltip(l.commonClose).last);
-      await _settleTabs(tester);
       for (final label in [
         l.messagesTitle,
         'Thread 1',
@@ -5461,6 +5450,35 @@ void main() {
       await _settleTabs(tester);
       expect(find.byType(CommunityGroupForm), findsNothing);
       expect(rail, findsOneWidget);
+      // On Groups: the shared search hint, and no second way to make a group
+      // in the create options.
+      await tester.tap(find.text(l.communityGroupsTab));
+      await _settleTabs(tester);
+      final groupsSearch =
+          tester.widget<TextField>(find.byType(TextField).first);
+      expect(groupsSearch.decoration!.hintText, l.communityGroupsSearchHint);
+      // The column lists the groups itself: the rail keeps the conversations
+      // and repeats neither the groups nor their creation.
+      expect(entry(l.messagesTitle), findsOneWidget);
+      for (final repeated in [
+        l.desktopCommunityYourGroups,
+        l.desktopCommunityNewGroup,
+        'River painters',
+        l.desktopCommunityActiveCommunitiesTitle,
+        'Potters'
+      ]) {
+        expect(entry(repeated), findsNothing, reason: repeated);
+      }
+      expect(find.text(l.commonCreate), findsOneWidget);
+      await tester.tap(find.byTooltip(l.communityFabNewPost));
+      await tester.pump();
+      expect(find.text(l.desktopCommunityCreateOptionCreateGroup), findsNothing,
+          reason: 'Create beside the search is the one action here');
+      expect(
+          find.text(l.desktopCommunityCreateOptionGroupPost), findsOneWidget);
+      // The same control folds the options away again.
+      await tester.tap(find.byTooltip(l.communityFabNewPost));
+      await _settleTabs(tester);
       expect(errors, isEmpty);
       await _closeFeed(tester);
       chat.dispose();
@@ -5705,6 +5723,7 @@ void main() {
       await _settleTabs(tester);
       expect(
           find.text(l.desktopCommunityCreateOptionGroupPost), findsOneWidget);
+      // The same control folds the options away again.
       await tester.tap(find.text(l.communityForYouTab));
       await _settleTabs(tester);
       await tester.tap(find.descendant(

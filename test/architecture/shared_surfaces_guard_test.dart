@@ -188,10 +188,6 @@ void main() {
         1,
         'text or mark of a failed or invalid state'
       ),
-      'lib/widgets/detail/artwork_engagement_sections.dart': (
-        1,
-        'accent of a pressed like, not a destructive act'
-      ),
       'lib/widgets/detail/detail_shell_header.dart': (
         1,
         'default accent of a pressed action, not a destructive one'

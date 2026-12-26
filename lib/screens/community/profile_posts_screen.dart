@@ -242,8 +242,7 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
                     }
                     return onColumn(
                       Padding(
-                        padding:
-                            const EdgeInsets.only(top: KubusSpace.s8),
+                        padding: const EdgeInsets.only(top: KubusSpace.s8),
                         child: Text(
                           l10n.profilePostsEmptySentence,
                           style: KubusFamilyType.of(context).body,

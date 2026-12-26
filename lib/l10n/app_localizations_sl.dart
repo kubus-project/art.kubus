@@ -4702,7 +4702,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get mapLocationUnavailableToast =>
-      'Tvoje lokacije ne moremo določiti.';
+      'Lokacije ni mogoče določiti. Vklopi lokacijo ali poišči kraj.';
 
   @override
   String get mapTargetMarkerUnavailableToast =>
@@ -10940,7 +10940,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get communityLocationUnableToDetermineToast =>
-      'Lokacije ni mogoče določiti.';
+      'Lokacije ni mogoče določiti. Vklopi lokacijo in poskusi znova.';
 
   @override
   String get communityLocationUnableToAccessToast =>
@@ -13427,9 +13427,25 @@ class AppLocalizationsSl extends AppLocalizations {
   String get manageMarkersSearchNoResults => 'Ni rezultatov';
 
   @override
-  String manageMarkersPickSubjectTitle(Object subjectType) {
-    return 'Izberi $subjectType';
-  }
+  String get manageMarkersPickArtworkSentence => 'Izberi umetnino.';
+
+  @override
+  String get manageMarkersPickStreetArtSentence => 'Izberi ulično umetnino.';
+
+  @override
+  String get manageMarkersPickExhibitionSentence => 'Izberi razstavo.';
+
+  @override
+  String get manageMarkersPickInstitutionSentence => 'Izberi institucijo.';
+
+  @override
+  String get manageMarkersPickEventSentence => 'Izberi dogodek.';
+
+  @override
+  String get manageMarkersPickGroupSentence => 'Izberi skupino.';
+
+  @override
+  String get manageMarkersPickMiscSentence => 'Izberi drugo lokacijo.';
 
   @override
   String get manageMarkersSearchSubjectsHint => 'Išči subjekte';
@@ -13457,6 +13473,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCommentAddedToast => 'Komentar je dodan!';
+
+  @override
+  String get profilePostsEmptySentence => 'Objav še ni.';
 
   @override
   String get profileFieldOfWorkLabel => 'Področje dela';
@@ -14550,7 +14569,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get desktopCommunityGroupJoinedLabel => 'Pridruženo';
 
   @override
-  String get desktopCommunityGroupsSearchHint => 'Išči skupine...';
+  String get desktopCommunityGroupsSearchHint => 'Išči skupine';
 
   @override
   String desktopCommunityGroupMembersLabel(num count) {

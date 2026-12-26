@@ -582,6 +582,15 @@ void main() {
     expect(harness.api.requestedPages, <int>[1, 2, 3, 4, 5]);
   });
 
+  test('a read sent after its page closed reports to nobody', () async {
+    final api = _LateDispatchApi();
+    final provider = CommunityHubProvider(apiService: api);
+    final read = provider.loadGroups(loadMore: false, refresh: true);
+    provider.dispose();
+    api.credentials.complete();
+    await expectLater(read, completes);
+  });
+
   test('art feed skips a full ID-dropped page and shows page two', () async {
     final harness = _harness(
       _ListKind.artFeed,
@@ -603,6 +612,26 @@ void main() {
     expect(harness.provider.artFeedPosts.map((post) => post.id),
         <String>['art-page-two']);
   });
+}
+
+/// The request is sent only once the held credentials have been read.
+class _LateDispatchApi implements BackendApiService {
+  final credentials = Completer<void>();
+
+  @override
+  Future<List<CommunityGroupSummary>> listCommunityGroups({
+    int page = 1,
+    int limit = 20,
+    String? search,
+    void Function()? onDispatch,
+  }) async {
+    await credentials.future;
+    onDispatch?.call();
+    return <CommunityGroupSummary>[];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 Object _empty(_ListKind kind) => switch (kind) {

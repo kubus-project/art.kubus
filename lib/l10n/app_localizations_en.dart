@@ -4657,7 +4657,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapLocationUnavailableToast =>
-      'Unable to determine your location.';
+      'Unable to determine your location. Turn on location or search for a place.';
 
   @override
   String get mapTargetMarkerUnavailableToast =>
@@ -10813,7 +10813,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityLocationUnableToDetermineToast =>
-      'Unable to determine your location.';
+      'Unable to determine your location. Turn on location and try again.';
 
   @override
   String get communityLocationUnableToAccessToast =>
@@ -13266,9 +13266,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get manageMarkersSearchNoResults => 'No results';
 
   @override
-  String manageMarkersPickSubjectTitle(Object subjectType) {
-    return 'Pick $subjectType';
-  }
+  String get manageMarkersPickArtworkSentence => 'Choose an artwork.';
+
+  @override
+  String get manageMarkersPickStreetArtSentence => 'Choose a street artwork.';
+
+  @override
+  String get manageMarkersPickExhibitionSentence => 'Choose an exhibition.';
+
+  @override
+  String get manageMarkersPickInstitutionSentence => 'Choose an institution.';
+
+  @override
+  String get manageMarkersPickEventSentence => 'Choose an event.';
+
+  @override
+  String get manageMarkersPickGroupSentence => 'Choose a group.';
+
+  @override
+  String get manageMarkersPickMiscSentence => 'Choose another place.';
 
   @override
   String get manageMarkersSearchSubjectsHint => 'Search subjects';
@@ -13297,6 +13313,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkCommentAddedToast => 'Comment added successfully!';
+
+  @override
+  String get profilePostsEmptySentence => 'No posts yet.';
 
   @override
   String get profileFieldOfWorkLabel => 'Field of work';
@@ -14375,7 +14394,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopCommunityGroupJoinedLabel => 'Joined';
 
   @override
-  String get desktopCommunityGroupsSearchHint => 'Search groups...';
+  String get desktopCommunityGroupsSearchHint => 'Search community groups';
 
   @override
   String desktopCommunityGroupMembersLabel(num count) {

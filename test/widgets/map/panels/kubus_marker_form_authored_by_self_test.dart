@@ -305,10 +305,7 @@ void main() {
     expect(signatureChecks, 1);
     expect(find.byType(MapMarkerDialog), findsOneWidget);
     expect(
-      tester
-          .widget<TextFormField>(_field(_l10n.commonTitle))
-          .controller!
-          .text,
+      tester.widget<TextFormField>(_field(_l10n.commonTitle)).controller!.text,
       'Fox',
     );
     expect(

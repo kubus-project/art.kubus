@@ -629,7 +629,8 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                         enableProfileNavigation: false,
                         fetchMissingAvatar: false))),
         ]),
-      if (signedIn && joined.isNotEmpty)
+      // The Groups tab lists these itself, with its own way to start one.
+      if (tab != 'groups' && signedIn && joined.isNotEmpty)
         section([
           _railHeading(l.desktopCommunityYourGroups, l.desktopCommunityNewGroup,
               () => _requestCreateGroup()),
