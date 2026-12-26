@@ -63,7 +63,6 @@ DesktopHomeOpening _opening({
       leadFailed: leadFailed,
       retryLead: retryLead,
       onSearch: onSearch ?? () {},
-      onSignIn: () {},
       week: week,
     );
 
@@ -94,6 +93,7 @@ void main() {
       status: 'published',
       city: 'Ljubljana',
     );
+    final previousOnError = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
       child: _opening(
@@ -151,6 +151,8 @@ void main() {
       size: const Size(1440, 1800),
     );
 
+    FlutterError.onError = previousOnError;
+
     expect(errors, isEmpty, reason: errors.join(' | '));
     expect(tester.getTopLeft(find.byKey(const Key('family_square'))),
         const Offset(40, 40));
@@ -165,6 +167,18 @@ void main() {
         const Size(899, 599));
     expect(tester.getTopLeft(find.byKey(const ValueKey('cube:studio'))),
         const Offset(920, 212));
+    expect(tester.getSize(find.byKey(const ValueKey('cube:studio'))).width, 83);
+    // 8 px squares; the drawn width needs the real title font (see frames).
+    expect(
+        tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle)).square,
+        8);
+    expect(
+        tester
+            .getBottomLeft(
+                find.byKey(const Key('desktop-home-lead-maker-year')))
+            .dy,
+        closeTo(528, 3));
+    expect(find.text('Ana Umetnica, 2023'), findsOneWidget);
     expect(tester.getTopLeft(find.byKey(const ValueKey('cube:node'))).dy,
         closeTo(267.4, 1));
     expect(tester.getTopLeft(find.byType(KubusSquareTitle)),
@@ -209,7 +223,8 @@ void main() {
     );
   });
 
-  testWidgets('visitor gets an unnamed greeting and sign in where cubes stand',
+  testWidgets(
+      'visitor gets an unnamed greeting, no cubes and no second sign in',
       (tester) async {
     final errors = await pumpProductSurface(
       tester,
@@ -220,7 +235,8 @@ void main() {
     expect(errors, isEmpty, reason: errors.join(' | '));
     expect(find.text('Good evening'), findsOneWidget);
     expect(find.textContaining('Maya'), findsNothing);
-    expect(find.text(AppLocalizationsEn().commonSignIn), findsOneWidget);
+    // The page's one Sign in stands in Follow (home_identity_test).
+    expect(find.text(AppLocalizationsEn().commonSignIn), findsNothing);
     expect(find.byType(KubusCube), findsNothing);
   });
 
@@ -320,31 +336,69 @@ void main() {
     expect(find.byKey(const Key('desktop-home-take-a-look')), findsOneWidget);
   });
 
+  testWidgets('what the page below already says is not said twice',
+      (tester) async {
+    final errors = await pumpProductSurface(
+      tester,
+      child: DesktopHomeOpening(
+        greeting: 'Good evening',
+        actions: const <KubusCubeItem>[],
+        onSearch: () {},
+        lead: _lead('cached-lead'),
+        leadFailed: true,
+        retryLead: () {},
+        saidByPage: true,
+        week: HomeDesktopWeek(
+          events: Future<HomeEventsPage>.error(Exception('offline'))..ignore(),
+          rails: const <HomeRail>[],
+          railsFailed: true,
+          onRetryEvents: () {},
+          onRetryRails: () {},
+          onOpenEvent: (_) {},
+          onOpenRail: (_) async {},
+        ),
+      ),
+      size: const Size(1440, 1200),
+    );
+
+    expect(errors, isEmpty, reason: errors.join(' | '));
+    expect(find.text('Blue eye'), findsOneWidget);
+    expect(find.text(AppLocalizationsEn().commonDidNotLoad), findsNothing);
+    expect(find.text(AppLocalizationsEn().commonRetry), findsNothing);
+    expect(find.byKey(const Key('desktop-home-week-title')), findsNothing);
+  });
+
   testWidgets('1024 wide at 200 percent text stays within the page',
       (tester) async {
     final now = DateTime.now();
+    final previousOnError = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
-      child: _opening(
-        lead: _lead('large-text-lead'),
-        actions: <KubusCubeItem>[
-          KubusCubeItem.place(
-              label: 'Studio', glyph: KubusGlyph.studio, onPressed: () {}),
-          KubusCubeItem.place(
-              label: 'Node', glyph: KubusGlyph.node, onPressed: () {}),
-        ],
-        week: _week(<KubusEvent>[
-          KubusEvent(
-            id: 'scaled-week-event',
-            title: 'A very long event title that can wrap at double scale',
-            startsAt: now.add(const Duration(hours: 2)),
-            status: 'published',
-          )
-        ]),
+      // Home scrolls the opening; only the width is bounded.
+      child: SingleChildScrollView(
+        child: _opening(
+          lead: _lead('large-text-lead'),
+          actions: <KubusCubeItem>[
+            KubusCubeItem.place(
+                label: 'Studio', glyph: KubusGlyph.studio, onPressed: () {}),
+            KubusCubeItem.place(
+                label: 'Node', glyph: KubusGlyph.node, onPressed: () {}),
+          ],
+          week: _week(<KubusEvent>[
+            KubusEvent(
+              id: 'scaled-week-event',
+              title: 'A very long event title that can wrap at double scale',
+              startsAt: now.add(const Duration(hours: 2)),
+              status: 'published',
+            )
+          ]),
+        ),
       ),
       size: const Size(1024, 2400),
       textScale: 2,
     );
+
+    FlutterError.onError = previousOnError;
 
     expect(errors, isEmpty, reason: errors.join(' | '));
     expect(tester.takeException(), isNull);

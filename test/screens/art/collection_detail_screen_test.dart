@@ -162,6 +162,21 @@ void main() {
     expect(worksTitle.top, closeTo(760, 1));
     expect(tester.getTopLeft(find.byTooltip('Share')).dy, closeTo(34, .01));
     expect(find.text('works'), findsOneWidget);
+    // The number and its word stand on the square's left edge.
+    expect(tester.getTopLeft(find.text('3')).dx, closeTo(165, 1));
+    expect(tester.getTopLeft(find.text('works')).dx, closeTo(165, 1));
+    // Equal 4:5 pictures, each column lower than the one before.
+    final tiles = [
+      for (final title in ['First work', 'Second work', 'Third work'])
+        tester.getRect(find
+            .ancestor(
+                of: find.text(title), matching: find.byType(KubusPressable))
+            .first),
+    ];
+    expect(tiles[1].width, closeTo(tiles[0].width, .5));
+    expect(tiles[2].width, closeTo(tiles[0].width, .5));
+    expect(tiles[1].top - tiles[0].top, closeTo(34, .5));
+    expect(tiles[2].top - tiles[1].top, closeTo(34, .5));
     expect(tester.takeException(), isNull);
   });
 

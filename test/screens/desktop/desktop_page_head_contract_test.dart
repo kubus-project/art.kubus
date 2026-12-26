@@ -2,6 +2,7 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
+import 'package:art_kubus/screens/desktop/web3/desktop_wallet_screen.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/screens/moderation/my_reports_screen.dart';
 import 'package:art_kubus/screens/node/add_node_screen.dart';
@@ -203,6 +204,13 @@ class _SavedInstitutionItems extends _NoStorageSavedItems {
 
   @override
   int get totalSavedCount => count;
+
+  // The desktop wall reads the whole library through this one call.
+  @override
+  List<SavedItemRecord> getSavedItems({SavedItemType? type}) =>
+      type == null || type == SavedItemType.institution
+          ? savedInstitutionItems
+          : const <SavedItemRecord>[];
 
   void clear() {
     count = 0;
@@ -2625,10 +2633,10 @@ void main() {
       expect(find.text('Viewport fixture institution'), findsOneWidget);
       final savedState = tester.state(savedPage);
 
-      // A heading is only the kind (lead's closing point 2).
+      // The desktop wall has one row of filters: the choice is the state.
       Finder heading(String text) =>
           find.descendant(of: savedPage, matching: find.text(text));
-      await tester.tap(heading('Institutions'));
+      await tester.tap(find.byKey(const ValueKey<String>('saved-filter-3')));
       await tester.pumpAndSettle();
       expect(find.text('Viewport fixture institution'), findsNothing);
 
@@ -2656,7 +2664,8 @@ void main() {
 
       locale.value = const Locale('sl');
       await tester.pumpAndSettle();
-      expect(heading('Institucije'), findsOneWidget);
+      expect(heading('Dogodki 0'), findsOneWidget);
+      expect(find.text('Viewport fixture institution'), findsNothing);
       expect(tester.state(savedPage), same(savedState));
 
       savedItems.clear();
@@ -2695,6 +2704,34 @@ void main() {
       await _systemBack(tester);
       await tester.pump();
       expect(find.byType(DesktopConnectWalletScreen), findsNothing);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('the wallet lights only its own place and has the rail Back',
+      (tester) async {
+    await _pumpDesktopShell(tester);
+    try {
+      tester
+          .widget<DesktopShellScope>(find.byType(DesktopShellScope))
+          .navigateToRoute('/wallet');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.byType(DesktopWalletScreen), findsOneWidget);
+      expect(
+          tester
+              .widget<KubusUprightIslands>(find.byType(KubusUprightIslands))
+              .selected,
+          {KubusPlace.wallet});
+      _oneRailBack(tester);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(DesktopWalletScreen), findsNothing);
+      expect(find.byTooltip('Back'), findsNothing);
     } finally {
       await _dispose(tester);
     }

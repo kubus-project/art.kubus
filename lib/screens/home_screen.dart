@@ -609,6 +609,12 @@ class _HomeScreenState extends State<HomeScreen> {
         node: user != null && AppConfig.isFeatureEnabled('availabilityNodes')
             ? () => _push(const KubusNodeScreen())
             : null);
+    // The desktop opening carries the first two cubes; the programme below it
+    // carries only the rest, so no way in is drawn twice.
+    final openingStair = stair.take(2).toList(growable: false);
+    final programmeStair = desktop == null
+        ? stair
+        : stair.skip(openingStair.length).toList(growable: false);
     final opening = desktop == null
         ? null
         : DesktopHomeOpening(
@@ -621,14 +627,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     user: user, fallbackLabel: l.homeDefaultDisplayName),
             role: role.isEmpty ? null : role,
             unread: unread,
-            actions: stair.take(2).toList(growable: false),
+            actions: openingStair,
             guest: user == null,
             lead: selectHomeDesktopLead(desktop.leadCandidates),
             leadFailed: desktop.leadFailed,
             retryLead: desktop.onRetryLead,
             onAccount: user == null ? null : () => _action('profile'),
             onSearch: () => setState(() => searching = true),
-            onSignIn: () => Navigator.of(context).pushNamed('/sign-in'),
+            // The panels say a failed lead, the programme chapter the events,
+            // the first gallery the rails; with all out, Home says it once.
+            saidByPage: true,
             week: HomeDesktopWeek(
               events: stories.events,
               rails: rails.homeRails,
@@ -729,7 +737,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onNearEnd: () => loadMore(stories.loadMoreEvents),
             child: HomeProgrammeChapter(
               stories,
-              stair,
+              programmeStair,
               _retryProgrammeEvents,
               _event,
               more: () => _action('map'),
@@ -741,7 +749,7 @@ class _HomeScreenState extends State<HomeScreen> {
           'programme',
           l.homeRailEventsTitle,
           HomeChapter(l.homeRailEventsTitle, notLoaded(),
-              falls: true, stair: stair));
+              falls: true, stair: programmeStair));
     }
     if (user != null) nearby();
     section(

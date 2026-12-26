@@ -147,7 +147,8 @@ class HomeMessage extends StatelessWidget {
             if (action != null) action!,
             if (retry != null)
               HomeLink(AppLocalizations.of(context)!.commonRetry, retry!,
-                  ink: retryInk ?? HomeRetryStyle.retryInkOf(context)),
+                  ink: retryInk ?? HomeRetryStyle.retryInkOf(context),
+                  start: true),
           ]);
 }
 

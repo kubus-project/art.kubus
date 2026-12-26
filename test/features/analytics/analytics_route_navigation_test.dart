@@ -1,5 +1,6 @@
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/features/analytics/analytics_presets.dart';
@@ -40,7 +41,8 @@ void main() {
     final config = _AnalyticsOff();
     addTearDown(stats.dispose);
     addTearDown(config.dispose);
-    await pumpProductSurface(
+    final previousOnError = FlutterError.onError;
+    final errors = await pumpProductSurface(
       tester,
       child: const AdvancedAnalyticsScreen(
         statType: 'views',
@@ -50,8 +52,18 @@ void main() {
       extraProviders: [
         ChangeNotifierProvider<StatsProvider>.value(value: stats),
         ChangeNotifierProvider<ConfigProvider>.value(value: config),
+        // Both stand at the app's root; the screen reads them.
+        ChangeNotifierProvider<AnalyticsFiltersProvider>(
+          create: (_) => AnalyticsFiltersProvider(),
+        ),
+        ChangeNotifierProvider<AccountVerificationProvider>(
+          create: (_) => AccountVerificationProvider(),
+        ),
       ],
     );
+
+    FlutterError.onError = previousOnError;
+    expect(errors, isEmpty);
 
     final l10n = AppLocalizations.of(
       tester.element(find.byType(AdvancedAnalyticsScreen)),

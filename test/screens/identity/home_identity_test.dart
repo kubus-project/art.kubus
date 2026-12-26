@@ -1,3 +1,4 @@
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
@@ -251,6 +252,13 @@ void main() {
           expect(find.byKey(const Key('desktop-home-greeting-fact')),
               findsOneWidget,
               reason: 'the desktop greeting keeps the artist fact');
+          expect(
+              tester
+                  .widget<HomeProgrammeChapter>(
+                      find.byType(HomeProgrammeChapter))
+                  .stair,
+              isEmpty,
+              reason: 'the opening already carries Studio and Node');
         } else {
           expect(
               find.byWidgetPredicate((w) => w is HomeHeader && w.role != null),
@@ -421,12 +429,14 @@ void main() {
       displayName: 'First Account Name',
     ));
 
+    final previousOnError = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
       child: qaShellHost(const DesktopHomeScreen()),
       profileProvider: profile,
       size: const Size(1440, 1800),
     );
+    FlutterError.onError = previousOnError;
 
     expect(errors, isEmpty, reason: errors.join(' | '));
     expect(find.textContaining('First Account Name'), findsOneWidget);
@@ -434,6 +444,8 @@ void main() {
     AccountSessionFixture.start(accountId: secondId);
     expect(profile.currentUser, isNull,
         reason: 'the old profile is cleared synchronously with the session');
+    // The app announces a switch of accounts (BackendApiService does).
+    AccountIdentity.notifyListenersChanged();
     await tester.pump();
     expect(find.textContaining('First Account Name'), findsNothing);
 

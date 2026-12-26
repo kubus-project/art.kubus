@@ -482,6 +482,7 @@ class RecordOpening extends StatefulWidget {
     super.key,
     this.picture,
     this.initialAspectRatio = 16 / 9,
+    this.keepsShape = false,
     this.pictureFallback,
     this.square,
     this.showBareSquare = true,
@@ -514,6 +515,9 @@ class RecordOpening extends StatefulWidget {
 
   final RecordOpeningPicture? picture;
   final double initialAspectRatio;
+
+  /// The frame stays [initialAspectRatio] whatever the file's own shape.
+  final bool keepsShape;
 
   /// Drawn in the picture's frame when its address is absent or fails.
   final Widget? pictureFallback;
@@ -594,6 +598,7 @@ class _RecordOpeningState extends State<RecordOpening> {
   }
 
   void _reportSize(Size size) {
+    if (widget.keepsShape) return;
     if (!mounted || _failed || size.width <= 0 || size.height <= 0) return;
     final ratio = size.width / size.height;
     if (!ratio.isFinite || (_ratio - ratio).abs() < .001) return;
@@ -877,7 +882,7 @@ class _RecordOpeningState extends State<RecordOpening> {
                 height: geometry.pictureHeight,
                 child: _openingPicture(context, geometry),
               ),
-            if (hasPicture)
+            if (hasPicture && widget.square != null)
               Positioned(
                 left: geometry.squareLeft,
                 top: geometry.squareTop,

@@ -20,8 +20,9 @@ import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_pressable.dart';
 import '../../widgets/common/kubus_square_button.dart';
 import '../../widgets/common/kubus_square_title.dart';
+import '../../widgets/navigation/kubus_family_header.dart' show KubusBackSquare;
 import '../../widgets/navigation/kubus_island.dart'
-    show KubusIslandMetrics, KubusIslandScope;
+    show KubusIslandAware, KubusIslandMetrics, KubusIslandScope;
 import '../../models/pending_action_intent.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/public_entity_load_outcome.dart';
@@ -83,7 +84,13 @@ enum PostDetailInitialAction {
   bookmark,
 }
 
-class PostDetailScreen extends StatefulWidget with DesktopPageHead {
+class PostDetailScreen extends StatefulWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
+  // The picture runs to the window's left edge, under the rail.
+  @override
+  bool get ownsDesktopBack => true;
+
   // In a narrow panel the author row has no square Post heading.
   @override
   DesktopHeadOwner desktopHeadOwner(double availableWidth) =>
@@ -1517,7 +1524,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   /// Pinned discussion composer: it stays above the keyboard and safe area.
   /// The field grows with a reply while keeping Send inside it.
-  Widget _buildCommentComposer(AppLocalizations l10n) {
+  /// [flush] drops the room around the bar where the field itself ends a column.
+  Widget _buildCommentComposer(AppLocalizations l10n, {bool flush = false}) {
     final roles = KubusColorRoles.of(context);
     final edge = OutlineInputBorder(
       borderRadius: BorderRadius.zero,
@@ -1530,7 +1538,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+        padding: EdgeInsets.symmetric(vertical: flush ? 0 : KubusSpace.s8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1669,8 +1677,17 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         widget.desktopHeadOwner(availableWidth) == DesktopHeadOwner.shell;
     final showPost = !_loading && _error == null && !_privateGroupClosed;
     final railBack = KubusIslandScope.railHasBackOf(context);
-    final inlineBack =
-        phoneLayout && showPost && !hostedInDesktopSubScreen && !railBack;
+    // Without a rail nobody else draws the host's Back: the author row does.
+    final hostBack = hostedInDesktopSubScreen && !railBack
+        ? DesktopPagePresentation.maybeOf(context)?.onBack
+        : null;
+    final inlineBack = showPost &&
+        !railBack &&
+        (hostBack != null || (phoneLayout && !hostedInDesktopSubScreen));
+    // On desktop the columns already leave the rail room.
+    final upright = desktopGrid
+        ? 0.0
+        : KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
     final postMediaUrls = currentPost == null
         ? const <String>[]
         : communityPostMediaUrls(currentPost);
@@ -1687,18 +1704,23 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             accentColor: themeProvider.accentColor,
             expandCaption: true,
             flatFeed: phoneLayout,
-            desktopPostDetail: desktopGrid && !desktopMedia,
+            desktopPostDetail: !phoneLayout && !desktopMedia,
             externalPostRail: desktopGrid && !desktopMedia,
             desktopPostOpening: desktopMedia,
             flatPostDetail: true,
-            leadingAuthorAction: inlineBack
-                ? IconButton(
-                    tooltip: l10n.commonBack,
-                    onPressed: widget.onClose ??
-                        () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_back),
-                  )
-                : null,
+            leadingAuthorAction: !inlineBack
+                ? null
+                : hostBack != null
+                    ? KubusBackSquare(
+                        onPressed: hostBack,
+                        size: const Size.square(48),
+                      )
+                    : IconButton(
+                        tooltip: l10n.commonBack,
+                        onPressed: widget.onClose ??
+                            () => Navigator.of(context).maybePop(),
+                        icon: const Icon(Icons.arrow_back),
+                      ),
             onOpenPostDetail: (target) {
               if (_post != null && target.id == _post!.id) return;
               Navigator.push(
@@ -1728,12 +1750,21 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final replySection = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        SizedBox(height: phoneLayout ? 12 : 24),
-        Padding(
-          padding: EdgeInsets.only(
-            left: 0,
+        if (!desktopMedia) SizedBox(height: phoneLayout ? 12 : 24),
+        // Beside the picture the replies start under a rule, with no heading
+        // of their own: the count stands in the actions row above.
+        if (desktopMedia) ...[
+          Semantics(
+            header: true,
+            label: l10n.postDetailRepliesTitle,
+            child: ColoredBox(
+              color: KubusColorRoles.of(context).rule,
+              child: const SizedBox(width: double.infinity, height: 2),
+            ),
           ),
-          child: Builder(
+        ],
+        if (!desktopMedia || displayCommentCount > 1)
+          Builder(
             builder: (context) {
               final title = KubusSquareTitle(
                 title: l10n.postDetailRepliesTitle,
@@ -1798,6 +1829,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   ),
                 ),
               );
+              if (desktopMedia) {
+                return Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: sortControl,
+                );
+              }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -1881,11 +1918,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               );
             },
           ),
-        ),
         const SizedBox(height: 12),
         Padding(
           padding: EdgeInsets.only(
-            left: phoneLayout ? 0 : CommunityPostCard.detailContentStart,
+            left: phoneLayout || desktopMedia || desktopGrid
+                ? 0
+                : CommunityPostCard.detailContentStart,
           ),
           child: Consumer<CommunityCommentsProvider>(
             builder: (context, commentsProvider, _) {
@@ -2232,6 +2270,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   comment: c,
                   isReply: depth > 0,
                   familyGlyphs: true,
+                  flat: desktopMedia,
                   timeLabel: _timeAgo(c.timestamp),
                   onOpenAuthor: () => openProfileIdentity(
                     context,
@@ -2396,7 +2435,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final content = Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
-      appBar: hostedInDesktopSubScreen || inlineBack || railBack
+      appBar: (hostedInDesktopSubScreen && hostBack == null) ||
+              inlineBack ||
+              railBack
           ? null
           : AppBar(
               backgroundColor: Colors.transparent,
@@ -2409,8 +2450,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   KubusGlyph.back,
                   color: KubusFamilyColors.of(context).ink,
                 ),
-                onPressed:
-                    widget.onClose ?? () => Navigator.of(context).maybePop(),
+                onPressed: hostBack ??
+                    widget.onClose ??
+                    () => Navigator.of(context).maybePop(),
               ),
               title: const SizedBox.shrink(),
             ),
@@ -2429,6 +2471,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     )
                   : desktopGrid
                       ? Center(
+                          heightFactor: 1,
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 1440),
                             child: SizedBox(
@@ -2437,22 +2480,35 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                 padding: EdgeInsetsDirectional.only(
                                   start: desktopGeometry.contentLeft,
                                 ),
-                                child: SizedBox(
-                                  width: 600 * desktopGeometry.scale,
-                                  child: _buildCommentComposer(l10n),
+                                child: Align(
+                                  alignment: AlignmentDirectional.topStart,
+                                  heightFactor: 1,
+                                  child: SizedBox(
+                                    width: 600 * desktopGeometry.scale,
+                                    child: _buildCommentComposer(l10n),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         )
+                      // The field stands on the reading column the card uses.
                       : Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: KubusSpace.s21,
+                            horizontal: KubusSpacing.md,
                           ),
                           child: Center(
+                            heightFactor: 1,
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 600),
-                              child: _buildCommentComposer(l10n),
+                              constraints: const BoxConstraints(
+                                maxWidth: CommunityPostCard.detailMaxWidth,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsetsDirectional.only(
+                                  start: CommunityPostCard.detailContentStart,
+                                ),
+                                child: _buildCommentComposer(l10n),
+                              ),
                             ),
                           ),
                         ),
@@ -2553,6 +2609,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                   squareCorners: true,
                                                   adaptVideoShape: false,
                                                   indicatorsOverStage: true,
+                                                  // The words stand to the
+                                                  // right of the picture.
+                                                  pictureAlignment:
+                                                      AlignmentDirectional
+                                                          .centerEnd,
                                                   failedPictureFallback:
                                                       ArtworkWallDrawing(
                                                     recordId: currentPost.id,
@@ -2569,7 +2630,16 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                               square: null,
                                               kindLine: const SizedBox.shrink(),
                                               name: '',
-                                              desktopTopContent: postCard,
+                                              // The drawing has no title
+                                              // word; the page is still
+                                              // named to a screen reader.
+                                              desktopTopContent: Semantics(
+                                                container: true,
+                                                explicitChildNodes: true,
+                                                header: true,
+                                                label: l10n.commonPost,
+                                                child: postCard,
+                                              ),
                                               desktopBottomContent: Column(
                                                 crossAxisAlignment:
                                                     CrossAxisAlignment.stretch,
@@ -2578,7 +2648,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                   replySection,
                                                   const SizedBox(
                                                       height: KubusSpace.s13),
-                                                  _buildCommentComposer(l10n),
+                                                  _buildCommentComposer(l10n,
+                                                      flush: true),
                                                 ],
                                               ),
                                               balanceDesktopColumn: false,
@@ -2655,13 +2726,22 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       ),
       ),
     );
+    final page = upright == 0
+        ? content
+        : ColoredBox(
+            color: KubusFamilyColors.of(context).ground,
+            child: Padding(
+              padding: EdgeInsets.only(left: upright),
+              child: content,
+            ),
+          );
     final post = _post;
     final requestedId = (widget.postId ?? '').trim();
     final isExactLoadedPost = !_loading &&
         _error == null &&
         post != null &&
         (requestedId.isEmpty || post.id == requestedId);
-    if (!isExactLoadedPost && requestedId.isEmpty) return content;
+    if (!isExactLoadedPost && requestedId.isEmpty) return page;
     // A load error settles the takeover (contract 7.5): the API's 404 or 410 is a
     // not-found, any other error a failed load that keeps Retry.
     final loadFailed = !_loading && _error != null && requestedId.isNotEmpty;
@@ -2676,9 +2756,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               outcome: _errorNotFound
                   ? PublicEntityOutcome.notFound
                   : PublicEntityOutcome.failed,
-              child: content,
+              child: page,
             )
-          : content,
+          : page,
     );
   }
 }

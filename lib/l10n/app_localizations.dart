@@ -40688,6 +40688,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The door is open. Billy, act employed.'**
   String get gangTipBothJustOpened;
+
+  /// No description provided for @savedItemsFactUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Until {date}'**
+  String savedItemsFactUntil(String date);
 }
 
 class _AppLocalizationsDelegate

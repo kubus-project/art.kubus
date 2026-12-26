@@ -2,6 +2,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/features/web3/wallet_edition_inventory.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/collectible.dart';
+import 'package:art_kubus/providers/attestation_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/collectibles_provider.dart';
 import 'package:art_kubus/providers/navigation_provider.dart';
@@ -110,8 +111,10 @@ void main() {
       );
       final wallet = _WalletWithIdentity();
       final theme = ThemeProvider();
-      await tester.binding.setSurfaceSize(const Size(1600, 1000));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      // The window itself, so that the page's grid sees a desktop.
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
 
       await tester.pumpWidget(
         MultiProvider(
@@ -124,6 +127,10 @@ void main() {
               create: (_) => ProfileProvider(),
             ),
             ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+            // The app provides it at its root; the badges panel reads it.
+            ChangeNotifierProvider<AttestationProvider>(
+              create: (_) => AttestationProvider(),
+            ),
             ChangeNotifierProvider<CollectiblesProvider>.value(
               value: collectibles,
             ),

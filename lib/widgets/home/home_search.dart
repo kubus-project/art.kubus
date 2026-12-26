@@ -374,11 +374,11 @@ class HomeSearchView extends StatelessWidget {
                       child: ListView(
                           padding: EdgeInsets.fromLTRB(
                               typed.isEmpty && !grid.isPhone
-                                  ? 0
+                                  ? homeNoSpacing
                                   : KubusSpace.s13,
                               typed.isEmpty ? KubusSpace.s34 : KubusSpace.s55,
                               typed.isEmpty && !grid.isPhone
-                                  ? 0
+                                  ? homeNoSpacing
                                   : KubusSpace.s13,
                               KubusIslandMetrics.contentClearance(context)),
                           children: [

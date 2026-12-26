@@ -380,6 +380,35 @@ void main() {
     }
   }
 
+  testWidgets('a desktop post with a picture stands as drawn at 1440x900', (
+    tester,
+  ) async {
+    await _pumpDetail(
+      tester,
+      captureKey: const ValueKey<String>('post-detail-capture'),
+      size: const Size(1440, 900),
+      withPicture: true,
+    );
+    expect(tester.takeException(), isNull);
+    final picture = tester.getRect(find.byType(CommunityPostMediaCarousel));
+    final post = tester.getRect(find.byType(CommunityPostCard));
+    debugPrint('P23 post picture $picture card $post');
+    // post-d: the picture from the top left corner to the side column.
+    expect(picture.topLeft, Offset.zero);
+    expect(picture.width, closeTo(899, 1));
+    expect(picture.height, closeTo(674, 1));
+    expect(
+      tester
+          .widget<CommunityPostMediaCarousel>(
+              find.byType(CommunityPostMediaCarousel))
+          .pictureAlignment,
+      AlignmentDirectional.centerEnd,
+      reason: 'a picture shown whole stands beside its words',
+    );
+    expect(tester.getRect(find.text('Old root')).left, closeTo(920, 1));
+    await _capture(tester, 'post-picture-1440x900');
+  });
+
   testWidgets('reply count and comment dock use family typography and glyphs', (
     tester,
   ) async {
@@ -629,8 +658,9 @@ void main() {
             );
             expect(mediaRect.left, closeTo(field.left, .01));
             expect(mediaRect.right, closeTo(field.right, .01));
-            expect(mediaRect.height, closeTo(380, .01));
-            expect(mediaRect.top - author.bottom, closeTo(89, .01));
+            // A phone picture stands 4:5 on the reading column.
+            expect(mediaRect.height, closeTo(mediaRect.width * 5 / 4, .01));
+            expect(mediaRect.top, greaterThanOrEqualTo(author.bottom));
             final scroll = tester.getRect(
               find.byKey(const ValueKey<String>('post-detail-scroll-area')),
             );
@@ -658,6 +688,12 @@ void main() {
             expect(portrait.height, closeTo(55, .01));
             expect(field.left, closeTo(920, .01));
             expect(field.bottom, closeTo(674, 1));
+            // Words first, then what can be done with them, then the reply.
+            expect(
+              tester.getRect(find.text('A short note.')).bottom,
+              lessThanOrEqualTo(tester.getRect(glyph(KubusGlyph.like)).top),
+            );
+            expect(find.byType(KubusSquareTitle), findsNothing);
             expect(
               tester.getTopLeft(find.byTooltip('Save')).dy,
               closeTo(34, .01),
@@ -689,7 +725,8 @@ void main() {
       final image = tester.widget<Image>(
         find.descendant(of: media, matching: find.byType(Image)).first,
       );
-      expect(image.alignment, AlignmentDirectional.centerStart);
+      // On the desktop the words stand to the right of the picture.
+      expect(image.alignment, AlignmentDirectional.centerEnd);
       expect(image.fit, BoxFit.contain);
       expect(
         tester
@@ -856,7 +893,8 @@ void main() {
       if (width >= 900) {
         final card = tester.getRect(find.byType(CommunityPostCard));
         final field = tester.getRect(find.byType(TextField).last);
-        expect(field.left, closeTo(card.left + 345, 1));
+        // From the desktop grid on, the card itself is the reading column.
+        expect(field.left, closeTo(card.left + (width < 1024 ? 345 : 0), 1));
         expect(field.right, lessThanOrEqualTo(card.right));
       }
       expect(tester.takeException(), isNull);

@@ -1,14 +1,19 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
 import 'package:art_kubus/widgets/common/kubus_cube.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
 import '../support/product_surface_harness.dart';
+import '../support/qa_font_loader.dart';
 
 const _address = 'A8FtJ7fvJHZfsmMLfT85rTE6itNCf4qu26A4nU9LeCZ2';
 
@@ -18,6 +23,7 @@ class _WalletHomeProvider extends WalletProvider {
     this.loadError,
     this.balanceVisible = true,
     this.network = 'devnet',
+    this.phase = WalletSessionPhase.ready,
     List<Token> tokens = const <Token>[],
     List<WalletTransaction> transactions = const <WalletTransaction>[],
   })  : _tokens = tokens,
@@ -30,6 +36,7 @@ class _WalletHomeProvider extends WalletProvider {
   final String? loadError;
   bool balanceVisible;
   final String network;
+  final WalletSessionPhase phase;
   final List<Token> _tokens;
   final List<WalletTransaction> _transactions;
 
@@ -40,7 +47,7 @@ class _WalletHomeProvider extends WalletProvider {
   bool get isLoading => false;
 
   @override
-  WalletSessionPhase get sessionPhase => WalletSessionPhase.ready;
+  WalletSessionPhase get sessionPhase => phase;
 
   @override
   bool get isBalanceVisible => balanceVisible;
@@ -146,6 +153,69 @@ void main() {
     }
   });
 
+  testWidgets('loaded wallet frames at the drawn sizes', (tester) async {
+    await tester.runAsync(QaFontLoader.ensureLoaded);
+    final folder = Platform.environment['KUBUS_P23_FRAMES'];
+    Token token(String symbol, String name, double balance) => Token(
+          id: 'spl_$symbol',
+          name: name,
+          symbol: symbol,
+          type: TokenType.erc20,
+          balance: balance,
+          value: 0,
+          changePercentage: 0,
+          contractAddress: 'mint-$symbol',
+          decimals: 6,
+          network: 'Solana',
+        );
+    for (final size in const [Size(1440, 900), Size(390, 844)]) {
+      final wallet = _WalletHomeProvider(
+        walletAuthority: _readyAuthority(),
+        tokens: <Token>[
+          token('KUB8', 'kubus', 124.5),
+          token('SOL', 'Solana', 0.42),
+        ],
+        transactions: <WalletTransaction>[
+          WalletTransaction(
+            id: 'receive',
+            signature: 'fake-signature',
+            type: TransactionType.receive,
+            status: TransactionStatus.confirmed,
+            direction: WalletTransactionDirection.incoming,
+            token: 'KUB8',
+            amount: 2,
+            timestamp: DateTime(2026, 12, 20),
+          ),
+        ],
+      );
+      final previousOnError = FlutterError.onError;
+      final errors = await pumpProductSurface(
+        tester,
+        child: const WalletHome(),
+        size: size,
+        extraProviders: <SingleChildWidget>[
+          ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+        ],
+      );
+      FlutterError.onError = previousOnError;
+      await tester.pump(const Duration(seconds: 1));
+      expect(errors, isEmpty);
+      if (folder != null) {
+        final root = tester.binding.rootElement!.renderObject!;
+        await tester.runAsync(() async {
+          final image =
+              await (root.debugLayer! as OffsetLayer).toImage(root.paintBounds);
+          final data = await image.toByteData(format: ui.ImageByteFormat.png);
+          image.dispose();
+          File(
+              '$folder/wallet-${size.width.toInt()}x${size.height.toInt()}.png')
+            ..parent.createSync(recursive: true)
+            ..writeAsBytesSync(data!.buffer.asUint8List());
+        });
+      }
+    }
+  });
+
   testWidgets('wallet desktop columns stay readable at 1024 and 200 percent',
       (tester) async {
     final wallet = _WalletHomeProvider(walletAuthority: _readyAuthority());
@@ -169,6 +239,7 @@ void main() {
       walletAuthority: _readyAuthority(),
       balanceVisible: false,
     );
+    final previousOnError = FlutterError.onError;
     await pumpProductSurface(
       tester,
       child: const WalletHome(),
@@ -177,15 +248,39 @@ void main() {
         ChangeNotifierProvider<WalletProvider>.value(value: wallet),
       ],
     );
+    FlutterError.onError = previousOnError;
 
     expect(find.text('••••'), findsNWidgets(2));
     await tester.tap(find.byTooltip('More'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Show balances'));
-    await tester.pump();
+    // The menu closes first and runs its item on the next frame.
+    await tester.pumpAndSettle();
 
     expect(find.text('0.00'), findsOneWidget);
     expect(find.text('0.000'), findsOneWidget);
+  });
+
+  testWidgets('a known wallet stands while its balances are still read',
+      (tester) async {
+    final wallet = _WalletHomeProvider(
+      walletAuthority: _readyAuthority(),
+      phase: WalletSessionPhase.restoring,
+    );
+    await pumpProductSurface(
+      tester,
+      child: const WalletHome(),
+      size: const Size(1440, 980),
+      extraProviders: <SingleChildWidget>[
+        ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+      ],
+    );
+
+    expect(find.byKey(const Key('wallet_home_action_stair')), findsOneWidget);
+    // A balance nobody has read yet is not zero.
+    expect(find.text('0.00'), findsNothing);
+    expect(find.text('0.000'), findsNothing);
+    expect(find.text('–'), findsNWidgets(2));
   });
 
   testWidgets('production network has no test-network label', (tester) async {

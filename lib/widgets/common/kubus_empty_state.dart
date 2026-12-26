@@ -23,33 +23,55 @@ class KubusEmptyState extends StatelessWidget {
   /// Optional illustration. It stays decorative and is excluded from semantics.
   final Widget? decoration;
 
+  /// The box the cube is drawn in (screens-1: empty-d and empty-p).
+  static const double desktopCube = 437;
+  static const double phoneCube = 254;
+
+  /// The action beside the cube on a wide page.
+  static const double actionWidth = 234;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
-          final desktop = KubusGrid.of(context).isDesktop;
+          // The window decides: beside the rail a page is handed less than it.
+          final view = View.of(context);
+          final desktop = view.physicalSize.width / view.devicePixelRatio >=
+              KubusGrid.desktopFrom;
           final scale = MediaQuery.textScalerOf(context).scale(1);
-          final cubeSize = desktop ? 437.0 : 254.0;
-          final beside = desktop && constraints.maxWidth >= 900 && scale < 1.5;
+          final cubeSize = desktop ? desktopCube : phoneCube;
+          final beside = desktop && constraints.maxWidth >= 800 && scale < 1.5;
+          final colors = KubusFamilyColors.of(context);
+          final inkWidth = cubeSize * math.sqrt(3) / 2.12;
           final cube = SizedBox.square(
             key: const ValueKey<String>('kubus-empty-open-cube'),
             dimension: cubeSize,
             child: Stack(
-              alignment: Alignment.center,
+              clipBehavior: Clip.none,
               children: [
                 ExcludeSemantics(
                   child: CustomPaint(
                     size: Size.square(cubeSize),
-                    painter: _OpenCubePainter(
-                      KubusFamilyColors.of(context).secondary,
-                    ),
+                    painter: _OpenCubePainter(colors.secondary),
                   ),
                 ),
                 if (decoration != null)
-                  Positioned.fill(
-                    child: ExcludeSemantics(child: decoration!),
+                  // Its feet stand on the cube's top face.
+                  Positioned(
+                    left: desktop ? KubusSpace.s8 * 2 : 0,
+                    right: 0,
+                    bottom: cubeSize / 2 +
+                        (desktop ? KubusSpace.s21 : KubusSpace.s8),
+                    child: ExcludeSemantics(child: Center(child: decoration)),
                   ),
               ],
             ),
+          );
+          final action = HomeLink(
+            actionLabel,
+            onAction,
+            ink: true,
+            fullWidth: true,
+            minimumHeight: 55,
           );
           final copy = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -57,26 +79,39 @@ class KubusEmptyState extends StatelessWidget {
             children: [
               KubusFamilyBrandText(
                 message,
-                style: KubusFamilyType.of(context).subheading,
+                style: KubusFamilyType.of(context)
+                    .body
+                    .copyWith(fontSize: 19, color: colors.ink),
               ),
               const SizedBox(height: KubusSpace.s21),
-              HomeLink(
-                actionLabel,
-                onAction,
-                ink: true,
-                fullWidth: !beside,
-                minimumHeight: 55,
-              ),
+              beside ? SizedBox(width: actionWidth, child: action) : action,
             ],
           );
           return Padding(
-            padding: EdgeInsets.only(top: desktop ? 110 : KubusSpace.s34),
+            padding: EdgeInsets.only(
+                top:
+                    desktop ? KubusSpace.s89 + KubusSpace.s13 : KubusSpace.s34),
             child: beside
                 ? Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      cube,
-                      const SizedBox(width: 64),
+                      // The drawing sets the cube 42 left of the content
+                      // line (ink 459 to 816 at 1440).
+                      Transform.translate(
+                        offset:
+                            const Offset(-(KubusSpace.s34 + KubusSpace.s8), 0),
+                        child: SizedBox(
+                          width: inkWidth,
+                          height: cubeSize,
+                          child: OverflowBox(
+                            minWidth: cubeSize,
+                            maxWidth: cubeSize,
+                            child: cube,
+                          ),
+                        ),
+                      ),
+                      // The sentence stands on the side column: 920 at 1440.
+                      const SizedBox(width: KubusSpace.s55 + KubusSpace.s8),
                       Expanded(child: copy),
                     ],
                   )

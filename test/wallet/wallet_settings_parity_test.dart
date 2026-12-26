@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/attestation_provider.dart';
+import 'package:art_kubus/providers/collectibles_provider.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/providers/email_preferences_provider.dart';
 import 'package:art_kubus/providers/glass_capabilities_provider.dart';
@@ -176,6 +177,8 @@ Widget _wrapWithApp({
             EmailPreferencesProvider(backendApi: BackendApiService()),
       ),
       ChangeNotifierProvider(create: (_) => AttestationProvider()),
+      // At the app's root too: the wallet counts editions from it.
+      ChangeNotifierProvider(create: (_) => CollectiblesProvider()),
     ],
     child: MaterialApp(
       locale: const Locale('en'),
@@ -363,17 +366,14 @@ void main() {
 
     expect(find.text(l10n.walletReconnectManualRequiredToast), findsOneWidget);
 
-    final sendButton = find.byKey(const Key('wallet_home_action_send'));
-    final sendInkWell = find.descendant(
-      of: sendButton,
-      matching: find.byType(InkWell),
-    );
+    // This window is a desktop one: the actions are the drawing's cubes.
+    final sendButton = find.byKey(const ValueKey<String>('cube:send'));
     await tester.ensureVisible(sendButton);
-    await tester.tap(sendInkWell, warnIfMissed: false);
+    await tester.tap(sendButton, warnIfMissed: false);
     await _pumpUntil(
         tester, () => find.text('connect-wallet').evaluate().isNotEmpty);
 
-    expect(find.byKey(const Key('wallet_home_action_swap')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('cube:swap')), findsNothing);
   });
 
   testWidgets(
@@ -407,7 +407,8 @@ void main() {
     );
     await _pumpFrames(tester);
 
-    await tester.tap(find.byKey(const Key('wallet_home_action_send')));
+    await tester.tap(find.byKey(const ValueKey<String>('cube:send')),
+        warnIfMissed: false);
     await _pumpFrames(tester, count: 4);
     // Allow loadAuthToken().timeout(...) and other one-shot timers to complete
     // so the widget test framework doesn't report pending timers.

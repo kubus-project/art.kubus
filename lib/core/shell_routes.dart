@@ -44,6 +44,11 @@ class ShellRoutes {
     if (destination.kind == AppDestination.preparedScan) {
       return (destination.id?.length ?? 0) <= 128 ? destination : null;
     }
+    // Only the page itself: `/rewards` and `/staking` are older names whose
+    // own route answers them.
+    if (uri.path == '/wallet') {
+      return AppConfig.allowsDestination(destination) ? destination : null;
+    }
     if (uri.path != '/messages' && !uri.path.startsWith('/messages/')) {
       return AppConfig.allowsDestination(destination) &&
               const {

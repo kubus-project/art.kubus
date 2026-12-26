@@ -30,6 +30,7 @@ class CommunityCommentRow extends StatelessWidget {
     this.onEdit,
     this.onDelete,
     this.familyGlyphs = false,
+    this.flat = false,
   });
 
   final Comment comment;
@@ -43,6 +44,10 @@ class CommunityCommentRow extends StatelessWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
   final bool familyGlyphs;
+
+  /// Name left, time right and the words under them, with no portrait: a full
+  /// width row in a narrow column.
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
@@ -60,35 +65,68 @@ class CommunityCommentRow extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Expanded(
-              child: ProfileIdentitySummary(
-                identity: comment.authorIdentityData,
-                avatarRadius: isReply ? 12 : 16,
-                allowFabricatedFallback: true,
-                fetchMissingAvatar: false,
-                onTap: onOpenAuthor,
-                titleStyle: textTheme.bodyMedium?.copyWith(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: roles.foreground,
-                ),
-                subtitleStyle: metaStyle,
-                wrapTitle: true,
-                titleSuffix: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(text: timeLabel),
-                      if (comment.isEdited)
-                        TextSpan(text: '  ·  ${l10n.commonEditedTag}'),
-                    ],
+            if (flat) ...[
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: InkWell(
+                    onTap: onOpenAuthor,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Align(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          comment.authorName,
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: roles.foreground,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: metaStyle,
                 ),
               ),
-            ),
+              const SizedBox(width: KubusSpace.s13),
+              Text(
+                comment.isEdited
+                    ? '$timeLabel  ·  ${l10n.commonEditedTag}'
+                    : timeLabel,
+                style: metaStyle,
+              ),
+            ] else
+              Expanded(
+                child: ProfileIdentitySummary(
+                  identity: comment.authorIdentityData,
+                  avatarRadius: isReply ? 12 : 16,
+                  allowFabricatedFallback: true,
+                  fetchMissingAvatar: false,
+                  onTap: onOpenAuthor,
+                  titleStyle: textTheme.bodyMedium?.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: roles.foreground,
+                  ),
+                  subtitleStyle: metaStyle,
+                  wrapTitle: true,
+                  titleSuffix: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: timeLabel),
+                        if (comment.isEdited)
+                          TextSpan(text: '  ·  ${l10n.commonEditedTag}'),
+                      ],
+                    ),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: metaStyle,
+                  ),
+                ),
+              ),
             if (onEdit != null || onDelete != null)
               PopupMenuButton<String>(
                 tooltip: l10n.commonMore,
@@ -120,11 +158,11 @@ class CommunityCommentRow extends StatelessWidget {
           ],
         ),
         Padding(
-          padding: EdgeInsets.only(left: isReply ? 36 : 44),
+          padding: EdgeInsets.only(left: flat ? 0 : (isReply ? 36 : 44)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: KubusSpace.s8),
+              if (!flat) const SizedBox(height: KubusSpace.s8),
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onShowHistory,

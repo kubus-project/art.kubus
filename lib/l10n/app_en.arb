@@ -11406,5 +11406,7 @@
   "gangTipRolliFreeEntry": "Free entry. Even Billy can afford it.",
   "gangTipRolliNoHours": "No opening hours yet. I'd ask, but I've just sat down.",
   "gangTipBothLastEntrySoon": "Last entry in twenty minutes. For Billy that's a sprint.",
-  "gangTipBothJustOpened": "The door is open. Billy, act employed."
+  "gangTipBothJustOpened": "The door is open. Billy, act employed.",
+  "savedItemsFactUntil": "Until {date}",
+  "@savedItemsFactUntil": { "placeholders": { "date": { "type": "String" } } }
 }

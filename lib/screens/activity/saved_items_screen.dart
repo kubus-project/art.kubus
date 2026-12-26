@@ -29,6 +29,8 @@ import '../../utils/design_tokens.dart';
 import '../../utils/institution_navigation.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/kubus_entity_semantics.dart';
+import '../../widgets/common/kubus_kind_square.dart';
 import '../../widgets/common/artwork_cover_fallback.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/artwork_wall.dart';
@@ -638,7 +640,15 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         ? all
         : all.where((record) => categoryTypes.contains(record.type)).toList();
     final counts = [
-      all.length,
+      savedProvider.savedArtworksCount +
+          savedProvider.savedArtistsCount +
+          savedProvider.savedInstitutionsCount +
+          savedProvider.savedGroupsCount +
+          savedProvider.savedMarkersCount +
+          savedProvider.savedEventsCount +
+          savedProvider.savedExhibitionsCount +
+          savedProvider.savedCollectionsCount +
+          savedProvider.savedPostsCount,
       savedProvider.savedArtworksCount,
       savedProvider.savedArtistsCount +
           savedProvider.savedInstitutionsCount +
@@ -658,7 +668,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       [for (var i = 0; i < names.length; i++) '${names[i]} ${counts[i]}'],
       _desktopFilter,
       (index) => setState(() => _desktopFilter = index),
-      fillRow: true,
+      gap: KubusSpace.s21,
       choiceKeyPrefix: 'saved-filter',
     );
     final clear = Tooltip(
@@ -670,6 +680,10 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       ),
     );
     final types = _desktopFilter == 0 ? SavedItemType.values : categoryTypes;
+    final more = [
+      for (final type in types)
+        if (savedProvider.hasMore(type)) type,
+    ];
 
     return LayoutBuilder(builder: (context, constraints) {
       final large = MediaQuery.textScalerOf(context).scale(15) > 19;
@@ -687,7 +701,10 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             HomeMessage(l10n.commonDidNotLoad, retry: _retry),
           ],
           const SizedBox(height: KubusSpace.s55),
-          if (items.isEmpty)
+          // A failed read says nothing about what is empty.
+          if (items.isEmpty && failed)
+            const SizedBox.shrink()
+          else if (items.isEmpty)
             Text(
               l10n.savedItemsEmptySectionTitle(names[_desktopFilter]),
               style: KubusFamilyType.of(context).rowTitle,
@@ -711,24 +728,21 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
                   ),
               ],
             ),
-          for (final type in types)
-            if (savedProvider.hasMore(type)) ...[
-              const SizedBox(height: KubusSpace.s21),
-              _LoadMore(
-                label:
-                    '${l10n.savedItemsLoadMoreButton} ${_heading(l10n, type)}',
-                onPressed: savedProvider.isRefreshInFlight
-                    ? null
-                    : () => _loadMore(
-                          savedProvider,
-                          type,
-                          totalVisible:
-                              savedProvider.getSavedItems(type: type).length,
-                          totalKnown:
-                              savedProvider.getSavedItems(type: type).length,
-                        ),
-              ),
-            ],
+          // One wall, one way to the rest of it. A read that brought nothing is
+          // answered by its own Retry.
+          if (!(failed && items.isEmpty) && more.isNotEmpty) ...[
+            const SizedBox(height: KubusSpace.s21),
+            _LoadMore(
+              label: l10n.savedItemsLoadMoreButton,
+              onPressed: savedProvider.isRefreshInFlight
+                  ? null
+                  : () {
+                      for (final type in more) {
+                        unawaited(savedProvider.loadMore(type));
+                      }
+                    },
+            ),
+          ],
         ],
       );
     });
@@ -745,7 +759,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     InstitutionProvider institutionProvider,
   ) {
     var title = _keptTitle(l10n, record);
-    var fact = record.subtitle?.trim() ?? '';
+    // One fact from what is already loaded, or why the record cannot be read.
+    // Without either, the kind's own name.
+    var fact = '';
     String? imageUrl = record.imageUrl;
     ProgrammeCoverKind? programme;
     var artworkImage = false;
@@ -756,8 +772,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         if ((artwork?.title ?? '').trim().isNotEmpty) {
           title = artwork!.title.trim();
         }
-        if ((artwork?.artist ?? '').trim().isNotEmpty) {
-          fact = artwork!.artist.trim();
+        final category = artwork?.category.trim() ?? '';
+        if (category.isNotEmpty && category.toLowerCase() != 'general') {
+          fact = category;
         }
         imageUrl = artwork == null
             ? record.imageUrl
@@ -771,8 +788,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         imageUrl =
             MediaUrlResolver.resolveDisplayUrl(event?.coverUrl) ?? imageUrl;
         programme = ProgrammeCoverKind.event;
-        if ((event?.locationName ?? '').trim().isNotEmpty) {
-          fact = event!.locationName!.trim();
+        if (event?.startsAt case final starts?) {
+          fact = DateFormat.MMMMEEEEd(l10n.localeName).format(starts.toLocal());
         }
         break;
       case SavedItemType.collection:
@@ -797,8 +814,11 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         imageUrl = MediaUrlResolver.resolveDisplayUrl(exhibition?.coverUrl) ??
             imageUrl;
         programme = ProgrammeCoverKind.exhibition;
-        if ((exhibition?.locationName ?? '').trim().isNotEmpty) {
-          fact = exhibition!.locationName!.trim();
+        if (exhibition?.endsAt case final ends?) {
+          fact = l10n.savedItemsFactUntil(
+              DateFormat.MMMMd(l10n.localeName).format(ends.toLocal()));
+        } else if (exhibition?.startsAt case final starts?) {
+          fact = DateFormat.MMMMd(l10n.localeName).format(starts.toLocal());
         }
         break;
       case SavedItemType.institution:
@@ -818,8 +838,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       case SavedItemType.marker:
         break;
     }
-    if (fact.isEmpty) fact = record.authorName?.trim() ?? '';
-    if (fact.isEmpty) fact = _formatDay(l10n, record.savedAt);
+    if (fact.isEmpty) fact = _kindName(l10n, record.type);
     return ArtworkWallItem(
       id: '${record.type.name}:${record.id}',
       title: title,
@@ -827,7 +846,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       aspectRatio: 4 / 5,
       contentBuilder: (context, _) => _SavedDesktopTile(
         title: title,
-        kind: _heading(l10n, record.type),
+        kind: _kindName(l10n, record.type),
+        entityKind: _entityKind(record.type),
         fact: fact,
         imageUrl: imageUrl,
         artwork: artworkImage,
@@ -840,6 +860,32 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       ),
     );
   }
+
+  String _kindName(AppLocalizations l10n, SavedItemType type) => switch (type) {
+        SavedItemType.artwork => l10n.commonArtwork,
+        SavedItemType.event => l10n.commonEvent,
+        SavedItemType.collection => l10n.commonCollection,
+        SavedItemType.exhibition => l10n.commonExhibition,
+        SavedItemType.communityPost => l10n.commonPost,
+        SavedItemType.artist => l10n.peopleRoleArtist,
+        SavedItemType.institution => l10n.commonInstitution,
+        SavedItemType.group => l10n.commonGroup,
+        SavedItemType.marker => l10n.spatialLibraryMarkerLabel,
+      };
+
+  KubusEntityKind _entityKind(SavedItemType type) => switch (type) {
+        SavedItemType.artwork ||
+        SavedItemType.marker =>
+          KubusEntityKind.artwork,
+        SavedItemType.event => KubusEntityKind.event,
+        SavedItemType.collection => KubusEntityKind.collection,
+        SavedItemType.exhibition => KubusEntityKind.exhibition,
+        SavedItemType.institution => KubusEntityKind.institution,
+        SavedItemType.communityPost ||
+        SavedItemType.artist ||
+        SavedItemType.group =>
+          KubusEntityKind.profile,
+      };
 
   KubusGlyph _savedGlyph(SavedItemType type) => switch (type) {
         SavedItemType.artwork => KubusGlyph.artwork,
@@ -2152,8 +2198,9 @@ class _SavedKiwiState extends State<_SavedKiwi> {
   }
 
   @override
-  Widget build(BuildContext context) => Align(
-        alignment: Alignment.bottomCenter,
+  Widget build(BuildContext context) => SizedBox(
+        width: widget.width,
+        height: widget.height,
         child: ExcludeSemantics(
           child: Image.asset(
             _eyesClosed
@@ -2161,6 +2208,8 @@ class _SavedKiwiState extends State<_SavedKiwi> {
                 : 'assets/gang/kiwi-sit.png',
             width: widget.width,
             height: widget.height,
+            // 8x on a wide page, 4x on a phone: whole pixels, no smoothing.
+            fit: BoxFit.contain,
             filterQuality: FilterQuality.none,
             gaplessPlayback: true,
           ),
@@ -2173,6 +2222,7 @@ class _SavedDesktopTile extends StatelessWidget {
   const _SavedDesktopTile({
     required this.title,
     required this.kind,
+    required this.entityKind,
     required this.fact,
     required this.imageUrl,
     required this.artwork,
@@ -2185,6 +2235,7 @@ class _SavedDesktopTile extends StatelessWidget {
   });
 
   final String title, kind, fact, recordId, removeLabel;
+  final KubusEntityKind entityKind;
   final String? imageUrl;
   final bool artwork;
   final ProgrammeCoverKind? programme;
@@ -2195,8 +2246,8 @@ class _SavedDesktopTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
-    final spoken =
-        [title, kind, fact].where((part) => part.isNotEmpty).join(', ');
+    // The kind is said once where it is also the fact.
+    final spoken = {title, kind, fact}.where((p) => p.isNotEmpty).join(', ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2230,15 +2281,7 @@ class _SavedDesktopTile extends StatelessWidget {
                     const SizedBox(height: KubusSpace.s8),
                     Row(
                       children: [
-                        ColoredBox(
-                          color: colors.offset,
-                          child: SizedBox.square(
-                            dimension: 16,
-                            child: Center(child: KubusIcon(glyph, size: 12)),
-                          ),
-                        ),
-                        const SizedBox(width: KubusSpace.s8),
-                        Text(kind, style: type.smallStrong),
+                        KubusKindSquare(kind: entityKind),
                         const SizedBox(width: KubusSpace.s8),
                         Expanded(
                           child: Text(

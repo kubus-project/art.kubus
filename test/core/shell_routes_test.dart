@@ -204,7 +204,7 @@ void main() {
   });
 
   test('direct utility addresses wait for shell initialization', () {
-    const destinations = <String, AppDestination>{
+    final destinations = <String, AppDestination>{
       '/saved': AppDestination.saved,
       '/achievements': AppDestination.achievement,
       '/badges': AppDestination.achievement,
@@ -213,6 +213,8 @@ void main() {
       '/support': AppDestination.help,
       '/help': AppDestination.help,
       '/messages': AppDestination.messages,
+      if (AppConfig.allowsDestination('wallet'))
+        '/wallet': AppDestination.wallet,
     };
     for (final MapEntry(key: address, value: kind) in destinations.entries) {
       final uri = Uri.parse(address);
@@ -388,6 +390,8 @@ void main() {
         Uri.parse('/map'),
         Uri.parse('/unknown'),
         Uri.parse('/messages-other'),
+        Uri.parse('/rewards'),
+        Uri.parse('/wallet/send'),
         Uri.parse('/messages?conversationId=${'c' * 129}'),
       ]) {
         expect(ShellRoutes.coldShellDestination(uri), isNull, reason: '$uri');

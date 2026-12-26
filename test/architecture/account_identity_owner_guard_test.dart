@@ -319,6 +319,8 @@ void main() {
       'lib/providers/task_provider.dart',
       // Asks for the account's Nodes once more after another account signs in.
       'lib/screens/node/kubus_node_screen.dart',
+      // What was looked at last is read again after another account signs in.
+      'lib/widgets/home/home_search.dart',
       // Lookups of saved records belong to the account that asked for them.
       'lib/screens/activity/saved_items_screen.dart',
       // Per-account storage scope.

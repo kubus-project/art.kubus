@@ -120,6 +120,7 @@ class CommunityPostMediaCarousel extends StatefulWidget {
     this.adaptVideoShape = true,
     this.indicatorsOverStage = false,
     this.failedPictureFallback,
+    this.pictureAlignment = AlignmentDirectional.centerStart,
   });
 
   final List<String> mediaUrls;
@@ -137,6 +138,10 @@ class CommunityPostMediaCarousel extends StatefulWidget {
   final bool adaptVideoShape;
   final bool indicatorsOverStage;
   final Widget? failedPictureFallback;
+
+  /// Where a picture stands that is shown whole and leaves part of its stage
+  /// empty: beside the words it belongs to.
+  final AlignmentGeometry pictureAlignment;
 
   /// Poster probes started since the last reset. Tests read it to prove that a
   /// layout which cannot show a poster never downloads one.
@@ -677,6 +682,7 @@ class _CommunityPostMediaCarouselState
       onTap: onTap,
       square: widget.squareCorners,
       fallback: widget.failedPictureFallback,
+      alignment: widget.pictureAlignment,
     );
   }
 }
@@ -688,6 +694,7 @@ class _CommunityMediaImageSlide extends StatelessWidget {
     this.onTap,
     this.square = false,
     this.fallback,
+    this.alignment = AlignmentDirectional.centerStart,
   });
 
   final String url;
@@ -697,6 +704,7 @@ class _CommunityMediaImageSlide extends StatelessWidget {
   /// Square loading tiles in the active colour (the flat Feed).
   final bool square;
   final Widget? fallback;
+  final AlignmentGeometry alignment;
 
   @override
   Widget build(BuildContext context) {
@@ -722,50 +730,41 @@ class _CommunityMediaImageSlide extends StatelessWidget {
         color: ground,
         child: resolved == null
             ? fallback ?? unavailable
-            : LayoutBuilder(
-                builder: (context, constraints) {
-                  final width = constraints.maxWidth;
-                  final cacheWidth = width.isFinite && width > 0
-                      ? (width * MediaQuery.devicePixelRatioOf(context)).ceil()
+            : Image.network(
+                resolved,
+                fit: fit,
+                alignment: alignment,
+                width: double.infinity,
+                height: double.infinity,
+                gaplessPlayback: true,
+                loadingBuilder: (context, child, progress) {
+                  if (progress == null) return child;
+                  final loaded = progress.expectedTotalBytes != null
+                      ? progress.cumulativeBytesLoaded /
+                          progress.expectedTotalBytes!
                       : null;
-                  return Image.network(
-                    resolved,
-                    fit: fit,
-                    alignment: AlignmentDirectional.centerStart,
-                    width: double.infinity,
-                    height: double.infinity,
-                    cacheWidth: cacheWidth,
-                    gaplessPlayback: true,
-                    loadingBuilder: (context, child, progress) {
-                      if (progress == null) return child;
-                      final loaded = progress.expectedTotalBytes != null
-                          ? progress.cumulativeBytesLoaded /
-                              progress.expectedTotalBytes!
-                          : null;
-                      return Center(
-                        child: square
-                            ? InlineLoading.square(
-                                size: 36,
-                                tileSize: 4,
-                                progress: loaded,
-                                color: KubusColorRoles.of(context).active,
-                              )
-                            : SizedBox(
-                                width: 36,
-                                height: 36,
-                                child: InlineLoading(
-                                  expand: true,
-                                  shape: BoxShape.circle,
-                                  tileSize: 4,
-                                  progress: loaded,
-                                ),
-                              ),
-                      );
-                    },
-                    errorBuilder: (context, error, stackTrace) =>
-                        fallback ?? unavailable,
+                  return Center(
+                    child: square
+                        ? InlineLoading.square(
+                            size: 36,
+                            tileSize: 4,
+                            progress: loaded,
+                            color: KubusColorRoles.of(context).active,
+                          )
+                        : SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: InlineLoading(
+                              expand: true,
+                              shape: BoxShape.circle,
+                              tileSize: 4,
+                              progress: loaded,
+                            ),
+                          ),
                   );
                 },
+                errorBuilder: (context, error, stackTrace) =>
+                    fallback ?? unavailable,
               ),
       ),
     );

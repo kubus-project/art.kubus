@@ -23906,4 +23906,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gangTipBothJustOpened => 'The door is open. Billy, act employed.';
+
+  @override
+  String savedItemsFactUntil(String date) {
+    return 'Until $date';
+  }
 }

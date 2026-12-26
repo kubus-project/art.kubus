@@ -117,7 +117,9 @@ class _WalletHomeState extends State<WalletHome> {
                 WalletPresentationState.unknown ||
             presentationState == WalletPresentationState.restoring ||
             presentationState == WalletPresentationState.accountLinkInProgress;
-        if (isDesktop && linkagePending) {
+        // Once the address is known the page stands; only its figures are still
+        // being read.
+        if (isDesktop && linkagePending && normalizedWalletAddress.isEmpty) {
           return _buildDesktopWalletLoading(l10n: l10n);
         }
 
@@ -559,12 +561,17 @@ class _WalletHomeState extends State<WalletHome> {
           0.0,
           geometry.pageWidth - 40 * scale - geometry.personLeft,
         );
-        final kub8Balance = walletProvider.isBalanceVisible
-            ? _getKub8Balance().toStringAsFixed(2)
-            : '••••';
-        final solBalance = walletProvider.isBalanceVisible
-            ? _getSolBalance().toStringAsFixed(3)
-            : '••••';
+        // A balance that has not been read is not zero.
+        final kub8Balance = !walletProvider.isBalanceVisible
+            ? '••••'
+            : tokens.isEmpty
+                ? '–'
+                : _getKub8Balance().toStringAsFixed(2);
+        final solBalance = !walletProvider.isBalanceVisible
+            ? '••••'
+            : tokens.isEmpty
+                ? '–'
+                : _getSolBalance().toStringAsFixed(3);
         final editionAmount =
             walletProvider.isBalanceVisible ? editionCount?.toString() : '••••';
         final items = <KubusCubeItem>[
@@ -1054,7 +1061,7 @@ class _WalletHomeState extends State<WalletHome> {
           ),
         if (latest.isNotEmpty)
           for (final transaction in latest)
-            _buildLatelyTransactionRow(transaction, scale: scale, roles: roles)
+            _buildLatelyTransactionRow(transaction, roles: roles)
         else if (isLoading)
           Padding(
             padding: EdgeInsets.symmetric(vertical: 13 * scale),
@@ -1078,7 +1085,6 @@ class _WalletHomeState extends State<WalletHome> {
 
   Widget _buildLatelyTransactionRow(
     WalletTransaction transaction, {
-    required double scale,
     required KubusColorRoles roles,
   }) {
     final l10n = AppLocalizations.of(context)!;
@@ -1099,26 +1105,37 @@ class _WalletHomeState extends State<WalletHome> {
     final amount = transaction.token.trim().isEmpty
         ? transaction.formattedAmount
         : '${transaction.formattedAmount} ${transaction.token.trim()}';
-    final entry = HomeEntry(
-      title,
-      _inertRowPress,
-      id: transaction.id,
-      detail: time,
-      trailing: amount,
-      inert: true,
-    );
+    final type = KubusFamilyType.of(context);
+    // What happened and when stand on the left, the amount on the right
+    // (wallet-d).
     return Column(
       children: <Widget>[
-        HomeRow(
-          entry,
-          height: math.max(76 * scale, 55.0).toDouble(),
-          trailingControl: Text(
-            amount,
-            textAlign: TextAlign.end,
-            style: KubusFamilyType.of(context).body.copyWith(
-              color: roles.foreground,
-              fontFeatures: const <FontFeature>[
-                FontFeature.tabularFigures(),
+        MergeSemantics(
+          child: Padding(
+            key: ValueKey<String>('entry:${transaction.id}'),
+            padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(title, style: type.rowTitle),
+                      Text(time, style: type.small),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: KubusSpace.s13),
+                Text(
+                  amount,
+                  textAlign: TextAlign.end,
+                  style: type.body.copyWith(
+                    color: roles.foreground,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),

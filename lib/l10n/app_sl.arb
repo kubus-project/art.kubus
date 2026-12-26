@@ -10198,5 +10198,7 @@
   "gangTipBothLastEntrySoon": "",
   "@gangTipBothLastEntrySoon": {"description": "Intentionally unused until a native Slovene speaker approves the line; Slovene shows the recorded fact without a joke."},
   "gangTipBothJustOpened": "",
-  "@gangTipBothJustOpened": {"description": "Intentionally unused until a native Slovene speaker approves the line; Slovene shows the recorded fact without a joke."}
+  "@gangTipBothJustOpened": {"description": "Intentionally unused until a native Slovene speaker approves the line; Slovene shows the recorded fact without a joke."},
+  "savedItemsFactUntil": "Do {date}",
+  "@savedItemsFactUntil": { "placeholders": { "date": { "type": "String" } } }
 }

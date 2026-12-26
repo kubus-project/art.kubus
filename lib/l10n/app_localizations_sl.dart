@@ -24221,4 +24221,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get gangTipBothJustOpened => '';
+
+  @override
+  String savedItemsFactUntil(String date) {
+    return 'Do $date';
+  }
 }

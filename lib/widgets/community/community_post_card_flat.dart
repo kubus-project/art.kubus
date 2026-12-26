@@ -180,8 +180,9 @@ class _FlatPostCard extends StatelessWidget {
           ),
         if (!desktop) ...[actions, caption],
       ] else if (hasMedia) ...[
-        actions,
+        // Beside the picture: who, what they wrote, then what can be done.
         caption,
+        actions,
         if (event != null)
           _FlatOpenEventLink(
             onTap: card.onOpenSubject == null
