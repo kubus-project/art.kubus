@@ -972,6 +972,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         }
       }
 
+      if (_isNewAccountJourney && accountKey.isNotEmpty) {
+        completed.add(_OnboardingStep.account);
+      }
+
       setState(() {
         _completed
           ..clear()
@@ -1561,7 +1565,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       _journeyOwnerAccountKey = accountKey;
       // Whoever is signed in has an account. Registering another one here
       // would mix its name and address into this one.
-      if (!_verificationRequired) _completed.add(_OnboardingStep.account);
+      _completed.add(_OnboardingStep.account);
     }
     _scope = null;
     _branch = _OnboardingBranch.account;
@@ -2159,6 +2163,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     if (_isNewAccountJourney &&
         _currentStep == _OnboardingStep.role &&
         profile.isSignedIn) {
+      _navigateToCompletion();
+      return;
+    }
+    if (_currentIndex > 0 &&
+        _steps[_currentIndex - 1] == _OnboardingStep.account &&
+        AccountIdentity.accountKey.isNotEmpty) {
+      // Registering again inside an open session would mix two accounts, also
+      // when this account's profile did not load.
       _navigateToCompletion();
       return;
     }

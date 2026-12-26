@@ -460,6 +460,52 @@ void main() {
       });
     }
 
+    for (final (wait, signedOut) in [
+      ('request', false),
+      ('start', false),
+      ('start', true),
+    ]) {
+      test(
+          'a busy answer after the $wait wait gives the restore back, '
+          'unless a sign-out came first ($signedOut)', () async {
+        final held = Completer<http.Response>();
+        var restores = 0;
+        final lock = InProcessBrowserSessionLock();
+        final legacy = HttpBrowserSessionApi(
+          endpointUri: (path) => Uri.parse('https://example.invalid/$path'),
+          client: MockClient((request) async {
+            if (++restores == 1) return held.future;
+            return http.Response(
+                jsonEncode({
+                  'data': {'token': sessionJwt('legacy')}
+                }),
+                200);
+          }),
+        );
+        api.debugSetBrowserSessionForTesting(
+            BrowserSessionController(api: legacy, lock: lock),
+            isWeb: () => true);
+        const short = Duration(milliseconds: 20);
+        if (wait == 'request') {
+          api.debugSetBrowserSessionWaitsForTesting(restore: short);
+          expect(await api.restoreBrowserSessionForStart(), isFalse);
+        } else {
+          expect(await api.restoreBrowserSessionForStart(waitLimit: short),
+              isFalse);
+        }
+        if (signedOut) await api.clearAuth();
+        held.complete(http.Response('{}', 503));
+        await pumpEventQueue();
+        final next = BackendApiService.forBrowserTabTest()
+          ..resetCredentialStoreForTesting(
+              store: AuthCredentialStore(web: true))
+          ..debugSetBrowserSessionForTesting(
+              BrowserSessionController(api: legacy, lock: lock),
+              isWeb: () => true);
+        expect(await next.restoreBrowserSessionForStart(), !signedOut);
+      });
+    }
+
     for (final reject in [false, true]) {
       test('another tab needs a durable adoption (write refused $reject)',
           () async {

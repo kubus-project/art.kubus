@@ -497,21 +497,22 @@ class SettingsService {
             await walletProvider.cachedMnemonicMayRemain();
     final keepBrowserLogout =
         prefs.getBool(PreferenceKeys.browserSessionPendingLogoutV1) == true;
-    // Without this mark another tab takes a cookie whose sign-out never
-    // reached the server for a session from before the update.
-    final adoptionStarted =
-        prefs.getBool(PreferenceKeys.browserSessionAdoptionStartedV1) == true;
-    await prefs.clear();
-    if (adoptionStarted) {
-      await prefs.setBool(PreferenceKeys.browserSessionAdoptionStartedV1, true);
-    }
-    await DeviceIdentityService.instance.forget();
     if (keepPurge) {
       await prefs.setBool(WalletProvider.pendingMnemonicPurgeKey, true);
     }
-    if (keepBrowserLogout) {
-      await prefs.setBool(PreferenceKeys.browserSessionPendingLogoutV1, true);
+    // Other tabs read this store meanwhile, so what stays is never taken away,
+    // not even for a moment. Without the adoption mark another tab takes a
+    // cookie whose sign-out never reached the server for a session from before
+    // the update.
+    final kept = <String>{
+      PreferenceKeys.browserSessionAdoptionStartedV1,
+      if (keepPurge) WalletProvider.pendingMnemonicPurgeKey,
+      if (keepBrowserLogout) PreferenceKeys.browserSessionPendingLogoutV1,
+    };
+    for (final key in prefs.getKeys()) {
+      if (!kept.contains(key)) await prefs.remove(key);
     }
+    await DeviceIdentityService.instance.forget();
   }
 
   static bool _isStorePreservedWalletPreference(String key) {

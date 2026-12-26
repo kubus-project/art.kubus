@@ -1524,6 +1524,27 @@ void main() {
     expect(state.debugCompletedStepIds, contains('account'));
   });
 
+  testWidgets('Back never reaches registration in a session without a profile',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    AccountSessionFixture.start(accountId: 'account_no_profile');
+    addTearDown(AccountSessionFixture.end);
+    await tester.pumpWidget(_buildTestApp(
+      child: const OnboardingFlowScreen(
+          initialStepId: 'account', isNewAccountJourney: true),
+      locale: const Locale('en'),
+      size: const Size(390, 1200),
+    ));
+    await _pumpOnboardingReady(tester);
+    final l10n = _flowL10n(tester);
+    final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+    expect(state.debugCurrentStepId, isNot('account'));
+    await state.debugGoBackStep();
+    await tester.pump();
+    expect(findIntroductionTitle(l10n.introNewAccountTitle), findsNothing);
+  });
+
   testWidgets('leaving after the first step resumes at New account',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 1200));
@@ -1584,6 +1605,8 @@ void main() {
         updatedAt: DateTime(2026, 12, 24),
       ),
     );
+    // Nobody is signed in while the page offers an account.
+    AccountSessionFixture.end();
     final executor = _RecordingIntroActionExecutor();
     final pendingActions = PendingActionProvider(executor: executor);
     addTearDown(pendingActions.dispose);
@@ -1625,6 +1648,7 @@ void main() {
     await tester.pump();
     expect(find.byType(SignInScreen), findsOneWidget);
 
+    AccountSessionFixture.start(accountId: accountId);
     await state.debugHandleEmbeddedSignInSuccess(
       <String, dynamic>{
         'data': <String, dynamic>{
