@@ -30,6 +30,7 @@ import '../config/api_keys.dart';
 import '../utils/kubus_failure.dart';
 import '../utils/wallet_utils.dart';
 import '../utils/token_amounts.dart';
+import '../services/auth/two_factor_required.dart';
 
 enum BiometricAuthOutcome {
   success,
@@ -404,6 +405,7 @@ class WalletProvider extends ChangeNotifier {
       {SolanaWalletService? solanaWalletService, bool deferInit = false})
       : _solanaWalletService = solanaWalletService ??
             (AppConfig.web3Enabled ? SolanaWalletService() : null) {
+    AccountIdentity.addListener(_forgetSecondStep);
     if (!deferInit) {
       unawaited(initialize());
     }
@@ -4636,6 +4638,28 @@ class WalletProvider extends ChangeNotifier {
     }
   }
 
+  TwoFactorRequiredException? _secondStep;
+  String? _secondStepWallet;
+
+  void _forgetSecondStep() {
+    _secondStep = null;
+    _secondStepWallet = null;
+  }
+
+  /// The question for the second step that the last signed sign-in of
+  /// [walletAddress] met. A screen that can ask for the code takes it once.
+  TwoFactorRequiredException? takeSecondStepChallenge(String walletAddress) {
+    final challenge = _secondStep;
+    if (challenge == null ||
+        !WalletUtils.equals(_secondStepWallet, walletAddress) ||
+        !DateTime.now().isBefore(challenge.expiresAt) ||
+        !challenge.expiresAt.isAfter(DateTime.now())) {
+      return null;
+    }
+    _secondStep = null;
+    return challenge;
+  }
+
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
@@ -4656,6 +4680,7 @@ class WalletProvider extends ChangeNotifier {
     }
 
     try {
+      _secondStep = null;
       _apiService.setPreferredWalletAddress(
         targetWallet,
         expectedAuthSessionEpoch: _apiService.authSessionEpoch,
@@ -4670,6 +4695,10 @@ class WalletProvider extends ChangeNotifier {
       return (_apiService.getAuthToken() ?? '').trim().isNotEmpty &&
           WalletUtils.equals(authWallet, targetWallet);
     } catch (e) {
+      if (e is TwoFactorRequiredException) {
+        _secondStep = e;
+        _secondStepWallet = targetWallet;
+      }
       _walletLog('ensureBackendSessionForActiveSigner failed: $e');
       return false;
     }
@@ -5583,6 +5612,7 @@ class WalletProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    AccountIdentity.removeListener(_forgetSecondStep);
     _stopListeningForExternalSignerInvalidation();
     super.dispose();
   }

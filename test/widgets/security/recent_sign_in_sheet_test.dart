@@ -1,0 +1,842 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/locale_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/screens/auth/sign_in_screen.dart';
+import 'package:art_kubus/screens/auth/two_factor_challenge_screen.dart';
+import 'package:art_kubus/services/auth/two_factor_required.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
+import 'package:art_kubus/services/auth_redirect_controller.dart';
+import 'package:art_kubus/services/auth_session_coordinator.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/browser_session/browser_session_api.dart';
+import 'package:art_kubus/services/browser_session/browser_session_controller.dart';
+import 'package:art_kubus/services/browser_session/browser_session_lock.dart';
+import 'package:art_kubus/services/device_identity_service.dart';
+import 'package:art_kubus/services/google_auth_service.dart';
+import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
+import 'package:art_kubus/widgets/security/recent_sign_in_sheet.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../helpers/secure_storage_absent.dart';
+import '../../support/account_session_fixture.dart';
+import '../../support/two_factor_answers.dart';
+
+/// A signer that can sign for [address].
+class _Signer extends WalletProvider {
+  _Signer(this.address) : super(deferInit: true);
+  final String address;
+
+  @override
+  bool get canTransact => true;
+
+  @override
+  String? get currentWalletAddress => address;
+
+  /// Set, the wallet keeps the message until it is completed.
+  Completer<String>? silent;
+
+  @override
+  Future<String> signMessage(String message) =>
+      silent?.future ?? Future.value('made-up-signature');
+}
+
+/// What the app is told when a session cannot go on.
+class _Coordinator implements AuthSessionCoordinator {
+  final failures = <AuthFailureContext>[];
+
+  @override
+  bool get isResolving => false;
+
+  @override
+  Future<AuthReauthResult> handleAuthFailure(AuthFailureContext context) async {
+    failures.add(context);
+    return const AuthReauthResult(AuthReauthOutcome.notEnabled);
+  }
+
+  @override
+  Future<AuthReauthResult?> waitForResolution() async => null;
+
+  @override
+  void reset() {}
+}
+
+/// A browser-session bearer of the sample account.
+String _browserBearer(String nonce, {required bool expired}) {
+  final payload = <String, Object>{
+    'id': 'sample',
+    'sub': 'sample',
+    'bsid': 'made-up-family',
+    'nonce': nonce,
+    'exp': expired ? 1000 : 2100000000,
+  };
+  final encoded =
+      base64Url.encode(utf8.encode(jsonEncode(payload))).replaceAll('=', '');
+  return 'e30.$encoded.';
+}
+
+/// The browser's cookie, which can still give a new bearer.
+class _Cookie implements BrowserSessionApi {
+  int restoreCalls = 0;
+
+  /// Set, the answer waits until it is completed.
+  Completer<void>? slow;
+  final renewed = _browserBearer('renewed', expired: false);
+
+  @override
+  Future<BrowserSessionResult> restore() async {
+    restoreCalls += 1;
+    await slow?.future;
+    return BrowserSessionResult.success({
+      'success': true,
+      'data': {
+        'token': renewed,
+        'user': {'id': 'sample'},
+      },
+    });
+  }
+
+  @override
+  Future<BrowserSessionResult> issue({required String loginToken}) async =>
+      BrowserSessionResult.success({
+        'success': true,
+        'data': {
+          'token': _browserBearer('issued', expired: false),
+          'user': {'id': 'sample'},
+        },
+      });
+
+  @override
+  Future<BrowserSessionResult> logout() async =>
+      BrowserSessionResult.success({'success': true});
+}
+
+final _runOutBearer = 'e30.${base64Url.encode(utf8.encode(jsonEncode({
+          'sub': 'sample',
+          'exp': 1000,
+        }))).replaceAll('=', '')}.';
+
+final _challenge = TwoFactorRequiredException(
+  pendingToken: 'made-up-pending',
+  firstFactor: TwoFactorFirstFactor.email,
+  expiresAt: DateTime(2100),
+  methods: const {},
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  // Built on first use, inside a test: its HTTP client needs one.
+  late final api = BackendApiService();
+  late Map<String, http.Response Function()> answers;
+  bool? result;
+  final requests = <http.Request>[];
+  Completer<http.Response>? held;
+  late _Coordinator coordinator;
+  _Signer? heldSigner;
+
+  setUp(() {
+    installEmptySecureStorage();
+    SharedPreferences.setMockInitialValues(
+        {'secure_account_email': 'person@example.test'});
+    DeviceIdentityService.instance = DeviceIdentityService();
+    result = null;
+    answers = {};
+    requests.clear();
+    held = null;
+    heldSigner = null;
+    coordinator = _Coordinator();
+    api
+      ..resetCredentialStoreForTesting()
+      ..bindAuthCoordinator(coordinator)
+      ..setHttpClient(MockClient((request) async {
+        requests.add(request);
+        final answer = answers[request.url.path];
+        if (answer == null) return jsonAnswer(404, {'success': false});
+        if (held != null) return held!.future;
+        return answer();
+      }));
+  });
+  tearDown(() => api.setAuthTokenForTesting(null));
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+  }
+
+  http.Response session(String account) => jsonAnswer(200, {
+        'success': true,
+        'data': {
+          'token': AccountSessionFixture.jwt(accountId: account),
+          'user': {'id': account},
+        },
+      });
+
+  Future<AppLocalizations> open(
+    WidgetTester tester, {
+    String? accountWallet,
+    String? signer,
+    bool offerWallet = true,
+  }) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    api.setAuthTokenForTesting(
+        AccountSessionFixture.jwt(accountId: 'sample', wallet: accountWallet));
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider<LocaleProvider>(create: (_) => LocaleProvider()),
+        ChangeNotifierProvider<ProfileProvider>(
+            create: (_) => ProfileProvider()),
+        ChangeNotifierProvider<WalletProvider>(
+            create: (_) => signer == null
+                ? WalletProvider(deferInit: true)
+                : (heldSigner = _Signer(signer))),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Column(children: [
+              const TextField(key: ValueKey('typed_content')),
+              TextButton(
+                onPressed: () async => result = await showRecentSignInSheet(
+                    context,
+                    offerWallet: offerWallet),
+                child: const Text('open'),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    ));
+    await tester.enterText(
+        find.byKey(const ValueKey('typed_content')), 'half written');
+    await tester.tap(find.text('open'));
+    await settle(tester);
+    return AppLocalizations.of(tester.element(find.byType(RecentSignInSheet)))!;
+  }
+
+  for (final (name, accountWallet, offered) in [
+    ('an account with no wallet', null, false),
+    ('a wallet the account does not have', 'wallet-other', false),
+    ('the wallet of the account', 'wallet-made-up', true),
+  ]) {
+    testWidgets('signing with the wallet: $name', (tester) async {
+      final l = await open(tester,
+          accountWallet: accountWallet, signer: 'wallet-made-up');
+
+      // Never in a build without web3 (run with KUBUS_WEB3_ENABLED=false).
+      final wallets = AppConfig.allowsDestination(AppDestination.wallet);
+      expect(find.text(l.reauthSheetWalletAction),
+          offered && wallets ? findsOneWidget : findsNothing);
+    });
+  }
+
+  testWidgets('another account is refused before anything is stored',
+      (tester) async {
+    answers['/api/auth/login/email'] = () => session('someone-else');
+    final l = await open(tester);
+    final before = api.getAuthToken();
+
+    await confirmWithPassword(tester);
+
+    expect(api.getAuthToken(), before);
+    expect(find.text(l.reauthSheetWrongAccount), findsOneWidget);
+    expect(result, isNull);
+  });
+
+  testWidgets('two-step: the code page, with a recovery code', (tester) async {
+    answers['/api/auth/login/email'] = () => twoFactorChallenge();
+    answers['/api/auth/two-factor/sign-in'] = () => session('sample');
+    final l = await open(tester);
+
+    await confirmWithPassword(tester);
+    expect(find.byType(TwoFactorChallengeScreen), findsOneWidget);
+    final recovery = find.text(l.twoStepChallengeUseRecoveryCode);
+    await tester.ensureVisible(recovery);
+    await tester.tap(recovery);
+    await settle(tester);
+    await tester.enterText(
+        find.byKey(const ValueKey('two_step_recovery_field')), 'aaaaa-11111');
+    await settle(tester);
+    final next = find.text(l.commonContinue);
+    await tester.ensureVisible(next);
+    await tester.tap(next);
+    await settle(tester);
+
+    expect(result, isTrue);
+  });
+
+  testWidgets('the sign-in page from the sheet only confirms or cancels',
+      (tester) async {
+    final l = await open(tester);
+
+    final other = find.text(l.reauthSheetOtherAction);
+    await tester.ensureVisible(other);
+    await tester.tap(other);
+    await settle(tester);
+    final page = find.byType(SignInScreen);
+    expect(page, findsOneWidget);
+    expect(find.text(l.commonSkip), findsNothing);
+    expect(find.text(l.authNeedAccountRegister), findsNothing);
+
+    await tester.tap(find.descendant(
+        of: page, matching: find.byKey(const Key('page_back'))));
+    await settle(tester);
+
+    expect(page, findsNothing);
+    expect(find.byType(RecentSignInSheet), findsOneWidget);
+  });
+
+  testWidgets('the sheet closes when the account changes', (tester) async {
+    await open(tester);
+
+    await api.clearAuth();
+    await settle(tester);
+
+    expect(find.byType(RecentSignInSheet), findsNothing);
+    expect(result, isFalse);
+  });
+
+  String typedContent(WidgetTester tester) => tester
+      .widget<EditableText>(find.descendant(
+          of: find.byKey(const ValueKey('typed_content')),
+          matching: find.byType(EditableText)))
+      .controller
+      .text;
+
+  Future<void> toSignInPage(WidgetTester tester, AppLocalizations l) async {
+    final other = find.text(l.reauthSheetOtherAction);
+    await tester.ensureVisible(other);
+    await tester.tap(other);
+    await settle(tester);
+  }
+
+  Future<void> press(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await settle(tester);
+    await tester.tap(finder);
+    await settle(tester);
+  }
+
+  Future<void> signInWithEmailOnPage(
+      WidgetTester tester, AppLocalizations l) async {
+    final page = find.byType(SignInScreen);
+    await press(
+        tester,
+        find.descendant(
+            of: page, matching: find.text(l.authContinueWithEmail)));
+    final fields = find.descendant(of: page, matching: find.byType(TextField));
+    await tester.enterText(fields.at(0), 'person@example.test');
+    await tester.enterText(fields.at(1), 'made-up-password');
+    await press(tester,
+        find.descendant(of: page, matching: find.text(l.authSignInWithEmail)));
+  }
+
+  final confirmations =
+      <String, Future<void> Function(WidgetTester, AppLocalizations)>{
+    'password': signInWithEmailOnPage,
+    'Google': (tester, l) async {
+      final dynamic page = tester.state(find.byType(SignInScreen));
+      unawaited(page.debugHandleWebGoogleAuthResult(GoogleAuthResult(
+          idToken: 'made-up-id-token',
+          email: 'person@example.test',
+          displayName: 'Person')) as Future<void>);
+      await settle(tester);
+    },
+    // Passkeys run in a browser only: the step after the assertion.
+    'passkey': (tester, l) async {
+      final dynamic page = tester.state(find.byType(SignInScreen));
+      unawaited(page.debugTriggerAuthSuccess(<String, dynamic>{
+        'data': {
+          'user': {'id': 'sample'}
+        }
+      }, origin: AuthOrigin.passkey) as Future<void>);
+      await settle(tester);
+    },
+    'wallet': (tester, l) async {
+      final dynamic page = tester.state(find.byType(SignInScreen));
+      unawaited(page.debugTriggerAuthSuccess(<String, dynamic>{
+        'data': {
+          'user': {'id': 'sample'}
+        }
+      }, origin: AuthOrigin.wallet) as Future<void>);
+      await settle(tester);
+    },
+  };
+
+  for (final MapEntry(key: way, value: confirm) in confirmations.entries) {
+    testWidgets('the sign-in page confirms with $way and nothing else moves',
+        (tester) async {
+      answers['/api/auth/login/email'] = () => session('sample');
+      answers['/api/auth/login/google'] = () => session('sample');
+      final l = await open(tester, offerWallet: false);
+      await toSignInPage(tester, l);
+
+      await confirm(tester, l);
+
+      expect(find.byType(PostAuthLoadingScreen), findsNothing);
+      expect(find.byType(SignInScreen), findsNothing);
+      expect(find.byType(RecentSignInSheet), findsNothing);
+      expect(result, isTrue);
+      expect(typedContent(tester), 'half written');
+    });
+  }
+
+  testWidgets('the wallet of the account confirms in the sheet',
+      (tester) async {
+    answers['/api/auth/challenge'] = () => jsonAnswer(200, {
+          'success': true,
+          'data': {
+            'message': 'made-up message',
+            'challenge': 'made-up message',
+            'nonce': 'n',
+            'expiresAt': '2027-01-01T00:00:00Z',
+          },
+        });
+    answers['/api/auth/login'] = () => session('sample');
+    final l = await open(tester,
+        accountWallet: 'wallet-made-up', signer: 'wallet-made-up');
+
+    await press(tester, find.text(l.reauthSheetWalletAction));
+
+    expect(result, isTrue);
+    expect(typedContent(tester), 'half written');
+    final login = requests.lastWhere((r) => r.url.path == '/api/auth/login');
+    expect(jsonDecode(login.body)['confirmAccountId'], 'sample');
+  });
+
+  testWidgets('a confirmation names the account and carries its bearer',
+      (tester) async {
+    answers['/api/auth/login/email'] = () => session('sample');
+    await open(tester);
+    final before = api.getAuthToken();
+
+    await confirmWithPassword(tester);
+
+    final login = requests.single;
+    expect(jsonDecode(login.body)['confirmAccountId'], 'sample');
+    expect(login.headers['Authorization'], 'Bearer $before');
+
+    // Outside a confirmation a sign-in is what it always was.
+    await api.loginWithEmail(
+        email: 'person@example.test', password: 'made-up-password');
+    expect(jsonDecode(requests.last.body),
+        isNot(containsPair('confirmAccountId', anything)));
+    expect(requests.last.headers.containsKey('Authorization'), isFalse);
+  });
+
+  http.Response mismatch() => jsonAnswer(
+      409, {'success': false, 'errorCode': 'SIGN_IN_ACCOUNT_MISMATCH'});
+  const different = 'That is a different account. '
+      'Sign in with the one you are using now.';
+
+  testWidgets('the server\'s refusal of another account is said in the sheet',
+      (tester) async {
+    answers['/api/auth/login/email'] = mismatch;
+    await open(tester);
+
+    await confirmWithPassword(tester);
+
+    expect(find.text(different), findsOneWidget);
+    expect(result, isNull);
+  });
+
+  testWidgets('and on the sign-in page', (tester) async {
+    answers['/api/auth/login/email'] = mismatch;
+    final l = await open(tester);
+    await toSignInPage(tester, l);
+
+    await signInWithEmailOnPage(tester, l);
+
+    expect(find.text(different), findsOneWidget);
+    expect(find.byType(SignInScreen), findsOneWidget);
+  });
+
+  testWidgets('an unverified address does not leave the confirming page',
+      (tester) async {
+    answers['/api/auth/login/email'] = () =>
+        jsonAnswer(403, {'success': false, 'requiresEmailVerification': true});
+    final l = await open(tester);
+    await toSignInPage(tester, l);
+
+    await signInWithEmailOnPage(tester, l);
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(SignInScreen), findsOneWidget);
+  });
+
+  for (final way in ['Cancel', 'a tap outside', 'Escape']) {
+    testWidgets('closed by $way while signing in, the late answer is refused',
+        (tester) async {
+      answers['/api/auth/login/email'] = () => session('someone-else');
+      final l = await open(tester);
+      final before = api.getAuthToken();
+      final late = held = Completer<http.Response>();
+
+      await confirmWithPassword(tester);
+      switch (way) {
+        case 'Cancel':
+          await press(tester, find.text(l.commonCancel));
+        case 'a tap outside':
+          await tester.tapAt(const Offset(5, 5));
+          await settle(tester);
+        default:
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await settle(tester);
+      }
+      held = null;
+      late.complete(session('someone-else'));
+      await settle(tester);
+
+      expect(api.getAuthToken(), before);
+      expect(api.confirmingAccount, isNull);
+    });
+  }
+
+  testWidgets('an account without a password is told what to do',
+      (tester) async {
+    answers['/api/auth/login/email'] = () => jsonAnswer(400, {
+          'success': false,
+          'errorCode': 'EMAIL_PASSWORD_NOT_CONFIGURED',
+        });
+    await open(tester);
+
+    await confirmWithPassword(tester);
+
+    expect(
+        find.text(
+            'This account has no password. Choose “Sign in another way”.'),
+        findsOneWidget);
+  });
+
+  testWidgets('a wrong password is said as such', (tester) async {
+    answers['/api/auth/login/email'] = () =>
+        jsonAnswer(401, {'success': false, 'error': 'Invalid credentials'});
+    final l = await open(tester);
+
+    await confirmWithPassword(tester);
+
+    expect(find.text(l.twoStepWrongPassword), findsOneWidget);
+  });
+
+  Map<String, http.Response Function()> walletAnswers() => {
+        '/api/auth/challenge': () => jsonAnswer(200, {
+              'success': true,
+              'data': {
+                'message': 'made-up message',
+                'challenge': 'made-up message',
+                'nonce': 'n',
+                'expiresAt': '2027-01-01T00:00:00Z',
+              },
+            }),
+        '/api/auth/login': () => session('sample'),
+      };
+
+  Iterable<http.Request> sent(String path) =>
+      requests.where((r) => r.url.path == path);
+
+  /// The bearer runs out while the confirmation is open.
+  void runOut() => api.setAuthTokenForTesting(_runOutBearer);
+
+  _Cookie browser() {
+    final cookie = _Cookie();
+    api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+    api.debugSetBrowserSessionForTesting(
+        BrowserSessionController(
+            api: cookie, lock: InProcessBrowserSessionLock()),
+        isWeb: () => true);
+    addTearDown(() {
+      api.debugSetBrowserSessionForTesting(null);
+      api.resetCredentialStoreForTesting();
+    });
+    return cookie;
+  }
+
+  void expectSignedOutPath(WidgetTester tester) {
+    expect(find.byType(RecentSignInSheet), findsNothing);
+    expect(find.byType(SignInScreen), findsNothing);
+    expect(find.text(different), findsNothing);
+    expect(result, isFalse);
+    expect(typedContent(tester), 'half written');
+    expect(api.confirmingAccount, isNull);
+    // The ordinary path of an ended session: not an /auth/ one, which the app
+    // leaves to the screen that asked.
+    expect(coordinator.failures, hasLength(1));
+    expect(coordinator.failures.single.path, isNot(contains('/auth/')));
+  }
+
+  for (final way in ['password', 'wallet', 'the sign-in page']) {
+    testWidgets('a session that ran out is signed out, asked with $way',
+        (tester) async {
+      answers.addAll(walletAnswers());
+      answers['/api/auth/login/email'] = () => session('sample');
+      final l = await open(tester,
+          accountWallet: 'wallet-made-up', signer: 'wallet-made-up');
+      runOut();
+
+      switch (way) {
+        case 'password':
+          await confirmWithPassword(tester);
+        case 'wallet':
+          await press(tester, find.text(l.reauthSheetWalletAction));
+        default:
+          await press(tester, find.text(l.reauthSheetOtherAction));
+      }
+
+      expect(sent('/api/auth/login/email'), isEmpty);
+      expect(sent('/api/auth/login'), isEmpty);
+      expectSignedOutPath(tester);
+    });
+  }
+
+  testWidgets('and when it runs out on the sign-in page', (tester) async {
+    answers['/api/auth/login/email'] = () => session('sample');
+    final l = await open(tester, offerWallet: false);
+    await toSignInPage(tester, l);
+    runOut();
+
+    await signInWithEmailOnPage(tester, l);
+
+    expect(sent('/api/auth/login/email'), isEmpty);
+    expectSignedOutPath(tester);
+  });
+
+  for (final onPage in [false, true]) {
+    final where = onPage ? 'sign-in page' : 'sheet';
+    testWidgets('the server\'s word that it ended signs out from the $where',
+        (tester) async {
+      answers['/api/auth/login/email'] = () => jsonAnswer(
+          401, {'success': false, 'errorCode': 'SIGN_IN_CONFIRMATION_EXPIRED'});
+      final l = await open(tester, offerWallet: false);
+      if (onPage) {
+        await toSignInPage(tester, l);
+        await signInWithEmailOnPage(tester, l);
+      } else {
+        await confirmWithPassword(tester);
+      }
+
+      expect(sent('/api/auth/login/email'), hasLength(1));
+      expectSignedOutPath(tester);
+    });
+  }
+
+  for (final way in ['password', 'wallet', 'the sign-in page']) {
+    testWidgets('a browser renews the bearer first, asked with $way',
+        (tester) async {
+      answers.addAll(walletAnswers());
+      answers['/api/auth/login/email'] = () => session('sample');
+      final cookie = browser();
+      final l = await open(tester,
+          accountWallet: 'wallet-made-up', signer: 'wallet-made-up');
+      api.setAuthTokenForTesting(_browserBearer('old', expired: true));
+
+      switch (way) {
+        case 'password':
+          await confirmWithPassword(tester);
+        case 'wallet':
+          await press(tester, find.text(l.reauthSheetWalletAction));
+        default:
+          await press(tester, find.text(l.reauthSheetOtherAction));
+          expect(cookie.restoreCalls, 1, reason: 'before the page opens');
+          // The page stays open longer than a bearer lives.
+          api.setAuthTokenForTesting(_browserBearer('later', expired: true));
+          await signInWithEmailOnPage(tester, l);
+      }
+
+      final path =
+          way == 'wallet' ? '/api/auth/login' : '/api/auth/login/email';
+      expect(sent(path).single.headers['Authorization'],
+          'Bearer ${cookie.renewed}');
+      expect(result, isTrue);
+      expect(coordinator.failures, isEmpty);
+    });
+  }
+
+  final firstSteps = <String, Future<Object?> Function()>{
+    '/api/auth/login/email': () => api.loginWithEmail(
+        email: 'person@example.test', password: 'made-up-password'),
+    '/api/auth/login/google': () => api.loginWithGoogle(idToken: 'made-up'),
+    '/api/auth/login/google/code': () => api.loginWithGoogle(code: 'made-up'),
+    '/api/auth/passkey/login/verify': () =>
+        api.verifyPasskeyLogin(responsePayload: const {'id': 'made-up'}),
+    '/api/auth/login': () => api.loginWithWallet(
+        walletAddress: 'wallet-made-up',
+        signature: 'made-up-signature',
+        message: 'made-up message',
+        expectedEpoch: api.authSessionEpoch),
+    '/api/auth/register': () =>
+        api.registerWallet(walletAddress: 'wallet-made-up'),
+    '/api/auth/register/email': () => api.registerWithEmail(
+        email: 'person@example.test', password: 'made-up-password'),
+    '/api/auth/two-factor/sign-in': () =>
+        api.completeTwoFactorSignIn(challenge: _challenge, code: '000000'),
+  };
+
+  for (final MapEntry(key: path, value: step) in firstSteps.entries) {
+    test('$path is sent with a renewed bearer, or not at all', () async {
+      answers[path] = () => session('sample');
+      api
+        ..setAuthTokenForTesting(_runOutBearer)
+        ..confirmingAccount = 'sample';
+
+      await expectLater(step(), throwsA(anything));
+      expect(sent(path), isEmpty);
+      expect(coordinator.failures, hasLength(1));
+
+      final cookie = browser();
+      api
+        ..setAuthTokenForTesting(_browserBearer('old', expired: true))
+        ..confirmingAccount = 'sample';
+      try {
+        await step();
+      } catch (_) {
+        // Only what left is looked at.
+      }
+      expect(sent(path).single.headers['Authorization'],
+          'Bearer ${cookie.renewed}');
+    });
+  }
+
+  for (final closed in [false, true]) {
+    final what = closed ? 'closing' : 'a second tap';
+    testWidgets('$what while the bearer is renewed opens no other page',
+        (tester) async {
+      final cookie = browser();
+      final l = await open(tester, offerWallet: false);
+      api.setAuthTokenForTesting(_browserBearer('old', expired: true));
+      final slow = cookie.slow = Completer<void>();
+      final other = find.text(l.reauthSheetOtherAction);
+      await tester.ensureVisible(other);
+      await settle(tester);
+      await tester.tap(other);
+      await tester.pump();
+      if (closed) {
+        await tester.tap(find.text(l.commonCancel));
+        await tester.pump();
+      } else {
+        await tester.tap(other);
+        await tester.pump();
+      }
+
+      slow.complete();
+      await settle(tester);
+
+      expect(find.byType(SignInScreen, skipOffstage: false),
+          closed ? findsNothing : findsOneWidget);
+    });
+  }
+
+  testWidgets('closed while the wallet is silent, nothing is left behind',
+      (tester) async {
+    answers.addAll(walletAnswers());
+    answers['/api/auth/login/email'] = () => session('someone-else');
+    final l = await open(tester,
+        accountWallet: 'wallet-made-up', signer: 'wallet-made-up');
+    final signature = heldSigner!.silent = Completer<String>();
+    await press(tester, find.text(l.reauthSheetWalletAction));
+
+    await press(tester, find.text(l.commonCancel));
+    expect(api.confirmingAccount, isNull);
+    await api.clearAuth();
+    await api.loginWithEmail(
+        email: 'other@example.test', password: 'made-up-password');
+    final after = api.getAuthToken();
+    signature.complete('made-up-signature');
+    await settle(tester);
+
+    expect(sent('/api/auth/login'), isEmpty);
+    expect(api.getAuthToken(), after);
+    expect(after, isNotEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  // Closing or signing out takes the confirmation away. A step that began as
+  // one and has not left yet must then not leave as an ordinary sign-in.
+  for (final MapEntry(key: path, value: step) in firstSteps.entries) {
+    test('$path is not sent once its confirmation is gone', () async {
+      answers[path] = () => session('someone-else');
+      api
+        ..setAuthTokenForTesting(AccountSessionFixture.jwt(accountId: 'sample'))
+        ..confirmingAccount = 'sample';
+
+      final running = step();
+      api.confirmingAccount = null;
+
+      await expectLater(running, throwsA(isA<ConfirmationExpiredException>()));
+      expect(sent(path), isEmpty);
+    });
+  }
+
+  testWidgets('left while the bearer is renewed, nothing is sent afterwards',
+      (tester) async {
+    answers['/api/auth/login/email'] = () => session('someone-else');
+    final cookie = browser();
+    final l = await open(tester, offerWallet: false);
+    await toSignInPage(tester, l);
+    api.setAuthTokenForTesting(_browserBearer('old', expired: true));
+    final slow = cookie.slow = Completer<void>();
+
+    await signInWithEmailOnPage(tester, l);
+    await press(
+        tester,
+        find.descendant(
+            of: find.byType(SignInScreen),
+            matching: find.byKey(const Key('page_back'))));
+    await press(tester, find.text(l.commonCancel));
+    slow.complete();
+    await settle(tester);
+
+    expect(sent('/api/auth/login/email'), isEmpty);
+    expect(result, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('after a refused signature a sign-in on its way keeps the guard',
+      (tester) async {
+    answers.addAll(walletAnswers());
+    answers['/api/auth/login/email'] = () => session('someone-else');
+    final l = await open(tester,
+        accountWallet: 'wallet-made-up', signer: 'wallet-made-up');
+    final signature = heldSigner!.silent = Completer<String>();
+    await press(tester, find.text(l.reauthSheetWalletAction));
+    signature.completeError(Exception('made-up refusal'));
+    await settle(tester);
+    expect(find.text(l.reauthSheetFailed), findsOneWidget);
+
+    final late = held = Completer<http.Response>();
+    await confirmWithPassword(tester);
+    await press(tester, find.text(l.commonCancel));
+    expect(api.confirmingAccount, 'sample');
+
+    held = null;
+    late.complete(session('someone-else'));
+    await settle(tester);
+    expect(api.confirmingAccount, isNull);
+  });
+
+  // Last: the limit stays with the service.
+  testWidgets('too many tries are said as such', (tester) async {
+    answers['/api/auth/login/email'] =
+        () => jsonAnswer(429, {'success': false});
+    final l = await open(tester);
+
+    await confirmWithPassword(tester);
+
+    expect(find.text(l.twoStepTooMany), findsOneWidget);
+  });
+}

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../config/config.dart';
 import '../main_app.dart';
 import '../screens/activity/advanced_analytics_screen.dart';
+import '../screens/settings_entry_screen.dart';
 import '../features/map/shared/map_entry_camera.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
@@ -76,6 +77,8 @@ class ShellRoutes {
 
   static bool shouldWrapInitialUri(Uri uri) {
     if (coldNotificationDestination(uri) != null) return true;
+    // Mails link here; the session must be restored before Settings opens.
+    if (SettingsEntryScreen.routeFor(uri) != null) return true;
     // Analytics is a cold entry only after AppInitializer has hydrated the
     // existing provider tree. Query values are deliberately inert here.
     if (uri.path == analytics) return true;

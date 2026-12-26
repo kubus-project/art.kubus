@@ -1,10 +1,23 @@
 part of 'backend_api_service.dart';
 
+/// The body of every sign-in: what it says, and the device it comes from.
+Future<String> _backendApiSignInBody(Map<String, dynamic> body) async {
+  final device = await DeviceIdentityService.instance.current();
+  return jsonEncode(<String, dynamic>{
+    ...body,
+    if (device != null) 'device': device.toJson(),
+  });
+}
+
 Future<Map<String, dynamic>> _backendApiRegisterWallet(
   BackendApiService service, {
   required String walletAddress,
   String? username,
 }) async {
+  final confirming = service.confirmingAccount;
+  if (confirming != null) {
+    await service.renewConfirmingSession();
+  }
   try {
     service.setPreferredWalletAddress(walletAddress);
     final body = {
@@ -13,10 +26,13 @@ Future<Map<String, dynamic>> _backendApiRegisterWallet(
     };
     const path = '/api/auth/register';
     final response = await service._sendAuthRequest(
+      confirming: confirming,
       'POST',
       path,
       includeAuth: false,
       headers: service._getHeaders(includeAuth: false),
+      // A profile bootstrap, not a sign-in: its token is not kept, so it names
+      // no device.
       body: jsonEncode(body),
     );
     if (response.statusCode == 200 || response.statusCode == 201) {
@@ -37,15 +53,23 @@ Future<Map<String, dynamic>> _backendApiLoginWithWallet(
   required String message,
   int? expectedEpoch,
 }) async {
+  final confirming = service.confirmingAccount;
+  if (confirming != null) {
+    final before = service._authSessionEpoch;
+    await service.renewConfirmingSession();
+    // The renewal is this session going on, not another one.
+    if (expectedEpoch == before) expectedEpoch = service._authSessionEpoch;
+  }
   var sessionEpoch = expectedEpoch ?? service._authSessionEpoch;
   try {
     const path = '/api/auth/login';
     final response = await service._sendAuthRequest(
+      confirming: confirming,
       'POST',
       path,
       includeAuth: false,
       headers: service._getHeaders(includeAuth: false),
-      body: jsonEncode({
+      body: await _backendApiSignInBody({
         'walletAddress': walletAddress,
         'signature': signature,
         'message': message,
@@ -83,6 +107,10 @@ Future<Map<String, dynamic>> _backendApiRegisterWithEmail(
   Map<String, String>? termsAccepted,
   bool includeAuth = false,
 }) async {
+  final confirming = service.confirmingAccount;
+  if (confirming != null) {
+    await service.renewConfirmingSession();
+  }
   var sessionEpoch = service._authSessionEpoch;
   try {
     const path = '/api/auth/register/email';
@@ -110,11 +138,12 @@ Future<Map<String, dynamic>> _backendApiRegisterWithEmail(
       if (termsAccepted != null) 'termsAccepted': termsAccepted,
     };
     final response = await service._sendAuthRequest(
+      confirming: confirming,
       'POST',
       path,
       includeAuth: includeAuth,
       headers: service._getHeaders(includeAuth: includeAuth),
-      body: jsonEncode(body),
+      body: await _backendApiSignInBody(body),
     );
     // The limiter answers in plain text: read the status before the body.
     if (response.statusCode == 429) {
@@ -167,6 +196,10 @@ Future<Map<String, dynamic>> _backendApiLoginWithEmail(
   required String email,
   required String password,
 }) async {
+  final confirming = service.confirmingAccount;
+  if (confirming != null) {
+    await service.renewConfirmingSession();
+  }
   var sessionEpoch = service._authSessionEpoch;
   try {
     const path = '/api/auth/login/email';
@@ -176,11 +209,12 @@ Future<Map<String, dynamic>> _backendApiLoginWithEmail(
     BackendApiRequestException limited() => _limitedRequest(service, key, path);
     if (service._isRateLimited(key)) throw limited();
     final response = await service._sendAuthRequest(
+      confirming: confirming,
       'POST',
       path,
       includeAuth: false,
       headers: service._getHeaders(includeAuth: false),
-      body: jsonEncode({'email': email, 'password': password}),
+      body: await _backendApiSignInBody({'email': email, 'password': password}),
     );
     // The limiter answers in plain text: read the status before the body.
     if (response.statusCode == 429) {
@@ -263,15 +297,20 @@ Future<Map<String, dynamic>> _backendApiVerifyPasskeyLogin(
   BackendApiService service, {
   required Map<String, dynamic> responsePayload,
 }) async {
+  final confirming = service.confirmingAccount;
+  if (confirming != null) {
+    await service.renewConfirmingSession();
+  }
   var sessionEpoch = service._authSessionEpoch;
   try {
     const path = '/api/auth/passkey/login/verify';
     final response = await service._sendAuthRequest(
+      confirming: confirming,
       'POST',
       path,
       includeAuth: false,
       headers: service._getHeaders(),
-      body: jsonEncode(<String, dynamic>{
+      body: await _backendApiSignInBody(<String, dynamic>{
         'response': responsePayload,
       }),
     );
@@ -641,7 +680,7 @@ Future<Map<String, dynamic>> _backendApiVerifyEmail(
       path,
       includeAuth: false,
       headers: service._getHeaders(includeAuth: false),
-      body: jsonEncode({'token': token}),
+      body: await _backendApiSignInBody({'token': token}),
     );
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -750,6 +789,10 @@ Future<Map<String, dynamic>> _backendApiLoginWithGoogle(
   String? displayName,
   String origin = 'signin',
 }) async {
+  final confirming = service.confirmingAccount;
+  if (confirming != null) {
+    await service.renewConfirmingSession();
+  }
   var sessionEpoch = service._authSessionEpoch;
   try {
     final normalizedIdToken = (idToken ?? '').trim();
@@ -788,11 +831,12 @@ Future<Map<String, dynamic>> _backendApiLoginWithGoogle(
     };
 
     final response = await service._sendAuthRequest(
+      confirming: confirming,
       'POST',
       endpoint,
       includeAuth: false,
       headers: service._getHeaders(includeAuth: false),
-      body: jsonEncode(body),
+      body: await _backendApiSignInBody(body),
     );
     // The limiter answers in plain text: read the status before the body.
     if (response.statusCode == 429) {

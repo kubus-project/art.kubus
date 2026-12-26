@@ -21,10 +21,13 @@ import '../utils/wallet_presentation_state.dart';
 import '../providers/platform_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/security_gate_provider.dart';
+import '../providers/account_security_provider.dart';
+import '../providers/account_passkey_provider.dart';
 import '../providers/email_preferences_provider.dart';
 import '../providers/promotion_provider.dart';
 import '../providers/saved_items_provider.dart';
 import '../models/email_preferences.dart';
+import '../models/account_security.dart';
 import '../models/user_profile.dart';
 import '../models/wallet.dart';
 import '../utils/design_tokens.dart';
@@ -50,6 +53,9 @@ import '../widgets/identity/kubus_identity_avatar.dart';
 import '../widgets/debug/settings_developer_section.dart';
 import 'support_center_screen.dart';
 import 'web3/wallet/wallet_backup_protection_screen.dart';
+import 'auth/sign_in_screen.dart';
+import 'security/two_step_manage_screen.dart';
+import 'security/two_step_setup_screen.dart';
 import '../../config/config.dart';
 import '../providers/locale_provider.dart';
 import '../utils/wallet_backup_status.dart';
@@ -58,6 +64,7 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 
 import '../widgets/common/kubus_icon.dart';
+import '../widgets/common/kubus_problem_line.dart';
 import '../widgets/common/kubus_square_title.dart';
 import '../widgets/navigation/kubus_island.dart';
 import '../utils/kubus_family_tokens.dart';
@@ -67,11 +74,14 @@ import '../providers/task_provider.dart';
 import 'desktop/desktop_shell_scope.dart';
 import 'web3/achievements/achievements_page.dart';
 import '../widgets/settings_confirmation.dart';
+import '../widgets/settings/account_passkeys_settings.dart';
+import '../utils/kubus_date_format.dart';
 import 'settings/settings_check.dart';
 import '../widgets/creator/flat/creator_fields.dart';
 
 part 'settings/settings_layout.dart';
 part 'settings/settings_catalog.dart';
+part 'settings/settings_account_data.dart';
 part 'settings/settings_preferences.dart';
 part 'settings_screen_parts/settings_screen_p1.dart';
 part 'settings_screen_parts/settings_screen_p2.dart';
@@ -80,7 +90,13 @@ part 'settings_screen_parts/settings_screen_p4.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen(
-      {super.key, this.desktop = false, this.embeddedInShell = false});
+      {super.key,
+      this.desktop = false,
+      this.embeddedInShell = false,
+      this.initialPage});
+
+  /// A page to open on arrival, as a tap on its row would.
+  final String? initialPage;
   final bool desktop;
   final bool embeddedInShell;
 
@@ -125,6 +141,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _useBiometricsOnUnlock = true;
   bool _hasPin = false;
   bool _biometricsSupported = false;
+  bool _sessionControlsBusy = false;
+  bool _signOutEverywhereBusy = false;
+  bool _noticesBusy = false;
+  bool _retentionBusy = false;
+  bool _resetCancelBusy = false;
+  bool _resetCancelFailed = false;
+  String? _securityReadFor;
 
   // Account settings state
   bool? _pushNotifications;
@@ -169,6 +192,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final promotions = context.read<PromotionProvider?>();
       if (promotions != null) unawaited(promotions.loadConfig(force: true));
     });
+    final page = widget.initialPage;
+    if (page == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _go(page,
+          wide: widget.desktop && MediaQuery.sizeOf(context).width >= 1024);
+    });
   }
 
   final _accountDialogs = <Route<dynamic>>{};
@@ -185,6 +215,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return await showKubusDialog<T>(
           context: context,
           useBackdropFilterOverride: false,
+          barrierColor: settingsBarrier(context),
           barrierDismissible: barrierDismissible,
           builder: (ctx) {
             route = ModalRoute.of(ctx);
@@ -222,6 +253,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _emailUnverified = _verified = _statusKnown = _loaded = _hasPin = false;
       _secureAccountHasEmail = _secureAccountHasPassword = false;
       _secureAccountEmail = _resolvingFor = null;
+      _sessionControlsBusy = false;
+      _signOutEverywhereBusy = false;
+      _noticesBusy = false;
+      _retentionBusy = false;
+      _resetCancelBusy = false;
+      _resetCancelFailed = false;
       final dialogs = _accountDialogs.toList();
       final entry = _history;
       final closePage = entry != null &&

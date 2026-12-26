@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'recent_sign_in_sheet.dart';
 import '../inline_loading.dart';
 import 'package:provider/provider.dart';
 
@@ -23,6 +24,7 @@ import '../../services/wallet_backup_passkey_service.dart';
 import '../../services/wallet_recovery_flow_service.dart';
 import '../../utils/design_tokens.dart';
 import '../glass_components.dart';
+import '../common/kubus_family_brand.dart';
 import '../kubus_button.dart';
 import '../kubus_card.dart';
 import '../kubus_snackbar.dart';
@@ -494,10 +496,13 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
-      await _passkeyProtectionService.registerAccountPasskey(
-        api: BackendApiService(),
-        deviceLabel: l10n.walletBackupProtectionDefaultPasskeyName,
-        purpose: 'account_sign_in',
+      await runWithRecentSignIn(
+        context,
+        () => _passkeyProtectionService.registerAccountPasskey(
+          api: BackendApiService(),
+          deviceLabel: l10n.walletBackupProtectionDefaultPasskeyName,
+          purpose: 'account_sign_in',
+        ),
       );
       if (!mounted) return;
       await _refresh();
@@ -1007,7 +1012,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       builder: (dialogContext) => KubusAlertDialog(
         size: KubusDialogSize.compact,
         title: Text(title),
-        content: Text(body),
+        content: KubusFamilyBrandText(body),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -1030,12 +1035,12 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   String _friendlySecurityError(Object error, AppLocalizations l10n) {
     final raw = error.toString().trim();
     if (error is PasskeyAppException || error is BackendApiRequestException) {
-      return passkeyUserMessage(error);
+      return localizedPasskeyUserMessage(error, l10n);
     }
     if (raw.contains('InvalidStateError') ||
         raw.contains('NotAllowedError') ||
         raw.contains('SecurityError')) {
-      return passkeyUserMessage(error);
+      return localizedPasskeyUserMessage(error, l10n);
     }
     const encryptedPrefix = 'EncryptedWalletBackupException(';
     if (raw.startsWith(encryptedPrefix) && raw.endsWith(')')) {
@@ -1277,7 +1282,9 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final rows = <Widget>[
       SecurityMethodRow(
         title: l10n.securityHubPinLocalLock,
-        description: l10n.securityHubPinDescription,
+        description: AppConfig.isFeatureEnabled('web3')
+            ? l10n.securityHubPinDescription
+            : l10n.securityHubPinStoreDescription,
         icon: Icons.lock_rounded,
         status:
             _hasPin ? SecurityHubStatus.secured : SecurityHubStatus.recommended,
@@ -1472,7 +1479,9 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       const SizedBox(height: KubusSpacing.sm),
       SecurityMethodRow(
         title: l10n.securityHubAccountSignInPasskey,
-        description: l10n.securityHubAccountSignInDescription,
+        description: AppConfig.isFeatureEnabled('web3')
+            ? l10n.securityHubAccountSignInDescription
+            : l10n.securityHubAccountSignInStoreDescription,
         icon: Icons.key_rounded,
         status: _accountPasskeyStatus.accountSignInReady
             ? SecurityHubStatus.secured

@@ -159,6 +159,47 @@ void main() {
     expect(find.textContaining('Working'), findsNothing);
   });
 
+  testWidgets('an existing account asks to sign in first, not a bare failure',
+      (tester) async {
+    _installBackendMock((request) async => http.Response(
+        jsonEncode(<String, dynamic>{
+          'success': false,
+          'errorCode': 'REAUTH_REQUIRED',
+        }),
+        401,
+        headers: <String, String>{'content-type': 'application/json'}));
+    var verificationTriggered = false;
+    await tester.pumpWidget(_buildTestApp(
+      AuthMethodsPanel(
+        embedded: true,
+        onVerificationRequired: (_) => verificationTriggered = true,
+      ),
+      walletProvider: await _createSignerBackedWalletProvider(),
+    ));
+    await tester.pumpAndSettle();
+    final expandEmail = find.text('Continue with email');
+    if (expandEmail.evaluate().isNotEmpty) {
+      await tester.tap(expandEmail.first);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    for (final (label, value) in [
+      ('Email', 'existing@example.com'),
+      ('Password', 'Pass1234A'),
+      ('Confirm password', 'Pass1234A'),
+    ]) {
+      await tester.enterText(find.widgetWithText(TextField, label), value);
+    }
+    await tester.tap(find.text('Continue with email').last);
+    await tester.pump();
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    final l =
+        AppLocalizations.of(tester.element(find.byType(AuthMethodsPanel)))!;
+    expect(find.text(l.authSignInFirstForEmail), findsOneWidget);
+    expect(find.text(l.authRegistrationFailed), findsNothing);
+    expect(verificationTriggered, isFalse);
+  });
+
   testWidgets(
       'embedded email registration shows username field when required for onboarding',
       (tester) async {

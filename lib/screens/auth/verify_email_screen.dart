@@ -14,6 +14,7 @@ import '../../widgets/kubus_snackbar.dart';
 import '../../services/backend_api_service.dart';
 import 'email_verification_success_screen.dart';
 import '../../services/telemetry/telemetry_service.dart';
+import 'two_factor_challenge_screen.dart';
 
 class VerifyEmailScreen extends StatefulWidget {
   const VerifyEmailScreen({
@@ -98,24 +99,32 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       final sessionEpoch = BackendApiService().authSessionEpoch;
       // A credential that names nobody cannot be shown to be this account's.
       final unknownSession = BackendApiService().isSessionUnnamed;
-      final response = await BackendApiService().verifyEmail(token: token);
-      // Another account's link confirms that account and switches nothing.
-      if (unknownSession ||
-          BackendApiService().isResponseForAnotherAccount(response)) {
-        unawaited(TelemetryService().trackEmailVerified());
-        if (mounted) _showOtherAccount(response);
-        return;
+      if (!mounted) return;
+      // Null: the address is confirmed, but the second step was left, so
+      // there is no session.
+      final response = await signInThroughSecondStep(
+              context, () => BackendApiService().verifyEmail(token: token)) ??
+          const <String, dynamic>{};
+      if (response.isNotEmpty) {
+        // Another account's link confirms that account and switches nothing.
+        if (unknownSession ||
+            BackendApiService().isResponseForAnotherAccount(response)) {
+          unawaited(TelemetryService().trackEmailVerified());
+          if (mounted) _showOtherAccount(response);
+          return;
+        }
+        await BackendApiService().syncSecureAccountStatusFromResponse(
+          response,
+          sessionEpoch: sessionEpoch,
+        );
       }
-      await BackendApiService().syncSecureAccountStatusFromResponse(
-        response,
-        sessionEpoch: sessionEpoch,
-      );
       // Verification is an auth-continuation event: the backend returns a fresh
       // session token for the same user. Persist it before showing the success
       // screen so a link opened in a clean browser/tab can return to a
       // logged-in app instance instead of falling back to /sign-in.
-      final sessionEstablished = await BackendApiService()
-          .persistAuthTokensFromResponse(response, sessionEpoch: sessionEpoch);
+      final sessionEstablished = response.isNotEmpty &&
+          await BackendApiService().persistAuthTokensFromResponse(response,
+              sessionEpoch: sessionEpoch);
       unawaited(TelemetryService().trackEmailVerified());
       if (!mounted) return;
       setState(() => _verified = true);

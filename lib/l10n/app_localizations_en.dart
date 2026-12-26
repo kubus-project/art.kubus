@@ -3354,6 +3354,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAutoLockTileSubtitle => 'Lock app after inactivity';
 
   @override
+  String get settingsAutoLockNotSignOutHint =>
+      'This locks the app. It does not sign you out.';
+
+  @override
   String get settingsDataAnalyticsSectionTitle => 'Data & analytics';
 
   @override
@@ -12397,6 +12401,202 @@ class AppLocalizationsEn extends AppLocalizations {
   String get securityHubPinLocalLock => 'PIN / local lock';
 
   @override
+  String get securityHubAccountSignInGroup => 'Account sign-in';
+
+  @override
+  String get securityHubSignInLengthTitle => 'Sign in again after';
+
+  @override
+  String get securityHubSignInLengthDescription =>
+      'After this time, every device asks you to sign in again. This is not the app lock.';
+
+  @override
+  String get securityHubSignInLengthStandard => 'Standard';
+
+  @override
+  String get securityHubSignInLengthStandardHint =>
+      '7 days in the app. In a browser: 7 days without use, 30 days at most.';
+
+  @override
+  String get securityHubSignInLengthStandardChangeHint =>
+      'Switching back takes 24 hours. Until then, the 1-day limit applies.';
+
+  @override
+  String get securityHubSignInLength1Day => '1 day';
+
+  @override
+  String get securityHubSignInLength1DayHint =>
+      'A sign-in lasts up to 24 hours.';
+
+  @override
+  String get securityHubSignInLengthShortenTitle => 'Use a 1-day sign-in?';
+
+  @override
+  String get securityHubSignInLengthShortenConfirm =>
+      'Devices that signed in more than a day ago, this one included, will ask you to sign in again.';
+
+  @override
+  String get securityHubSignInEmailsTitle => 'New sign-in emails';
+
+  @override
+  String get securityHubSignInEmailsDescription =>
+      'We email you when your account is used on a device we haven\'t seen before.';
+
+  @override
+  String securityHubSignInEmailsStopsAt(String date) {
+    return 'These emails stop on $date.';
+  }
+
+  @override
+  String get securityHubSignInEmailsUnavailable =>
+      'Add and confirm an email to get these.';
+
+  @override
+  String get settingsActivityHistoryTitle => 'Activity history';
+
+  @override
+  String get settingsActivityHistorySubtitle =>
+      'Choose how long we keep what you opened and the notifications you have read.';
+
+  @override
+  String get settingsActivityHistoryKeep => 'Until I delete my account';
+
+  @override
+  String get settingsActivityHistory2Years => '2 years';
+
+  @override
+  String get settingsActivityHistory1Year => '1 year';
+
+  @override
+  String get settingsActivityHistory6Months => '6 months';
+
+  @override
+  String get settingsActivityHistory3Months => '3 months';
+
+  @override
+  String get settingsActivityHistoryCovers =>
+      'We remove the artworks and posts you opened and the notifications you have read. We disconnect activity records from your account. On our server and on this device.';
+
+  @override
+  String get settingsActivityHistoryNotCovers =>
+      'This does not touch what you published, messages, your discoveries and saved items, unread and moderation notices, or the records we keep to protect accounts.';
+
+  @override
+  String get settingsActivityHistoryCountsNote =>
+      'The numbers on your profile stay the same.';
+
+  @override
+  String get settingsActivityHistoryBackups =>
+      'Copies in our backups disappear when those backups are replaced.';
+
+  @override
+  String get settingsActivityHistoryDelayNote =>
+      'A shorter time starts after 24 hours, so you can still change your mind.';
+
+  @override
+  String get settingsActivityHistoryMailNote =>
+      'We email you when you choose one.';
+
+  @override
+  String settingsActivityHistoryStartsAt(String date) {
+    return 'From $date we remove older activity.';
+  }
+
+  @override
+  String settingsActivityHistoryConfirmTitle(String period) {
+    String _temp0 = intl.Intl.selectLogic(
+      period,
+      {
+        'm3': '3 months',
+        'm6': '6 months',
+        'y1': '1 year',
+        'other': '2 years',
+      },
+    );
+    return 'Remove activity older than $_temp0?';
+  }
+
+  @override
+  String get settingsActivityHistoryConfirmBody => 'This can\'t be undone.';
+
+  @override
+  String settingsActivityHistoryLastCleaned(String date) {
+    return 'Last cleaned $date';
+  }
+
+  @override
+  String get settingsActivityHistoryTooMany =>
+      'You changed this several times. Try again in an hour.';
+
+  @override
+  String get viewHistoryClearOnDevice => 'Clear history on this device';
+
+  @override
+  String get viewHistoryClearOnDeviceConfirmTitle =>
+      'Clear the history on this device?';
+
+  @override
+  String get settingsActivityHistoryConfirmDelayBody =>
+      'It starts in 24 hours. Until then you can change your mind; after that it cannot be undone.';
+
+  @override
+  String get settingsActivityHistoryConfirmAction => 'Remove older';
+
+  @override
+  String get settingsActivityHistoryGroup => 'Your history';
+
+  @override
+  String securityHubSignInLengthPending(Object date) {
+    return 'Standard starts on $date. Until then the 1-day limit applies.';
+  }
+
+  @override
+  String get securityHubAccountSecurityLoadFailed =>
+      'Could not load sign-in security settings.';
+
+  @override
+  String get securityHubAccountSecurityChangeFailed =>
+      'Could not update sign-in settings. The last confirmed setting is shown.';
+
+  @override
+  String get securityHubSignOutEverywhereAction => 'Sign out everywhere';
+
+  @override
+  String get securityHubSignOutEverywhereConfirmTitle =>
+      'Sign out on every device?';
+
+  @override
+  String get securityHubSignOutEverywhereConfirmBody =>
+      'We sign you out here and on every other phone, computer and browser. You can sign in again right away.';
+
+  @override
+  String get securityHubSignOutEverywherePasskeysNote =>
+      'Your passkeys stay. Remove any you don\'t recognise.';
+
+  @override
+  String get securityHubSignOutEverywherePasskeysUnknownNote =>
+      'If you have passkeys, they stay. Remove any you don\'t recognise.';
+
+  @override
+  String get securityHubSignOutEverywhereFailed =>
+      'Could not sign out everywhere. This device is still signed in.';
+
+  @override
+  String get securityHubSigningOut => 'Signing out';
+
+  @override
+  String get securityHubSignedOutHereUnconfirmed =>
+      'Signed out on this device. We could not confirm the other devices.';
+
+  @override
+  String get securityHubSignOutEverywherePasskeysNoteElsewhere =>
+      'Your passkeys stay. Remove any you don\'t recognise at app.kubus.site, in a browser that supports passkeys.';
+
+  @override
+  String get securityHubSignOutEverywherePasskeysUnknownNoteElsewhere =>
+      'If you have passkeys, they stay. Remove any you don\'t recognise at app.kubus.site, in a browser that supports passkeys.';
+
+  @override
   String get securityHubAccountSignInPasskey => 'Account sign-in passkey';
 
   @override
@@ -12436,6 +12636,30 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get securityHubBrowserPromptCancelledOrTimedOut =>
       'Browser prompt cancelled or timed out.';
+
+  @override
+  String get securityHubPasskeyOriginNotAllowed =>
+      'This app address is not allowed for passkeys. Open the official app and try again.';
+
+  @override
+  String get securityHubPasskeySetupIncomplete =>
+      'Passkey setup details are incomplete. Try again.';
+
+  @override
+  String get securityHubPasskeyRequestExpired =>
+      'The passkey request expired. Start again.';
+
+  @override
+  String get securityHubPasskeyCredentialNotFound =>
+      'This passkey is no longer registered for the account.';
+
+  @override
+  String get securityHubPasskeyVerificationFailed =>
+      'The passkey could not be verified. Try again.';
+
+  @override
+  String get securityHubPasskeyTemporarilyUnavailable =>
+      'Passkey service is temporarily unavailable. Try again shortly.';
 
   @override
   String get securityHubStatusSecured => 'Secured';
@@ -12597,11 +12821,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get securityHubAccountSignInDescription =>
-      'Used to sign into art.kubus without email, Google, or wallet signature.';
+      'Use it to sign in without email, Google, or a wallet signature.';
+
+  @override
+  String get securityHubAccountSignInStoreDescription =>
+      'Use it to sign in without email or Google.';
 
   @override
   String get securityHubPinDescription =>
       'Protects sensitive account and wallet actions on this device.';
+
+  @override
+  String get securityHubPinStoreDescription =>
+      'Protects sensitive account actions on this device.';
 
   @override
   String get securityHubCreateBackupDescription =>
@@ -21772,6 +22004,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsPageSecurity => 'Sign-in and security';
 
   @override
+  String get settingsPagePasskeys => 'Passkeys';
+
+  @override
   String get settingsPagePrivacy => 'Privacy and location';
 
   @override
@@ -21897,6 +22132,329 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPageIndigo => 'Indigo';
+
+  @override
+  String get twoStepChallengeBody =>
+      'One more step: the 6-⁠digit code from your authenticator app.';
+
+  @override
+  String get twoStepChallengeRecoveryBody =>
+      'One more step: one of your recovery codes.';
+
+  @override
+  String get twoStepChallengeUseRecoveryCode => 'Use a recovery code';
+
+  @override
+  String get twoStepChallengeUseApp => 'Use the code from the app';
+
+  @override
+  String get twoStepAuthenticatorUnavailable =>
+      'Authenticator codes aren\'t working right now. Use a recovery code.';
+
+  @override
+  String twoStepCodeInvalid(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tries left',
+      one: '1 try left',
+    );
+    return 'That code didn\'t match. $_temp0.';
+  }
+
+  @override
+  String twoStepLockedMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes',
+      one: '1 minute',
+    );
+    return 'Too many tries. Try again in $_temp0.';
+  }
+
+  @override
+  String twoStepLockedHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours hours',
+      one: '1 hour',
+    );
+    return 'Too many tries. Try again in $_temp0.';
+  }
+
+  @override
+  String get twoStepLockedUseRecoveryCode =>
+      'On this device you can still use a recovery code.';
+
+  @override
+  String get twoStepPendingExpired =>
+      'That took too long. Please sign in again.';
+
+  @override
+  String get twoStepUnavailable =>
+      'Two-step sign-in isn\'t available right now. Please try again later.';
+
+  @override
+  String get twoStepChallengeHeading => 'Code';
+
+  @override
+  String get securityHubTwoStepTitle => 'Two-step sign-in';
+
+  @override
+  String get securityHubTwoStepDescriptionOff =>
+      'After you sign in, we also ask for a 6-⁠digit code from an authenticator app.';
+
+  @override
+  String securityHubTwoStepDescriptionOn(int count, String date) {
+    return 'On since $date. Recovery codes left: $count.';
+  }
+
+  @override
+  String get securityHubTwoStepNeedsEmail => 'Add and confirm an email first.';
+
+  @override
+  String get securityHubTwoStepNeedsPassword => 'Add a password first.';
+
+  @override
+  String securityHubTwoStepPasswordTooNew(String date) {
+    return 'Your password is new. You can turn this on after $date.';
+  }
+
+  @override
+  String securityHubTwoStepPasswordCooldown(String date) {
+    return 'A recent password reset prevents this change until $date.';
+  }
+
+  @override
+  String securityHubTwoStepRecoveryResetDelay(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours hours',
+      one: '1 hour',
+    );
+    return 'If you cannot use your authenticator or recovery codes, email recovery takes at least $_temp0.';
+  }
+
+  @override
+  String get securityHubTwoStepSetUpAction => 'Set up';
+
+  @override
+  String get securityHubTwoStepRecoveryCodesAction => 'Recovery codes';
+
+  @override
+  String get securityHubTwoStepTurnOffAction => 'Turn off';
+
+  @override
+  String get twoStepProtectsNote =>
+      'This protects you if someone learns your password. It does not help if someone gets into your email.';
+
+  @override
+  String get twoStepSetupOldAppsWarning =>
+      'Older versions of the app can\'t sign in once this is on. Update the app on your other devices first.';
+
+  @override
+  String get twoStepSetupSessionsNote =>
+      'Turning this on signs out your other devices. This one stays signed in.';
+
+  @override
+  String get twoStepSetupScanTitle => 'Add art.kubus to your authenticator app';
+
+  @override
+  String get twoStepSetupScanBody =>
+      'Scan the QR code, or copy the key and add it by hand.';
+
+  @override
+  String get twoStepSetupKeyBody =>
+      'Copy the key and add it to your authenticator app by hand.';
+
+  @override
+  String get twoStepSetupCopyKey => 'Copy key';
+
+  @override
+  String get twoStepSetupOpenApp => 'Open authenticator app';
+
+  @override
+  String get twoStepSetupNoAppFound =>
+      'No authenticator app opened. Copy the key and add it by hand.';
+
+  @override
+  String get twoStepSetupShowQr => 'Show QR code';
+
+  @override
+  String get twoStepSetupConfirmTitle => 'Enter the 6-⁠digit code';
+
+  @override
+  String get twoStepSetupTurnOn => 'Turn on';
+
+  @override
+  String get twoStepRecoveryCodesTitle => 'Save your recovery codes';
+
+  @override
+  String get twoStepRecoveryCodesBody =>
+      'Each code works once when you can\'t use your phone. Keep them somewhere safe. We can\'t show them again.';
+
+  @override
+  String get twoStepRecoveryCodesCopyAll => 'Copy all';
+
+  @override
+  String get twoStepRecoveryCodesShare => 'Save or share';
+
+  @override
+  String get twoStepRecoveryCodesSaved => 'The codes are saved';
+
+  @override
+  String get twoStepRecoveryCodesLeaveTitle => 'Leave without saving?';
+
+  @override
+  String get twoStepRecoveryCodesLeaveBody =>
+      'These codes will not be shown again.';
+
+  @override
+  String get twoStepChallengeNoPhone => 'I can\'t use my phone';
+
+  @override
+  String get twoStepRecoveryTitle => 'No phone and no codes?';
+
+  @override
+  String get twoStepRecoveryBodyDays =>
+      'We can turn two-step sign-in off for you. To keep you safe this takes a few days, and we email you now. If you find your phone, sign in with a code and the request is cancelled.';
+
+  @override
+  String get twoStepRecoveryLimit =>
+      'Too many reset requests. Try again later, or use a recovery code.';
+
+  @override
+  String twoStepRecoveryLimitUntil(String date) {
+    return 'Too many reset requests. You can try again after $date, or use a recovery code.';
+  }
+
+  @override
+  String get twoStepRecoveryBusy =>
+      'That didn\'t go through. Try again in a moment.';
+
+  @override
+  String twoStepRecoveryBody(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours hours',
+      one: '1 hour',
+    );
+    return 'We can turn two-step sign-in off for you. To keep you safe this takes $_temp0, and we email you now. If you find your phone, sign in with a code and the request is cancelled.';
+  }
+
+  @override
+  String get twoStepRecoveryStartAction => 'Start the reset';
+
+  @override
+  String twoStepRecoveryPending(String from, String until) {
+    return 'You can finish the reset from $from until $until.';
+  }
+
+  @override
+  String get twoStepRecoveryCompleteAction => 'Finish and sign in';
+
+  @override
+  String twoStepRecoveryBanner(String date) {
+    return 'Someone asked to turn off two-step sign-in. It can be finished from $date.';
+  }
+
+  @override
+  String get twoStepRecoveryCancelAction => 'Cancel the request';
+
+  @override
+  String get twoStepTurnOffTitle => 'Turn off two-step sign-in?';
+
+  @override
+  String get twoStepTurnOffBody => 'Enter your password and a current code.';
+
+  @override
+  String get twoStepCodesHeading => 'Codes';
+
+  @override
+  String get twoStepRecoveryHowToCancel =>
+      'To stop it, sign in with a code or change your password.';
+
+  @override
+  String get twoStepRecoveryCodesLeaveAction => 'Leave';
+
+  @override
+  String get twoStepWrongPassword => 'That password didn\'t match.';
+
+  @override
+  String get twoStepSetupExpired =>
+      'That took too long. Enter your password again.';
+
+  @override
+  String get twoStepSetupKeyLabel => 'Key';
+
+  @override
+  String get twoStepKeyCopied => 'Copied';
+
+  @override
+  String get twoStepRecoveryCodeLabel => 'Recovery code';
+
+  @override
+  String get twoStepNewCodesBody =>
+      'Enter a current code. The new codes replace the old ones.';
+
+  @override
+  String get twoStepAddPasswordAction => 'Add a password';
+
+  @override
+  String get reauthSheetBody =>
+      'This needs a sign-in from the last 10 minutes.';
+
+  @override
+  String get reauthSheetPasswordAction => 'Confirm with password';
+
+  @override
+  String get reauthSheetWalletAction => 'Sign with your wallet';
+
+  @override
+  String get reauthSheetOtherAction => 'Sign in another way';
+
+  @override
+  String get reauthSheetWrongAccount =>
+      'That is a different account. Sign in with the one you are using now.';
+
+  @override
+  String get reauthSheetNoPassword =>
+      'This account has no password. Choose “Sign in another way”.';
+
+  @override
+  String get twoStepResetGone =>
+      'This reset is no longer waiting. You can start a new one.';
+
+  @override
+  String get reauthSheetFailed => 'We couldn\'t confirm it\'s you. Try again.';
+
+  @override
+  String get authSignInFirstForEmail =>
+      'This account already exists. Sign in first, then add your email and password in Settings.';
+
+  @override
+  String get twoStepNewCodeAfterSignIn =>
+      'You\'re signed in again. Enter a new code from your app. If you just used one, wait for the next.';
+
+  @override
+  String twoStepRecoveryNotReady(String date) {
+    return 'You can finish this from $date.';
+  }
+
+  @override
+  String get twoStepClipboardNote =>
+      'The clipboard is cleared after 60 seconds.';
+
+  @override
+  String get twoStepClipboardNoteWeb =>
+      'Clear your clipboard after you paste it.';
+
+  @override
+  String get twoStepTooMany => 'Too many tries. Wait a little, then try again.';
 
   @override
   String get viewHistoryHeading => 'History';

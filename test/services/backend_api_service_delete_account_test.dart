@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/auth/two_factor_required.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/models/account_closure.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -549,6 +550,27 @@ void main() {
       ]);
       expect(await api.loadAccountClosureReceipt(), isNull,
           reason: 'a refused closure must not quarantine a live account');
+      expect(api.getAuthToken(), isNotNull);
+    });
+
+    test('a sign-in too old for closing is a refusal: nothing was closed',
+        () async {
+      api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
+      final stages = <AccountClosureStage>[];
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+        return http.Response(
+            '{"success":false,"errorCode":"REAUTH_REQUIRED"}', 401);
+      }));
+
+      await expectLater(
+        api.deleteMyAccount(onStage: (stage, _) => stages.add(stage)),
+        throwsA(predicate(isRecentSignInRequired)),
+      );
+
+      expect(stages.last, AccountClosureStage.refused);
+      expect(await api.loadAccountClosureReceipt(), isNull,
+          reason: 'a live account must not be quarantined');
       expect(api.getAuthToken(), isNotNull);
     });
 

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config/config.dart';
 import '../providers/wallet_provider.dart';
+import 'auth/two_factor_required.dart';
 import 'backend_api_service.dart';
 import 'passkey_error_mapper.dart';
 import 'wallet_backup_passkey_service.dart';
@@ -118,6 +119,15 @@ class PasskeyProtectionService {
 
   Future<AccountPasskeyStatus> getAccountStatus(BackendApiService api) async {
     final data = await api.getAccountPasskeyStatus();
+    final rawPasskeys = data['passkeys'];
+    if (rawPasskeys is! List) {
+      throw const FormatException('Account passkey status is incomplete.');
+    }
+    for (final raw in rawPasskeys) {
+      if (raw is! Map || (raw['id'] ?? '').toString().trim().isEmpty) {
+        throw const FormatException('Account passkey status is incomplete.');
+      }
+    }
     return AccountPasskeyStatus.fromJson(data);
   }
 
@@ -161,6 +171,8 @@ class PasskeyProtectionService {
           : verify;
       return AccountPasskey.fromJson(passkeyPayload);
     } catch (error) {
+      // The caller asks for a new sign-in and tries again.
+      if (isRecentSignInRequired(error)) rethrow;
       throw mapBackendPasskeyException(error);
     }
   }

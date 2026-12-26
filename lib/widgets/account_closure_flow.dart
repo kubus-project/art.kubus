@@ -12,6 +12,7 @@ import '../services/backend_api_service.dart';
 import '../services/settings_service.dart';
 import 'settings_confirmation.dart';
 import 'kubus_snackbar.dart';
+import 'security/recent_sign_in_sheet.dart';
 
 /// Test seam. When set, [confirmAndCloseAccount] uses this coordinator.
 @visibleForTesting
@@ -108,6 +109,8 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
             );
             break;
           case AccountClosureFailure.refused:
+          // Still too old straight after signing in: refused like any other.
+          case AccountClosureFailure.signInTooOld:
             // The server declined. Say so, so the refusal is never mistaken
             // for success or silently ignored.
             messenger.showKubusSnackBar(
@@ -177,7 +180,18 @@ class _AccountClosureConfirmDialogState
 
   Future<void> _confirm() async {
     setState(() => _busy = true);
-    final outcome = await widget.coordinator.run();
+    var outcome = await widget.coordinator.run();
+    if (outcome
+        case AccountClosureFailed(reason: AccountClosureFailure.signInTooOld)
+        when mounted) {
+      final confirmed = await showRecentSignInSheet(context);
+      if (!mounted) return;
+      if (!confirmed) {
+        setState(() => _busy = false);
+        return;
+      }
+      outcome = await widget.coordinator.run();
+    }
     await widget.onOutcome(outcome, _closeDialog);
   }
 

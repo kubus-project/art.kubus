@@ -23,7 +23,9 @@ import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/services/account_closure_coordinator.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/device_identity_service.dart';
 import 'package:art_kubus/widgets/account_closure_flow.dart';
+import 'package:art_kubus/widgets/security/recent_sign_in_sheet.dart';
 import '../support/settings_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,8 +33,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../helpers/secure_storage_absent.dart';
 import '../support/account_session_fixture.dart';
 import '../support/qa_platform_provider.dart';
+import '../support/two_factor_answers.dart';
 
 const _closureRouteText = 'closure-status-route';
 
@@ -224,6 +228,65 @@ void main() {
     },
   );
 
+  for (final confirmed in [true, false]) {
+    testWidgets(
+        'an old sign-in is confirmed before the account closes '
+        '(confirmed: $confirmed)', (tester) async {
+      installEmptySecureStorage();
+      DeviceIdentityService.instance = DeviceIdentityService();
+      BackendApiService().resetCredentialStoreForTesting();
+      AccountSessionFixture.start(accountId: 'closure-entry-account');
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{'secure_account_email': 'person@example.test'});
+      BackendApiService().setHttpClient(MockClient(
+          (request) async => request.url.path == '/api/auth/login/email'
+              ? jsonAnswer(200, {
+                  'success': true,
+                  'data': {
+                    'token': AccountSessionFixture.jwt(
+                        accountId: 'closure-entry-account'),
+                    'user': {'id': 'closure-entry-account'},
+                  },
+                })
+              : jsonAnswer(404, {'success': false})));
+      final api = _OldSignInClosureApi();
+      debugAccountClosureCoordinator = AccountClosureCoordinator(api: api);
+      await tester.pumpWidget(_app(_confirmHost()));
+      await tester.pump();
+      await tester.tap(find.text(_confirmHostLabel));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.widgetWithText(TextButton, l10n.commonContinue));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(
+          find.widgetWithText(TextButton, l10n.settingsRequestDeletionButton));
+
+      if (confirmed) {
+        await confirmWithPassword(tester);
+        await tester.pump(const Duration(seconds: 4));
+        expect(api.calls, 2);
+        expect(find.text(_closureRouteText), findsOneWidget);
+        return;
+      }
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      final sheet = find.byType(RecentSignInSheet);
+      final cancel =
+          find.descendant(of: sheet, matching: find.text(l10n.commonCancel));
+      await tester.ensureVisible(cancel);
+      await tester.tap(cancel);
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      // Nothing was closed, and the question still stands.
+      expect(api.calls, 1);
+      expect(sheet, findsNothing);
+      expect(find.text(l10n.settingsDeleteAccountFinalConfirmationBody),
+          findsOneWidget);
+      expect(BackendApiService().getAuthToken(), isNotNull);
+    });
+  }
+
   testWidgets(
     'final confirmation is a named route with a header, announces its busy '
     'state, and a lost response ends the session at 390 and 1440 widths',
@@ -340,6 +403,29 @@ void main() {
       }
     },
   );
+}
+
+/// Asks for a new sign-in once, then loses the DELETE response.
+class _OldSignInClosureApi implements AccountClosureApi {
+  int calls = 0;
+
+  @override
+  int get authSessionEpoch => BackendApiService().authSessionEpoch;
+
+  @override
+  Future<int> deleteMyAccount({AccountClosureStageListener? onStage}) async {
+    calls += 1;
+    onStage?.call(AccountClosureStage.preparing, authSessionEpoch);
+    onStage?.call(AccountClosureStage.deleting, authSessionEpoch);
+    if (calls == 1) {
+      onStage?.call(AccountClosureStage.refused, authSessionEpoch);
+      throw const BackendApiRequestException(
+          statusCode: 401,
+          path: '/api/auth/me',
+          body: '{"errorCode":"REAUTH_REQUIRED"}');
+    }
+    throw TimeoutException('synthetic lost response');
+  }
 }
 
 const _confirmHostLabel = 'open-closure';

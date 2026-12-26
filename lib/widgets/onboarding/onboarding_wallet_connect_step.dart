@@ -18,6 +18,8 @@ import 'package:flutter/material.dart';
 import '../inline_loading.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../services/auth/two_factor_required.dart';
+import '../security/recent_sign_in_sheet.dart';
 
 enum OnboardingWalletConnectAction {
   create,
@@ -85,6 +87,9 @@ class _OnboardingWalletConnectStepState
   OnboardingWalletLinkPhase _phase = OnboardingWalletLinkPhase.ready;
   String? _linkedWallet;
   String? _localWallet;
+
+  /// A wallet that exists here and was refused only for an old sign-in.
+  String? _unlinkedWallet;
   String? _error;
   bool _showMoreOptions = false;
 
@@ -263,6 +268,7 @@ class _OnboardingWalletConnectStepState
         return;
       }
       setState(() {
+        _unlinkedWallet = null;
         _linkedWallet = result.walletAddress;
         _phase = OnboardingWalletLinkPhase.linked;
         _error = null;
@@ -283,6 +289,26 @@ class _OnboardingWalletConnectStepState
       // Roll back wallet/session pollution and stay on this step. The guard
       // stays active so a refresh recovers into WalletConnect, never sign-in.
       await _restoreSnapshot(snapshot);
+      // Too long since the sign-in. The wallet made here is kept and linked
+      // after a new sign-in; no second wallet is ever made.
+      if (isRecentSignInRequired(error) && mounted) {
+        _unlinkedWallet = _localWallet;
+        final confirmed =
+            await showRecentSignInSheet(context, offerWallet: false);
+        if (!mounted) return;
+        setState(() {
+          _busyAction = null;
+          _phase = OnboardingWalletLinkPhase.walletReady;
+          _error = confirmed
+              ? null
+              : AppLocalizations.of(context)!.reauthSheetFailed;
+        });
+        final wallet = _unlinkedWallet;
+        if (confirmed && wallet != null) {
+          await _runWalletAction(action, (_) async => wallet);
+        }
+        return;
+      }
       if (profileSnapshot != null && mounted && _ownsSnapshot(snapshot)) {
         try {
           await context
@@ -315,9 +341,12 @@ class _OnboardingWalletConnectStepState
   }
 
   Future<void> _createWallet() {
+    final kept = _unlinkedWallet;
     return _runWalletAction(
       OnboardingWalletConnectAction.create,
-      (walletProvider) => walletProvider.createWalletForAccountLink(),
+      (walletProvider) => kept != null
+          ? Future<String>.value(kept)
+          : walletProvider.createWalletForAccountLink(),
     );
   }
 

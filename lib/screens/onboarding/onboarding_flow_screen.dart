@@ -70,6 +70,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../auth/two_factor_challenge_screen.dart';
 
 enum _OnboardingStep {
   welcome,
@@ -3106,6 +3107,15 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     }
   }
 
+  /// Stops the poll from signing in again with the typed password, which would
+  /// reopen the code page after every Back.
+  void _endCapturedSignIn() {
+    _verificationPollTimer?.cancel();
+    _verificationPollTimer = null;
+    _verificationPollStartedAt = null;
+    _capturedVerificationPassword = null;
+  }
+
   Future<void> _confirmVerificationAndContinue() async {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
@@ -3165,12 +3175,28 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
               );
             }
             try {
-              final loginPayload = await BackendApiService()
-                  .loginWithEmail(
-                    email: pendingEmail,
-                    password: capturedPassword,
-                  )
-                  .timeout(const Duration(seconds: 12));
+              // The time limit is for the request, not for typing a code.
+              if (!mounted) return;
+              final loginPayload = await signInThroughSecondStep(
+                context,
+                () => BackendApiService()
+                    .loginWithEmail(
+                      email: pendingEmail,
+                      password: capturedPassword,
+                    )
+                    .timeout(const Duration(seconds: 12)),
+              );
+              if (!mounted) return;
+              if (loginPayload == null) {
+                _endCapturedSignIn();
+                _finishSignInPromptShown = true;
+                messenger.showKubusSnackBar(
+                  SnackBar(
+                      content: Text(l10n.onboardingFlowVerifySignInPrompt)),
+                  tone: KubusSnackBarTone.warning,
+                );
+                return;
+              }
               await _accountDraftsSettled();
               if (!mounted ||
                   (_pendingVerificationEmail ?? '').trim().toLowerCase() !=
@@ -3191,6 +3217,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                   'OnboardingFlowScreen._confirmVerificationAndContinue captured login failed: $error\n$stackTrace',
                 );
               }
+              _endCapturedSignIn();
               _finishSignInPromptShown = true;
               messenger.showKubusSnackBar(
                 SnackBar(content: Text(l10n.onboardingFlowVerifySignInPrompt)),
@@ -4964,11 +4991,14 @@ class _FinishVerificationSignInPanelState
     widget.onBusyChanged(true);
     final busyChanged = widget.onBusyChanged;
     try {
-      final result = await BackendApiService().loginWithEmail(
-        email: widget.email,
-        password: password,
+      final result = await signInThroughSecondStep(
+        context,
+        () => BackendApiService().loginWithEmail(
+          email: widget.email,
+          password: password,
+        ),
       );
-      if (!mounted) return;
+      if (result == null || !mounted) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.onboardingFlowSignedInFinishing)),
         tone: KubusSnackBarTone.success,

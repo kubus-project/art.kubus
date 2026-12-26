@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'screens/settings_entry_screen.dart';
 import 'screens/desktop/desktop_shell_registry.dart';
 import 'utils/activity_navigation.dart';
 import 'utils/notification_navigation.dart';
@@ -17,6 +18,8 @@ import 'providers/chat_provider.dart';
 import 'providers/glass_capabilities_provider.dart';
 import 'providers/app_mode_provider.dart';
 import 'providers/profile_provider.dart';
+import 'providers/account_security_provider.dart';
+import 'providers/account_passkey_provider.dart';
 import 'providers/themeprovider.dart';
 import 'features/map/session/kubus_map_session_memory.dart';
 import 'features/map/shared/map_entry_camera.dart';
@@ -573,6 +576,49 @@ class _AppLauncherState extends State<AppLauncher> {
                   return provider;
                 },
               ),
+              ChangeNotifierProxyProvider<ProfileProvider,
+                  AccountSecurityProvider>(
+                create: (_) =>
+                    AccountSecurityProvider(api: BackendApiService()),
+                update: (context, profileProvider, accountSecurityProvider) {
+                  final api = BackendApiService();
+                  final provider = accountSecurityProvider ??
+                      AccountSecurityProvider(api: api);
+                  final accountId = profileProvider.currentUser?.accountId;
+                  provider.bindAccount(
+                    accountId: accountId,
+                    isSignedIn: profileProvider.isSignedIn,
+                    hasAccountToken: profileProvider.isSignedIn &&
+                        api.hasAuthSession &&
+                        !api.hasPendingAccountSwitch &&
+                        accountId != null &&
+                        api.authAccountKey == accountId,
+                    sessionEpoch: api.authSessionEpoch,
+                  );
+                  return provider;
+                },
+              ),
+              ChangeNotifierProxyProvider<ProfileProvider,
+                  AccountPasskeyProvider>(
+                create: (_) => AccountPasskeyProvider(api: BackendApiService()),
+                update: (context, profileProvider, accountPasskeyProvider) {
+                  final api = BackendApiService();
+                  final provider = accountPasskeyProvider ??
+                      AccountPasskeyProvider(api: api);
+                  final accountId = profileProvider.currentUser?.accountId;
+                  provider.bindAccount(
+                    accountId: accountId,
+                    isSignedIn: profileProvider.isSignedIn,
+                    hasAccountToken: profileProvider.isSignedIn &&
+                        api.hasAuthSession &&
+                        !api.hasPendingAccountSwitch &&
+                        accountId != null &&
+                        api.authAccountKey == accountId,
+                    sessionEpoch: api.authSessionEpoch,
+                  );
+                  return provider;
+                },
+              ),
               // Remembers the identity-dependent action a guest attempted, so
               // it can be offered back to them after they create an account.
               ChangeNotifierProxyProvider<ProfileProvider,
@@ -764,11 +810,14 @@ class _AppLauncherState extends State<AppLauncher> {
               ChangeNotifierProvider(
                 create: (context) => CollectionsProvider(),
               ),
-              ChangeNotifierProxyProvider<SavedItemsProvider, ArtworkProvider>(
+              ChangeNotifierProxyProvider2<SavedItemsProvider,
+                  AccountSecurityProvider, ArtworkProvider>(
                 create: (context) => ArtworkProvider(),
-                update: (context, savedItemsProvider, artworkProvider) {
+                update: (context, savedItemsProvider, accountSecurityProvider,
+                    artworkProvider) {
                   final provider = artworkProvider ?? ArtworkProvider();
                   provider.bindSavedItemsProvider(savedItemsProvider);
+                  provider.bindAccountSecurity(accountSecurityProvider);
                   return provider;
                 },
               ),
@@ -1103,6 +1152,9 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   static Map<String, WidgetBuilder> get _namedRoutes => {
         ...ShellRoutes.builders,
         notificationUpdatesRoutePath: (context) => const HomeUpdatesScreen(),
+        SettingsEntryScreen.route: (context) => const SettingsEntryScreen(),
+        SettingsEntryScreen.securityRoute: (context) =>
+            const SettingsEntryScreen(page: 'security'),
         '/ar': (context) => const ARScreen(),
         // A localSpatialId argument opens straight to that capture, so the
         // "Saved" flow lands on the record it just created rather than on a
@@ -1698,6 +1750,8 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       // Refresh core surfaces after returning to foreground (no manual reload needed).
       refreshProvider.triggerForegroundRefresh();
       unawaited(presenceProvider.onAppResumed());
+      unawaited(Provider.of<AccountSecurityProvider?>(ctx, listen: false)
+          ?.refreshOnResume());
       unawaited(() async {
         try {
           await BackendApiService().restoreExistingSession(allowRefresh: false);

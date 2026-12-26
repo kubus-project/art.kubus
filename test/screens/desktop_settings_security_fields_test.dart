@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -61,6 +62,23 @@ class _RefusingGate extends SecurityGateProvider {
 class _AllowingGate extends SecurityGateProvider {
   @override
   Future<bool> requireSensitiveActionVerification() async => true;
+}
+
+class _HeldGate extends SecurityGateProvider {
+  final verification = Completer<bool>();
+  int verificationCalls = 0;
+  int reloadCalls = 0;
+
+  @override
+  Future<bool> requireSensitiveActionVerification() {
+    verificationCalls++;
+    return verification.future;
+  }
+
+  @override
+  Future<void> reloadSettings() async {
+    reloadCalls++;
+  }
 }
 
 Widget _app(
@@ -411,6 +429,36 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('autoLockSeconds'), 300);
     expect(prefs.getString('autoLockTime'), '5 minutes');
+  });
+
+  testWidgets('auto-lock saves once while verification is held',
+      (tester) async {
+    final gate = _HeldGate();
+    addTearDown(gate.dispose);
+    await pumpSettings(tester, gate);
+
+    await tester.tap(find.text(l10n.settingsAutoLockTileTitle));
+    await tester.pump(const Duration(milliseconds: 400));
+    final never = find.text(l10n.settingsAutoLockNever).last;
+    await tester.ensureVisible(never);
+    await tester.tap(never);
+    for (var attempt = 0;
+        attempt < 8 && gate.verificationCalls == 0;
+        attempt++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(gate.verificationCalls, 1);
+
+    await tester.tap(find.text(l10n.settingsAutoLockNever).last);
+    await tester.pump();
+    expect(gate.verificationCalls, 1);
+
+    gate.verification.complete(true);
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(gate.reloadCalls, 1);
+    expect(prefs.getInt('autoLockSeconds'), 0);
+    expect(prefs.getString('autoLockTime'), 'Never');
   });
 
   testWidgets('biometric off is refused and leaves storage unchanged', (

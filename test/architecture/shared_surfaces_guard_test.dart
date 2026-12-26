@@ -294,6 +294,10 @@ void main() {
         1,
         'the guest gate, it belongs to signing in'
       ),
+      'lib/widgets/security/recent_sign_in_sheet.dart': (
+        1,
+        'it signs in again, and watches the account by itself'
+      ),
     };
     final optOut = RegExp(r'closesWithAccount:\s*false');
     expect({

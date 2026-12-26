@@ -1,3 +1,5 @@
+import '../support/two_factor_answers.dart';
+import 'package:art_kubus/screens/auth/two_factor_challenge_screen.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -3669,4 +3671,73 @@ void main() {
         tester.widget(find.byType(AnimatedPadding).first);
     expect(closedPadding.padding.resolve(TextDirection.ltr).bottom, equals(0));
   });
+
+  for (final captured in [false, true]) {
+    testWidgets(
+        'two-step asks for the code when onboarding signs in '
+        '(captured password: $captured)', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1024));
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+      const email = 'two-step@example.com';
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'onboarding_verification_email_v3': email,
+      });
+      BackendApiService().setAuthTokenForTesting(null);
+      final logins = <Map<String, dynamic>>[];
+      _installBackendMock((request) async {
+        if (request.url.path == '/api/auth/email-status') {
+          return jsonAnswer(200, {'success': true, 'verified': true});
+        }
+        if (request.url.path == '/api/auth/login/email') {
+          logins.add(jsonDecode(request.body) as Map<String, dynamic>);
+          return twoFactorChallenge();
+        }
+        return jsonAnswer(200, {'success': true});
+      });
+
+      await tester.pumpWidget(_buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'verifyEmail'),
+        locale: const Locale('en'),
+        size: const Size(390, 1024),
+      ));
+      await _pumpOnboardingReady(tester);
+      await _pumpUntilFound(tester, find.text('I verified / Continue'));
+      if (captured) {
+        // What the embedded registration form reports once it is sent.
+        final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
+        flow.debugCaptureEmailCredentials(
+            email: email, password: 'made-up-password');
+      }
+      await tester.tap(find.text('I verified / Continue').last);
+      if (!captured) {
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+        final password = find.byType(EditableText).last;
+        await tester.ensureVisible(password);
+        await tester.enterText(password, 'made-up-password');
+        final l10n = AppLocalizations.of(
+            tester.element(find.byType(OnboardingFlowScreen)))!;
+        final submit = find.widgetWithText(KubusButton, l10n.commonSignIn).last;
+        await tester.ensureVisible(submit);
+        await tester.pump();
+        await tester.tap(submit);
+      }
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+
+      expect(logins.first['password'], 'made-up-password');
+      expect(find.byType(TwoFactorChallengeScreen), findsOneWidget);
+      // Leaving the code page ends the attempt without a second request.
+      final sent = logins.length;
+      await tester.binding.handlePopRoute();
+      // Past the next tick of the verification poll, twice.
+      for (var i = 0; i < 45; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(find.byType(TwoFactorChallengeScreen), findsNothing);
+      expect(logins, hasLength(sent));
+    });
+  }
 }

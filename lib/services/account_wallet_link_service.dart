@@ -5,6 +5,7 @@ import '../providers/chat_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../utils/wallet_utils.dart';
+import 'auth/two_factor_required.dart';
 import 'backend_api_service.dart';
 import 'wallet_session_sync_dependencies.dart';
 
@@ -292,6 +293,8 @@ class AccountWalletLinkService {
         await _restoreOriginalToken(normalizedToken, refreshToken,
             expectedEpoch: sessionEpoch);
       }
+      // Refused before anything was linked: the caller asks for a new sign-in.
+      if (isRecentSignInRequired(error)) rethrow;
       throw unverifiedBindOutcome('$error');
     }
 

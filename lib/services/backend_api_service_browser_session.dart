@@ -369,6 +369,7 @@ Future<void> _browserSessionRejectMismatchedRestore(
   service._browserRestoreBlocked = true;
   service._browserSessionRestoreUnavailable = true;
   service._browserRestoreRetryAt = null;
+  service._browserCookieBelongsElsewhere = true;
   if ((service._authToken ?? '').trim() == expectedToken) {
     // Remove this tab's stale identity only. The cookie may belong to a newer
     // account in another tab, so never call the cookie-only logout here.
@@ -546,6 +547,7 @@ void _debugSetBrowserSession(
   service._browserBoundToken = null;
   service._browserRestoreRetryAt = null;
   service._browserRestoreBlocked = false;
+  service._browserCookieBelongsElsewhere = false;
   service._browserSessionRestoreUnavailable = false;
   service._browserSessionRestoreWait = const Duration(seconds: 15);
   service._browserSessionOperationWait = const Duration(seconds: 5);

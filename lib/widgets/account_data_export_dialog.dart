@@ -9,6 +9,7 @@ import 'glass_components.dart';
 import 'inline_loading.dart';
 import 'support/support_parts.dart';
 import 'common/kubus_flat_link.dart';
+import 'security/recent_sign_in_sheet.dart';
 
 enum _ExportChoice { contactSupport }
 
@@ -87,8 +88,17 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
       _busy = true;
       _outcome = null;
     });
-    final outcome = await widget.service.run(shareOrigin: origin);
+    AccountDataExportOutcome? outcome =
+        await widget.service.run(shareOrigin: origin);
     if (!mounted || _changed) return;
+    if (outcome == AccountDataExportOutcome.signInTooOld) {
+      final confirmed = await showRecentSignInSheet(context);
+      if (!mounted || _changed) return;
+      // Left without signing in: nothing failed, the button is ready again.
+      outcome =
+          confirmed ? await widget.service.run(shareOrigin: origin) : null;
+      if (!mounted || _changed) return;
+    }
     setState(() {
       _busy = false;
       _outcome = outcome;
@@ -103,6 +113,7 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
       case AccountDataExportOutcome.saved:
         return l10n.settingsExportReady;
       case AccountDataExportOutcome.signInRequired:
+      case AccountDataExportOutcome.signInTooOld:
         return l10n.settingsExportSignInRequired;
       case AccountDataExportOutcome.tooManyRequests:
         return l10n.settingsExportTooManyRequests;

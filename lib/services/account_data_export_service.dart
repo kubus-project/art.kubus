@@ -4,9 +4,18 @@ import 'dart:ui' show Rect;
 
 import 'package:share_plus/share_plus.dart';
 
+import 'auth/two_factor_required.dart';
 import 'backend_api_service.dart';
 
-enum AccountDataExportOutcome { saved, signInRequired, tooManyRequests, failed }
+enum AccountDataExportOutcome {
+  saved,
+  signInRequired,
+
+  /// Signed in, but too long ago for this: the caller asks to confirm.
+  signInTooOld,
+  tooManyRequests,
+  failed,
+}
 
 typedef AccountDataExportFetch = Future<List<int>> Function();
 typedef AccountDataExportDeliver = Future<void> Function(
@@ -61,6 +70,9 @@ class AccountDataExportService {
     try {
       bytes = await _fetch();
     } on BackendApiRequestException catch (error) {
+      if (isRecentSignInRequired(error)) {
+        return AccountDataExportOutcome.signInTooOld;
+      }
       switch (error.statusCode) {
         case 401:
         case 403:

@@ -809,6 +809,34 @@ void main() {
       expect(api.getAuthToken(), sessionJwt('rotated'));
     });
 
+    test('a request for a fresh sign-in neither restores nor repeats',
+        () async {
+      session.restoreScript = () => BrowserSessionResult.success({
+            'success': true,
+            'data': {'token': sessionJwt('restored')},
+          });
+      await api.restoreBrowserSessionForStart();
+      var calls = 0;
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path != '/api/account/data-export') {
+          return http.Response('{}', 200);
+        }
+        calls += 1;
+        return http.Response(
+            '{"success":false,"errorCode":"REAUTH_REQUIRED"}', 401);
+      }));
+
+      await expectLater(
+        api.fetchAccountDataExport(),
+        throwsA(isA<BackendApiRequestException>()
+            .having((e) => e.apiCode, 'apiCode', 'REAUTH_REQUIRED')),
+      );
+
+      expect(calls, 1);
+      expect(session.restoreCalls, 1);
+      expect(api.getAuthToken(), sessionJwt('restored'));
+    });
+
     test('a bounded private read stays bounded after the restore', () async {
       session.restoreScript = () => BrowserSessionResult.success({
             'success': true,

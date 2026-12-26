@@ -12,6 +12,7 @@ import 'browser_session/browser_session_api.dart';
 import 'browser_session/browser_session_controller.dart';
 import 'browser_session/browser_session_http_client.dart';
 import 'browser_session/browser_session_logout_intent_store.dart';
+import '../models/account_security.dart';
 import '../models/art_marker.dart';
 import '../models/map_marker_overview.dart';
 import '../models/promotion.dart';
@@ -50,7 +51,9 @@ import 'public_fallback_service.dart';
 import 'account_cache_store.dart';
 import 'user_action_logger.dart';
 import 'auth_gating_service.dart';
+import 'auth/two_factor_required.dart';
 import 'auth_credential_store.dart';
+import 'device_identity_service.dart';
 import '../models/account_closure.dart';
 import 'public_entity_load_outcome.dart';
 import 'account_closure_coordinator.dart';
@@ -86,6 +89,8 @@ part 'backend_api_service_profile_helpers.dart';
 part 'backend_api_service_parsers.dart';
 part 'backend_api_service_upload_helpers.dart';
 part 'backend_api_service_browser_session.dart';
+part 'backend_api_service_account_security.dart';
+part 'backend_api_service_two_factor.dart';
 
 /// Backend API Service
 ///
@@ -726,6 +731,33 @@ class BackendApiService
   Duration Function()? _restrictionReadRetryElapsedForTesting;
   Future<void> Function(Duration)? _restrictionReadRetryDelayForTesting;
   AuthSessionCoordinator? _authCoordinator;
+  TwoFactorRequiredException? _heldSecondStep;
+  String? _heldSecondStepWallet;
+  bool _askingSecondStep = false;
+  bool _heldSecondStepLapsed = false;
+
+  /// Set while a person confirms who they are: a sign-in that answers for any
+  /// other account is refused before a token, browser session or provider
+  /// changes.
+  String? confirmingAccount;
+
+  /// The confirmation on screen, told when its session has ended for good.
+  VoidCallback? onConfirmationEnded;
+
+  /// A confirmation goes with the bearer of the account it confirms, and that
+  /// one can be shorter lived than the screen asking: it is renewed first.
+  /// Throws [ConfirmationExpiredException] when the session cannot go on.
+  Future<void> renewConfirmingSession() async {
+    if (confirmingAccount == null || await restoreExistingSession()) return;
+    _endConfirmation();
+    throw const ConfirmationExpiredException();
+  }
+
+  void _endConfirmation() {
+    confirmingAccount = null;
+    onConfirmationEnded?.call();
+    _askToSignInAgain('/session/confirmation');
+  }
 
   // Web browser-session state (backend_api_service_browser_session.dart). Native
   // never sets these, and the session endpoints are never called there.
@@ -737,6 +769,11 @@ class BackendApiService
   DateTime? _browserRestoreRetryAt;
   // Set when the server refused the session or the user signed out; a sign-in clears it.
   bool _browserRestoreBlocked = false;
+
+  /// Set when this tab cleared itself because the cookie restored another
+  /// session; a cookie logout from here would end that one.
+  bool _browserCookieBelongsElsewhere = false;
+  bool get browserCookieBelongsElsewhere => _browserCookieBelongsElsewhere;
   bool _browserSessionRestoreUnavailable = false;
   // Waits bound only how long a caller stops waiting. The browser request keeps
   // its cross-tab lock until it settles, and a late result never adopts.
@@ -1131,6 +1168,11 @@ class BackendApiService
     _authInitFuture = null;
     _closureReceiptLoaded = false;
     _closureReceiptRaw = null;
+    // A lock taken under one test's fake clock never opens for the next.
+    _authSessionMutationTail = Future<void>.value();
+    _heldSecondStep = null;
+    _askingSecondStep = false;
+    confirmingAccount = null;
   }
 
   @visibleForTesting
@@ -1726,6 +1768,9 @@ class BackendApiService
       throw StateError('Authentication request belongs to an ended session');
     }
     final epoch = ++_authSessionEpoch;
+    // A sign-in happened: the held question is answered.
+    _heldSecondStep = null;
+    _browserCookieBelongsElsewhere = false;
     final liveAccount = _accountKeyOf(_authToken);
     // Whether a switch to another account was already pending before this
     // commit. A commit that names the live account again ends that switch, and
@@ -1881,6 +1926,8 @@ class BackendApiService
     _credentialTargetToken = null;
     _authWalletCanonical = null;
     _signInMethod = AuthSignInMethod.unknown;
+    _heldSecondStep = null;
+    _heldSecondStepWallet = null;
     _authCoordinator?.reset();
     AccountIdentity.setAccountKey('');
     AccountIdentity.notifyListenersChanged();
@@ -2025,7 +2072,11 @@ class BackendApiService
     required int statusCode,
     required String? responseBody,
   }) {
-    if (statusCode == 401) return true;
+    if (statusCode == 401) {
+      // A wrong password, or a sign-in that is too old for this one action:
+      // the session itself is fine, and repeating the request would not help.
+      return !(responseBody ?? '').contains('"errorCode":"REAUTH_');
+    }
     if (statusCode != 403) return false;
 
     final body = (responseBody ?? '').trim();
@@ -2307,12 +2358,18 @@ class BackendApiService
 
     // Web browser session: a 401 for the bearer this request sent. One restore,
     // then one retry. A failed restore falls through to the re-auth path below.
+    // An answer that asks for a fresh sign-in does not reject the bearer: a
+    // restore cannot satisfy it, so it goes back to the caller as it is.
     // The retry keeps this request's bounds, so a bounded
     // private read stays bounded after a restore.
     if (response.statusCode == 401 &&
         includeAuth &&
         isIdempotent &&
         !retriedAfterReauth &&
+        _isAuthFailureStatus(
+          statusCode: response.statusCode,
+          responseBody: response.body,
+        ) &&
         requestSessionEpoch == _authSessionEpoch &&
         await _browserSessionRecoverRejectedBearer(
           this,
@@ -2344,7 +2401,9 @@ class BackendApiService
     // Only a 403 can be an account-inactive or token-error answer, so the body
     // is decoded for that status alone. Decoding every authenticated body,
     // including a 50 MB private image, would cost memory for no effect.
-    final failureBody = response.statusCode == 403 ? response.body : null;
+    final failureBody = response.statusCode == 403 || response.statusCode == 401
+        ? response.body
+        : null;
     final accountInactive = includeAuth &&
         coordinator != null &&
         AccountInactiveSignal.isRestResponse(
@@ -3357,9 +3416,34 @@ class BackendApiService
     Encoding? encoding,
     bool isIdempotent = false,
     Duration timeout = AppConfig.requestTimeout,
+    String? confirming,
   }) {
     final normalizedPath = path.startsWith('/') ? path : '/$path';
     final normalizedMethod = method.toUpperCase();
+    // A step that began as a confirmation leaves as one or not at all: closing
+    // or signing out must not turn it into an ordinary sign-in.
+    if (confirming != null && confirmingAccount != confirming) {
+      throw const ConfirmationExpiredException();
+    }
+    // Taken when the request leaves: an answer that comes after the person has
+    // closed the confirmation is still held to the same account.
+    final expected = confirmingAccount;
+    var sentHeaders = headers;
+    var sentBody = body;
+    if (expected != null &&
+        body is String &&
+        _confirmingSignInPaths.contains(normalizedPath)) {
+      // The server checks it before it writes anything (409 when it differs).
+      sentBody = jsonEncode(<String, dynamic>{
+        ...jsonDecode(body) as Map<String, dynamic>,
+        'confirmAccountId': expected,
+      });
+      final bearer = (_authToken ?? '').trim();
+      sentHeaders = <String, String>{
+        ...headers ?? _getHeaders(includeAuth: false),
+        if (bearer.isNotEmpty) 'Authorization': 'Bearer $bearer',
+      };
+    }
     return _request(
       normalizedMethod,
       _buildApiUri(
@@ -3368,12 +3452,48 @@ class BackendApiService
         queryParameters: queryParameters,
       ),
       includeAuth: includeAuth,
-      headers: headers,
-      body: body,
+      headers: sentHeaders,
+      body: sentBody,
       encoding: encoding,
       isIdempotent: isIdempotent || normalizedMethod == 'GET',
       timeout: timeout,
-    );
+    )
+        .then((response) => _throwIfSecondStepAsked(normalizedPath, response))
+        .then((response) => _refuseOtherAccount(response, expected));
+  }
+
+  static const Set<String> _confirmingSignInPaths = <String>{
+    '/api/auth/login',
+    '/api/auth/login/email',
+    '/api/auth/login/google',
+    '/api/auth/login/google/code',
+    '/api/auth/passkey/login/verify',
+    '/api/auth/register',
+    '/api/auth/register/email',
+    '/api/auth/two-factor/sign-in',
+    '/api/auth/two-factor/recovery/complete',
+  };
+
+  http.Response _refuseOtherAccount(http.Response response, String? expected) {
+    if (response.statusCode == 401 &&
+        _decodeResponseMap(response)?['errorCode'] ==
+            'SIGN_IN_CONFIRMATION_EXPIRED') {
+      _endConfirmation();
+      throw const ConfirmationExpiredException();
+    }
+    if (response.statusCode == 409 &&
+        _decodeResponseMap(response)?['errorCode'] ==
+            'SIGN_IN_ACCOUNT_MISMATCH') {
+      throw const DifferentAccountException();
+    }
+    // An older server ignores the field; its answer is still checked here.
+    if (expected == null || response.statusCode ~/ 100 != 2) return response;
+    final body = _decodeResponseMap(response);
+    final token = body == null ? null : _browserSessionTokenOf(body);
+    if (token != null && _accountKeyOf(token) != expected) {
+      throw const DifferentAccountException();
+    }
+    return response;
   }
 
   void _throwIfIpfsFallbackUnavailable(String featureLabel) =>
@@ -3685,6 +3805,74 @@ class BackendApiService
   }) =>
       _backendApiLoginWithEmail(this, email: email, password: password);
 
+  /// The second step of a sign-in: a code or a recovery code.
+  /// POST /api/auth/two-factor/sign-in
+  Future<Map<String, dynamic>> completeTwoFactorSignIn({
+    required TwoFactorRequiredException challenge,
+    String? code,
+    String? recoveryCode,
+  }) =>
+      _backendApiCompleteTwoFactorSignIn(
+        this,
+        challenge: challenge,
+        code: code,
+        recoveryCode: recoveryCode,
+      );
+
+  /// Finishes a reset by email that has waited long enough.
+  /// POST /api/auth/two-factor/recovery/complete
+  Future<Map<String, dynamic>> completeTwoFactorRecovery(
+          TwoFactorRequiredException challenge) =>
+      _backendApiCompleteTwoFactorSignIn(this,
+          challenge: challenge, byEmailReset: true);
+
+  /// POST /api/auth/two-factor/recovery/start
+  Future<TwoFactorRecovery> startTwoFactorRecovery(
+          TwoFactorRequiredException challenge) =>
+      _backendApiStartTwoFactorRecovery(this, challenge);
+
+  /// POST /api/auth/two-factor/recovery/cancel
+  Future<void> cancelTwoFactorRecovery() => _backendApiAccountSecurityRequest(
+      this, 'POST', '/api/auth/two-factor/recovery/cancel',
+      body: const <String, dynamic>{});
+
+  /// The secret and the `otpauth` link of a new authenticator.
+  /// POST /api/auth/two-factor/setup
+  Future<Map<String, dynamic>> setupTwoFactor(
+      {required String password}) async {
+    final response = await _backendApiAccountSecurityRequest(
+        this, 'POST', '/api/auth/two-factor/setup',
+        body: {'password': password});
+    final data = response['data'];
+    if (data is! Map) throw const FormatException('No setup in the answer');
+    return Map<String, dynamic>.from(data);
+  }
+
+  /// Returns the recovery codes. POST /api/auth/two-factor/enable
+  Future<List<String>> enableTwoFactor({required String code}) =>
+      _backendApiEnableTwoFactor(this, code);
+
+  /// POST /api/auth/two-factor/recovery-codes
+  Future<List<String>> regenerateTwoFactorRecoveryCodes(
+          {required String code}) async =>
+      _backendApiTwoFactorRecoveryCodes(await _backendApiAccountSecurityRequest(
+          this, 'POST', '/api/auth/two-factor/recovery-codes',
+          body: {'code': code}));
+
+  /// POST /api/auth/two-factor/disable
+  Future<void> disableTwoFactor({
+    required String password,
+    String? code,
+    String? recoveryCode,
+  }) =>
+      _backendApiAccountSecurityRequest(
+          this, 'POST', '/api/auth/two-factor/disable',
+          body: {
+            'password': password,
+            if (code != null) 'code': code,
+            if (recoveryCode != null) 'recoveryCode': recoveryCode,
+          });
+
   Future<Map<String, dynamic>> getPasskeyLoginOptions({String? email}) =>
       _backendApiGetPasskeyLoginOptions(this, email: email);
 
@@ -3766,6 +3954,50 @@ class BackendApiService
   /// GET /api/auth/account-security-status
   Future<Map<String, dynamic>> getAccountSecurityStatus() =>
       _backendApiGetAccountSecurityStatus(this);
+
+  /// Read and change the session controls owned by the signed-in account.
+  /// `AccountSecurityProvider` is the only caller of the GET method.
+  Future<Map<String, dynamic>> getAccountSecurity() =>
+      _backendApiAccountSecurityRequest(this, 'GET', '/api/account/security');
+
+  Future<Map<String, dynamic>> updateAccountSessionLifetime({
+    required String lifetime,
+  }) =>
+      _backendApiAccountSecurityRequest(
+        this,
+        'PUT',
+        '/api/account/security/session-lifetime',
+        body: <String, dynamic>{'lifetime': lifetime},
+      );
+
+  Future<Map<String, dynamic>> updateAccountSignInNotices({
+    required bool enabled,
+  }) =>
+      _backendApiAccountSecurityRequest(
+        this,
+        'PUT',
+        '/api/account/security/sign-in-notices',
+        body: <String, dynamic>{'enabled': enabled},
+      );
+
+  /// [days] null keeps activity history until the account is deleted.
+  Future<Map<String, dynamic>> updateAccountActivityRetention({
+    required int? days,
+  }) =>
+      _backendApiAccountSecurityRequest(
+        this,
+        'PUT',
+        '/api/account/security/activity-retention',
+        body: <String, dynamic>{'days': days},
+      );
+
+  Future<Map<String, dynamic>> signOutEverywhere() =>
+      _backendApiAccountSecurityRequest(
+        this,
+        'POST',
+        '/api/account/security/sign-out-everywhere',
+        body: const <String, dynamic>{},
+      );
 
   Future<void> syncSecureAccountStatusToPrefs() =>
       _backendApiSyncSecureAccountStatusToPrefs(this);
@@ -9255,6 +9487,7 @@ class BackendApiService
     throw BackendApiRequestException(
       statusCode: response.statusCode,
       path: uri.path,
+      body: response.body,
       retryAfter: parseHttpRetryAfter(response.headers['retry-after']),
     );
   }
@@ -13014,7 +13247,14 @@ class BackendApiService
         isIdempotent: false,
       );
       if (response.statusCode != 200 && response.statusCode != 204) {
-        if (_isDefinitiveClosureRefusal(response.statusCode)) {
+        final refusal = BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: '/api/auth/me',
+          body: response.body,
+        );
+        // A sign-in too old for this is asked for before anything is closed.
+        if (_isDefinitiveClosureRefusal(response.statusCode) ||
+            isRecentSignInRequired(refusal)) {
           // The server declined this DELETE, so the receipt describes a closure
           // that did not happen. Discard it, or it would quarantine a live
           // account. If it cannot be removed, keep it: quarantine is safer.
@@ -13024,11 +13264,7 @@ class BackendApiService
           } catch (_) {}
           onStage?.call(AccountClosureStage.refused, _authSessionEpoch);
         }
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: '/api/auth/me',
-          body: response.body,
-        );
+        throw refusal;
       }
       requireSameSession();
       // clearAuth bumps the epoch synchronously; read it before any await so

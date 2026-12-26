@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import '../../../widgets/security/recent_sign_in_sheet.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -41,6 +42,7 @@ import '../../../utils/design_tokens.dart';
 import '../../../utils/wallet_utils.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../services/browser_solana_wallet_service.dart';
+import '../../auth/two_factor_challenge_screen.dart';
 import '../../../services/external_wallet_signer_service.dart';
 
 /// Lets the page that hosts the wallet step own its one Back.
@@ -408,13 +410,18 @@ class _ConnectWalletState extends State<ConnectWallet>
     final profileProvider =
         Provider.of<ProfileProvider?>(context, listen: false);
     final userId = profileProvider?.heldProfile?.accountId;
-    await const WalletSessionSyncService().bindAuthenticatedWallet(
-      providers: _walletSessionProviders(),
-      walletAddress: normalizedWallet,
-      userId: userId,
-      loadProfile: true,
-      syncBackend: true,
-      requireBackendSync: true,
+    final providers = _walletSessionProviders();
+    await runWithRecentSignIn(
+      context,
+      () => const WalletSessionSyncService().bindAuthenticatedWallet(
+        providers: providers,
+        walletAddress: normalizedWallet,
+        userId: userId,
+        loadProfile: true,
+        syncBackend: true,
+        requireBackendSync: true,
+      ),
+      offerWallet: false,
     );
     if (!mounted) return;
     await profileProvider?.loadAuthenticatedProfile();
@@ -690,8 +697,12 @@ class _ConnectWalletState extends State<ConnectWallet>
           walletProvider.canTransact &&
           WalletUtils.equals(walletProvider.currentWalletAddress, address);
       if (signerReady) {
-        await walletProvider.ensureBackendSessionForActiveSigner(
-          walletAddress: address,
+        // The person is at this screen: the auth-entry step after this one
+        // asks for the code.
+        await backendApiService.askingSecondStep(
+          () => walletProvider.ensureBackendSessionForActiveSigner(
+            walletAddress: address,
+          ),
         );
       } else {
         debugPrint(
@@ -729,12 +740,23 @@ class _ConnectWalletState extends State<ConnectWallet>
     if (hasSessionForWallet()) return true;
     // A signature just called off or timed out is not asked for again.
     if (walletProvider != null && !walletProvider.signInSignatureAbandoned) {
-      try {
-        await walletProvider.ensureBackendSessionForActiveSigner(
-          walletAddress: address,
-        );
-      } catch (e) {
-        debugPrint('connectwallet: auth-entry session ensure failed: $e');
+      // An earlier attempt in this flow may already hold the question; asking
+      // again would ask the signer twice.
+      var secondStep = walletProvider.takeSecondStepChallenge(address);
+      if (secondStep == null) {
+        try {
+          await api.askingSecondStep(
+            () => walletProvider.ensureBackendSessionForActiveSigner(
+              walletAddress: address,
+            ),
+          );
+        } catch (e) {
+          debugPrint('connectwallet: auth-entry session ensure failed: $e');
+        }
+        secondStep = walletProvider.takeSecondStepChallenge(address);
+      }
+      if (secondStep != null && mounted) {
+        await showTwoFactorChallenge(context, secondStep);
       }
     }
     return hasSessionForWallet();

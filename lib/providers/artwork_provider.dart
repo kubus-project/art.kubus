@@ -17,6 +17,8 @@ import '../services/user_action_logger.dart';
 import '../utils/artwork_author_key.dart';
 import '../utils/wallet_utils.dart';
 import 'saved_items_provider.dart';
+import '../models/account_security.dart';
+import 'account_security_provider.dart';
 
 enum ArtworkReservationKind { publication, deletion, edition }
 
@@ -77,6 +79,7 @@ class ArtworkProvider extends ChangeNotifier {
   final List<ViewHistoryEntry> _viewHistory = <ViewHistoryEntry>[];
   bool _historyLoaded = false;
   bool _historyUnreadable = false;
+  AccountSecurityModel? _retentionAppliedFor;
 
   ArtworkProvider({ArtworkBackendApi? backendApi})
       : _backendApi = backendApi ?? BackendApiService(),
@@ -1845,6 +1848,36 @@ class ArtworkProvider extends ChangeNotifier {
         .map((entry) => getArtworkById(entry.artworkId))
         .whereType<Artwork>()
         .toList();
+  }
+
+  /// Removes what was opened before [cutoff] from this device's history.
+  Future<void> pruneViewHistoryOlderThan(DateTime cutoff) async {
+    final epoch = _accountEpoch;
+    await ensureHistoryLoaded();
+    // The history of another account is never pruned by this cutoff.
+    if (epoch != _accountEpoch) return;
+    final before = _viewHistory.length;
+    _viewHistory.removeWhere((entry) => entry.viewedAt.isBefore(cutoff));
+    if (_viewHistory.length == before) return;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (epoch != _accountEpoch) return;
+      await prefs.setStringList(
+        _viewHistoryPrefsKey,
+        _viewHistory.map((e) => jsonEncode(e.toJson())).toList(),
+      );
+    } catch (_) {}
+  }
+
+  /// Applies the account's activity history choice to this device, once for
+  /// every answer the server gives. Without an answer nothing is pruned.
+  void bindAccountSecurity(AccountSecurityProvider security) {
+    final cutoff = security.retentionCutoffInForce;
+    final answer = security.model;
+    if (cutoff == null || identical(answer, _retentionAppliedFor)) return;
+    _retentionAppliedFor = answer;
+    unawaited(pruneViewHistoryOlderThan(cutoff));
   }
 
   Future<void> clearViewHistory() async {

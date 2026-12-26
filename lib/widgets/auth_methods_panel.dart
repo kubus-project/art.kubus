@@ -26,6 +26,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../screens/auth/two_factor_challenge_screen.dart';
+import '../services/auth/two_factor_required.dart';
 
 class AuthEmailRegistrationCapture {
   const AuthEmailRegistrationCapture({
@@ -620,6 +622,13 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       unawaited(TelemetryService().trackSignUpFailure(
           method: 'email', errorClass: e.runtimeType.toString()));
       if (!mounted) return;
+      if (isRecentSignInRequired(e)) {
+        setState(() {
+          _emailError = l10n.authSignInFirstForEmail;
+          _showCompactEmailForm = true;
+        });
+        return;
+      }
       final usernameTaken = isAuthMethodsPanelUsernameTakenConflict(e);
       if (usernameTaken) {
         _hideRegistrationPasswords();
@@ -701,13 +710,18 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       final api = BackendApiService();
       // Never auto-create a wallet during Google registration. Wallet setup
       // is a dedicated step that binds to the authenticated users.id.
-      final result = await loginWithGoogleWalletRecovery(
-        api: api,
-        googleResult: googleResult,
-        walletAddress: null,
-        createSignerBackedWallet: () async => null,
-        origin: widget.googleAuthOrigin,
+      if (!mounted) return;
+      final result = await signInThroughSecondStep(
+        context,
+        () => loginWithGoogleWalletRecovery(
+          api: api,
+          googleResult: googleResult,
+          walletAddress: null,
+          createSignerBackedWallet: () async => null,
+          origin: widget.googleAuthOrigin,
+        ),
       );
+      if (result == null) return;
       await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
     } catch (e) {
       widget.onError?.call(e);
@@ -999,14 +1013,18 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
                 .markGoogleOnboardingRegistrationStarted();
           }
           final api = BackendApiService();
-          final result = await loginWithGoogleWalletRecovery(
-            api: api,
-            googleResult: googleResult,
-            walletAddress: null,
-            createSignerBackedWallet: () async => null,
-            origin: widget.googleAuthOrigin,
+          if (!context.mounted) return;
+          final result = await signInThroughSecondStep(
+            context,
+            () => loginWithGoogleWalletRecovery(
+              api: api,
+              googleResult: googleResult,
+              walletAddress: null,
+              createSignerBackedWallet: () async => null,
+              origin: widget.googleAuthOrigin,
+            ),
           );
-          if (!mounted) return;
+          if (result == null || !mounted) return;
           await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
         } finally {
           if (mounted) {

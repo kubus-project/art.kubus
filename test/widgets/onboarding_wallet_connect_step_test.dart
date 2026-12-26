@@ -1,3 +1,7 @@
+import 'package:art_kubus/services/device_identity_service.dart';
+import '../support/two_factor_answers.dart';
+import 'package:http/testing.dart';
+import 'package:art_kubus/widgets/security/recent_sign_in_sheet.dart';
 import 'dart:async';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -5,6 +9,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/account_wallet_link_service.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
@@ -13,6 +19,7 @@ import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/services/wallet_session_sync_dependencies.dart';
+import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/widgets/onboarding/onboarding_wallet_connect_step.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -163,6 +170,9 @@ Future<_Harness> _pumpStep(
         ChangeNotifierProvider<ProfileProvider>.value(
             value: harness.profileProvider),
         ChangeNotifierProvider<ChatProvider>.value(value: harness.chatProvider),
+        // For the sign-in page a confirmation may open.
+        ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider<LocaleProvider>(create: (_) => LocaleProvider()),
       ],
       child: MaterialApp(
         localizationsDelegates: const [
@@ -217,6 +227,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'user_id': kUserId,
     });
+    DeviceIdentityService.instance = DeviceIdentityService();
     BackendApiService().resetCredentialStoreForTesting();
     FlutterSecureStorage.setMockInitialValues({});
     await BackendApiService().setAuthToken(kOriginalToken);
@@ -554,5 +565,81 @@ void main() {
         expect(harness.profileProvider.authenticatedLoads, 0);
       });
     }
+  }
+
+  for (final (confirmed, elsewhere) in [
+    (true, false),
+    (false, false),
+    (true, true),
+  ]) {
+    testWidgets(
+        'an old sign-in never makes a second wallet '
+        '(confirmed: $confirmed, on the sign-in page: $elsewhere)',
+        (tester) async {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString(
+          'secure_account_email', 'person@example.test');
+      BackendApiService().setHttpClient(MockClient(
+          (request) async => request.url.path == '/api/auth/login/email'
+              ? jsonAnswer(200, {
+                  'success': true,
+                  'data': {
+                    'token': kOriginalToken,
+                    'user': {'id': kUserId},
+                  },
+                })
+              : jsonAnswer(404, {'success': false})));
+      var binds = 0;
+      final harness = await _pumpStep(
+        tester,
+        linkService: AccountWalletLinkService(
+          bindWallet: (wallet, {signature}) async {
+            if (++binds == 1) {
+              throw const BackendApiRequestException(
+                  statusCode: 401,
+                  path: '/api/auth/bind-wallet',
+                  body: '{"errorCode":"REAUTH_REQUIRED"}');
+            }
+            return <String, dynamic>{
+              'success': true,
+              'data': <String, dynamic>{'token': 'post-bind-token'},
+            };
+          },
+          fetchMyProfile: () async => <String, dynamic>{
+            'success': true,
+            'data': <String, dynamic>{
+              'userId': kUserId,
+              'walletAddress': kWallet,
+            },
+          },
+        ),
+      );
+
+      await tester.tap(find.text('Create wallet'));
+      await _settle(tester);
+      expect(find.byType(RecentSignInSheet), findsOneWidget);
+      if (elsewhere) {
+        await tester.tap(find.text('Sign in another way'));
+        await _settle(tester);
+        final dynamic page = tester.state(find.byType(SignInScreen));
+        unawaited(page.debugTriggerAuthSuccess(<String, dynamic>{
+          'data': {
+            'user': {'id': kUserId}
+          }
+        }) as Future<void>);
+      } else if (confirmed) {
+        await confirmWithPassword(tester);
+      } else {
+        await tester.tap(find.descendant(
+            of: find.byType(RecentSignInSheet), matching: find.text('Cancel')));
+        await _settle(tester);
+        await tester.tap(find.text('Create wallet'));
+      }
+      await _settle(tester);
+
+      expect(binds, 2);
+      expect(harness.walletProvider.createForAccountLinkCalls, 1);
+      expect(harness.linkedWallets, <String>[kWallet]);
+    });
   }
 }

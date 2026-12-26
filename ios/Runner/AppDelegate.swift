@@ -5,6 +5,10 @@ import Flutter
 @objc class AppDelegate: FlutterAppDelegate {
   private var mapBackdropHost: KubusMapNativeBackdropHostPlugin?
 
+  // True while a setup key or recovery codes are on screen.
+  private var secureScreen = false
+  private var switcherCover: UIView?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -15,8 +19,36 @@ import Flutter
         messenger: controller.binaryMessenger,
         flutterViewProvider: { [weak controller] in controller?.view }
       )
+      FlutterMethodChannel(
+        name: "art.kubus/secure_screen",
+        binaryMessenger: controller.binaryMessenger
+      ).setMethodCallHandler { [weak self] call, result in
+        self?.secureScreen = (call.arguments as? Bool) ?? false
+        result(nil)
+      }
+      // The app switcher takes its picture after these.
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(coverForSwitcher),
+        name: UIApplication.willResignActiveNotification, object: nil)
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(uncover),
+        name: UIApplication.didBecomeActiveNotification, object: nil)
     }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  @objc private func coverForSwitcher() {
+    guard secureScreen, switcherCover == nil, let window = window else { return }
+    let cover = UIView(frame: window.bounds)
+    cover.backgroundColor = .black
+    cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    window.addSubview(cover)
+    switcherCover = cover
+  }
+
+  @objc private func uncover() {
+    switcherCover?.removeFromSuperview()
+    switcherCover = nil
   }
 }
 

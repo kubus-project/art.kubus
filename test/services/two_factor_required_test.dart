@@ -70,4 +70,34 @@ void main() {
       isFalse,
     );
   });
+
+  test('keeps the password reset eligibility time from a server refusal', () {
+    const refusal = BackendApiRequestException(
+      statusCode: 403,
+      path: '/api/auth/two-factor/disable',
+      body: '{"errorCode":"TWO_FACTOR_PASSWORD_TOO_NEW",'
+          '"ineligibleReason":"password_too_new",'
+          '"eligibleAt":"2027-01-03T10:25:00.000Z"}',
+    );
+
+    final cooldown = TwoFactorPasswordCooldown.tryParse(refusal);
+    expect(cooldown?.eligibleAt, DateTime.utc(2027, 1, 3, 10, 25).toLocal());
+  });
+
+  test('does not make a cooldown from a different or incomplete refusal', () {
+    const unrelated = BackendApiRequestException(
+      statusCode: 403,
+      path: '/api/auth/two-factor/disable',
+      body: '{"errorCode":"TWO_FACTOR_CODE_INVALID",'
+          '"eligibleAt":"2027-01-03T10:25:00.000Z"}',
+    );
+    const noTime = BackendApiRequestException(
+      statusCode: 403,
+      path: '/api/auth/two-factor/disable',
+      body: '{"ineligibleReason":"password_too_new"}',
+    );
+
+    expect(TwoFactorPasswordCooldown.tryParse(unrelated), isNull);
+    expect(TwoFactorPasswordCooldown.tryParse(noTime), isNull);
+  });
 }

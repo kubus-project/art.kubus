@@ -13,6 +13,7 @@ import 'package:art_kubus/widgets/app_mode_unavailable_state.dart';
 import 'package:art_kubus/widgets/auth_entry_shell.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/email_registration_form.dart';
+import '../../widgets/security/recent_sign_in_sheet.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:flutter/foundation.dart';
@@ -177,9 +178,9 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
         try {
           await api.ensureAuthLoaded().timeout(const Duration(seconds: 8));
         } catch (_) {}
-        final response = await api.addPasswordToCurrentAccount(
-          password: password,
-        );
+        if (!mounted) return;
+        final response = await runWithRecentSignIn(
+            context, () => api.addPasswordToCurrentAccount(password: password));
         final payload = response['data'] is Map<String, dynamic>
             ? response['data'] as Map<String, dynamic>
             : response;
@@ -203,13 +204,17 @@ class _SecureAccountScreenState extends State<SecureAccountScreen> {
               .timeout(const Duration(seconds: 8));
         } catch (_) {}
 
-        final sessionEpoch = api.authSessionEpoch;
-        final response = await api.registerWithEmail(
-          email: email,
-          password: password,
-          walletAddress: walletAddress.isEmpty ? null : walletAddress,
-          includeAuth: true,
-        );
+        if (!mounted) return;
+        var sessionEpoch = api.authSessionEpoch;
+        final response = await runWithRecentSignIn(context, () {
+          sessionEpoch = api.authSessionEpoch;
+          return api.registerWithEmail(
+            email: email,
+            password: password,
+            walletAddress: walletAddress.isEmpty ? null : walletAddress,
+            includeAuth: true,
+          );
+        });
         await api.syncSecureAccountStatusFromResponse(
           response,
           sessionEpoch: sessionEpoch,

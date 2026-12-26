@@ -16,6 +16,7 @@ import '../../widgets/home/home_parts.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/search/kubus_search_result_list.dart';
 import '../../widgets/search/kubus_search_result_row.dart';
+import '../../widgets/settings_confirmation.dart';
 import '../desktop/desktop_shell_scope.dart';
 
 /// The works opened on this device, newest first, by the local day.
@@ -104,19 +105,32 @@ class _ViewHistoryScreenState extends State<ViewHistoryScreen> {
 
     HomeMessage notLoaded() =>
         HomeMessage(l10n.commonDidNotLoad, retry: () => unawaited(_load()));
+    // Entries whose works cannot be shown can be cleared too.
+    Widget clear() => HomeLink(l10n.viewHistoryClearOnDevice,
+        () => unawaited(_clearOnDevice(provider)));
     final List<Widget> children;
     if (provider.historyUnreadable) {
       children = [notLoaded()];
     } else if (!provider.historyLoaded || (rows.isEmpty && _hydrating)) {
       children = const [KubusSearchLoading()];
     } else if (rows.isEmpty && _readFailed) {
-      children = [notLoaded()];
+      children = [
+        notLoaded(),
+        if (entries.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s34),
+          clear(),
+        ],
+      ];
     } else if (rows.isEmpty) {
       children = [
         HomeMessage(l10n.viewHistoryEmptyBody,
             action: HomeLink(
                 l10n.homeIntroExploreMapAction, () => openMapDiscovery(context),
-                ink: true))
+                ink: true)),
+        if (entries.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s34),
+          clear(),
+        ],
       ];
     } else {
       children = [
@@ -125,6 +139,8 @@ class _ViewHistoryScreenState extends State<ViewHistoryScreen> {
           const SizedBox(height: KubusSpace.s34),
           notLoaded(),
         ],
+        const SizedBox(height: KubusSpace.s34),
+        clear(),
       ];
     }
 
@@ -178,5 +194,20 @@ class _ViewHistoryScreenState extends State<ViewHistoryScreen> {
         ));
     }
     return children;
+  }
+
+  Future<void> _clearOnDevice(ArtworkProvider artworkProvider) async {
+    final l10n = AppLocalizations.of(context)!;
+    final agreed = await showSettingsConfirmation<bool>(
+      context,
+      (dialogContext) => SettingsConfirmation(
+        title: l10n.viewHistoryClearOnDeviceConfirmTitle,
+        body: l10n.settingsActivityHistoryConfirmBody,
+        confirm: l10n.viewHistoryClearOnDevice,
+        onConfirm: () => Navigator.of(dialogContext).pop(true),
+      ),
+    );
+    if (!mounted || agreed != true) return;
+    await artworkProvider.clearViewHistory();
   }
 }

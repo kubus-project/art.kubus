@@ -9,6 +9,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/protected_action_requirements.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../settings_entry_screen.dart';
 import '../../config/config.dart';
 import '../../services/auth_redirect_controller.dart';
 import '../../providers/deferred_onboarding_provider.dart';
@@ -38,11 +39,17 @@ import '../../utils/auth_google_wallet.dart';
 import '../../utils/auth_wallet_result_normalizer.dart';
 import '../web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import 'two_factor_challenge_screen.dart';
 
 @visibleForTesting
 String signInCancellationRoute(String? redirectRoute) {
   final normalized = (redirectRoute ?? '').trim();
-  return normalized.isEmpty ? '/main' : normalized;
+  // Settings asked for this sign-in; going back to it would only ask again.
+  if (normalized.isEmpty ||
+      SettingsEntryScreen.routeFor(Uri.tryParse(normalized)) != null) {
+    return '/main';
+  }
+  return normalized;
 }
 
 @visibleForTesting
@@ -55,7 +62,11 @@ String? signInPasskeyError(AppLocalizations l10n, Object error) {
           failure.code == PasskeyErrorCode.unknown)) {
     return '${l10n.authPasskeySignInFailed}. ${l10n.authStoreMethods}';
   }
-  return failure.message;
+  return localizedPasskeyUserMessage(
+    failure,
+    l10n,
+    unknownMessage: l10n.authPasskeySignInFailed,
+  );
 }
 
 class SignInScreen extends StatefulWidget {
@@ -73,7 +84,12 @@ class SignInScreen extends StatefulWidget {
     this.requirements = ProtectedActionRequirements.accountOnly,
     this.postAuthCoordinator = const PostAuthCoordinator(),
     this.onBusyChanged,
+    this.confirmingOnly = false,
   });
+
+  /// Opened to confirm who is signed in: no wallet, no guest and no new
+  /// account; leaving answers false.
+  final bool confirmingOnly;
 
   /// Told to an embedding page: true while it must not be left.
   final ValueChanged<bool>? onBusyChanged;
@@ -300,6 +316,12 @@ class _SignInScreenState extends State<SignInScreen> {
     Map<String, dynamic> payload, {
     AuthOrigin origin = AuthOrigin.emailPassword,
   }) async {
+    // Confirming: no post-auth work, no navigation, no waiting action. The
+    // page hands the result back and the screen underneath stays as it was.
+    if (widget.confirmingOnly) {
+      if (mounted) await widget.onAuthSuccess?.call(payload);
+      return;
+    }
     // An answer can arrive after the page has gone.
     if (!mounted) return;
     final data = (payload['data'] as Map<String, dynamic>?) ?? payload;
@@ -439,18 +461,26 @@ class _SignInScreenState extends State<SignInScreen> {
     });
     try {
       final api = BackendApiService();
-      final result = await api.loginWithEmail(email: email, password: password);
+      final result = await signInThroughSecondStep(
+          context, () => api.loginWithEmail(email: email, password: password));
+      if (result == null) return;
       await _handleAuthSuccess(result, origin: AuthOrigin.emailPassword);
       unawaited(TelemetryService().trackSignInSuccess(method: 'email'));
     } catch (e) {
       unawaited(TelemetryService().trackSignInFailure(
           method: 'email', errorClass: e.runtimeType.toString()));
-      if (!mounted) return;
+      if (!mounted || e is ConfirmationExpiredException) return;
+      if (e is DifferentAccountException) {
+        setState(() => _emailError = l10n.reauthSheetWrongAccount);
+        return;
+      }
       if (isTwoFactorRequiredError(e)) {
         setState(() => _emailError = l10n.authTwoStepNeedsUpdate);
         return;
       }
-      if (e is BackendApiRequestException && e.statusCode == 403) {
+      if (!widget.confirmingOnly &&
+          e is BackendApiRequestException &&
+          e.statusCode == 403) {
         try {
           final decoded = jsonDecode((e.body ?? '').toString());
           if (decoded is Map && decoded['requiresEmailVerification'] == true) {
@@ -520,14 +550,21 @@ class _SignInScreenState extends State<SignInScreen> {
       // The browser's sheet; a late answer is never sent.
       final assertion = await getWalletBackupPasskeyAssertion(options)
           .timeout(GoogleAuthService.interactiveLimit);
-      final result = await api.verifyPasskeyLogin(
-        responsePayload: withoutPrfOutput(assertion),
-      );
       if (!mounted) return;
+      final result = await signInThroughSecondStep(
+        context,
+        () => api.verifyPasskeyLogin(
+          responsePayload: withoutPrfOutput(assertion),
+        ),
+      );
+      if (result == null || !mounted) return;
       await _handleAuthSuccess(result, origin: AuthOrigin.passkey);
       unawaited(TelemetryService().trackSignInSuccess(method: 'passkey'));
     } catch (e) {
-      final message = signInPasskeyError(l10n, e);
+      if (e is ConfirmationExpiredException) return;
+      final message = e is DifferentAccountException
+          ? l10n.reauthSheetWrongAccount
+          : signInPasskeyError(l10n, e);
       unawaited(TelemetryService().trackSignInFailure(
         method: 'passkey',
         errorClass:
@@ -599,18 +636,21 @@ class _SignInScreenState extends State<SignInScreen> {
         setState(() => _isGoogleSubmitting = false);
         return;
       }
-      await _completeGoogleSignIn(googleResult);
+      if (!await _completeGoogleSignIn(googleResult)) return;
       _setGoogleAuthDiagnostics('success');
       unawaited(TelemetryService().trackSignInSuccess(method: 'google'));
     } catch (e) {
       _setGoogleAuthDiagnostics('native_error', code: _googleErrorCode(e));
       unawaited(TelemetryService().trackSignInFailure(
           method: 'google', errorClass: e.runtimeType.toString()));
-      _setMethodProblem(signInFailureMessage(
-        e,
-        fallbackMessage: l10n.authGoogleSignInFailed,
-        twoStepMessage: l10n.authTwoStepNeedsUpdate,
-      ));
+      if (!mounted || e is ConfirmationExpiredException) return;
+      _setMethodProblem(e is DifferentAccountException
+          ? l10n.reauthSheetWrongAccount
+          : signInFailureMessage(
+              e,
+              fallbackMessage: l10n.authGoogleSignInFailed,
+              twoStepMessage: l10n.authTwoStepNeedsUpdate,
+            ));
     } finally {
       if (mounted) setState(() => _isGoogleSubmitting = false);
     }
@@ -627,7 +667,8 @@ class _SignInScreenState extends State<SignInScreen> {
     _setMethodProblem(problem, retry: _signInWithGoogle);
   }
 
-  Future<void> _completeGoogleSignIn(GoogleAuthResult googleResult) async {
+  /// False when the person left before the sign-in was finished.
+  Future<bool> _completeGoogleSignIn(GoogleAuthResult googleResult) async {
     final l10n = AppLocalizations.of(context)!;
 
     // Honor any server-provided rate-limit cooldown persisted from prior attempts.
@@ -643,7 +684,7 @@ class _SignInScreenState extends State<SignInScreen> {
         _setMethodProblem(l10n.authGoogleRateLimitedRetryIn(friendly));
         unawaited(TelemetryService()
             .trackSignInFailure(method: 'google', errorClass: 'rate_limited'));
-        return;
+        return false;
       }
     }
 
@@ -656,16 +697,20 @@ class _SignInScreenState extends State<SignInScreen> {
     // For email account merge: pass email but NOT username to avoid overwriting
     // existing account data. Backend preserves existing username/avatar/name
     // for existing users and only uses walletAddress when creating a new user.
-    late final Map<String, dynamic> result;
+    late final Map<String, dynamic>? result;
     try {
       // Never auto-create a wallet during Google auth. Wallet setup is a
       // dedicated post-auth step that binds to the authenticated users.id.
-      result = await loginWithGoogleWalletRecovery(
-        api: api,
-        googleResult: googleResult,
-        walletAddress: null,
-        createSignerBackedWallet: () async => null,
-        origin: widget.googleAuthOrigin,
+      if (!mounted) return false;
+      result = await signInThroughSecondStep(
+        context,
+        () => loginWithGoogleWalletRecovery(
+          api: api,
+          googleResult: googleResult,
+          walletAddress: null,
+          createSignerBackedWallet: () async => null,
+          origin: widget.googleAuthOrigin,
+        ),
       );
     } catch (e) {
       _setGoogleAuthDiagnostics('backend_error', code: _googleErrorCode(e));
@@ -679,10 +724,11 @@ class _SignInScreenState extends State<SignInScreen> {
       _googleRateLimitUntilMs = null;
     } catch (_) {}
 
-    if (!mounted) return;
+    if (result == null || !mounted) return false;
     _setGoogleAuthDiagnostics('profile_hydration');
     await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
     _setGoogleAuthDiagnostics('success');
+    return true;
   }
 
   Future<void> _handleWebGoogleAuthResult(
@@ -694,7 +740,7 @@ class _SignInScreenState extends State<SignInScreen> {
     _setMethodProblem(null);
     try {
       unawaited(TelemetryService().trackSignInAttempt(method: 'google'));
-      await _completeGoogleSignIn(googleResult);
+      if (!await _completeGoogleSignIn(googleResult)) return;
       _setGoogleAuthDiagnostics('success');
       unawaited(TelemetryService().trackSignInSuccess(method: 'google'));
     } catch (error) {
@@ -703,13 +749,15 @@ class _SignInScreenState extends State<SignInScreen> {
         method: 'google',
         errorClass: error.runtimeType.toString(),
       ));
-      if (mounted) {
+      if (mounted && error is! ConfirmationExpiredException) {
         final l10n = AppLocalizations.of(context)!;
-        _setMethodProblem(signInFailureMessage(
-          error,
-          fallbackMessage: l10n.authGoogleSignInFailed,
-          twoStepMessage: l10n.authTwoStepNeedsUpdate,
-        ));
+        _setMethodProblem(error is DifferentAccountException
+            ? l10n.reauthSheetWrongAccount
+            : signInFailureMessage(
+                error,
+                fallbackMessage: l10n.authGoogleSignInFailed,
+                twoStepMessage: l10n.authTwoStepNeedsUpdate,
+              ));
       }
     } finally {
       if (mounted) setState(() => _isGoogleSubmitting = false);
@@ -798,7 +846,7 @@ class _SignInScreenState extends State<SignInScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final alternatives = AuthEmailSignInAlternatives.fromConfig();
-    final enableWallet = alternatives.walletEnabled;
+    final enableWallet = alternatives.walletEnabled && !widget.confirmingOnly;
     final enableEmail = AppConfig.enableEmailAuth;
     final enableGoogle = alternatives.googleEnabled;
     final enablePasskey = AppConfig.isFeatureEnabled('passkeySignIn') && kIsWeb;
@@ -838,8 +886,10 @@ class _SignInScreenState extends State<SignInScreen> {
           : (_postAuthFailed ? l10n.postAuthNotYet : l10n.postAuthTitle),
       lead: postAuthLoading == null ? l10n.authSignInLead : null,
       onBack: postAuthLoading == null ? _back : null,
-      backHeld: _busy && !(_walletSigningIn && awaitingSignature),
-      footer: postAuthLoading == null
+      backHeld: _busy &&
+          !widget.confirmingOnly &&
+          !(_walletSigningIn && awaitingSignature),
+      footer: postAuthLoading == null && !widget.confirmingOnly
           ? <Widget>[
               TextButton(
                 onPressed: _busy ? null : _navigateToRegister,
@@ -878,13 +928,19 @@ class _SignInScreenState extends State<SignInScreen> {
   void _back() {
     if (_postAuthActive) return;
     if (_showInlineWalletFlow && _walletBack.step()) return;
-    if (_busy) return;
+    if (_busy) {
+      // Confirming can be left at any moment: nothing is sent afterwards.
+      if (widget.confirmingOnly) Navigator.of(context).pop(false);
+      return;
+    }
     if (_showInlineWalletFlow) {
       _completeInlineWalletFlow();
     } else if (_showCompactEmailForm) {
       _closeEmailForm();
     } else {
-      AuthEntryShell.back(context, _continueAsGuest);
+      widget.confirmingOnly
+          ? Navigator.of(context).pop(false)
+          : AuthEntryShell.back(context, _continueAsGuest);
     }
   }
 
