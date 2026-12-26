@@ -4373,11 +4373,11 @@ void main() {
       size: const Size(390, 1024),
     ));
     await _pumpOnboardingReady(tester);
-    await _pumpUntilFound(tester, find.text('I verified / Continue'));
+    await _pumpUntilFound(tester, find.text('I opened the link'));
     final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
     flow.debugCaptureEmailCredentials(
         email: email, password: 'made-up-password');
-    await tester.tap(find.text('I verified / Continue').last);
+    await tester.tap(find.text('I opened the link').last);
     for (var i = 0; i < 90; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
@@ -4435,12 +4435,12 @@ void main() {
         profileProvider: profile,
       ));
       await _pumpOnboardingReady(tester);
-      await _pumpUntilFound(tester, find.text('I verified / Continue'));
+      await _pumpUntilFound(tester, find.text('I opened the link'));
       final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
       await flow.debugCaptureEmailCredentials(
           email: email, password: 'made-up-password');
       verified = true;
-      await tester.tap(find.text('I verified / Continue').last);
+      await tester.tap(find.text('I opened the link').last);
       await tester.pump(const Duration(seconds: 4));
       await tester.pump();
       expect(waiting, isTrue);
@@ -4516,12 +4516,12 @@ void main() {
         size: const Size(390, 1024),
       ));
       await _pumpOnboardingReady(tester);
-      await _pumpUntilFound(tester, find.text('I verified / Continue'));
+      await _pumpUntilFound(tester, find.text('I opened the link'));
       final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
       verified = true;
       await flow.debugCaptureEmailCredentials(
           email: email, password: 'made-up-password');
-      await tester.tap(find.text('I verified / Continue').last);
+      await tester.tap(find.text('I opened the link').last);
       final prompt = _flowL10n(tester).onboardingFlowVerifySignInPrompt;
       for (var i = 0; i < 65; i++) {
         await tester.pump(const Duration(milliseconds: 250));
@@ -4567,14 +4567,14 @@ void main() {
         size: const Size(390, 1024),
       ));
       await _pumpOnboardingReady(tester);
-      await _pumpUntilFound(tester, find.text('I verified / Continue'));
+      await _pumpUntilFound(tester, find.text('I opened the link'));
       if (captured) {
         // What the embedded registration form reports once it is sent.
         final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
         flow.debugCaptureEmailCredentials(
             email: email, password: 'made-up-password');
       }
-      await tester.tap(find.text('I verified / Continue').last);
+      await tester.tap(find.text('I opened the link').last);
       if (!captured) {
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 200));

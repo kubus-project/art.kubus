@@ -262,8 +262,8 @@ void main() {
       )));
       await tester.pump();
       await openMenuAndPickOptimised(tester);
-      // R55's one ink action accepts the exact same quality offer.
-      await tester.tap(find.widgetWithText(KubusButton, 'Continue'));
+      // The dialog's flat action accepts the exact same quality offer.
+      await tester.tap(find.widgetWithText(TextButton, 'Continue'));
       await _settle(tester);
       expect(node.asked, ['ipfs://cid-mobile']);
     });
@@ -307,7 +307,7 @@ void main() {
         expect(find.byTooltip('Reset view'), findsOneWidget);
         expect(node.asked, isEmpty);
 
-        await tester.tap(find.widgetWithText(KubusButton, 'Continue'));
+        await tester.tap(find.widgetWithText(TextButton, 'Continue'));
         await _settle(tester);
         expect(node.asked, ['ipfs://cid-archive']);
       });

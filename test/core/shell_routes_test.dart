@@ -379,9 +379,14 @@ void main() {
       final shellPushes =
           RegExp(r'builder: \(_\) => destination,').allMatches(source).length;
       expect(shellPushes, 2);
-      // The three shell exits above are the only places that set the mark.
+      // Settings opened by its address enters the shell for a signed-in person.
       expect(
-          'AppStartupGate.markShellEntered()'.allMatches(source), hasLength(3));
+          source,
+          contains('unawaited(maybeStartWarmUp()); '
+              'AppStartupGate.markShellEntered();'));
+      // The four shell exits above are the only places that set the mark.
+      expect(
+          'AppStartupGate.markShellEntered()'.allMatches(source), hasLength(4));
     });
 
     test('other cold routes and unsafe conversations are left alone', () {
