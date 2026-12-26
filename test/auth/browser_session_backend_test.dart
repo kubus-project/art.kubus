@@ -77,6 +77,18 @@ class HeldSignInPreference extends InMemorySharedPreferencesStore {
   }
 }
 
+class _RejectAdoption extends InMemorySharedPreferencesStore {
+  _RejectAdoption() : super.empty();
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key == 'flutter.browser_session_adopted_v1' && value == true) {
+      return false;
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
+
 class _StalledStore extends AuthCredentialStore {
   _StalledStore(this.step) : super(web: true);
   final String step;
@@ -372,45 +384,140 @@ void main() {
           isTrue);
     });
 
-    for (final unreadable in [false, true]) {
-      test('queued startup refuses abandoned issue (unreadable $unreadable)',
+    test('a legacy cookie migrates once and missing adoption denies restore',
+        () async {
+      var restores = 0;
+      final lock = InProcessBrowserSessionLock();
+      final legacy = HttpBrowserSessionApi(
+        endpointUri: (path) => Uri.parse('https://example.invalid/$path'),
+        client: MockClient((request) async {
+          if (request.url.path == '/restore') restores++;
+          return http.Response(
+              jsonEncode({
+                'data': {'token': sessionJwt('legacy')}
+              }),
+              200);
+        }),
+      );
+      api.debugSetBrowserSessionForTesting(
+          BrowserSessionController(api: legacy, lock: lock),
+          isWeb: () => true);
+      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      expect(api.getAuthToken(), sessionJwt('legacy'));
+      final prefs = await SharedPreferences.getInstance();
+      await pumpEventQueue();
+      await prefs.reload();
+      const key = 'browser_session_adopted_v1';
+      expect(prefs.getBool(key), isTrue);
+      await prefs.remove(key);
+      final other = BackendApiService.forBrowserTabTest()
+        ..resetCredentialStoreForTesting(store: AuthCredentialStore(web: true))
+        ..debugSetBrowserSessionForTesting(
+            BrowserSessionController(api: legacy, lock: lock),
+            isWeb: () => true);
+      expect(await other.restoreBrowserSessionForStart(), isFalse);
+      expect(other.hasAuthSession, isFalse);
+      expect(restores, 1);
+    });
+
+    for (final reject in [false, true]) {
+      test('another tab needs a durable adoption (write refused $reject)',
           () async {
+        if (reject) SharedPreferencesStorePlatform.instance = _RejectAdoption();
+        final lock = InProcessBrowserSessionLock();
+        final other = BackendApiService.forBrowserTabTest();
+        final calls = <String>[];
+        final httpApi = HttpBrowserSessionApi(
+          endpointUri: (path) => Uri.parse('https://example.invalid/$path'),
+          client: MockClient((request) async {
+            calls.add(request.url.path);
+            return http.Response(
+                jsonEncode({
+                  'success': true,
+                  'data': {'token': sessionJwt('issued')}
+                }),
+                request.url.path == '/issue' ? 201 : 200);
+          }),
+        );
+        for (final tab in [api, other]) {
+          tab.resetCredentialStoreForTesting(
+              store: AuthCredentialStore(web: true));
+          tab.debugSetBrowserSessionForTesting(
+              BrowserSessionController(api: httpApi, lock: lock),
+              isWeb: () => true);
+        }
+        serveEmailLogin(jwt('acct-1'));
+        await api.loginWithEmail(
+            email: 'a@example.invalid', password: 'synthetic-password');
+        expect(api.getAuthToken(), sessionJwt('issued'));
+        expect(await other.restoreBrowserSessionForStart(), !reject);
+        expect(calls, ['/logout', '/issue', if (!reject) '/restore']);
+        expect(other.hasAuthSession, !reject);
+      });
+    }
+
+    for (final failure in ['owed', 'unreadable', 'write refused']) {
+      final unreadable = failure == 'unreadable';
+      test('queued startup refuses abandoned issue ($failure)', () async {
         final lock = InProcessBrowserSessionLock();
         final shared = FlakyIntentStore();
         final store = _HeldStore();
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('browser_session_adoption_started_v1', true);
+        await prefs.setBool('browser_session_adopted_v1', true);
+        var logouts = 0;
+        var restores = 0;
+        var issues = 0;
+        final httpApi = HttpBrowserSessionApi(
+          endpointUri: (path) => Uri.parse('https://example.invalid/$path'),
+          client: MockClient((request) async {
+            if (request.url.path == '/logout') {
+              if (++logouts == 1) return http.Response('{}', 200);
+              shared.readsFail = unreadable;
+              return http.Response('{}', 503);
+            }
+            if (request.url.path == '/restore') restores++;
+            if (request.url.path == '/issue') issues++;
+            return http.Response(
+                jsonEncode({
+                  'success': true,
+                  'data': {'token': sessionJwt('abandoned')}
+                }),
+                request.url.path == '/issue' ? 201 : 200);
+          }),
+        );
         api.resetCredentialStoreForTesting(store: store);
         final other = BackendApiService.forBrowserTabTest();
         other.resetCredentialStoreForTesting(
             store: AuthCredentialStore(web: true));
         for (final tab in [api, other]) {
           tab.debugSetBrowserSessionForTesting(
-              BrowserSessionController(api: session, lock: lock),
+              BrowserSessionController(api: httpApi, lock: lock),
               isWeb: () => true);
           tab.debugSetBrowserSessionLogoutIntentStoresForTesting(
               primary: shared, fallback: FlakyIntentStore());
         }
         serveEmailLogin(jwt('login'));
-        final failed = expectLater(
-            api.loginWithEmail(
-                email: 'a@example.invalid', password: 'made-up-password'),
-            throwsA(anything));
+        final failed = api
+            .loginWithEmail(
+                email: 'a@example.invalid', password: 'made-up-password')
+            .then<Object?>((_) => null, onError: (Object error) => error);
         await store.started.future;
-        expect(session.issueCalls, 1);
+        expect(issues, 1);
         expect(await shared.readPendingLogout(), isFalse);
         final queued = other.restoreBrowserSessionForStart();
         await pumpEventQueue();
-        expect(session.restoreCalls, 0);
-        session.logoutScript = () {
-          shared.readsFail = unreadable;
-          return const BrowserSessionResult.unavailable();
-        };
+        expect(restores, 0);
+        shared.writesFail = failure == 'write refused';
         store.result.complete(false);
-        await failed;
+        expect(await failed, isNotNull);
         expect(await queued, isFalse);
         shared.readsFail = false;
-        expect(await shared.readPendingLogout(), isTrue);
-        expect(session.logoutCalls, 2);
-        expect(session.restoreCalls, 0);
+        expect(await shared.readPendingLogout(), !shared.writesFail);
+        await prefs.reload();
+        expect(prefs.getBool('browser_session_adopted_v1'), isFalse);
+        expect(logouts, 2);
+        expect(restores, 0);
         expect(other.hasAuthSession, isFalse);
       });
     }
@@ -1165,6 +1272,40 @@ void main() {
 
       expect(session.logoutCalls, 0);
       expect(api.getAuthToken(), jwt('wallet'));
+    });
+
+    test(
+        'a direct bind returning an older plain token keeps its browser family',
+        () async {
+      final original = sessionJwt('before');
+      final renewed = sessionJwt('after');
+      var restores = 0;
+      final endpoints = HttpBrowserSessionApi(
+          endpointUri: (path) => Uri.parse('https://example.invalid/$path'),
+          client: MockClient((request) async => http.Response(
+              jsonEncode({
+                'data': {'token': ++restores == 1 ? original : renewed}
+              }),
+              200)));
+      api.debugSetBrowserSessionForTesting(
+          BrowserSessionController(
+              api: endpoints, lock: InProcessBrowserSessionLock()),
+          isWeb: () => true);
+      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      serveAll({
+        'success': true,
+        'data': {
+          'token':
+              AccountSessionFixture.jwt(accountId: 'acct-1', wallet: 'sample'),
+          'user': {'id': 'acct-1'},
+        },
+      });
+      final answer =
+          await api.bindAuthenticatedWallet('sample', signature: 'test');
+      expect(restores, 2);
+      expect(answer['data']['token'], renewed);
+      expect(api.getAuthToken(), renewed);
+      expect(api.browserSessionBearerActive, isTrue);
     });
 
     test('a proof bind restores the family and never installs a plain JWT',

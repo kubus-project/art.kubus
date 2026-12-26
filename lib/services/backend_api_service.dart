@@ -1862,6 +1862,7 @@ class BackendApiService
       throw StateError('Authentication session changed');
     }
     final previousIdentity = _authIdentityOf(_authToken);
+    final previousAccount = _accountKeyOf(_authToken);
     try {
       // Checked before any secret is written, so a refused or account-switched
       // session never reaches storage.
@@ -1915,7 +1916,11 @@ class BackendApiService
         AccountIdentity.notifyListenersChanged();
         return;
       }
-      AccountIdentity.notifyChanged().ignore();
+      AccountIdentity.notifyChanged(
+              accountSwitch: previousAccount.isNotEmpty &&
+                  authAccountKey.isNotEmpty &&
+                  previousAccount != authAccountKey)
+          .ignore();
     });
     return epoch;
   }

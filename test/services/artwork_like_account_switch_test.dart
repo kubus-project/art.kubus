@@ -541,27 +541,38 @@ void main() {
 
   group('view history of the ending account', () {
     test('is removed on logout and does not come back', () async {
+      final api = BackendApiService();
+      addTearDown(() => api.setAuthTokenForTesting(null));
+      final token = _token({'user_id': 'history-a'});
+      await api.setAuthToken(token);
+      final accountHistory = AccountIdentity.viewHistoryKey;
       SharedPreferences.setMockInitialValues(<String, Object>{
         'artwork_view_history_v1': <String>[
           '{"artworkId":"legacy","viewedAt":"2026-01-01T00:00:00.000Z"}',
         ],
         'artwork_view_history_v1.guest.local': <String>[
+          '{"artworkId":"guest","viewedAt":"2026-01-01T00:00:00.000Z"}',
+        ],
+        accountHistory: <String>[
           '{"artworkId":"art-1","viewedAt":"2026-01-01T00:00:00.000Z"}',
         ],
       });
       final artworks = ArtworkProvider(backendApi: _server());
       await artworks.ensureHistoryLoaded();
       expect(artworks.viewHistoryEntries, hasLength(1));
+      expect(artworks.viewHistoryEntries.single.artworkId, 'art-1');
 
       await _logout(artworks);
 
       expect(artworks.viewHistoryEntries, isEmpty);
+      await api.setAuthToken(token);
       await artworks.ensureHistoryLoaded();
       expect(artworks.viewHistoryEntries, isEmpty);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getStringList('artwork_view_history_v1'), isNull);
-      expect(
-          prefs.getStringList('artwork_view_history_v1.guest.local'), isNull);
+      expect(prefs.getStringList(accountHistory), isNull);
+      expect(prefs.getStringList('artwork_view_history_v1.guest.local')!.single,
+          contains('"guest"'));
     });
   });
 

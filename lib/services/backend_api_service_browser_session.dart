@@ -52,6 +52,7 @@ class _BrowserRestoreFlight {
   final int epoch;
 
   final Future<BrowserSessionResult> result;
+  final retained = Completer<bool>();
   Future<bool>? adoption;
   void Function()? onConfirmationExpiry;
   bool abandoned = false;
@@ -112,6 +113,26 @@ class _PreferencesLogoutIntentStore implements BrowserSessionLogoutIntentStore {
     } catch (_) {
       return false;
     }
+  }
+}
+
+// Shared, non-secret permission to try the HttpOnly cookie. The version bit
+// survives a missing adoption record. Before changing the cookie, invalidate
+// even an earlier successful adoption and verify the durable write. All writes
+// run inside the cookie lock, including writes that outlive a caller deadline.
+const _adoptionVersion = 'browser_session_adoption_started_v1';
+const _adopted = 'browser_session_adopted_v1';
+
+Future<bool> _writeAdoption(bool adopted) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    if (!adopted && !await prefs.setBool(_adoptionVersion, true)) return false;
+    if (!await prefs.setBool(_adopted, adopted)) return false;
+    await prefs.reload();
+    return prefs.getBool(_adoptionVersion) == true &&
+        prefs.getBool(_adopted) == adopted;
+  } catch (_) {
+    return false;
   }
 }
 
@@ -257,6 +278,10 @@ Future<Map<String, dynamic>> _browserSessionIssueAfterEmailLogin(
       allowed: () =>
           ownsCookie() && attempt.current && attempt._keepIssue == keep,
       retained: keep.future,
+      prepareIssue: () => _writeAdoption(false),
+      onAdopted: () async {
+        await _writeAdoption(true);
+      },
       onRevoked: (result) async {
         await _settleLogoutIntent(service, generation, result);
       },
@@ -286,11 +311,31 @@ _BrowserRestoreFlight _browserSessionRestoreFlight(BackendApiService service) {
   if (existing != null) return existing;
   final controller = _browserSessionFor(service);
   final epoch = service.authSessionEpoch;
+  var migrating = false;
+  late final _BrowserRestoreFlight flight;
   final result = controller == null
       ? Future<BrowserSessionResult>.value(
           BrowserSessionResult.failure(BrowserSessionOutcome.disabled),
         )
       : controller.restore(
+          canRestore: () async {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.reload();
+            if (prefs.containsKey(_adoptionVersion) ||
+                prefs.containsKey(_adopted)) {
+              return prefs.getBool(_adoptionVersion) == true &&
+                  prefs.getBool(_adopted) == true;
+            }
+            // Only a browser untouched by this protocol can carry a live
+            // pre-update session. Consume that exception before dispatch.
+            migrating = await _writeAdoption(false);
+            return migrating;
+          },
+          afterRestore: () async {
+            if (migrating && await flight.retained.future) {
+              await _writeAdoption(true);
+            }
+          },
           // A queued issue can leave a newly owed logout behind it.
           sharedMarkerClear: () async =>
               await _markerStep(
@@ -299,7 +344,7 @@ _BrowserRestoreFlight _browserSessionRestoreFlight(BackendApiService service) {
           allowed: () =>
               service.authSessionEpoch == epoch &&
               !service._browserRestoreBlocked);
-  final flight = _BrowserRestoreFlight(result, epoch);
+  flight = _BrowserRestoreFlight(result, epoch);
   service._browserRestoreFlight = flight;
   return flight;
 }
@@ -309,6 +354,7 @@ void _releaseBrowserRestoreFlight(
   BackendApiService service,
   _BrowserRestoreFlight flight,
 ) {
+  if (!flight.retained.isCompleted) flight.retained.complete(false);
   if (identical(service._browserRestoreFlight, flight)) {
     service._browserRestoreFlight = null;
   }
@@ -398,10 +444,12 @@ Future<bool> _restoreForSession(
       expectedEpoch: epoch,
     ));
     if (!adopted ||
+        flight.abandoned ||
         service.authSessionEpoch != epoch + 1 ||
         service.getAuthToken() != restoredToken) {
       return false;
     }
+    if (!flight.retained.isCompleted) flight.retained.complete(true);
     if (expected == null) return true;
     // Joined flights adopt once; a later account change must still refuse this one.
     return _browserSessionSameIdentity(
@@ -738,6 +786,10 @@ extension BackendApiBrowserSession on BackendApiService {
     final settled = controller
         .logout(
           allowed: allowed,
+          beforeLogout: () async {
+            // A failed storage write must never suppress server revocation.
+            await _writeAdoption(false);
+          },
           stillOwed: retryOwed
               ? () async =>
                   await _readLogoutIntent(this) == _LogoutIntentState.owed

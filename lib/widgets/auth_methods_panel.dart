@@ -53,7 +53,6 @@ class AuthMethodsPanel extends StatefulWidget {
     this.embedded = false,
     this.onAuthSuccess,
     this.onVerificationRequired,
-    this.onEmailRegistrationAttempted,
     this.onEmailRegistrationCaptured,
     this.onEmailCredentialsCaptured,
     this.preferredEmailGreetingName,
@@ -80,7 +79,6 @@ class AuthMethodsPanel extends StatefulWidget {
   final ValueChanged<bool>? onBusyChanged;
   final Future<void> Function(Map<String, dynamic> payload)? onAuthSuccess;
   final ValueChanged<String>? onVerificationRequired;
-  final ValueChanged<String>? onEmailRegistrationAttempted;
   final Future<void> Function(AuthEmailRegistrationCapture capture)?
       onEmailRegistrationCaptured;
   final Future<void> Function(String email, String password)?
@@ -541,7 +539,6 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
               '')
           .toString()
           .trim();
-      widget.onEmailRegistrationAttempted?.call(email);
       if (widget.onEmailRegistrationCaptured != null) {
         await widget.onEmailRegistrationCaptured!(
           AuthEmailRegistrationCapture(

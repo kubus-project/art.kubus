@@ -319,12 +319,13 @@ void main() {
       expect(api.browserSessionBearerActive, isTrue);
       var binds = 0;
       var signatures = 0;
+      final authorizations = <String?>[];
       api.setHttpClient(MockClient((request) async {
         final isBind = request.url.path.endsWith('/bind-wallet');
         if (isBind) {
           binds++;
-          expect(request.headers['Authorization'],
-              'Bearer ${refusal == null ? renewed : proof}');
+          authorizations.add(request.headers['Authorization']);
+          if (refusal == null) cookie.restoreScript = () => restored(linked);
         }
         final token = !isBind
             ? proof
@@ -364,6 +365,9 @@ void main() {
         cookie.restoreScript = () => restored(renewed);
       }
       expect((await link()).walletAddress, kWallet);
+      expect(
+          authorizations.single, 'Bearer ${refusal == null ? renewed : proof}');
+      expect(cookie.restoreCalls, 3);
       expect(api.getAuthToken(), linked);
       expect(api.browserSessionBearerActive, isTrue);
       expect(api.getCurrentAuthWalletAddress(), kWallet);

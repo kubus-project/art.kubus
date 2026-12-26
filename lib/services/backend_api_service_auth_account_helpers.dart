@@ -1087,7 +1087,15 @@ Future<Map<String, dynamic>> _backendApiBindAuthenticatedWallet(
       if (data['success'] == false) {
         throw const FormatException('Invalid wallet link response');
       }
-      if (attempt._usingProof && attempt._sent == 'POST $path') {
+      // Older bind responses can carry a plain account token. Only a
+      // credential from the current browser family may replace its bearer.
+      final held = service._authToken ?? '';
+      final losesFamily = continuesSession &&
+          replacement != null &&
+          _browserSessionSameIdentity(service, held, held) &&
+          !_browserSessionSameIdentity(service, held, replacement);
+      if (losesFamily ||
+          (attempt._usingProof && attempt._sent == 'POST $path')) {
         return await _finishAccountAction(service, attempt, data);
       }
       if (!continuesSession) {

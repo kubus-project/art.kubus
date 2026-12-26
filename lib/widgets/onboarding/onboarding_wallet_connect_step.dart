@@ -64,7 +64,7 @@ class OnboardingWalletConnectStep extends StatefulWidget {
     this.linkService,
   });
 
-  final Future<void> Function(String walletAddress) onWalletLinked;
+  final Future<bool> Function(AccountWalletLinkResult result) onWalletLinked;
 
   /// Test seam: overrides the strict account-link transaction transport.
   final AccountWalletLinkService? linkService;
@@ -90,8 +90,6 @@ class _OnboardingWalletConnectStepState
   String? _linkedWallet;
   String? _localWallet;
 
-  /// A wallet that exists here and was refused only for an old sign-in.
-  String? _unlinkedWallet;
   String? _error;
   bool _showMoreOptions = false;
 
@@ -260,6 +258,7 @@ class _OnboardingWalletConnectStepState
       final service = widget.linkService ?? AccountWalletLinkService();
       Future<AccountWalletLinkResult> link() =>
           service.linkWalletToCurrentAccount(
+            deferSettlement: true,
             walletAddress: address,
             expectedUserId: snapshot.userId,
             originalAuthToken: BackendApiService().getAuthToken() ?? '',
@@ -287,21 +286,7 @@ class _OnboardingWalletConnectStepState
                   returned != null &&
                   returned == api.getAuthToken()));
       if (!mounted || !committed()) return;
-      await OnboardingStateService.clearAccountLinkGuard(isCurrent: committed);
-      if (!mounted || !committed()) return;
-      setState(() {
-        _unlinkedWallet = null;
-        _linkedWallet = result.walletAddress;
-        _phase = OnboardingWalletLinkPhase.linked;
-        _error = null;
-      });
-      if (!WalletUtils.equals(address, result.walletAddress)) {
-        ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
-          content:
-              Text(AppLocalizations.of(context)!.walletSetupDifferentWallet),
-        ));
-      }
-      await widget.onWalletLinked(result.walletAddress);
+      await _finishLink(result, committed);
     } catch (error) {
       if (error is AccountWalletLinkSupersededException) {
         // The account changed mid-link. The session that replaced it owns the
@@ -330,7 +315,7 @@ class _OnboardingWalletConnectStepState
           });
           return;
         }
-        _unlinkedWallet = _localWallet;
+        final wallet = _localWallet;
         final confirmed = await showRecentSignInSheet(context,
             offerWallet: false, attempt: attempt);
         if (!mounted || !attempt.sameSession) return;
@@ -340,7 +325,6 @@ class _OnboardingWalletConnectStepState
           // Left without signing in: nothing failed, the step is ready again.
           _error = null;
         });
-        final wallet = _unlinkedWallet;
         if (confirmed && wallet != null) {
           try {
             await _runWalletAction(action, (_) async => wallet, retry: attempt);
@@ -353,9 +337,6 @@ class _OnboardingWalletConnectStepState
         return;
       }
       if (!attempt.current) return;
-      if (AccountWalletLinkService.walletToCheck(snapshot.userId) != null) {
-        _unlinkedWallet = _localWallet;
-      }
       if (profileSnapshot != null && mounted && _ownsSnapshot(snapshot)) {
         try {
           final profile = context.read<ProfileProvider>();
@@ -385,6 +366,37 @@ class _OnboardingWalletConnectStepState
     return error is WalletReloadRequired
         ? l10n.walletReloadRequired
         : l10n.walletSetupGenericLinkError;
+  }
+
+  Future<void> _finishLink(
+      AccountWalletLinkResult result, bool Function() current) async {
+    var completed = false;
+    try {
+      await OnboardingStateService.clearAccountLinkGuard(isCurrent: current);
+      if (!mounted || !current()) return;
+      completed = await widget.onWalletLinked(result);
+      if (completed) AccountWalletLinkService.settle(result);
+    } catch (_) {
+      // The server link remains valid. Never roll it back or bind again.
+    }
+    if (!mounted || !current()) return;
+    if (!completed) {
+      setState(() {
+        _phase = OnboardingWalletLinkPhase.failed;
+        _error = AppLocalizations.of(context)!.introWalletFailed;
+      });
+      return;
+    }
+    setState(() {
+      _linkedWallet = result.walletAddress;
+      _phase = OnboardingWalletLinkPhase.linked;
+      _error = null;
+    });
+    if (!WalletUtils.equals(_localWallet, result.walletAddress)) {
+      ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
+        content: Text(AppLocalizations.of(context)!.walletSetupDifferentWallet),
+      ));
+    }
   }
 
   Future<void> _createWallet() {
@@ -442,7 +454,8 @@ class _OnboardingWalletConnectStepState
     final profileWallet = (currentUser?.walletAddress ?? '').trim();
     final verifiedWallet = (_linkedWallet ?? '').trim().isNotEmpty
         ? _linkedWallet!.trim()
-        : ((profileWallet.isNotEmpty &&
+        : ((_phase == OnboardingWalletLinkPhase.ready &&
+                profileWallet.isNotEmpty &&
                 profileUserId.isNotEmpty &&
                 profileProvider.hasHydratedProfile)
             ? profileWallet

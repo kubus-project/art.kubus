@@ -43,7 +43,6 @@ abstract final class AccountIdentity {
   static const List<String> _purgedKeys = <String>[
     // Artwork view history: what the previous account browsed.
     _historyKey,
-    _guestHistoryKey,
     blockedWalletsKey,
     reportedPostsKey,
     // Unowned pre-account history is discarded, never adopted by a new user.
@@ -56,8 +55,10 @@ abstract final class AccountIdentity {
     'institution_events_v1',
   ];
 
-  /// Key prefixes purged the same way, for per-event registration records.
+  /// History and per-event registration records. The guest history survives
+  /// sign-out and is purged only on a direct account switch.
   static const List<String> _purgedKeyPrefixes = <String>[
+    '$_historyKey.',
     'event_registrations_v1_',
   ];
 
@@ -182,9 +183,9 @@ abstract final class AccountIdentity {
 
   /// Announces an identity change. Listeners run now; the returned future
   /// completes once the device-level account keys are purged.
-  static Future<void> notifyChanged() async {
+  static Future<void> notifyChanged({bool accountSwitch = false}) async {
     notifyListenersChanged();
-    await purgeChangedAccount();
+    await purgeChangedAccount(accountSwitch: accountSwitch);
   }
 
   /// Invalidates providers synchronously without beginning asynchronous cache
@@ -205,7 +206,7 @@ abstract final class AccountIdentity {
   /// Purges device-level account data after identity listeners have been
   /// notified. Callers can serialize this phase after any in-flight local
   /// account commit.
-  static Future<void> purgeChangedAccount() async {
+  static Future<void> purgeChangedAccount({bool accountSwitch = false}) async {
     final cacheCleanup = AccountCacheStore.purge();
     await cacheCleanup;
     try {
@@ -214,6 +215,7 @@ abstract final class AccountIdentity {
         await prefs.remove(key);
       }
       for (final key in prefs.getKeys().toList(growable: false)) {
+        if (key == _guestHistoryKey && !accountSwitch) continue;
         if (_purgedKeyPrefixes.any(key.startsWith)) {
           await prefs.remove(key);
         }

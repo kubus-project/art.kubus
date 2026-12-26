@@ -200,8 +200,9 @@ Future<_Harness> _pumpStep(
             }
             return OnboardingWalletConnectStep(
               linkService: linkService,
-              onWalletLinked: (wallet) async {
-                update(() => harness.linkedWallets.add(wallet));
+              onWalletLinked: (result) async {
+                update(() => harness.linkedWallets.add(result.walletAddress));
+                return true;
               },
             );
           }),
@@ -232,6 +233,7 @@ class _SupersededLinkService extends AccountWalletLinkService {
     required String originalAuthToken,
     String? originalRefreshToken,
     WalletSessionSyncProvidersPayload? providers,
+    bool deferSettlement = false,
   }) async {
     throw const AccountWalletLinkSupersededException();
   }

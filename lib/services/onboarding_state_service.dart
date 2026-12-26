@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/config.dart';
@@ -331,6 +334,12 @@ class OnboardingStateService {
     }
 
     if (normalizedAccountKey.isNotEmpty &&
+        _registrationForEmail(prefs, normalizedSessionEmail,
+                normalizedAccountKey, DateTime.now()) !=
+            null) {
+      return normalizedSessionEmail;
+    }
+    if (normalizedAccountKey.isNotEmpty &&
         canAdoptGuestDrafts(
           prefs: prefs,
           accountKey: normalizedAccountKey,
@@ -429,30 +438,132 @@ class OnboardingStateService {
     return owner.isEmpty || owner == accountKey.trim();
   }
 
-  static Future<bool> claimGuestDraftsForAccount({
+  static const _registrationPrefix = 'onboarding_registration_v1.';
+
+  static String registrationKey({DateTime? now}) {
+    final random = Random.secure();
+    final id = base64Url.encode(List.generate(18, (_) => random.nextInt(256)));
+    return '$_registrationPrefix${(now ?? DateTime.now()).millisecondsSinceEpoch}.$id';
+  }
+
+  static bool _expired(String key, DateTime now) {
+    final started = int.tryParse(
+        key.substring(_registrationPrefix.length).split('.').first);
+    return started == null ||
+        now.millisecondsSinceEpoch - started >=
+            const Duration(days: 7).inMilliseconds;
+  }
+
+  // The key carries the random attempt id and creation time. One preference
+  // holds [email, claiming account, fields]. Never decode anyone else's form
+  // while looking for an unambiguous confirmation-link match.
+  static Future<bool> saveRegistrationDraft(
+      SharedPreferences prefs, String key, Map<String, Object?> values) async {
+    final email = (values[verificationEmailDraftKey] as String? ?? '')
+        .trim()
+        .toLowerCase();
+    if (email.isEmpty) return true;
+    final old = prefs.getStringList(key);
+    if (old != null &&
+        (old.length != 3 || old.first != email || old[1].isNotEmpty)) {
+      return false;
+    }
+    return prefs.setStringList(key, [email, '', jsonEncode(values)]);
+  }
+
+  static Future<void> pruneRegistrationDrafts(SharedPreferences prefs,
+      {String? previous, DateTime? now}) async {
+    if (previous != null) await prefs.reload();
+    final time = now ?? DateTime.now();
+    for (final key in prefs
+        .getKeys()
+        .where((key) => key.startsWith(_registrationPrefix))
+        .toList()) {
+      final prior = key == previous ? prefs.getStringList(key) : null;
+      if (_expired(key, time) ||
+          (prior != null && prior.length == 3 && prior[1].isEmpty)) {
+        await prefs.remove(key);
+      }
+    }
+  }
+
+  static String? _registrationForEmail(
+      SharedPreferences prefs, String email, String accountKey, DateTime now) {
+    if (email.isEmpty) return null;
+    String? match;
+    for (final key in prefs.getKeys()) {
+      if (!key.startsWith(_registrationPrefix) || _expired(key, now)) continue;
+      final data = prefs.getStringList(key);
+      if (data == null || data.length != 3 || data.first != email) continue;
+      if (match != null || (data[1].isNotEmpty && data[1] != accountKey)) {
+        return null;
+      }
+      match = key;
+    }
+    return match;
+  }
+
+  static Future<bool> adoptRegistrationDraft({
     required SharedPreferences prefs,
     required String accountKey,
+    required String signedInEmail,
+    required bool Function() isCurrent,
+    String? attemptKey,
+    DateTime? now,
   }) async {
-    final normalizedAccountKey = accountKey.trim();
-    if (normalizedAccountKey.isEmpty) return false;
-    final hasGuestDraft = legacyLocalDraftPreferenceKeys.any(
-      (key) => prefs.containsKey(AccountIdentity.scopedKey(
-        key,
-        accountKey: guestDraftScopeKey,
-      )!),
-    );
-    if (!hasGuestDraft) {
-      await prefs.remove(guestDraftAdoptionOwnerKey);
+    final email = signedInEmail.trim().toLowerCase();
+    if (email.isEmpty || accountKey.isEmpty || !isCurrent()) return false;
+    await prefs.reload();
+    if (!isCurrent()) return false;
+    final time = now ?? DateTime.now();
+    final key =
+        attemptKey ?? _registrationForEmail(prefs, email, accountKey, time);
+    if (key == null ||
+        !key.startsWith(_registrationPrefix) ||
+        _expired(key, time)) {
       return false;
     }
-    if (!canAdoptGuestDrafts(prefs: prefs, accountKey: normalizedAccountKey)) {
+    final data = prefs.getStringList(key);
+    if (data == null ||
+        data.length != 3 ||
+        data.first != email ||
+        (data[1].isNotEmpty && data[1] != accountKey)) {
       return false;
     }
-    final owner = prefs.getString(guestDraftAdoptionOwnerKey);
-    if (owner == null) {
-      await prefs.setString(guestDraftAdoptionOwnerKey, normalizedAccountKey);
+    final Object? fields;
+    try {
+      fields = jsonDecode(data.last);
+    } on FormatException {
+      return false;
     }
-    return prefs.getString(guestDraftAdoptionOwnerKey) == normalizedAccountKey;
+    if (fields is! Map<String, dynamic>) return false;
+    if (fields[verificationEmailDraftKey]?.toString().trim().toLowerCase() !=
+        email) {
+      return false;
+    }
+    if (data[1].isEmpty &&
+        !await prefs.setStringList(key, [email, accountKey, data.last])) {
+      return false;
+    }
+    final created = fields[pendingAccountCreationForVerificationKey] == true;
+    for (final field in legacyLocalDraftPreferenceKeys) {
+      if (!isCurrent()) return false;
+      if (!created &&
+          (field == personaDraftKey ||
+              field == profileDraftKey ||
+              field == artistFormDraftKey)) {
+        continue;
+      }
+      final target = AccountIdentity.scopedKey(field, accountKey: accountKey)!;
+      if (prefs.containsKey(target)) continue;
+      final value = fields[field];
+      if (value is String && !await prefs.setString(target, value)) {
+        return false;
+      }
+      if (value is bool && !await prefs.setBool(target, value)) return false;
+    }
+    if (!isCurrent()) return false;
+    return prefs.remove(key);
   }
 
   static Future<void> _clearPendingAuthOnboardingKeys(
@@ -756,7 +867,7 @@ class OnboardingStateService {
     );
   }
 
-  static Future<void> saveFlowProgress({
+  static Future<bool> saveFlowProgress({
     bool Function()? isCurrent,
     SharedPreferences? prefs,
     required int onboardingVersion,
@@ -768,22 +879,23 @@ class OnboardingStateService {
     final versionKey = _scopedKey(_onboardingVersionKey, flowScopeKey);
     final completedKey = _scopedKey(_onboardingCompletedStepsKey, flowScopeKey);
     final deferredKey = _scopedKey(_onboardingDeferredStepsKey, flowScopeKey);
-    if (isCurrent?.call() == false) return;
-    await p.setInt(versionKey, onboardingVersion);
-    if (isCurrent?.call() == false) return;
-    await p.setStringList(
+    if (isCurrent?.call() == false) return false;
+    if (!await p.setInt(versionKey, onboardingVersion)) return false;
+    if (isCurrent?.call() == false) return false;
+    final saved = await p.setStringList(
       completedKey,
       completedSteps
           .where((value) => value.trim().isNotEmpty)
           .toList(growable: false),
     );
-    if (isCurrent?.call() == false) return;
-    await p.setStringList(
+    if (!saved || isCurrent?.call() == false) return false;
+    final savedDeferred = await p.setStringList(
       deferredKey,
       deferredSteps
           .where((value) => value.trim().isNotEmpty)
           .toList(growable: false),
     );
+    return savedDeferred && isCurrent?.call() != false;
   }
 
   static bool hasPendingAuthOnboardingSync(

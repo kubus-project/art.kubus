@@ -63,6 +63,8 @@ void main() {
       ..install();
     final prefs = await SharedPreferences.getInstance();
     final history = [_viewed('private-a', 1)];
+    final previous = _key;
+    await prefs.setStringList('artwork_view_history_v1.guest.local', history);
     await prefs.setStringList(_key, history);
     // Old installations also have this list with no owner.
     await prefs.setStringList('artwork_view_history_v1', history);
@@ -84,6 +86,35 @@ void main() {
     // What is stored, not the copy this test read before the switch.
     expect((await held.getAll()).keys,
         isNot(contains('flutter.artwork_view_history_v1')));
+    expect((await held.getAll()).keys, isNot(contains('flutter.$previous')));
+    expect((await held.getAll()).keys,
+        isNot(contains('flutter.artwork_view_history_v1.guest.local')));
+    await BackendApiService()
+        .setAuthToken(AccountSessionFixture.jwt(accountId: 'account-a'));
+    await _settle();
+    await artworks.ensureHistoryLoaded();
+    expect(artworks.viewHistoryEntries, isEmpty);
+  });
+
+  test('first wallet preserves the account list until sign-out', () async {
+    final prefs = await SharedPreferences.getInstance();
+    const guest = 'artwork_view_history_v1.guest.local';
+    await prefs.setStringList(guest, [_viewed('guest', 1)]);
+    final previous = _key;
+    await artworks.ensureHistoryLoaded();
+    expect(artworks.viewHistoryEntries, hasLength(2));
+    final api = BackendApiService();
+    await api.setAuthToken(AccountSessionFixture.jwt(
+        accountId: 'account-a',
+        wallet: 'walletlinkedtestaddress0000000000001'));
+    await _settle();
+    expect(await _stored(), ['new', 'old']);
+    await api.clearAuth();
+    expect(prefs.containsKey(previous), isFalse);
+    expect(prefs.getStringList(guest), hasLength(1));
+    await api.setAuthToken(AccountSessionFixture.jwt(accountId: 'account-a'));
+    await artworks.ensureHistoryLoaded();
+    expect(artworks.viewHistoryEntries, isEmpty);
   });
 
   test('prunes what is older than the cutoff and keeps the rest', () async {
