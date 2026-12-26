@@ -25,6 +25,7 @@ import '../../services/wallet_recovery_flow_service.dart';
 import '../../utils/design_tokens.dart';
 import '../glass_components.dart';
 import '../common/kubus_family_brand.dart';
+import '../common/kubus_problem_line.dart';
 import '../kubus_button.dart';
 import '../kubus_card.dart';
 import '../kubus_snackbar.dart';
@@ -1217,7 +1218,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
             ),
             if (_inlineError != null) ...[
               const SizedBox(height: KubusSpacing.sm),
-              Text(_inlineError!, style: TextStyle(color: scheme.error)),
+              KubusProblemLine(_inlineError!),
             ],
             const SizedBox(height: KubusSpacing.md),
             KubusButton(
@@ -1229,7 +1230,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
             ),
           ] else ...[
             if (_inlineError != null) ...[
-              Text(_inlineError!, style: TextStyle(color: scheme.error)),
+              KubusProblemLine(_inlineError!),
               const SizedBox(height: KubusSpacing.sm),
             ],
             KubusButton(

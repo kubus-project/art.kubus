@@ -122,6 +122,11 @@ class ActivityNavigation {
       final l = AppLocalizations.of(context)!;
       final title = switch (kind) {
         AppDestination.post => l.commonPost,
+        AppDestination.connectWallet ||
+        AppDestination.importWallet =>
+          l.connectWalletChooseTitle,
+        AppDestination.collectible => l.web3FeatureMarketplaceTitle,
+        AppDestination.web3 => l.web3FeatureWeb3Title,
         _ => l.commonDetails,
       };
       shell.pushScreen(DesktopSubScreen(title: title, child: screen));

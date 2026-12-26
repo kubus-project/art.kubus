@@ -5,7 +5,6 @@ import 'package:art_kubus/services/spatial_device_class.dart';
 import 'package:art_kubus/services/spatial_web_delivery.dart';
 import 'package:art_kubus/widgets/spatial/spatial_viewer_native.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
-import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

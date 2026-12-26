@@ -516,6 +516,7 @@ Future<void> _browserSessionRejectMismatchedRestore(
   if ((service._authToken ?? '').trim() == expectedToken) {
     // Remove this tab's stale identity only. The cookie may belong to a newer
     // account in another tab, so never call the cookie-only logout here.
+    service._browserEndedToken = expectedToken;
     try {
       await service.clearAuth();
     } catch (_) {}
@@ -575,6 +576,7 @@ Future<void> _browserSessionHandleRefusal(
       service._browserRestoreBlocked = true;
       if (expectedEpoch == service._authSessionEpoch &&
           _browserSessionIsBound(service)) {
+        service._browserEndedToken = service._browserBoundToken;
         service._browserBoundToken = null;
         onExpiry?.call();
         // requestSignIn already cleared a live confirmation synchronously.

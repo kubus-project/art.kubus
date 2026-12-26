@@ -1,4 +1,5 @@
 import 'package:art_kubus/utils/kubus_map_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/map/kubus_map_chrome.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -127,7 +128,7 @@ void main() {
     );
 
     expect(tester.getSize(find.byKey(key)), const Size(48, 48));
-    expect(find.byIcon(Icons.info_outline), findsOneWidget);
+    expect(find.byType(KubusIcon), findsOneWidget);
     await tester.pump(const Duration(seconds: 6));
     expect(tester.getSize(find.byKey(key)), const Size(48, 48));
 

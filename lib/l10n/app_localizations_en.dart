@@ -8324,6 +8324,34 @@ class AppLocalizationsEn extends AppLocalizations {
       'Connect or create a wallet to select tokens for sending.';
 
   @override
+  String get walletTokenMissing =>
+      'This token is not in your wallet. Choose another token.';
+
+  @override
+  String get walletFeeIncomplete =>
+      'The transaction was submitted, but part of the fee failed. Do not send it again.';
+
+  @override
+  String get walletAmountPrecision =>
+      'Enter an amount this token can represent exactly.';
+
+  @override
+  String get walletSubmissionUnknown =>
+      'The transaction may have gone through. Check your wallet activity before sending again.';
+
+  @override
+  String get walletSplitBalance =>
+      'Your balance is split across accounts. Enter a smaller amount or use MAX.';
+
+  @override
+  String get walletEarlierPaymentArrived =>
+      'The earlier transaction did go through, so nothing was sent now. To send the same amount once more, enter it again.';
+
+  @override
+  String get walletFeeUnknown =>
+      'Your transfer was submitted. Part of the fee may also have gone through. Check your activity and do not send the transfer again.';
+
+  @override
   String sendTokenButtonLabel(Object token) {
     return 'Send $token';
   }
@@ -9670,7 +9698,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonNow => 'Now';
 
   @override
-  String get commonNotAvailableShort => 'N/A';
+  String get commonNotAvailableShort => '–';
 
   @override
   String get eventManagerWord => 'Manage';
@@ -12038,6 +12066,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'On-chain features available on dev-net for now';
 
   @override
+  String get mnemonicRevealPageTitle => 'Your words';
+
+  @override
   String get mnemonicRevealTitle => 'Reveal Recovery Phrase';
 
   @override
@@ -13324,7 +13355,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String walletSwapSubmittedToastWithSignature(
       Object fromToken, Object toToken, Object signature) {
-    return 'Swap submitted: $fromToken ? $toToken. Tx: $signature';
+    return 'Swap submitted: $fromToken → $toToken. Tx: $signature';
   }
 
   @override
@@ -21593,6 +21624,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapSearchFieldLabel => 'Search art, artists, places and events';
+
+  @override
+  String get mapComingBack => 'The map is coming back.';
 
   @override
   String get mapCredits => 'Map credits';

@@ -43,7 +43,6 @@ import 'package:art_kubus/services/telemetry/telemetry_service.dart';
 import 'package:art_kubus/services/wallet_session_sync_dependencies.dart';
 import 'package:art_kubus/services/wallet_session_sync_service.dart';
 import 'package:art_kubus/services/stored_wallet_address.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/pending_action_copy.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/auth_entry_controls.dart';
@@ -3550,38 +3549,24 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     }
 
     final completed = await showKubusDialog<bool>(
-      closesWithAccount: true,
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
         final l10n = AppLocalizations.of(dialogContext)!;
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.all(KubusSpacing.lg),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: LiquidGlassCard(
-              padding: const EdgeInsets.all(KubusSpacing.lg),
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      l10n.mnemonicRevealTitle,
-                      style: KubusTextStyles.sectionTitle,
-                    ),
-                    const SizedBox(height: KubusSpacing.md),
-                    MnemonicRevealContent(
-                      embedded: true,
-                      onCompleted: () => Navigator.of(dialogContext).pop(true),
-                      onClose: () => Navigator.of(dialogContext).pop(false),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+        return KubusAlertDialog(
+          title: Text(
+            l10n.mnemonicRevealTitle,
+            style: KubusFamilyType.of(dialogContext).heading,
           ),
+          content: MnemonicRevealContent(
+            embedded: true,
+            onCompleted: () => Navigator.of(dialogContext).pop(true),
+            onClose: () => Navigator.of(dialogContext).pop(false),
+          ),
+          scrollable: true,
+          opaque: true,
+          backgroundColor: KubusFamilyColors.of(dialogContext).ground,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
         );
       },
     );

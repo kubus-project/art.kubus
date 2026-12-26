@@ -122,6 +122,24 @@ List<String> _formalPluralAddressWords(String text) {
 }
 
 void main() {
+  test('account-session Slovene labels do not use slash-gender forms',
+      () async {
+    final arb = jsonDecode(await File('lib/l10n/app_sl.arb').readAsString())
+        as Map<String, dynamic>;
+    expect(arb['walletSessionAccountSignedIn'], 'Prijava je aktivna');
+    expect(arb['walletSecuritySignInMethodUnknown'], 'Prijava je aktivna');
+    expect(arb['walletSetupSignedInAs'], 'Račun: {name}');
+  });
+
+  test('unknown short numbers use a dash in both app languages', () async {
+    final en = jsonDecode(await File('lib/l10n/app_en.arb').readAsString())
+        as Map<String, dynamic>;
+    final sl = jsonDecode(await File('lib/l10n/app_sl.arb').readAsString())
+        as Map<String, dynamic>;
+    expect(en['commonNotAvailableShort'], '–');
+    expect(sl['commonNotAvailableShort'], '–');
+  });
+
   test('Settings privacy and password subtitles describe their actual action',
       () {
     final en = AppLocalizationsEn();

@@ -138,6 +138,42 @@ void main() {
     }
   });
 
+  test('the shown kind is always the family of the drawing', () {
+    for (final type in [ArtMarkerType.artwork, ArtMarkerType.streetArt]) {
+      for (final category in [
+        'Street Art',
+        'public_art',
+        'mural',
+        'sculpture',
+        'installation',
+        'mosaic',
+        '',
+      ]) {
+        for (final source in [null, 'public_art', 'mural', 'street_art']) {
+          for (final tags in [
+            <String>[],
+            ['public art'],
+            ['mural'],
+          ]) {
+            final marker = work(type, category).copyWith(
+              tags: tags,
+              metadata: {if (source != null) 'sourceCategory': source},
+            );
+            expect(
+              MarkerModel.forMarker(marker).key,
+              anyOf(startsWith(marker.displayType.name),
+                  startsWith(marker.workKind)),
+              reason: '$type $category $source $tags',
+            );
+            if (marker.workKind == 'artwork') {
+              expect(marker.displayType, ArtMarkerType.artwork);
+            }
+          }
+        }
+      }
+    }
+  });
+
   test('verified bust replaces the old mural model only on generic imports',
       () {
     final meta = <String, dynamic>{
@@ -169,6 +205,9 @@ void main() {
           MarkerModel.forMarker(marker.copyWith(metadata: {...meta, ...held}))
               .key,
           'artwork-1');
+      // The card, the filter and the group take the colour of the drawing.
+      expect(marker.copyWith(metadata: {...meta, ...held}).displayType,
+          ArtMarkerType.artwork);
     }
     expect(
         MarkerModel.forMarker(marker

@@ -1258,8 +1258,8 @@
   "settingsWalletConnectionTileTitle": "Povezava denarnice",
   "settingsWalletConnectionConnected": "Povezano",
   "settingsWalletConnectionNotConnected": "Ni povezano",
-  "walletSessionAccountSignedIn": "Prijavljen/-a",
-  "walletSessionAccountSignedOut": "Odjavljen/-a",
+  "walletSessionAccountSignedIn": "Prijava je aktivna",
+  "walletSessionAccountSignedOut": "Brez prijave",
   "walletSessionSignerReady": "Podpisovanje je na voljo",
   "walletSessionSignerMissing": "Podpisovanje v tej napravi ni na voljo",
   "walletSessionStatusSummary": "Račun: {accountStatus} · Denarnica: {walletStatus} · Dostop: {signerStatus}",
@@ -3110,6 +3110,13 @@
   "sendTokenSummaryNetworkFeeLabel": "Omrežna provizija",
   "sendTokenNetworkFeeNote": "Omrežne provizije se plačujejo v SOL. Imej nekaj SOL za provizije.",
   "sendTokenNoTokensMessage": "Poveži ali ustvari denarnico, da izbereš žetone za pošiljanje.",
+  "walletTokenMissing": "Tega žetona ni v tvoji denarnici. Izberi drugega.",
+  "walletFeeIncomplete": "Transakcija je oddana, vendar plačilo dela provizije ni uspelo. Ne pošiljaj je znova.",
+  "walletAmountPrecision": "Vnesi znesek, ki ga je mogoče natančno izraziti s tem žetonom.",
+  "walletSubmissionUnknown": "Transakcija je morda uspela. Pred ponovnim pošiljanjem preveri dejavnost v denarnici.",
+  "walletSplitBalance": "Tvoje stanje je razdeljeno med več računov. Vnesi manjši znesek ali izberi MAX.",
+  "walletEarlierPaymentArrived": "Prejšnja transakcija je uspela, zato zdaj ni bilo poslano nič. Če želiš enak znesek poslati še enkrat, ga vnesi znova.",
+  "walletFeeUnknown": "Nakazilo je oddano. Morda je bil plačan tudi del provizije. Preveri dejavnost v denarnici in nakazila ne pošiljaj znova.",
   "sendTokenButtonLabel": "Pošlji {token}",
   "@sendTokenButtonLabel": {
     "placeholders": {
@@ -3626,7 +3633,7 @@
   "desktopInstitutionNoUpcomingEventsLabel": "Ni prihajajočih dogodkov",
   "commonRemove": "Odstrani",
   "commonNow": "Zdaj",
-  "commonNotAvailableShort": "N/A",
+  "commonNotAvailableShort": "–",
   "eventManagerWord": "Upravljaj",
   "eventManagerTitle": "Upravljanje dogodkov",
   "eventManagerCountEvents": "{n, plural, one{{n} dogodek} two{{n} dogodka} few{{n} dogodki} other{{n} dogodkov}}",
@@ -3805,7 +3812,7 @@
   "marketplaceArRequiredDescription": "Ta digitalna izdaja zahteva interakcijo z lokacijo umetnine. Obišči umetnino in uporabi AR-skener, če ga je ustvarjalec omogočil.",
   "marketplaceGoToArButton": "Pojdi na AR",
   "marketplaceMintDialogTitle": "Ustvari digitalno izdajo",
-  "marketplaceMintConfirmCollectionDescription": "Ustvaril/-a boš digitalno izdajo iz zbirke \"{collection}\".",
+  "marketplaceMintConfirmCollectionDescription": "Nastala bo digitalna izdaja iz zbirke \"{collection}\".",
   "@marketplaceMintConfirmCollectionDescription": {
     "placeholders": {
       "collection": {}
@@ -3857,7 +3864,7 @@
   "marketplacePriceRequiredError": "Vnesi ceno.",
   "marketplacePriceInvalidError": "Vnesi ceno, večjo od 0.",
   "marketplacePropertyMintTimestampLabel": "Izdano ob",
-  "marketplacePropertyMintedByLabel": "Izdal/-a",
+  "marketplacePropertyMintedByLabel": "Kdo je izdal",
   "marketplaceNftCollectibleLabel": "Digitalna izdaja",
   "collectibleRarityCommon": "Običajno",
   "collectibleRarityUncommon": "Neobičajno",
@@ -4754,6 +4761,7 @@
   "desktopArtistStudioQuickActionCollaborationInvitesTitle": "Vabila k sodelovanju",
   "desktopArtistStudioQuickActionExhibitionsTitle": "Moje razstave",
   "desktopArtistStudioQuickActionExhibitionsSubtitle": "Poglej razstave, pri katerih sodeluješ",
+  "mnemonicRevealPageTitle": "Tvoje besede",
   "mnemonicRevealTitle": "Prikaži obnovitveno frazo",
   "mnemonicRevealPrivacyWarning": "Tvoja obnovitvena fraza (naj ostane zasebna)",
   "mnemonicRevealBiometricUnavailable": "Biometrično odklepanje ni na voljo. Vnesi PIN, da prikažeš obnovitveno frazo.",
@@ -4802,7 +4810,7 @@
   "walletSecurityPasskeyLabel": "Passkey",
   "walletSecurityRecoveryNeededLabel": "Obnova",
   "walletSecurityBackendBackupClarifier": "Prijava z e-pošto ali Googlom lahko obnovi samo dostop do računa. Prenosi še vedno zahtevajo dostop do denarnice na tej napravi ali povezano zunanjo denarnico. Šifrirana kopija na strežniku podpira obnovitev in strežniku nikoli ne omogoči upravljanja tvoje denarnice.",
-  "walletSecuritySignedOutMethod": "Odjavljen/-a",
+  "walletSecuritySignedOutMethod": "Brez prijave",
   "walletSecuritySignInMethodEmail": "E-pošta",
   "walletSecuritySignInMethodEmailWithAddress": "E-pošta ({email})",
   "@walletSecuritySignInMethodEmailWithAddress": {
@@ -4818,7 +4826,7 @@
     }
   },
   "walletSecuritySignInMethodWallet": "Podpis denarnice",
-  "walletSecuritySignInMethodUnknown": "Prijavljen/-a",
+  "walletSecuritySignInMethodUnknown": "Prijava je aktivna",
   "walletSecurityNotAvailable": "Ni na voljo",
   "walletSecurityAvailable": "Na voljo",
   "walletSecurityUnavailable": "Ni na voljo",
@@ -5182,7 +5190,7 @@
   "walletRecoveryPhraseLabel": "Obnovitvena fraza",
   "walletBackupProtectionAddPasskeyTitle": "Dodaj passkey",
   "walletBackupProtectionPasskeyNameLabel": "Ime passkeyja",
-  "walletBackupProtectionAddPasskeyDescription": "Passkeyju dodaj oznako, da boš napravo ali brskalnik pozneje prepoznal/-a.",
+  "walletBackupProtectionAddPasskeyDescription": "Passkeyju dodaj oznako za poznejše prepoznavanje naprave ali brskalnika.",
   "walletBackupProtectionDefaultPasskeyName": "Ta naprava",
   "walletBackupProtectionAddPasskeyAction": "Dodaj passkey",
   "walletBackupProtectionPasskeyAddedToast": "Passkey \"{passkey}\" je dodan.",
@@ -5286,13 +5294,13 @@
   "settingsAllowMessagesTitle": "Dovoli zasebna sporočila",
   "settingsAllowMessagesSubtitle": "Prejemaj neposredna sporočila od drugih",
   "presenceOnlineLabel": "Na spletu",
-  "presenceLastSeenLabel": "Nazadnje viden/-a {timeAgo}",
+  "presenceLastSeenLabel": "Nazadnje tu {timeAgo}",
   "@presenceLastSeenLabel": {
     "placeholders": {
       "timeAgo": {}
     }
   },
-  "presenceLastSeenAtLabel": "Nazadnje viden/-a pri {location}",
+  "presenceLastSeenAtLabel": "Nazadnje tukaj: {location}",
   "@presenceLastSeenAtLabel": {
     "placeholders": {
       "location": {}
@@ -6381,10 +6389,10 @@
   "exhibitionDetailPoapLatestCheckInLabel": "Zadnja prijava",
   "exhibitionDetailAttendanceConfirmAction": "Potrdi prisotnost",
   "exhibitionDetailAttendanceConfirmingAction": "Potrjujem…",
-  "exhibitionDetailAttendanceAlreadyCheckedIn": "Že prijavljen/-a",
+  "exhibitionDetailAttendanceAlreadyCheckedIn": "Prisotnost je že zabeležena",
   "exhibitionDetailAttendanceMoveCloserHint": "Približaj se za potrditev prisotnosti.",
   "exhibitionDetailAttendanceConfirmedToast": "Prisotnost potrjena.",
-  "exhibitionDetailAttendanceAlreadyCheckedInToast": "Že prijavljen/-a.",
+  "exhibitionDetailAttendanceAlreadyCheckedInToast": "Prisotnost je že zabeležena.",
   "exhibitionDetailAttendanceUnableToConfirmToast": "Prisotnosti ni mogoče potrditi.",
   "exhibitionDetailAttendanceRewardPending": "+{amount} priznanja KUB8 (v obdelavi)",
   "@exhibitionDetailAttendanceRewardPending": {
@@ -6883,7 +6891,7 @@
   "walletSetupCreateBody": "Ustvari novo denarnico in jo poveži z računom, ki si ga pravkar ustvaril.",
   "walletSetupCreateAction": "Ustvari denarnico",
   "walletSetupAlreadyHaveWallet": "Denarnico že imam",
-  "walletSetupSignedInAs": "Prijavljen/-a kot {name}",
+  "walletSetupSignedInAs": "Račun: {name}",
   "@walletSetupSignedInAs": {
     "placeholders": {
       "name": {
@@ -9015,6 +9023,7 @@
   "pushAchievementStreetArtPatronTitle": "Mecen",
   "mapSearchFieldHint": "Išči umetnine in umetnike",
   "mapSearchFieldLabel": "Išči umetnine, umetnike, kraje in dogodke",
+  "mapComingBack": "Zemljevid se vrača.",
   "mapCredits": "Viri zemljevida",
   "mapViewPlace": "Poglej kraj",
   "mapCardNearbyCount": "{count, plural, one{{count} v bližini} two{{count} v bližini} few{{count} v bližini} other{{count} v bližini}}",

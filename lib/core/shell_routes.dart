@@ -108,11 +108,17 @@ class ShellRoutes {
   /// much as `/map` is, and start with the same stored session.
   static String shellRouteOf(Uri uri) => _localizedShellRoute(uri) ?? uri.path;
 
+  /// Resolve the client route behind a localized address while retaining its
+  /// query and fragment for attribution and post-auth continuation.
+  static Uri routeLookupUri(Uri uri) {
+    final parts = _localizedPathParts(uri);
+    if (parts == null) return uri;
+    return uri.replace(path: '/${parts.last}');
+  }
+
   static String? _localizedShellRoute(Uri uri) {
-    final parts = uri.pathSegments.where((part) => part.isNotEmpty).toList();
-    if (parts.length != 2 || (parts.first != 'en' && parts.first != 'sl')) {
-      return null;
-    }
+    final parts = _localizedPathParts(uri);
+    if (parts == null) return null;
     final destination = AppDestination.resolve(uri);
     if (destination.id != null || destination.target != null) return null;
     return switch (destination.kind) {
@@ -120,6 +126,14 @@ class ShellRoutes {
       AppDestination.post => community,
       _ => null,
     };
+  }
+
+  static List<String>? _localizedPathParts(Uri uri) {
+    final parts = uri.pathSegments.where((part) => part.isNotEmpty).toList();
+    if (parts.length != 2 || (parts.first != 'en' && parts.first != 'sl')) {
+      return null;
+    }
+    return parts;
   }
 
   static bool _isBenignLaunchParameter(String rawKey) {

@@ -307,6 +307,12 @@ void main() {
       'lib/providers/collab_provider.dart',
       'lib/providers/promotion_provider.dart',
       'lib/widgets/collaboration_panel.dart',
+      // A payment on its way belongs to the account that sent it: its answer
+      // is dropped when another has signed in.
+      'lib/providers/wallet_provider.dart',
+      'lib/screens/web3/wallet/send_token_screen.dart',
+      'lib/screens/web3/wallet/token_swap.dart',
+      'lib/widgets/promotion/promotion_builder_sheet.dart',
       'lib/providers/community_art_discovery_provider.dart',
       'lib/providers/community_comments_provider.dart',
       'lib/providers/community_hub_provider.dart',

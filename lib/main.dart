@@ -1477,9 +1477,10 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
 
     // The return from sign-in names the section and the request in its
     // arguments, and only the named route gives an interrupted text back.
+    final routeLookupUri = ShellRoutes.routeLookupUri(uri);
     final resumesSupport = destination.kind == AppDestination.help &&
         settings.arguments is Map &&
-        _namedRoutes.containsKey(uri.path);
+        _namedRoutes.containsKey(routeLookupUri.path);
     if (destination.kind != AppDestination.ordinary && !resumesSupport) {
       return MaterialPageRoute(
         builder: (context) =>
@@ -1487,7 +1488,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         settings: settings,
       );
     }
-    final namedRouteBuilder = _namedRoutes[uri.path];
+    final namedRouteBuilder = _namedRoutes[routeLookupUri.path];
     if (namedRouteBuilder != null) {
       return MaterialPageRoute(builder: namedRouteBuilder, settings: settings);
     }

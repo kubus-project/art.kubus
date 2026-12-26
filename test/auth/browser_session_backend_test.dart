@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/services/auth_session_coordinator.dart';
+import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/browser_session/browser_session_api.dart';
@@ -953,6 +955,40 @@ void main() {
 
       expect(session.restoreCalls, 1);
       expect(api.getAuthToken(), isNull);
+    });
+
+    test(
+        'a session ended elsewhere asks to sign in, also when the check ends it',
+        () async {
+      session.restoreScript = () => BrowserSessionResult.success({
+            'success': true,
+            'data': {
+              'token': sessionJwt('restored'),
+              'user': {'id': 'acct-1'}
+            },
+          });
+      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      expect(api.browserSessionBearerActive, isTrue);
+      api.setHttpClient(MockClient((request) async => http.Response(
+          '{"success":false,"error":"Invalid or expired token",'
+          '"errorCode":"AUTH_REQUIRED"}',
+          401)));
+      session.restoreScript = () => BrowserSessionResult.failure(
+          BrowserSessionOutcome.invalid,
+          statusCode: 401,
+          errorCode: 'BROWSER_SESSION_INVALID');
+      final gate = SecurityGateProvider();
+      addTearDown(gate.dispose);
+
+      final result = await gate.handleAuthFailure(const AuthFailureContext(
+        statusCode: 401,
+        method: 'POST',
+        path: '/api/community/posts',
+        body: '{"errorCode":"AUTH_REQUIRED"}',
+      ));
+
+      expect(result.outcome, AuthReauthOutcome.failed);
+      expect(api.hasAuthSession, isFalse);
     });
 
     test('a 503 keeps the tab signed out and backs off before retrying',

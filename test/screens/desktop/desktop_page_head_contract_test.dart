@@ -482,7 +482,7 @@ List<_Case> _cases() => [
           label: 'Details'),
       _Case(
           'web3',
-          'Details',
+          'Wallet and archive tools',
           Builder(
               builder: (context) => ActivityNavigation.screenFor(
                   context, ResolvedDestination(AppDestination.web3))!),
@@ -908,6 +908,10 @@ Future<void> _capture(WidgetTester tester, String name) async {
     file.writeAsBytesSync(data!.buffer.asUint8List());
   });
 }
+
+/// The first wallet step alone offers the choices; the title stays on every step.
+Finder _walletChoice() =>
+    find.text('Connect external wallet', findRichText: true);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -2366,11 +2370,11 @@ void main() {
             names.where((node) => node.flagsCollection.isButton), hasLength(1));
         expect(names.where((node) => !node.flagsCollection.isButton),
             hasLength(1));
-        expect(find.text('Connect wallet'), findsNothing);
+        expect(_walletChoice(), findsNothing);
         await tester.tap(find.byTooltip('Back'));
         await _settle(tester);
         expect(find.byWidget(page), findsOneWidget);
-        expect(find.text('Connect wallet'), findsOneWidget);
+        expect(_walletChoice(), findsOneWidget);
         await tester.tap(find.byTooltip('Back'));
         await _settle(tester);
         expect(find.byWidget(page), findsNothing);
@@ -2387,17 +2391,34 @@ void main() {
     try {
       await _openImportWalletFromActivity(tester);
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
+      _oneTitle(tester, 'Connect wallet');
 
       await _systemBack(tester);
       await tester.pump();
 
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      expect(find.text('Connect wallet'), findsOneWidget);
+      expect(_walletChoice(), findsOneWidget);
       await _systemBack(tester);
       await tester.pump();
 
       expect(find.byType(DesktopConnectWalletScreen), findsNothing);
       expect(find.byType(DesktopSubScreen), findsNothing);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('the Web3 activity host uses the Web3 page title',
+      (tester) async {
+    await _pumpDesktopShell(tester);
+    try {
+      final opened = await ActivityNavigation.openDestination(
+        _desktopShellContext(tester),
+        ResolvedDestination(AppDestination.web3),
+      );
+      expect(opened, isTrue);
+      await tester.pump();
+      _oneTitle(tester, 'Wallet and archive tools');
     } finally {
       await _dispose(tester);
     }
@@ -2423,7 +2444,7 @@ void main() {
       await tester.pump();
 
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      expect(find.text('Connect wallet'), findsOneWidget);
+      expect(_walletChoice(), findsOneWidget);
       await _systemBack(tester);
       await tester.pump();
       expect(find.byType(DesktopConnectWalletScreen), findsNothing);
@@ -2688,18 +2709,18 @@ void main() {
       await _systemBack(tester);
       await tester.pump();
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      expect(find.text('Connect wallet'), findsOneWidget);
+      expect(_walletChoice(), findsOneWidget);
 
       await _systemBack(tester);
       await tester.pump();
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      expect(find.text('Connect wallet'), findsNothing);
+      expect(_walletChoice(), findsNothing);
       expect(find.text('Import wallet', findRichText: true), findsNWidgets(2));
 
       await _systemBack(tester);
       await tester.pump();
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      expect(find.text('Connect wallet'), findsOneWidget);
+      expect(_walletChoice(), findsOneWidget);
 
       await _systemBack(tester);
       await tester.pump();

@@ -1,3 +1,5 @@
+import '../utils/token_amounts.dart';
+
 enum TokenType { native, erc20, nft, governance }
 
 enum TransactionType { send, receive, swap, stake, unstake, governanceVote }
@@ -119,9 +121,9 @@ class Token {
       decimals: (json['decimals'] as num?)?.toInt() ?? 18,
       logoUrl: json['logoUrl']?.toString(),
       network: (json['network'] ?? '').toString(),
-      preferredSourceTokenAccount: json['preferredSourceTokenAccount']?.toString(),
-      ownedTokenAccounts:
-          (json['ownedTokenAccounts'] as List<dynamic>?)
+      preferredSourceTokenAccount:
+          json['preferredSourceTokenAccount']?.toString(),
+      ownedTokenAccounts: (json['ownedTokenAccounts'] as List<dynamic>?)
               ?.map((entry) => TokenAccountHolding.fromJson(
                     Map<String, dynamic>.from(entry as Map),
                   ))
@@ -439,33 +441,49 @@ class WalletTransaction {
     return '${signature.substring(0, 8)}...${signature.substring(signature.length - 6)}';
   }
 
+  int? get activityDecimals {
+    for (final change in assetChanges) {
+      if (!change.isFee && tokenMint != null && tokenMint == change.mint) {
+        return change.decimals;
+      }
+    }
+    return primaryAssetChange?.decimals ?? (tokenMint == 'native' ? 9 : null);
+  }
+
+  String get activityAmount =>
+      TokenAmounts.formatActivity(amount, activityDecimals);
+
   String get formattedAmount {
     if (type == TransactionType.swap &&
         swapToToken != null &&
         swapToAmount != null) {
-      return '${amount.toStringAsFixed(4)} $token → ${swapToAmount!.toStringAsFixed(4)} $swapToToken';
+      final incoming = assetChanges.where((c) => c.isIncoming && !c.isFee);
+      final output = TokenAmounts.formatActivity(
+          swapToAmount!, incoming.isEmpty ? null : incoming.first.decimals);
+      return '$activityAmount $token → $output $swapToToken';
     }
 
     final signedAmount = switch (direction) {
       WalletTransactionDirection.incoming => amount,
       WalletTransactionDirection.outgoing => -amount,
-      WalletTransactionDirection.self => 0.0,
+      WalletTransactionDirection.self => amount,
       WalletTransactionDirection.swap => amount,
       WalletTransactionDirection.neutral => netAmount ?? amount,
     };
-    final sign = signedAmount > 0
-        ? '+'
-        : signedAmount < 0
-            ? '-'
-            : '';
-    return '$sign${signedAmount.abs().toStringAsFixed(4)}';
+    final sign = direction == WalletTransactionDirection.self
+        ? ''
+        : signedAmount > 0
+            ? '+'
+            : signedAmount < 0
+                ? '-'
+                : '';
+    return '$sign${TokenAmounts.formatActivity(signedAmount.abs(), activityDecimals)}';
   }
 
   String get shortAddress {
     final candidate = switch (direction) {
       WalletTransactionDirection.incoming => fromAddress ?? primaryCounterparty,
-      WalletTransactionDirection.outgoing =>
-        toAddress ?? primaryCounterparty,
+      WalletTransactionDirection.outgoing => toAddress ?? primaryCounterparty,
       WalletTransactionDirection.swap => primaryCounterparty,
       WalletTransactionDirection.self => toAddress ?? fromAddress,
       WalletTransactionDirection.neutral =>
@@ -501,9 +519,7 @@ class WalletTransaction {
     }
     switch (type) {
       case TransactionType.send:
-        return direction == WalletTransactionDirection.self
-            ? 'Moved'
-            : 'Sent';
+        return direction == WalletTransactionDirection.self ? 'Moved' : 'Sent';
       case TransactionType.receive:
         return 'Received';
       case TransactionType.swap:
@@ -572,8 +588,7 @@ class WalletTransaction {
       timestamp: timestamp ?? this.timestamp,
       slot: slot ?? this.slot,
       confirmationCount: confirmationCount ?? this.confirmationCount,
-      lastValidBlockHeight:
-          lastValidBlockHeight ?? this.lastValidBlockHeight,
+      lastValidBlockHeight: lastValidBlockHeight ?? this.lastValidBlockHeight,
       isOptimistic: isOptimistic ?? this.isOptimistic,
       feeAmount: feeAmount ?? this.feeAmount,
       feeToken: feeToken ?? this.feeToken,
@@ -589,11 +604,8 @@ class WalletTransaction {
   }
 
   factory WalletTransaction.fromJson(Map<String, dynamic> json) {
-    final signature = (json['signature'] ??
-            json['txHash'] ??
-            json['id'] ??
-            '')
-        .toString();
+    final signature =
+        (json['signature'] ?? json['txHash'] ?? json['id'] ?? '').toString();
     final legacyType = _parseTransactionType(json['type']);
     final legacyToken = (json['token'] ?? 'SOL').toString();
     final legacyAmount = _toDouble(json['amount']);
@@ -602,12 +614,11 @@ class WalletTransaction {
                 Map<String, dynamic>.from(change as Map)))
             .toList() ??
         const <WalletTransactionAssetChange>[];
-    final relatedTransactions =
-        (json['relatedTransactions'] as List<dynamic>?)
-                ?.map((item) => WalletRelatedTransaction.fromJson(
-                    Map<String, dynamic>.from(item as Map)))
-                .toList() ??
-            const <WalletRelatedTransaction>[];
+    final relatedTransactions = (json['relatedTransactions'] as List<dynamic>?)
+            ?.map((item) => WalletRelatedTransaction.fromJson(
+                Map<String, dynamic>.from(item as Map)))
+            .toList() ??
+        const <WalletRelatedTransaction>[];
 
     return WalletTransaction(
       id: (json['id'] ?? signature).toString(),
@@ -633,8 +644,7 @@ class WalletTransaction {
       confirmationCount: (json['confirmationCount'] as num?)?.toInt(),
       lastValidBlockHeight: (json['lastValidBlockHeight'] as num?)?.toInt(),
       isOptimistic: json['isOptimistic'] == true,
-      feeAmount:
-          _nullableDouble(json['feeAmount'] ?? json['gasFee']),
+      feeAmount: _nullableDouble(json['feeAmount'] ?? json['gasFee']),
       feeToken: (json['feeToken'] ?? 'SOL').toString(),
       feeTokenMint: json['feeTokenMint']?.toString(),
       gasUsed: _nullableDouble(json['gasUsed']),

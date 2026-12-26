@@ -1,12 +1,18 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../services/secret_clipboard.dart';
 import '../screens/desktop/desktop_shell.dart';
 import '../utils/kubus_color_roles.dart';
 import '../utils/kubus_family_tokens.dart';
 import 'common/kubus_account_watch.dart';
+import 'common/kubus_flat_link.dart';
+import 'kubus_snackbar.dart';
 import 'common/kubus_whole_words.dart';
 import 'glass_components.dart';
+import 'wallet_mnemonic_export_stub.dart'
+    if (dart.library.js_interop) 'wallet_mnemonic_export_web.dart';
 
 Future<bool> showWalletMnemonicBackupPrompt({
   required BuildContext context,
@@ -51,6 +57,32 @@ Future<bool> showWalletMnemonicBackupPrompt({
 
 /// Owns the typed phrase: the field stays mounted while the sheet closes, so
 /// its controller may only go with this widget.
+/// Assistive technology calls Copy and Cut on the field itself, past the menu
+/// and the keyboard: these controls refuse both. Paste and selection stay.
+TextSelectionControls _pasteOnlyControls() => switch (defaultTargetPlatform) {
+      TargetPlatform.android ||
+      TargetPlatform.iOS ||
+      TargetPlatform.fuchsia =>
+        _PasteOnlyTouchControls(),
+      _ => _PasteOnlyDesktopControls(),
+    };
+
+class _PasteOnlyTouchControls extends MaterialTextSelectionControls {
+  @override
+  bool canCopy(TextSelectionDelegate delegate) => false;
+
+  @override
+  bool canCut(TextSelectionDelegate delegate) => false;
+}
+
+class _PasteOnlyDesktopControls extends DesktopTextSelectionControls {
+  @override
+  bool canCopy(TextSelectionDelegate delegate) => false;
+
+  @override
+  bool canCut(TextSelectionDelegate delegate) => false;
+}
+
 class _MnemonicBackupPrompt extends StatefulWidget {
   const _MnemonicBackupPrompt({
     required this.mnemonic,
@@ -69,13 +101,39 @@ class _MnemonicBackupPrompt extends StatefulWidget {
 class _MnemonicBackupPromptState extends State<_MnemonicBackupPrompt> {
   final TextEditingController _controller = TextEditingController();
   bool _confirmed = false;
+  final _focus = FocusNode();
+  final _controls = _pasteOnlyControls();
+  late final VoidCallback _stopGuard;
+
+  @override
+  void initState() {
+    super.initState();
+    _stopGuard = guardMnemonicExport(() => _focus.hasFocus);
+  }
 
   @override
   void dispose() {
+    _stopGuard();
+    _focus.dispose();
     _controller
       ..clear()
       ..dispose();
     super.dispose();
+  }
+
+  Future<void> _copy() async {
+    final l10n = AppLocalizations.of(context)!;
+    var message = l10n.mnemonicRevealCopiedToast;
+    try {
+      await copySecret(widget.mnemonic, expireOnWeb: true);
+    } on SecretNotCopied {
+      return;
+    } catch (_) {
+      message = l10n.mnemonicRevealCopyUnavailableToast;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)
+        ?.showKubusSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -118,33 +176,59 @@ class _MnemonicBackupPromptState extends State<_MnemonicBackupPrompt> {
           padding: const EdgeInsets.all(KubusSpace.s13),
           decoration:
               BoxDecoration(border: Border.all(color: colors.ink, width: 2)),
-          child: SelectableText(
-            widget.mnemonic,
-            style: type.machine.copyWith(fontSize: 17, height: 1.6),
+          child: ExcludeFocus(
+            child: IgnorePointer(
+              child: SelectableText(
+                widget.mnemonic,
+                enableInteractiveSelection: false,
+                style: type.machine.copyWith(fontSize: 17, height: 1.6),
+              ),
+            ),
           ),
         ),
+        KubusFlatLink(label: l10n.commonCopy, onPressed: _copy),
         const SizedBox(height: KubusSpace.s21),
         Text(l10n.connectWalletMnemonicDialogConfirmPrompt,
             style: type.smallStrong),
         const SizedBox(height: KubusSpace.s8),
-        TextField(
-          controller: _controller,
-          autocorrect: false,
-          enableSuggestions: false,
-          enableIMEPersonalizedLearning: false,
-          maxLines: 3,
-          style: type.body,
-          decoration: InputDecoration(
-            hintText: l10n.connectWalletMnemonicDialogConfirmHint,
-            hintStyle: type.body.copyWith(color: colors.secondary),
-            hintMaxLines: 3,
-            filled: false,
-            border: edge(colors.ink, 2),
-            enabledBorder: edge(colors.ink, 2),
-            focusedBorder: edge(roles.focus, 2),
+        // Flutter routes both keyboard Copy and Cut through this intent.
+        // Leave the editable semantics, selection and paste actions intact.
+        Actions(
+          actions: <Type, Action<Intent>>{
+            CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
+              onInvoke: (_) => null,
+            ),
+          },
+          child: TextField(
+            contextMenuBuilder: (context, state) =>
+                AdaptiveTextSelectionToolbar.buttonItems(
+              anchors: state.contextMenuAnchors,
+              buttonItems: state.contextMenuButtonItems
+                  .where((item) =>
+                      item.type == ContextMenuButtonType.paste ||
+                      item.type == ContextMenuButtonType.selectAll)
+                  .toList(),
+            ),
+            focusNode: _focus,
+            controller: _controller,
+            selectionControls: _controls,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            maxLines: 3,
+            style: type.body,
+            decoration: InputDecoration(
+              hintText: l10n.connectWalletMnemonicDialogConfirmHint,
+              hintStyle: type.body.copyWith(color: colors.secondary),
+              hintMaxLines: 3,
+              filled: false,
+              border: edge(colors.ink, 2),
+              enabledBorder: edge(colors.ink, 2),
+              focusedBorder: edge(roles.focus, 2),
+            ),
+            onChanged: (value) =>
+                setState(() => _confirmed = value.trim() == widget.mnemonic),
           ),
-          onChanged: (value) =>
-              setState(() => _confirmed = value.trim() == widget.mnemonic),
         ),
         const SizedBox(height: KubusSpace.s8),
         Text(
@@ -154,6 +238,10 @@ class _MnemonicBackupPromptState extends State<_MnemonicBackupPrompt> {
       ],
     );
 
+    final back = KubusFlatLink(
+      label: l10n.commonBack,
+      onPressed: () => Navigator.of(context).pop(false),
+    );
     final confirm = FilledButton(
       style: FilledButton.styleFrom(
         backgroundColor: colors.ink,
@@ -175,7 +263,7 @@ class _MnemonicBackupPromptState extends State<_MnemonicBackupPrompt> {
       return KubusAlertDialog(
         title: Text(l10n.connectWalletMnemonicDialogTitle),
         content: content,
-        actions: [confirm],
+        actions: [back, confirm],
       );
     }
     return BackdropGlassSheet(
@@ -207,6 +295,7 @@ class _MnemonicBackupPromptState extends State<_MnemonicBackupPrompt> {
             ),
             const SizedBox(height: KubusSpace.s21),
             confirm,
+            back,
           ],
         ),
       ),

@@ -1,0 +1,419 @@
+import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/collectible.dart';
+import 'package:art_kubus/models/wallet.dart';
+import 'package:art_kubus/providers/collectibles_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/platform_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/screens/web3/wallet/nft_gallery.dart';
+import 'package:art_kubus/screens/web3/wallet/qr_scanner_screen.dart';
+import 'package:art_kubus/screens/web3/wallet/receive_token_screen.dart';
+import 'package:art_kubus/screens/web3/wallet/send_token_screen.dart';
+import 'package:art_kubus/screens/web3/wallet/token_swap.dart';
+import 'package:art_kubus/services/solana_wallet_service.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/artwork_wall.dart';
+import 'package:art_kubus/widgets/navigation/kubus_page.dart';
+import 'package:art_kubus/widgets/wallet_transaction_card.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kubus_web3_runtime/qr_flutter.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _walletAddress = '11111111111111111111111111111111';
+const _homeKey = Key('wallet_page_test_home');
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
+  testWidgets('Send. fits the family page and keeps its action reachable',
+      (tester) async {
+    for (final width in <double>[390, 1440]) {
+      await _pumpPage(
+        tester,
+        width: width,
+        buildPage: (_) => const SendTokenScreen(),
+      );
+
+      expect(
+        find.byType(KubusPage),
+        findsOneWidget,
+        reason: 'Send. must use the family page at $width px.',
+      );
+      final submit = find.byKey(
+        const Key('send_action_submit'),
+        skipOffstage: false,
+      );
+      await tester.ensureVisible(submit);
+      expect(submit, findsOneWidget);
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(SendTokenScreen)),
+      )!;
+      expect(find.text(l10n.sendTokenSummaryUsdValueLabel), findsNothing);
+      // A wallet that can sign has nothing missing to tell of here.
+      await tester.drag(
+          find.byType(CustomScrollView).last, const Offset(0, -500));
+      await tester.pump();
+      expect(find.text(l10n.walletSecurityStatusTitle), findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets(
+      'transaction amount stays whole at phone width with enlarged text',
+      (tester) async {
+    final transaction = WalletTransaction(
+      id: 'long-amount',
+      signature: 'long-amount-signature',
+      type: TransactionType.receive,
+      status: TransactionStatus.confirmed,
+      direction: WalletTransactionDirection.self,
+      token: 'KUB8',
+      amount: 1234567.123456789,
+      timestamp: DateTime.utc(2026, 12, 26, 12),
+    );
+
+    await _pumpPage(
+      tester,
+      width: 390,
+      buildPage: (_) =>
+          Scaffold(body: WalletTransactionCard(transaction: transaction)),
+    );
+
+    expect(find.text('1234567.123456789 KUB8'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Receive. keeps the QR dark on a light square in both themes',
+      (tester) async {
+    for (final entry in <(double, bool)>[(390, false), (1440, true)]) {
+      final (width, dark) = entry;
+      await _pumpPage(
+        tester,
+        width: width,
+        dark: dark,
+        buildPage: (_) => const ReceiveTokenScreen(),
+      );
+
+      expect(find.byType(KubusPage), findsOneWidget);
+      final qrFinder = find.byType(QrImageView);
+      expect(qrFinder, findsOneWidget);
+      final qr = tester.widget<QrImageView>(qrFinder);
+      expect(qr.backgroundColor, KubusFamilyColors.light.ground);
+      expect(qr.eyeStyle.color, KubusFamilyColors.light.ink);
+      expect(qr.dataModuleStyle.color, KubusFamilyColors.light.ink);
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ReceiveTokenScreen)),
+      )!;
+      expect(find.text(l10n.receiveTokenCopyAddressButton), findsOneWidget);
+      expect(find.text(l10n.receiveTokenSidebarShareAction), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('Scan. fits the family page and keeps Back reachable',
+      (tester) async {
+    for (final width in <double>[390, 1440]) {
+      await _pumpPage(
+        tester,
+        width: width,
+        buildPage: (_) => const QRScannerScreen(),
+      );
+
+      expect(find.byType(KubusPage), findsOneWidget);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(QRScannerScreen)),
+      )!;
+      expect(find.byTooltip(l10n.commonBack), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('Editions. fits and keeps its empty state action reachable',
+      (tester) async {
+    for (final width in <double>[390, 1440]) {
+      await _pumpPage(
+        tester,
+        width: width,
+        buildPage: (_) => const NFTGallery(),
+      );
+
+      expect(find.byType(KubusPage), findsOneWidget);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(NFTGallery)),
+      )!;
+      expect(
+        find.text(l10n.walletHomeNoCollectiblesDescription),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.commonRefresh), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('Editions. uses the shared photo wall when work has an image',
+      (tester) async {
+    final series = CollectibleSeries(
+      id: 'test-series',
+      name: 'Test edition',
+      description: '',
+      artworkId: 'test-artwork',
+      creatorAddress: '11111111111111111111111111111111',
+      totalSupply: 1,
+      rarity: null,
+      type: CollectibleType.nft,
+      mintPrice: 0,
+      imageUrl: 'https://example.invalid/test-edition.png',
+      createdAt: DateTime.utc(2026, 1, 1),
+    );
+    final collectible = Collectible(
+      id: 'test-collectible',
+      seriesId: series.id,
+      tokenId: '1',
+      ownerAddress: _walletAddress,
+      status: CollectibleStatus.minted,
+      mintedAt: DateTime.utc(2026, 1, 1),
+    );
+
+    for (final width in <double>[390, 1440]) {
+      await _pumpPage(
+        tester,
+        width: width,
+        ownedCollectibles: <Collectible>[collectible],
+        collectibleSeries: <CollectibleSeries>[series],
+        buildPage: (_) => const NFTGallery(),
+      );
+
+      expect(find.byType(ArtworkWall), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets(
+      'Swap. keeps its enabled action or current disabled state reachable',
+      (tester) async {
+    for (final width in <double>[390, 1440]) {
+      await _pumpPage(
+        tester,
+        width: width,
+        buildPage: (_) => const TokenSwap(),
+      );
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(TokenSwap)),
+      )!;
+      if (AppConfig.isFeatureEnabled('tokenSwap')) {
+        expect(find.byType(KubusPage), findsOneWidget);
+        expect(find.text(l10n.walletSecurityStatusTitle), findsNothing);
+        final submit = find.byKey(
+          const Key('wallet_swap_submit'),
+          skipOffstage: false,
+        );
+        await tester.ensureVisible(submit);
+        expect(submit, findsOneWidget);
+      } else {
+        expect(
+          find.text(l10n.walletSwapTemporarilyDisabledTitle),
+          findsOneWidget,
+        );
+        expect(
+          find.text(l10n.walletSwapTemporarilyDisabledDescription),
+          findsOneWidget,
+        );
+        expect(find.text(l10n.commonBack), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+}
+
+Future<void> _pumpPage(
+  WidgetTester tester, {
+  required double width,
+  required Widget Function(_PageWalletProvider wallet) buildPage,
+  bool dark = false,
+  List<Collectible> ownedCollectibles = const <Collectible>[],
+  List<CollectibleSeries> collectibleSeries = const <CollectibleSeries>[],
+}) async {
+  await tester.binding.setSurfaceSize(Size(width, 960));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+
+  final theme = ThemeProvider();
+  final profile = ProfileProvider();
+  final notifications = NotificationProvider();
+  final wallet = _PageWalletProvider();
+  final collectibles = _PageCollectiblesProvider(
+    owned: ownedCollectibles,
+    series: collectibleSeries,
+  );
+  final platform = PlatformProvider();
+  addTearDown(theme.dispose);
+  addTearDown(profile.dispose);
+  addTearDown(notifications.dispose);
+  addTearDown(wallet.dispose);
+  addTearDown(collectibles.dispose);
+
+  // A fresh app each time: a pushed page would stay over the new home.
+  await tester.pumpWidget(const SizedBox.shrink());
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<ThemeProvider>.value(value: theme),
+        ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+        ChangeNotifierProvider<NotificationProvider>.value(
+          value: notifications,
+        ),
+        ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+        ChangeNotifierProvider<CollectiblesProvider>.value(
+          value: collectibles,
+        ),
+        ChangeNotifierProvider<PlatformProvider>.value(value: platform),
+      ],
+      child: MaterialApp(
+        theme: theme.lightTheme,
+        darkTheme: theme.darkTheme,
+        themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+        locale: const Locale('sl'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(1.3),
+          ),
+          child: child!,
+        ),
+        home: const Scaffold(key: _homeKey),
+      ),
+    ),
+  );
+
+  final homeContext = tester.element(find.byKey(_homeKey));
+  Navigator.of(homeContext).push(
+    MaterialPageRoute<void>(builder: (_) => buildPage(wallet)),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
+class _PageWalletProvider extends WalletProvider {
+  _PageWalletProvider()
+      : super(
+          deferInit: true,
+          solanaWalletService: SolanaWalletService(),
+        );
+
+  final List<Token> _tokens = <Token>[
+    Token(
+      id: 'test-kub8',
+      name: 'KUB8',
+      symbol: 'KUB8',
+      type: TokenType.governance,
+      balance: 12.5,
+      value: 0,
+      changePercentage: 0,
+      contractAddress: 'native',
+      decimals: 8,
+      network: 'devnet',
+    ),
+    Token(
+      id: 'test-sol',
+      name: 'SOL',
+      symbol: 'SOL',
+      type: TokenType.native,
+      balance: 2.5,
+      value: 0,
+      changePercentage: 0,
+      contractAddress: 'native',
+      decimals: 9,
+      network: 'devnet',
+    ),
+  ];
+
+  @override
+  WalletAuthoritySnapshot get authority => const WalletAuthoritySnapshot(
+        state: WalletAuthorityState.localSignerReady,
+        signerSource: WalletSignerSource.local,
+        walletAddress: _walletAddress,
+        hasLocalSigner: true,
+        hasExternalSigner: false,
+        externalWalletConnected: false,
+        externalWalletName: null,
+        hasEncryptedBackup: false,
+        encryptedBackupStatusKnown: true,
+        hasPasskeyProtection: false,
+        mnemonicBackupRequired: false,
+        recoveryNeeded: false,
+      );
+
+  @override
+  String? get currentWalletAddress => _walletAddress;
+
+  @override
+  String get currentSolanaNetwork => 'devnet';
+
+  @override
+  List<Token> get tokens => _tokens;
+
+  @override
+  Future<void> ensureWalletData({
+    Duration maxAge = const Duration(minutes: 2),
+  }) async {}
+
+  @override
+  Token? getTokenBySymbol(String symbol) {
+    for (final token in _tokens) {
+      if (token.symbol == symbol) return token;
+    }
+    return null;
+  }
+
+  @override
+  Token? getTokenByMint(String? mint) =>
+      mint == null ? null : getTokenBySymbol('KUB8');
+
+  @override
+  double getTokenBalance(String symbol) =>
+      getTokenBySymbol(symbol)?.balance ?? 0;
+
+  @override
+  List<WalletTransaction> getTransactionsByType(TransactionType type) =>
+      const <WalletTransaction>[];
+}
+
+class _PageCollectiblesProvider extends CollectiblesProvider {
+  _PageCollectiblesProvider({
+    this.owned = const <Collectible>[],
+    this.series = const <CollectibleSeries>[],
+  });
+
+  final List<Collectible> owned;
+  final List<CollectibleSeries> series;
+
+  @override
+  List<CollectibleSeries> get allSeries => series;
+
+  @override
+  List<Collectible> get allCollectibles => owned;
+
+  @override
+  Future<void> initialize({bool loadMockIfEmpty = false}) async {}
+
+  @override
+  Future<void> refreshWalletCollectibleIndex(
+    String walletAddress, {
+    bool force = false,
+  }) async {}
+
+  @override
+  List<Collectible> getCollectiblesByOwner(String ownerAddress) => owned;
+}

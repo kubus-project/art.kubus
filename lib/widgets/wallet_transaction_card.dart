@@ -1,13 +1,14 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/wallet.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/widgets/wallet/kubus_token_identity.dart';
-import 'package:art_kubus/widgets/wallet/kubus_wallet_shell.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/utils/token_amounts.dart';
+import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
+import 'package:art_kubus/widgets/common/kubus_flat_tap.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'common/kubus_flat_panel.dart';
 import '../widgets/kubus_snackbar.dart';
 
 class WalletTransactionCard extends StatefulWidget {
@@ -34,8 +35,9 @@ class _WalletTransactionCardState extends State<WalletTransactionCard> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     final roles = KubusColorRoles.of(context);
+    final family = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     final tx = widget.transaction;
     final isCompact = widget.compact;
     final primaryChange = tx.primaryAssetChange;
@@ -46,274 +48,283 @@ class _WalletTransactionCardState extends State<WalletTransactionCard> {
     final feeSettlementSignature =
         tx.metadata['feeSettlementSignature']?.toString();
 
-    return KubusFlatPanel(
-      margin: widget.margin,
-      padding: EdgeInsets.all(isCompact ? KubusSpacing.md : KubusSpacing.lg),
+    return Padding(
+      padding: widget.margin ?? EdgeInsets.zero,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          InkWell(
-            onTap: () => setState(() => _expanded = !_expanded),
-            borderRadius: BorderRadius.circular(KubusRadius.md),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _TransactionIconBadge(
-                  icon: _iconForTransaction(tx),
-                  color: _colorForTransaction(roles, tx),
-                  tokenSymbol: tx.token,
-                  // Native transactions are SOL itself; everything else is
-                  // identified by its own mint, never by what it calls itself.
-                  tokenMint: tx.assetKind == WalletTransactionAssetKind.native
-                      ? KubusTokenIdentity.nativeSolMint
-                      : tx.tokenMint,
-                  compact: isCompact,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final narrow = constraints.maxWidth < 420;
+              final transactionColor = _colorForTransaction(roles, tx);
+              final statusColor = _statusColor(roles, tx.status);
+              final statusDetails = <Widget>[
+                Text(
+                  _statusLabel(l10n, tx.status),
+                  style: type.smallStrong.copyWith(color: statusColor),
                 ),
-                const SizedBox(width: KubusSpacing.md),
-                // Title and amount share one line, status chips get their own,
-                // meta pills get a third. Nothing competes for width inside a
-                // single row, so no label ever breaks mid-word.
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: Text(
-                              _titleForTransaction(l10n, tx),
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.ellipsis,
-                              style: (isCompact
-                                      ? KubusTextStyles.detailCardTitle
-                                      : KubusTextStyles.sectionTitle)
-                                  .copyWith(
-                                color: theme.colorScheme.onSurface,
+                if (tx.confirmationCount != null)
+                  Text(
+                    l10n.walletTransactionConfirmationsLabel(
+                      tx.confirmationCount!,
+                    ),
+                    style: type.small.copyWith(color: roles.statTeal),
+                  )
+                else if (tx.finality != WalletTransactionFinality.unknown)
+                  Text(
+                    _finalityLabel(l10n, tx.finality),
+                    style: type.small.copyWith(color: roles.foregroundMuted),
+                  ),
+              ];
+              final amount = _TransactionAmount(
+                transaction: tx,
+                secondaryChange: secondaryChange,
+                amountColor: transactionColor,
+              );
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  KubusFlatTap.around(
+                    onTap: () => setState(() => _expanded = !_expanded),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 55),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: isCompact ? KubusSpace.s8 : KubusSpace.s13,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            KubusIcon(
+                              _iconForTransaction(tx),
+                              size: 24,
+                              color: transactionColor,
+                            ),
+                            const SizedBox(width: KubusSpace.s13),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  Wrap(
+                                    spacing: KubusSpace.s8,
+                                    runSpacing: KubusSpace.s8,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: <Widget>[
+                                      Text(
+                                        _titleForTransaction(l10n, tx),
+                                        style: type.rowTitle,
+                                      ),
+                                      ...statusDetails,
+                                    ],
+                                  ),
+                                  if (narrow) ...<Widget>[
+                                    const SizedBox(height: KubusSpace.s8),
+                                    Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: amount,
+                                    ),
+                                  ],
+                                  const SizedBox(height: KubusSpace.s8),
+                                  Text(
+                                    '${_formatTimestamp(context, tx.timestamp)} '
+                                    '· ${_subtitleForTransaction(l10n, tx)}',
+                                    style: type.small.copyWith(
+                                      color: family.secondary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                          const SizedBox(width: KubusSpacing.sm),
-                          Expanded(
-                            flex: 2,
-                            child: _TransactionAmount(
-                              transaction: tx,
-                              secondaryChange: secondaryChange,
-                              amountColor: _colorForTransaction(roles, tx),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: KubusSpacing.xs),
-                      Text(
-                        _subtitleForTransaction(l10n, tx),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: KubusTextStyles.detailCaption.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.72,
-                          ),
+                            if (!narrow) ...<Widget>[
+                              const SizedBox(width: KubusSpace.s13),
+                              KubusIcon(
+                                KubusGlyph.chevron,
+                                size: 16,
+                                color: family.secondary,
+                                quarterTurns: _expanded ? 0 : 3,
+                              ),
+                              const SizedBox(width: KubusSpace.s8),
+                              Flexible(child: amount),
+                            ] else ...<Widget>[
+                              const SizedBox(width: KubusSpace.s8),
+                              KubusIcon(
+                                KubusGlyph.chevron,
+                                size: 16,
+                                color: family.secondary,
+                                quarterTurns: _expanded ? 0 : 3,
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                      const SizedBox(height: KubusSpacing.sm),
-                      Wrap(
-                        spacing: KubusSpacing.xs,
-                        runSpacing: KubusSpacing.xs,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          _StatusChip(
-                            label: _statusLabel(l10n, tx.status),
-                            color: _statusColor(roles, tx.status),
-                          ),
-                          if (tx.confirmationCount != null)
-                            _StatusChip(
-                              label: l10n.walletTransactionConfirmationsLabel(
-                                tx.confirmationCount!,
-                              ),
-                              color: roles.statTeal,
-                            )
-                          else if (tx.finality !=
-                              WalletTransactionFinality.unknown)
-                            _StatusChip(
-                              label: _finalityLabel(l10n, tx.finality),
-                              color: theme.colorScheme.outline,
-                            ),
-                        ],
+                    ),
+                  ),
+                  const SizedBox(height: KubusSpace.s8),
+                  Wrap(
+                    spacing: KubusSpace.s13,
+                    runSpacing: KubusSpace.s8,
+                    children: <Widget>[
+                      KubusFlatLink(
+                        label: tx.shortSignature,
+                        onPressed: () => _copySignature(context, tx.signature),
+                        glyph: KubusGlyph.copy,
+                        padding: EdgeInsets.zero,
                       ),
-                      const SizedBox(height: KubusSpacing.xs),
-                      Wrap(
-                        spacing: KubusSpacing.xs,
-                        runSpacing: KubusSpacing.xs,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          _DetailPill(
-                            label: tx.shortSignature,
-                            onTap: () => _copySignature(context, tx.signature),
-                            icon: Icons.copy_rounded,
-                          ),
-                          if (tx.explorerUrl != null &&
-                              tx.explorerUrl!.trim().isNotEmpty)
-                            _DetailPill(
-                              label: l10n.walletTransactionExplorerAction,
-                              onTap: () =>
-                                  _openExplorer(context, tx.explorerUrl!),
-                              icon: Icons.open_in_new_rounded,
-                            ),
-                          _DetailPill(
-                            label: _formatTimestamp(context, tx.timestamp),
-                            icon: Icons.schedule_rounded,
-                          ),
-                        ],
-                      ),
+                      if (tx.explorerUrl != null &&
+                          tx.explorerUrl!.trim().isNotEmpty)
+                        KubusFlatLink(
+                          label: l10n.walletTransactionExplorerAction,
+                          onPressed: () =>
+                              _openExplorer(context, tx.explorerUrl!),
+                          glyph: KubusGlyph.external,
+                          padding: EdgeInsets.zero,
+                        ),
                     ],
                   ),
-                ),
-                const SizedBox(width: KubusSpacing.sm),
-                Icon(
-                  _expanded
-                      ? Icons.keyboard_arrow_up_rounded
-                      : Icons.keyboard_arrow_down_rounded,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.66),
-                ),
-              ],
-            ),
+                ],
+              );
+            },
           ),
           AnimatedCrossFade(
             firstChild: const SizedBox.shrink(),
-            secondChild: Padding(
-              padding: const EdgeInsets.only(top: KubusSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Divider(height: 1),
-                  const SizedBox(height: KubusSpacing.md),
-                  _DetailGrid(
-                    compact: isCompact,
-                    rows: [
-                      _DetailRowData(
-                        label: l10n.walletTransactionSignatureLabel,
-                        value: tx.signature,
-                        onTap: () => _copySignature(context, tx.signature),
+            secondChild: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                ColoredBox(
+                    color: family.offset, child: const SizedBox(height: 1)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      _DetailList(
+                        compact: isCompact,
+                        rows: <_DetailRowData>[
+                          _DetailRowData(
+                            label: l10n.walletTransactionSignatureLabel,
+                            value: tx.signature,
+                            onTap: () => _copySignature(context, tx.signature),
+                          ),
+                          if ((tx.fromAddress ?? '').trim().isNotEmpty)
+                            _DetailRowData(
+                              label: l10n.walletTransactionFromLabel,
+                              value: tx.fromAddress!,
+                            ),
+                          if ((tx.toAddress ?? '').trim().isNotEmpty)
+                            _DetailRowData(
+                              label: l10n.walletTransactionToLabel,
+                              value: tx.toAddress!,
+                            ),
+                          if ((tx.primaryCounterparty ?? '').trim().isNotEmpty)
+                            _DetailRowData(
+                              label: l10n.walletTransactionCounterpartyLabel,
+                              value: tx.primaryCounterparty!,
+                            ),
+                          if (tx.slot != null)
+                            _DetailRowData(
+                              label: l10n.walletTransactionSlotLabel,
+                              value: tx.slot.toString(),
+                            ),
+                          if (tx.finality != WalletTransactionFinality.unknown)
+                            _DetailRowData(
+                              label: l10n.walletTransactionFinalityLabel,
+                              value: _finalityLabel(l10n, tx.finality),
+                            ),
+                          if (tx.feeAmount != null)
+                            _DetailRowData(
+                              label: l10n.walletTransactionNetworkFeeLabel,
+                              value:
+                                  '${TokenAmounts.formatActivity(tx.feeAmount!, tx.feeTokenMint == 'native' ? 9 : null)} ${tx.feeToken}',
+                            ),
+                          if (tx.type == TransactionType.swap &&
+                              (feeSettlementMode ?? '').trim().isNotEmpty)
+                            _DetailRowData(
+                              label: 'Fee settlement mode',
+                              value: feeSettlementMode!,
+                            ),
+                          if (tx.type == TransactionType.swap &&
+                              (feeSettlementStatus ?? '').trim().isNotEmpty)
+                            _DetailRowData(
+                              label: 'Fee settlement status',
+                              value: feeSettlementStatus!,
+                            ),
+                          if (tx.type == TransactionType.swap &&
+                              (feeSettlementDetail ?? '').trim().isNotEmpty)
+                            _DetailRowData(
+                              label: 'Fee settlement detail',
+                              value: feeSettlementDetail!,
+                            ),
+                          if (tx.type == TransactionType.swap &&
+                              (feeSettlementSignature ?? '').trim().isNotEmpty)
+                            _DetailRowData(
+                              label: 'Settlement signature',
+                              value: feeSettlementSignature!,
+                              onTap: () => _copySignature(
+                                  context, feeSettlementSignature),
+                            ),
+                        ],
                       ),
-                      if ((tx.fromAddress ?? '').trim().isNotEmpty)
-                        _DetailRowData(
-                          label: l10n.walletTransactionFromLabel,
-                          value: tx.fromAddress!,
+                      if (primaryChange != null &&
+                          tx.type != TransactionType.swap) ...<Widget>[
+                        const SizedBox(height: KubusSpace.s13),
+                        Text(
+                          l10n.walletTransactionAssetChangesLabel,
+                          style: type.body.copyWith(color: family.secondary),
                         ),
-                      if ((tx.toAddress ?? '').trim().isNotEmpty)
-                        _DetailRowData(
-                          label: l10n.walletTransactionToLabel,
-                          value: tx.toAddress!,
+                        const SizedBox(height: KubusSpace.s8),
+                        _DetailList(
+                          compact: isCompact,
+                          rows: <_DetailRowData>[
+                            for (final change in tx.assetChanges)
+                              _DetailRowData(
+                                label: change.label ?? change.symbol,
+                                value:
+                                    '${change.amount >= 0 ? '+' : '-'}${TokenAmounts.formatActivity(change.absoluteAmount, change.decimals)} ${change.symbol}',
+                              ),
+                          ],
                         ),
-                      if ((tx.primaryCounterparty ?? '').trim().isNotEmpty)
-                        _DetailRowData(
-                          label: l10n.walletTransactionCounterpartyLabel,
-                          value: tx.primaryCounterparty!,
+                      ],
+                      if (tx.relatedTransactions.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: KubusSpace.s13),
+                        Text(
+                          l10n.walletTransactionRelatedActionsLabel,
+                          style: type.body.copyWith(color: family.secondary),
                         ),
-                      if (tx.slot != null)
-                        _DetailRowData(
-                          label: l10n.walletTransactionSlotLabel,
-                          value: tx.slot.toString(),
+                        const SizedBox(height: KubusSpace.s8),
+                        ...tx.relatedTransactions.map(
+                          (related) => Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: KubusSpace.s13,
+                            ),
+                            child: _RelatedTransactionRow(
+                              related: related,
+                              statusLabel: _statusLabel(l10n, related.status),
+                              statusColor: _statusColor(roles, related.status),
+                              onCopy: () =>
+                                  _copySignature(context, related.signature),
+                              onOpen: related.explorerUrl == null
+                                  ? null
+                                  : () => _openExplorer(
+                                        context,
+                                        related.explorerUrl!,
+                                      ),
+                            ),
+                          ),
                         ),
-                      if (tx.finality != WalletTransactionFinality.unknown)
-                        _DetailRowData(
-                          label: l10n.walletTransactionFinalityLabel,
-                          value: _finalityLabel(l10n, tx.finality),
-                        ),
-                      if (tx.feeAmount != null)
-                        _DetailRowData(
-                          label: l10n.walletTransactionNetworkFeeLabel,
-                          value:
-                              '${tx.feeAmount!.toStringAsFixed(6)} ${tx.feeToken}',
-                        ),
-                      if (tx.type == TransactionType.swap &&
-                          (feeSettlementMode ?? '').trim().isNotEmpty)
-                        _DetailRowData(
-                          label: 'Fee settlement mode',
-                          value: feeSettlementMode!,
-                        ),
-                      if (tx.type == TransactionType.swap &&
-                          (feeSettlementStatus ?? '').trim().isNotEmpty)
-                        _DetailRowData(
-                          label: 'Fee settlement status',
-                          value: feeSettlementStatus!,
-                        ),
-                      if (tx.type == TransactionType.swap &&
-                          (feeSettlementDetail ?? '').trim().isNotEmpty)
-                        _DetailRowData(
-                          label: 'Fee settlement detail',
-                          value: feeSettlementDetail!,
-                        ),
-                      if (tx.type == TransactionType.swap &&
-                          (feeSettlementSignature ?? '').trim().isNotEmpty)
-                        _DetailRowData(
-                          label: 'Settlement signature',
-                          value: feeSettlementSignature!,
-                          onTap: () =>
-                              _copySignature(context, feeSettlementSignature),
-                        ),
+                      ],
                     ],
                   ),
-                  if (primaryChange != null &&
-                      tx.type != TransactionType.swap) ...[
-                    const SizedBox(height: KubusSpacing.md),
-                    Text(
-                      l10n.walletTransactionAssetChangesLabel,
-                      style: KubusTextStyles.detailLabel.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.72,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    ...tx.assetChanges.map(
-                      (change) => Padding(
-                        padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
-                        child: _AssetChangeRow(change: change),
-                      ),
-                    ),
-                  ],
-                  if (tx.relatedTransactions.isNotEmpty) ...[
-                    const SizedBox(height: KubusSpacing.md),
-                    Text(
-                      l10n.walletTransactionRelatedActionsLabel,
-                      style: KubusTextStyles.detailLabel.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.72,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    ...tx.relatedTransactions.map(
-                      (related) => Padding(
-                        padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-                        child: _RelatedTransactionRow(
-                          related: related,
-                          statusLabel: _statusLabel(l10n, related.status),
-                          statusColor: _statusColor(roles, related.status),
-                          onCopy: () =>
-                              _copySignature(context, related.signature),
-                          onOpen: related.explorerUrl == null
-                              ? null
-                              : () => _openExplorer(
-                                    context,
-                                    related.explorerUrl!,
-                                  ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+                ),
+              ],
             ),
             crossFadeState: _expanded
                 ? CrossFadeState.showSecond
                 : CrossFadeState.showFirst,
             duration: const Duration(milliseconds: 180),
           ),
+          ColoredBox(color: family.offset, child: const SizedBox(height: 1)),
         ],
       ),
     );
@@ -350,25 +361,25 @@ class _WalletTransactionCardState extends State<WalletTransactionCard> {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
-  IconData _iconForTransaction(WalletTransaction tx) {
+  KubusGlyph _iconForTransaction(WalletTransaction tx) {
     if (tx.metadata['isFeeTransfer'] == true) {
-      return Icons.toll_outlined;
+      return KubusGlyph.token;
     }
     switch (tx.type) {
       case TransactionType.send:
         return tx.direction == WalletTransactionDirection.self
-            ? Icons.compare_arrows_rounded
-            : Icons.arrow_upward_rounded;
+            ? KubusGlyph.swap
+            : KubusGlyph.send;
       case TransactionType.receive:
-        return Icons.arrow_downward_rounded;
+        return KubusGlyph.download;
       case TransactionType.swap:
-        return Icons.swap_horiz_rounded;
+        return KubusGlyph.swap;
       case TransactionType.stake:
-        return Icons.lock_outline_rounded;
+        return KubusGlyph.lock;
       case TransactionType.unstake:
-        return Icons.lock_open_rounded;
+        return KubusGlyph.unlock;
       case TransactionType.governanceVote:
-        return Icons.how_to_vote_outlined;
+        return KubusGlyph.vote;
     }
   }
 
@@ -514,72 +525,7 @@ class _WalletTransactionCardState extends State<WalletTransactionCard> {
   }
 }
 
-/// Direction icon carrying the asset's own mark as a corner badge, so a row
-/// says both *what happened* and *which token* before you read a word.
-class _TransactionIconBadge extends StatelessWidget {
-  const _TransactionIconBadge({
-    required this.icon,
-    required this.color,
-    required this.tokenSymbol,
-    this.tokenMint,
-    required this.compact,
-  });
-
-  final IconData icon;
-  final Color color;
-  final String tokenSymbol;
-  final String? tokenMint;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final box =
-        compact ? KubusSizes.walletActionIconBox : KubusSizes.tokenAvatarLg;
-    final overhang = KubusSizes.tokenAvatarXs / 2;
-
-    return SizedBox(
-      width: box + overhang,
-      height: box + overhang,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: <Widget>[
-          Container(
-            width: box,
-            height: box,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(KubusRadius.md),
-              border: KubusBorders.accentTint(color),
-            ),
-            child: Icon(
-              icon,
-              size: compact
-                  ? KubusSizes.walletActionIcon
-                  : KubusChromeMetrics.navIcon,
-              color: color,
-            ),
-          ),
-          if (tokenSymbol.trim().isNotEmpty)
-            Positioned(
-              right: 0,
-              bottom: 0,
-              child: KubusTokenAvatar(
-                symbol: tokenSymbol,
-                mint: tokenMint,
-                size: KubusTokenAvatarSize.xs,
-                filled: true,
-                ringColor: scheme.surface,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Amount block: one line for transfers, two for swaps. Always right-aligned
-/// and always single-line per figure so it can never push the title around.
+/// Amount figures keep the model's available decimal places and wrap in full.
 class _TransactionAmount extends StatelessWidget {
   const _TransactionAmount({
     required this.transaction,
@@ -593,7 +539,8 @@ class _TransactionAmount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final type = KubusFamilyType.of(context);
+    final roles = KubusColorRoles.of(context);
     final tx = transaction;
     final isSwap = tx.type == TransactionType.swap &&
         secondaryChange != null &&
@@ -602,14 +549,13 @@ class _TransactionAmount extends StatelessWidget {
     Widget figure(String text, Color color, {bool emphasized = true}) {
       return Text(
         text,
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
+        softWrap: true,
         textAlign: TextAlign.end,
-        style: (emphasized
-                ? KubusTextStyles.detailCardTitle
-                : KubusTextStyles.detailCaption)
-            .copyWith(color: color, fontWeight: FontWeight.w700),
+        style: type.body.copyWith(
+          color: color,
+          fontWeight: emphasized ? FontWeight.w700 : FontWeight.w500,
+          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+        ),
       );
     }
 
@@ -619,13 +565,14 @@ class _TransactionAmount extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           figure(
-            '-${tx.amount.toStringAsFixed(4)} ${tx.token}',
-            theme.colorScheme.onSurface,
+            '-${TokenAmounts.formatActivity(tx.amount, tx.activityDecimals, 4)} ${tx.token}',
+            roles.foreground,
           ),
-          const SizedBox(height: KubusSpacing.xxs),
+          const SizedBox(height: KubusSpace.s8),
           figure(
-            '+${secondaryChange!.absoluteAmount.toStringAsFixed(4)} ${secondaryChange!.symbol}',
-            theme.colorScheme.tertiary,
+            '+${TokenAmounts.formatActivity(secondaryChange!.absoluteAmount, secondaryChange!.decimals, 4)} '
+            '${secondaryChange!.symbol}',
+            roles.positiveAction,
             emphasized: false,
           ),
         ],
@@ -638,66 +585,48 @@ class _TransactionAmount extends StatelessWidget {
             ? '-'
             : '';
     return figure(
-      '$sign${tx.amount.toStringAsFixed(4)} ${tx.token}',
+      '$sign${TokenAmounts.formatActivity(tx.amount, tx.activityDecimals, 4)} ${tx.token}',
       amountColor,
     );
   }
 }
 
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return KubusWalletMetaPill(
-      label: label,
-      tintColor: color,
-      tone: KubusWalletPillTone.accent,
-      emphasized: true,
-      dense: true,
-    );
-  }
-}
-
-class _DetailPill extends StatelessWidget {
-  const _DetailPill({required this.label, this.icon, this.onTap});
-
-  final String label;
-  final IconData? icon;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return KubusWalletMetaPill(
-      label: label,
-      icon: icon,
-      tintColor: Theme.of(context).colorScheme.outline,
-      dense: true,
-      onTap: onTap,
-      maxLabelWidth: KubusSizes.addressValueMaxWidth,
-    );
-  }
-}
-
-class _DetailGrid extends StatelessWidget {
-  const _DetailGrid({required this.rows, required this.compact});
+class _DetailList extends StatelessWidget {
+  const _DetailList({required this.rows, required this.compact});
 
   final List<_DetailRowData> rows;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final family = KubusFamilyColors.of(context);
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: rows
           .map(
             (row) => Padding(
               padding: EdgeInsets.only(
-                bottom: compact ? KubusSpacing.xs : KubusSpacing.sm,
+                bottom: compact ? KubusSpace.s8 : KubusSpace.s13,
               ),
-              child: _DetailRow(row: row),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    row.label,
+                    style: type.body.copyWith(color: family.secondary),
+                  ),
+                  const SizedBox(height: KubusSpace.s8),
+                  if (row.onTap == null)
+                    Text(row.value, softWrap: true, style: type.body)
+                  else
+                    KubusFlatLink(
+                      label: row.value,
+                      onPressed: row.onTap,
+                      padding: EdgeInsets.zero,
+                    ),
+                ],
+              ),
             ),
           )
           .toList(),
@@ -711,117 +640,6 @@ class _DetailRowData {
   final String label;
   final String value;
   final VoidCallback? onTap;
-}
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.row});
-
-  final _DetailRowData row;
-
-  /// Signatures and addresses are unbreakable strings — wrapping them tears a
-  /// hash across three ragged lines. Show head and tail on one monospaced
-  /// line instead; the full value stays available on tap (copy) and hover.
-  static const int _monoTruncateThreshold = 22;
-
-  bool get _isHashLike =>
-      row.value.length > _monoTruncateThreshold && !row.value.contains(' ');
-
-  String get _displayValue {
-    if (!_isHashLike) return row.value;
-    return '${row.value.substring(0, 8)}…${row.value.substring(row.value.length - 8)}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final valueStyle = _isHashLike
-        ? KubusTypography.mono(
-            fontSize: KubusChromeMetrics.navMetaLabel,
-            fontWeight: FontWeight.w600,
-            color: theme.colorScheme.onSurface,
-          )
-        : KubusTextStyles.detailBody.copyWith(
-            color: theme.colorScheme.onSurface,
-            fontWeight: FontWeight.w600,
-          );
-
-    Widget value = Text(
-      _displayValue,
-      textAlign: TextAlign.end,
-      maxLines: _isHashLike ? 1 : 2,
-      softWrap: !_isHashLike,
-      overflow: TextOverflow.ellipsis,
-      style: valueStyle,
-    );
-    if (_isHashLike) {
-      value = Tooltip(message: row.value, child: value);
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          flex: 3,
-          child: Text(
-            row.label,
-            style: KubusTextStyles.detailCaption.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.68),
-            ),
-          ),
-        ),
-        const SizedBox(width: KubusSpacing.md),
-        Expanded(
-          flex: 4,
-          child: GestureDetector(onTap: row.onTap, child: value),
-        ),
-      ],
-    );
-  }
-}
-
-class _AssetChangeRow extends StatelessWidget {
-  const _AssetChangeRow({required this.change});
-
-  final WalletTransactionAssetChange change;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final amountColor = change.amount >= 0
-        ? theme.colorScheme.tertiary
-        : theme.colorScheme.onSurface;
-    return Row(
-      children: [
-        KubusTokenAvatar(
-          symbol: change.symbol,
-          mint: change.mint,
-          size: KubusTokenAvatarSize.xs,
-        ),
-        const SizedBox(width: KubusSpacing.sm),
-        Expanded(
-          child: Text(
-            change.label ?? change.symbol,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: KubusTextStyles.detailCaption.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.74),
-            ),
-          ),
-        ),
-        const SizedBox(width: KubusSpacing.sm),
-        Text(
-          '${change.amount >= 0 ? '+' : '-'}${change.absoluteAmount.toStringAsFixed(4)} ${change.symbol}',
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: KubusTextStyles.detailBody.copyWith(
-            color: amountColor,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _RelatedTransactionRow extends StatelessWidget {
@@ -841,84 +659,56 @@ class _RelatedTransactionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.sm),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(KubusRadius.sm),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: KubusSpacing.xs,
-                  runSpacing: KubusSpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      related.label,
-                      style: KubusTextStyles.detailCaption.copyWith(
-                        color: theme.colorScheme.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    _StatusChip(label: statusLabel, color: statusColor),
-                  ],
-                ),
-                const SizedBox(height: KubusSpacing.xs),
-                Text(
-                  related.signature,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: KubusTypography.mono(
-                    fontSize: KubusChromeMetrics.navBadgeLabel,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.72),
-                  ),
-                ),
-              ],
+    final type = KubusFamilyType.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    final decimals = related.tokenMint == 'native'
+        ? 9
+        : int.tryParse(related.metadata['decimals']?.toString() ?? '');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Wrap(
+          spacing: KubusSpace.s13,
+          runSpacing: KubusSpace.s8,
+          children: <Widget>[
+            Text(related.label, style: type.body),
+            Text(
+              statusLabel,
+              style: type.body.copyWith(color: statusColor),
             ),
+          ],
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        Text(related.signature, softWrap: true, style: type.body),
+        if (related.amount != null && related.token != null) ...<Widget>[
+          const SizedBox(height: KubusSpace.s8),
+          Text(
+            '${TokenAmounts.formatActivity(related.amount!, decimals)} ${related.token}',
+            softWrap: true,
+            style: type.body,
           ),
-          if (related.amount != null && related.token != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.sm),
-              child: Text(
-                '${related.amount!.toStringAsFixed(4)} ${related.token}',
-                maxLines: 1,
-                softWrap: false,
-                style: KubusTextStyles.detailCaption.copyWith(
-                  color: theme.colorScheme.onSurface,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          IconButton(
-            onPressed: onCopy,
-            visualDensity: VisualDensity.compact,
-            iconSize: KubusSizes.walletActionIcon,
-            icon: const Icon(Icons.copy_rounded),
-            tooltip: AppLocalizations.of(
-              context,
-            )!
-                .walletTransactionCopySignatureTooltip,
-          ),
-          if (onOpen != null)
-            IconButton(
-              onPressed: onOpen,
-              visualDensity: VisualDensity.compact,
-              iconSize: KubusSizes.walletActionIcon,
-              icon: const Icon(Icons.open_in_new_rounded),
-              tooltip: AppLocalizations.of(
-                context,
-              )!
-                  .walletTransactionExplorerAction,
-            ),
         ],
-      ),
+        const SizedBox(height: KubusSpace.s8),
+        Wrap(
+          spacing: KubusSpace.s13,
+          runSpacing: KubusSpace.s8,
+          children: <Widget>[
+            KubusFlatLink(
+              onPressed: onCopy,
+              label: l10n.walletTransactionCopySignatureTooltip,
+              glyph: KubusGlyph.copy,
+              padding: EdgeInsets.zero,
+            ),
+            if (onOpen != null)
+              KubusFlatLink(
+                onPressed: onOpen,
+                label: l10n.walletTransactionExplorerAction,
+                glyph: KubusGlyph.external,
+                padding: EdgeInsets.zero,
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

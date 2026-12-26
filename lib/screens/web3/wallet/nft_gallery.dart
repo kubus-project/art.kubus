@@ -2,19 +2,20 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../utils/design_tokens.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../models/collectible.dart';
 import '../../../providers/collectibles_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
-import '../../../utils/app_color_utils.dart';
 import '../../../utils/media_url_resolver.dart';
-import '../../../utils/rarity_ui.dart';
 import '../../../utils/wallet_action_guard.dart';
-import '../../../widgets/app_loading.dart';
-import '../../../widgets/empty_state_card.dart';
+import '../../../widgets/inline_loading.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../../widgets/common/artwork_wall.dart';
+import '../../../widgets/common/kubus_flat_link.dart';
+import '../../../widgets/navigation/kubus_page.dart';
+import '../../../widgets/navigation/kubus_place.dart';
 
 class NFTGallery extends StatefulWidget {
   const NFTGallery({super.key});
@@ -52,82 +53,37 @@ class _NFTGalleryState extends State<NFTGallery> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: Text(
-          l10n.walletHomeActionNfts,
-          style: KubusTypography.inter(
-            fontSize: KubusHeaderMetrics.screenTitle,
-            fontWeight: FontWeight.bold,
-            color: scheme.onSurface,
-          ),
-        ),
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: scheme.onSurface),
-          onPressed: () => Navigator.pop(context),
-        ),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.refresh, color: scheme.onSurface),
-            onPressed: () {
-              final provider = Provider.of<CollectiblesProvider>(
-                context,
-                listen: false,
-              );
-              unawaited(provider.initialize());
-              final walletAddress = (Provider.of<WalletProvider>(
-                        context,
-                        listen: false,
-                      ).currentWalletAddress ??
-                      '')
-                  .trim();
-              if (walletAddress.isNotEmpty) {
-                unawaited(
-                  provider.refreshWalletCollectibleIndex(
-                    walletAddress,
-                    force: true,
-                  ),
-                );
-              }
-            },
-            tooltip: l10n.commonRefresh,
-          ),
-        ],
-      ),
-      body: Consumer2<WalletProvider, CollectiblesProvider>(
-        builder: (context, walletProvider, collectiblesProvider, _) {
+    final titleWord =
+        l10n.walletHomeActionNfts.trim().split(RegExp(r'\s+')).last;
+    final pageTitle = '${titleWord[0].toUpperCase()}${titleWord.substring(1)}';
+    return KubusPage(
+      title: pageTitle,
+      place: KubusPlace.wallet,
+      onBack: () => Navigator.of(context).pop(),
+      slivers: <Widget>[
+        Consumer2<WalletProvider, CollectiblesProvider>(
+            builder: (context, walletProvider, collectiblesProvider, _) {
           final walletAddress =
               (walletProvider.currentWalletAddress ?? '').trim();
           if (walletAddress.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: KubusSpacing.md,
-                  vertical: KubusSpacing.lg,
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: EmptyStateCard(
-                    icon: Icons.account_balance_wallet,
-                    title: l10n.walletGalleryConnectTitle,
-                    description: l10n.walletGalleryConnectDescription,
-                    showAction: true,
-                    actionLabel: l10n.walletGalleryConnectAction,
-                    onAction: () => WalletActionGuard.ensureSignerAccess(
+            return SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    l10n.walletGalleryConnectDescription,
+                    style: KubusFamilyType.of(context).body,
+                  ),
+                  KubusFlatLink(
+                    label: l10n.walletGalleryConnectAction,
+                    onPressed: () => WalletActionGuard.ensureSignerAccess(
                       context: context,
                       profileProvider: context.read<ProfileProvider>(),
                       walletProvider: walletProvider,
                     ),
                   ),
-                ),
+                ],
               ),
             );
           }
@@ -135,28 +91,28 @@ class _NFTGalleryState extends State<NFTGallery> {
           if (collectiblesProvider.isLoading &&
               collectiblesProvider.allSeries.isEmpty &&
               collectiblesProvider.allCollectibles.isEmpty) {
-            return const AppLoading();
+            return const SliverToBoxAdapter(
+              child: Center(child: InlineLoading()),
+            );
           }
 
           final owned = collectiblesProvider.getCollectiblesByOwner(
             walletAddress,
           );
           if (owned.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: KubusSpacing.md,
-                  vertical: KubusSpacing.lg,
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: EmptyStateCard(
-                    icon: Icons.diamond_outlined,
-                    title: l10n.walletHomeNoCollectiblesTitle,
-                    description: l10n.walletHomeNoCollectiblesDescription,
-                    showAction: false,
+            return SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    l10n.walletHomeNoCollectiblesDescription,
+                    style: KubusFamilyType.of(context).body,
                   ),
-                ),
+                  KubusFlatLink(
+                    label: l10n.commonRefresh,
+                    onPressed: _refresh,
+                  ),
+                ],
               ),
             );
           }
@@ -166,182 +122,145 @@ class _NFTGalleryState extends State<NFTGallery> {
               series.id: series,
           };
 
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final isSmallScreen = constraints.maxWidth < 600;
-              final crossAxisCount = isSmallScreen ? 2 : 3;
-              final childAspectRatio = isSmallScreen ? 0.75 : 0.82;
-
-              return GridView.builder(
-                padding: EdgeInsets.fromLTRB(
-                  isSmallScreen ? 16 : 24,
-                  (isSmallScreen ? 16 : 24) + kToolbarHeight,
-                  isSmallScreen ? 16 : 24,
-                  isSmallScreen ? 16 : 24,
+          final hasPicture = owned.any((collectible) {
+            final series = seriesById[collectible.seriesId];
+            final image = series?.imageUrl ?? series?.animationUrl;
+            return image != null && image.trim().isNotEmpty;
+          });
+          if (!hasPicture) {
+            return SliverMainAxisGroup(
+              slivers: <Widget>[
+                SliverToBoxAdapter(
+                  child: KubusFlatLink(
+                    label: l10n.commonRefresh,
+                    onPressed: _refresh,
+                  ),
                 ),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: crossAxisCount,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                  childAspectRatio: childAspectRatio,
+                const SliverToBoxAdapter(
+                  child: SizedBox(height: KubusSpace.s34),
                 ),
-                itemCount: owned.length,
-                itemBuilder: (context, index) {
-                  final collectible = owned[index];
-                  final series = seriesById[collectible.seriesId];
-                  return _buildCollectibleCard(
-                    context,
-                    collectible,
-                    series,
-                    isSmallScreen,
-                  );
-                },
-              );
-            },
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      if (index.isOdd) {
+                        return const SizedBox(height: KubusSpace.s13);
+                      }
+                      final collectible = owned[index ~/ 2];
+                      return _buildCollectibleRow(
+                        context,
+                        collectible,
+                        seriesById[collectible.seriesId],
+                      );
+                    },
+                    childCount: owned.length * 2 - 1,
+                  ),
+                ),
+              ],
+            );
+          }
+          return SliverMainAxisGroup(
+            slivers: <Widget>[
+              SliverToBoxAdapter(
+                child: KubusFlatLink(
+                  label: l10n.commonRefresh,
+                  onPressed: _refresh,
+                ),
+              ),
+              const SliverToBoxAdapter(
+                child: SizedBox(height: KubusSpace.s34),
+              ),
+              SliverToBoxAdapter(
+                child: ArtworkWall(
+                  items: <ArtworkWallItem>[
+                    for (final collectible in owned)
+                      _artworkItem(
+                        context,
+                        collectible,
+                        seriesById[collectible.seriesId],
+                      ),
+                  ],
+                ),
+              ),
+            ],
           );
-        },
-      ),
+        }),
+      ],
     );
   }
 
-  Widget _buildCollectibleCard(
+  void _refresh() {
+    final provider = Provider.of<CollectiblesProvider>(context, listen: false);
+    unawaited(provider.initialize());
+    final walletAddress = (Provider.of<WalletProvider>(context, listen: false)
+                .currentWalletAddress ??
+            '')
+        .trim();
+    if (walletAddress.isNotEmpty) {
+      unawaited(
+        provider.refreshWalletCollectibleIndex(walletAddress, force: true),
+      );
+    }
+  }
+
+  ArtworkWallItem _artworkItem(
     BuildContext context,
     Collectible collectible,
     CollectibleSeries? series,
-    bool isSmallScreen,
   ) {
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final title = series?.name ?? l10n.walletGalleryDigitalEditionFallbackTitle;
     final rawImage = series?.imageUrl ?? series?.animationUrl;
     final resolvedImage =
         rawImage == null ? null : MediaUrlResolver.resolveDisplayUrl(rawImage);
-    final rarityColor = series != null
-        ? RarityUi.collectibleColor(context, series.rarity)
-        : AppColorUtils.tealAccent;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(KubusRadius.lg),
-        border: Border.all(color: scheme.outline.withValues(alpha: 0.25)),
+    return ArtworkWallItem(
+      id: collectible.id,
+      title: title,
+      imageUrl: resolvedImage,
+      below: Text(
+        '${_collectibleFacts(l10n, collectible, series)}\n'
+        '${(collectible.transactionHash ?? '').isNotEmpty ? l10n.walletGalleryTransaction(
+            _shortenHash(collectible.transactionHash ?? ''),
+          ) : l10n.walletGalleryTransactionUnavailable}',
+        style: KubusFamilyType.of(context).small,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 3,
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(KubusRadius.lg),
-              ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (resolvedImage != null && resolvedImage.isNotEmpty)
-                    Image.network(
-                      resolvedImage,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          _imageFallback(rarityColor, scheme),
-                    )
-                  else
-                    _imageFallback(rarityColor, scheme),
-                  Positioned(
-                    top: 12,
-                    right: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: KubusSpacing.sm,
-                        vertical: KubusSpacing.xxs * 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.surface.withValues(alpha: 0.85),
-                        borderRadius: BorderRadius.circular(KubusRadius.sm),
-                        border: Border.all(
-                          color: scheme.outline.withValues(alpha: 0.2),
-                        ),
-                      ),
-                      child: Text(
-                        _collectibleStatusLabel(l10n, collectible.status),
-                        style: KubusTypography.inter(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: Padding(
-              padding: EdgeInsets.all(
-                isSmallScreen
-                    ? KubusSpacing.md - KubusSpacing.xxs
-                    : KubusSpacing.md,
-              ),
+    );
+  }
+
+  Widget _buildCollectibleRow(
+    BuildContext context,
+    Collectible collectible,
+    CollectibleSeries? series,
+  ) {
+    final l10n = AppLocalizations.of(context)!;
+    final title = series?.name ?? l10n.walletGalleryDigitalEditionFallbackTitle;
+    return Semantics(
+      container: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+        child: Row(
+          children: <Widget>[
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+                children: <Widget>[
+                  Text(title, style: KubusFamilyType.of(context).rowTitle),
                   Text(
-                    title,
-                    style: KubusTypography.inter(
-                      fontSize: isSmallScreen
-                          ? KubusHeaderMetrics.sectionSubtitle
-                          : KubusHeaderMetrics.sectionTitle,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurface,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    _collectibleFacts(l10n, collectible, series),
+                    style: KubusFamilyType.of(context).small,
                   ),
-                  const SizedBox(height: KubusSpacing.xs + KubusSpacing.xxs),
-                  Row(
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: rarityColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          l10n.walletGalleryTokenId(collectible.tokenId),
-                          style: KubusTypography.inter(
-                            fontSize: 12,
-                            color: scheme.onSurface.withValues(alpha: 0.7),
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
                   Text(
                     (collectible.transactionHash ?? '').isNotEmpty
                         ? l10n.walletGalleryTransaction(
                             _shortenHash(collectible.transactionHash ?? ''),
                           )
                         : l10n.walletGalleryTransactionUnavailable,
-                    style: KubusTypography.inter(
-                      fontSize: 11,
-                      color: scheme.onSurface.withValues(alpha: 0.55),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    style: KubusFamilyType.of(context).small,
                   ),
                 ],
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -359,27 +278,25 @@ class _NFTGalleryState extends State<NFTGallery> {
     };
   }
 
-  Widget _imageFallback(Color rarityColor, ColorScheme scheme) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            rarityColor.withValues(alpha: 0.25),
-            scheme.tertiary.withValues(alpha: 0.10),
-          ],
-        ),
-      ),
-      child: Center(
-        child: Icon(
-          Icons.diamond_outlined,
-          size: 42,
-          color: scheme.onSurface.withValues(alpha: 0.65),
-        ),
-      ),
-    );
-  }
+  /// Status, rarity and token number in one quiet line.
+  String _collectibleFacts(
+    AppLocalizations l10n,
+    Collectible collectible,
+    CollectibleSeries? series,
+  ) =>
+      <String>[
+        _collectibleStatusLabel(l10n, collectible.status),
+        if (series?.rarity case final rarity?)
+          switch (rarity) {
+            CollectibleRarity.common => l10n.collectibleRarityCommon,
+            CollectibleRarity.uncommon => l10n.collectibleRarityUncommon,
+            CollectibleRarity.rare => l10n.collectibleRarityRare,
+            CollectibleRarity.epic => l10n.collectibleRarityEpic,
+            CollectibleRarity.legendary => l10n.collectibleRarityLegendary,
+            CollectibleRarity.mythic => l10n.collectibleRarityMythic
+          },
+        l10n.walletGalleryTokenId(collectible.tokenId),
+      ].join(' · ');
 
   String _shortenHash(String hash) {
     final value = hash.trim();

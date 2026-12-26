@@ -374,12 +374,16 @@ extension _Composition on _ArtworkDetailState {
     final ar = a.arEnabled &&
         a.arStatus == ArtworkArStatus.ready &&
         AppConfig.isFeatureEnabled('ar');
+    final here = _canConfirmHere(context, a);
     final directions = !position
         ? null
         : KubusButton(
             key: const Key('work-directions'),
             label: l.commonGetDirections,
             glyph: KubusGlyph.directions,
+            variant: here
+                ? KubusButtonVariant.secondary
+                : KubusButtonVariant.primary,
             isFullWidth: true,
             form: true,
             horizontalPadding: KubusSpace.s8,
@@ -398,14 +402,23 @@ extension _Composition on _ArtworkDetailState {
             horizontalPadding: KubusSpace.s8,
             onPressed: () => Navigator.pushNamed(context, '/ar'));
     final first = directions ?? view;
-    if (first == null) return null;
     final pair = directions != null && view != null;
-    return RecordOpeningActionPair(
-        first: first,
-        firstLabel:
-            directions != null ? l.commonGetDirections : l.commonViewInAr,
-        second: pair ? view : null,
-        secondLabel: pair ? l.commonViewInAr : null);
+    final others = first == null
+        ? null
+        : RecordOpeningActionPair(
+            first: first,
+            firstLabel:
+                directions != null ? l.commonGetDirections : l.commonViewInAr,
+            second: pair ? view : null,
+            secondLabel: pair ? l.commonViewInAr : null);
+    if (!here) return others;
+    return _stack([
+      _buildAttendanceConfirmSection(a, 220, opening: true),
+      if (others != null) ...[
+        const SizedBox(height: KubusSpace.s13),
+        others,
+      ],
+    ]);
   }
 
   Widget _responses(Artwork a, ArtworkProvider provider, bool saved) {

@@ -1,8 +1,8 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/wallet.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/widgets/wallet/kubus_token_identity.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/wallet_transaction_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,7 +53,7 @@ WalletTransaction _buildTransaction({
 }
 
 void main() {
-  testWidgets('does not show unknown finality chip when finality is unknown', (
+  testWidgets('does not show unknown finality when finality is unknown', (
     tester,
   ) async {
     final tx = _buildTransaction(
@@ -112,7 +112,7 @@ void main() {
     },
   );
 
-  testWidgets('related transaction row shows related status chip', (
+  testWidgets('related transaction row shows its status as a word', (
     tester,
   ) async {
     final tx = _buildTransaction(
@@ -146,7 +146,9 @@ void main() {
     );
 
     expect(find.text('Team fee'), findsOneWidget);
-    expect(find.text('Failed'), findsOneWidget);
+    final failedStatus = tester.widget<Text>(find.text('Failed'));
+    expect(failedStatus.style?.color, KubusColorRoles.light.negativeAction);
+    expect(find.byType(Chip), findsNothing);
   });
 
   testWidgets('compact card lays out on a narrow phone without overflowing', (
@@ -174,26 +176,27 @@ void main() {
 
     expect(tester.takeException(), isNull);
 
-    // "Received" must render as one unbroken line — the old layout squeezed
-    // the title into the same Wrap as the status chips and split the word.
+    // The title can wrap at enlarged text; it is not truncated.
     final title = tester.widget<Text>(find.text('Received'));
-    expect(title.maxLines, 1);
-    expect(title.softWrap, isFalse);
+    expect(title.maxLines, isNull);
+    expect(title.softWrap, isNot(false));
 
-    // The confirmation chip keeps its own line and its own intrinsic width.
-    final chip = tester.widget<Text>(find.text('32 confirmations'));
-    expect(chip.maxLines, 1);
-    expect(chip.softWrap, isFalse);
+    // Status and confirmation are plain words, never chips.
+    final confirmationsFinder = find.text('32 confirmations');
+    final confirmations = tester.widget<Text>(confirmationsFinder);
+    expect(confirmations.maxLines, isNull);
+    expect(confirmations.softWrap, isNot(false));
     expect(
-      tester.getSize(find.text('32 confirmations')).height,
-      lessThan(KubusSizes.chipMinHeight),
+      confirmations.style?.fontSize,
+      KubusFamilyType.of(tester.element(confirmationsFinder)).small.fontSize,
     );
+    expect(find.byType(Chip), findsNothing);
 
-    // Amount stays on one line next to the title.
+    // Amount stays complete when it moves below the title on a phone.
     expect(find.text('+1234.5678 KUB8'), findsOneWidget);
   });
 
-  testWidgets('transaction badge carries the asset mark', (tester) async {
+  testWidgets('transaction row uses the send glyph', (tester) async {
     final tx = _buildTransaction(
       signature: 'sig-token-mark',
       type: TransactionType.send,
@@ -204,10 +207,9 @@ void main() {
 
     await tester.pumpWidget(_wrap(WalletTransactionCard(transaction: tx)));
 
-    expect(find.byType(KubusTokenAvatar), findsOneWidget);
     expect(
-      tester.widget<KubusTokenAvatar>(find.byType(KubusTokenAvatar)).symbol,
-      'SOL',
+      tester.widget<KubusIcon>(find.byType(KubusIcon).first).glyph,
+      KubusGlyph.send,
     );
   });
 
@@ -221,13 +223,12 @@ void main() {
 
     await tester.pumpWidget(_wrap(WalletTransactionCard(transaction: tx)));
 
-    final stakeIcon = tester.widget<Icon>(
-      find.byIcon(Icons.lock_outline_rounded),
-    );
+    final stakeIcon = tester.widget<KubusIcon>(find.byType(KubusIcon).first);
+    expect(stakeIcon.glyph, KubusGlyph.lock);
     expect(stakeIcon.color, KubusColorRoles.light.statTeal);
   });
 
-  testWidgets('expanded signature row shows a truncated monospace value', (
+  testWidgets('expanded signature row shows the full wrapping value', (
     tester,
   ) async {
     const longSignature =
@@ -245,15 +246,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    // Head and tail survive; the middle collapses so a hash cannot wrap into
-    // a ragged three-line block.
-    expect(find.text(longSignature), findsNothing);
-    expect(
-      find.text(
-        '${longSignature.substring(0, 8)}…'
-        '${longSignature.substring(longSignature.length - 8)}',
-      ),
-      findsOneWidget,
-    );
+    final signature = tester.widget<Text>(find.text(longSignature));
+    expect(signature.maxLines, isNull);
+    expect(signature.softWrap, isNot(false));
   });
 }

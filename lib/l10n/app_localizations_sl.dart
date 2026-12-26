@@ -3244,10 +3244,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsWalletConnectionNotConnected => 'Ni povezano';
 
   @override
-  String get walletSessionAccountSignedIn => 'Prijavljen/-a';
+  String get walletSessionAccountSignedIn => 'Prijava je aktivna';
 
   @override
-  String get walletSessionAccountSignedOut => 'Odjavljen/-a';
+  String get walletSessionAccountSignedOut => 'Brez prijave';
 
   @override
   String get walletSessionSignerReady => 'Podpisovanje je na voljo';
@@ -8405,6 +8405,34 @@ class AppLocalizationsSl extends AppLocalizations {
       'Poveži ali ustvari denarnico, da izbereš žetone za pošiljanje.';
 
   @override
+  String get walletTokenMissing =>
+      'Tega žetona ni v tvoji denarnici. Izberi drugega.';
+
+  @override
+  String get walletFeeIncomplete =>
+      'Transakcija je oddana, vendar plačilo dela provizije ni uspelo. Ne pošiljaj je znova.';
+
+  @override
+  String get walletAmountPrecision =>
+      'Vnesi znesek, ki ga je mogoče natančno izraziti s tem žetonom.';
+
+  @override
+  String get walletSubmissionUnknown =>
+      'Transakcija je morda uspela. Pred ponovnim pošiljanjem preveri dejavnost v denarnici.';
+
+  @override
+  String get walletSplitBalance =>
+      'Tvoje stanje je razdeljeno med več računov. Vnesi manjši znesek ali izberi MAX.';
+
+  @override
+  String get walletEarlierPaymentArrived =>
+      'Prejšnja transakcija je uspela, zato zdaj ni bilo poslano nič. Če želiš enak znesek poslati še enkrat, ga vnesi znova.';
+
+  @override
+  String get walletFeeUnknown =>
+      'Nakazilo je oddano. Morda je bil plačan tudi del provizije. Preveri dejavnost v denarnici in nakazila ne pošiljaj znova.';
+
+  @override
   String sendTokenButtonLabel(Object token) {
     return 'Pošlji $token';
   }
@@ -9767,7 +9795,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonNow => 'Zdaj';
 
   @override
-  String get commonNotAvailableShort => 'N/A';
+  String get commonNotAvailableShort => '–';
 
   @override
   String get eventManagerWord => 'Upravljaj';
@@ -10217,7 +10245,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String marketplaceMintConfirmCollectionDescription(Object collection) {
-    return 'Ustvaril/-a boš digitalno izdajo iz zbirke \"$collection\".';
+    return 'Nastala bo digitalna izdaja iz zbirke \"$collection\".';
   }
 
   @override
@@ -10302,7 +10330,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get marketplacePropertyMintTimestampLabel => 'Izdano ob';
 
   @override
-  String get marketplacePropertyMintedByLabel => 'Izdal/-a';
+  String get marketplacePropertyMintedByLabel => 'Kdo je izdal';
 
   @override
   String get marketplaceNftCollectibleLabel => 'Digitalna izdaja';
@@ -10788,12 +10816,12 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String presenceLastSeenLabel(Object timeAgo) {
-    return 'Nazadnje viden/-a $timeAgo';
+    return 'Nazadnje tu $timeAgo';
   }
 
   @override
   String presenceLastSeenAtLabel(Object location) {
-    return 'Nazadnje viden/-a pri $location';
+    return 'Nazadnje tukaj: $location';
   }
 
   @override
@@ -12185,6 +12213,9 @@ class AppLocalizationsSl extends AppLocalizations {
       'Web3 funkcije so trenutno na voljo v dev-net omrežju.';
 
   @override
+  String get mnemonicRevealPageTitle => 'Tvoje besede';
+
+  @override
   String get mnemonicRevealTitle => 'Prikaži obnovitveno frazo';
 
   @override
@@ -12355,7 +12386,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Prijava z e-pošto ali Googlom lahko obnovi samo dostop do računa. Prenosi še vedno zahtevajo dostop do denarnice na tej napravi ali povezano zunanjo denarnico. Šifrirana kopija na strežniku podpira obnovitev in strežniku nikoli ne omogoči upravljanja tvoje denarnice.';
 
   @override
-  String get walletSecuritySignedOutMethod => 'Odjavljen/-a';
+  String get walletSecuritySignedOutMethod => 'Brez prijave';
 
   @override
   String get walletSecuritySignInMethodEmail => 'E-pošta';
@@ -12377,7 +12408,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get walletSecuritySignInMethodWallet => 'Podpis denarnice';
 
   @override
-  String get walletSecuritySignInMethodUnknown => 'Prijavljen/-a';
+  String get walletSecuritySignInMethodUnknown => 'Prijava je aktivna';
 
   @override
   String get walletSecurityNotAvailable => 'Ni na voljo';
@@ -13299,7 +13330,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletBackupProtectionAddPasskeyDescription =>
-      'Passkeyju dodaj oznako, da boš napravo ali brskalnik pozneje prepoznal/-a.';
+      'Passkeyju dodaj oznako za poznejše prepoznavanje naprave ali brskalnika.';
 
   @override
   String get walletBackupProtectionDefaultPasskeyName => 'Ta naprava';
@@ -16465,7 +16496,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get exhibitionDetailAttendanceConfirmingAction => 'Potrjujem…';
 
   @override
-  String get exhibitionDetailAttendanceAlreadyCheckedIn => 'Že prijavljen/-a';
+  String get exhibitionDetailAttendanceAlreadyCheckedIn =>
+      'Prisotnost je že zabeležena';
 
   @override
   String get exhibitionDetailAttendanceMoveCloserHint =>
@@ -16476,7 +16508,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get exhibitionDetailAttendanceAlreadyCheckedInToast =>
-      'Že prijavljen/-a.';
+      'Prisotnost je že zabeležena.';
 
   @override
   String get exhibitionDetailAttendanceUnableToConfirmToast =>
@@ -16792,7 +16824,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String walletSetupSignedInAs(String name) {
-    return 'Prijavljen/-a kot $name';
+    return 'Račun: $name';
   }
 
   @override
@@ -21835,6 +21867,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get mapSearchFieldLabel => 'Išči umetnine, umetnike, kraje in dogodke';
+
+  @override
+  String get mapComingBack => 'Zemljevid se vrača.';
 
   @override
   String get mapCredits => 'Viri zemljevida';

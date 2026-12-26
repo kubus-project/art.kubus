@@ -995,6 +995,7 @@ class _MapScreenState extends State<MapScreen>
 
     _kubusMapController = KubusMapController(
       viewPixelRatio: () => View.of(context).devicePixelRatio,
+      viewportHeight: () => _mapViewportSize()?.height,
       ids: const KubusMapControllerIds(
         layers: MapScreenConstants.mobileLayerIds,
       ),

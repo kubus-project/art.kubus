@@ -2625,6 +2625,73 @@ class BackendApiService
     return response;
   }
 
+  ({String token, int epoch, Future<bool> answer})? _sessionCheck;
+
+  /// The bearer whose browser session a restore found ended.
+  String? _browserEndedToken;
+
+  /// Whether the server refuses the session itself, although its token has not
+  /// run out: it was signed out from another device, or the password was reset.
+  ///
+  /// One request can be refused for a reason of its own, so the server is asked
+  /// who is signed in. Only its plain refusal of the same token counts; a
+  /// missing profile, an outage or another account's sign-in meanwhile do not.
+  /// Requests of one session share one question; another session asks its own.
+  ///
+  /// The question can end a browser session itself. Then the answer is yes and
+  /// this tab holds no session any more.
+  Future<bool> isSessionRefused() async {
+    final token = (_authToken ?? '').trim();
+    final epoch = _authSessionEpoch;
+    if (token.isEmpty || signInIsUnderWay) return false;
+    final asked = _sessionCheck;
+    if (asked != null && asked.token == token && asked.epoch == epoch) {
+      return asked.answer;
+    }
+    final question = (
+      token: token,
+      epoch: epoch,
+      answer: _askWhetherSessionIsRefused(token, epoch),
+    );
+    _sessionCheck = question;
+    try {
+      return await question.answer;
+    } finally {
+      if (identical(_sessionCheck, question)) _sessionCheck = null;
+    }
+  }
+
+  /// Somebody signs in while the old token is still the live one: the answer is
+  /// awaited, the second step is open, or the new credential is being stored.
+  /// Ending the old session now would end the new one.
+  bool get signInIsUnderWay =>
+      AuthAttempt._running > 0 ||
+      _heldSecondStep != null ||
+      (_credentialTargetToken != null && _credentialTargetToken != _authToken);
+
+  Future<bool> _askWhetherSessionIsRefused(String token, int epoch) async {
+    try {
+      // Without the coordinator: this answer decides, it does not ask again.
+      final response = await AuthAttempt.announce(() => runZoned(
+            () => _get(Uri.parse('$baseUrl/api/profiles/me')),
+            zoneValues: <Object, Object>{_optionalSessionZoneKey: true},
+          ));
+      if (signInIsUnderWay) return false;
+      if ((_authToken ?? '').isEmpty) return _browserEndedToken == token;
+      return response.statusCode == 401 &&
+          epoch == _authSessionEpoch &&
+          token == (_authToken ?? '').trim() &&
+          BackendApiRequestException(
+                statusCode: response.statusCode,
+                path: '',
+                body: response.body,
+              ).apiCode ==
+              'AUTH_REQUIRED';
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Streams a GET over the same [_client] and collects its body as it arrives.
   ///
   /// A declared Content-Length above the cap is refused before the body is

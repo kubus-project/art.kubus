@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/glass_capabilities_provider.dart';
@@ -28,6 +30,17 @@ class _Wallet extends WalletProvider {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('security hub PIN failures use the shared problem line', () {
+    final source =
+        File('lib/widgets/security/security_hub_view.dart').readAsStringSync();
+    expect(source, isNot(contains('Text(_inlineError!')));
+    expect(source, isNot(contains('color: scheme.error')));
+    expect(
+      'KubusProblemLine(_inlineError!)'.allMatches(source),
+      hasLength(2),
+    );
+  });
 
   testWidgets('the store version explains the PIN and passkey without a wallet',
       (tester) async {

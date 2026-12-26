@@ -11,8 +11,14 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/wallet_session_sync_dependencies.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
+import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
+import 'package:art_kubus/widgets/forms/kubus_form.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../inline_loading.dart';
@@ -444,7 +450,8 @@ class _OnboardingWalletConnectStepState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     final profileProvider = context.watch<ProfileProvider>();
     final currentUser = profileProvider.heldProfile;
 
@@ -486,119 +493,46 @@ class _OnboardingWalletConnectStepState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Quiet account chip: reassures whose identity the wallet will join.
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: KubusSpacing.sm,
-              vertical: 6,
-            ),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(999),
-              border: KubusBorders.onDark(),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.person_outline,
-                  size: 14,
-                  color: Colors.white,
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    l10n.walletSetupSignedInAs(resolvedAccountLabel),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.lg),
         Text(
-          l10n.walletSetupTitle,
-          style: theme.textTheme.headlineSmall?.copyWith(
-            color: Colors.white,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-          ),
+          l10n.walletSetupSignedInAs(resolvedAccountLabel),
+          style: type.smallStrong,
         ),
-        const SizedBox(height: KubusSpacing.sm),
+        const SizedBox(height: KubusSpace.s21),
+        KubusFamilyBrandText(
+          l10n.walletSetupTitle,
+          style: type.heading,
+        ),
+        const SizedBox(height: KubusSpace.s13),
         Text(
           l10n.walletSetupSubtitle,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: Colors.white.withValues(alpha: 0.86),
-            height: 1.45,
-          ),
+          style: type.body,
         ),
-        const SizedBox(height: KubusSpacing.xl),
+        const SizedBox(height: KubusSpace.s34),
         KubusButton(
           onPressed: busy || isLinked ? null : () => unawaited(_createWallet()),
           isLoading: _busyAction == OnboardingWalletConnectAction.create,
           isSuccess: isLinked,
-          icon: isLinked || checking ? null : Icons.add_rounded,
           label: checking ? l10n.commonRetry : l10n.walletSetupCreateAction,
           isFullWidth: true,
+          form: true,
         ),
-        const SizedBox(height: KubusSpacing.sm),
+        const SizedBox(height: KubusSpace.s13),
         Text(
           l10n.walletSetupAccountNote,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: Colors.white.withValues(alpha: 0.62),
-            height: 1.4,
-          ),
+          style: type.body,
         ),
         if (!isLinked && !checking) ...[
-          const SizedBox(height: KubusSpacing.md),
-          Align(
-            alignment: Alignment.center,
-            child: TextButton(
-              onPressed: busy
-                  ? null
-                  : () {
-                      setState(() {
-                        _showMoreOptions = !_showMoreOptions;
-                        if (!_showMoreOptions) _error = null;
-                      });
-                    },
-              style: TextButton.styleFrom(
-                foregroundColor: Colors.white.withValues(alpha: 0.85),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      l10n.walletSetupAlreadyHaveWallet,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.85),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    _showMoreOptions
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
-                    size: 18,
-                    color: Colors.white.withValues(alpha: 0.7),
-                  ),
-                ],
-              ),
-            ),
+          const SizedBox(height: KubusSpace.s21),
+          KubusFlatLink(
+            onPressed: busy
+                ? null
+                : () {
+                    setState(() {
+                      _showMoreOptions = !_showMoreOptions;
+                      if (!_showMoreOptions) _error = null;
+                    });
+                  },
+            label: l10n.walletSetupAlreadyHaveWallet,
           ),
           // Conditional child (not a cross-fade) so the folded options leave
           // the tree entirely; AnimatedSize keeps the reveal smooth.
@@ -611,11 +545,20 @@ class _OnboardingWalletConnectStepState
             child: !_showMoreOptions
                 ? const SizedBox(width: double.infinity)
                 : Padding(
-                    padding: const EdgeInsets.only(top: KubusSpacing.sm),
+                    padding: const EdgeInsets.only(top: KubusSpace.s13),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        KubusFieldLabel(
+                          label: l10n.walletSetupRecoveryPhraseLabel,
+                          enabled: !busy,
+                          flat: true,
+                        ),
+                        const SizedBox(height: KubusSpace.s8),
+                        Text(l10n.walletSetupImportBody, style: type.body),
+                        const SizedBox(height: KubusSpace.s8),
                         TextField(
+                          key: const Key('onboarding_wallet_recovery_phrase'),
                           controller: _mnemonicController,
                           autocorrect: false,
                           enableSuggestions: false,
@@ -623,34 +566,29 @@ class _OnboardingWalletConnectStepState
                           minLines: 2,
                           maxLines: 4,
                           enabled: !busy,
-                          decoration: InputDecoration(
-                            labelText: l10n.walletSetupRecoveryPhraseLabel,
-                            helperText: l10n.walletSetupImportBody,
-                            border: const OutlineInputBorder(),
+                          style: kubusFlatFieldTextStyle(context),
+                          decoration: kubusFlatFieldDecoration(
+                            context,
                           ),
                         ),
-                        const SizedBox(height: KubusSpacing.sm),
-                        KubusOutlineButton(
-                          onPressed:
-                              busy ? null : () => unawaited(_importWallet()),
-                          isLoading: _busyAction ==
-                              OnboardingWalletConnectAction.import,
-                          icon: Icons.input_outlined,
+                        const SizedBox(height: KubusSpace.s13),
+                        KubusOptionRow(
+                          onTap: busy ? null : () => unawaited(_importWallet()),
                           label: l10n.walletSetupImportAction,
-                          isFullWidth: true,
                         ),
+                        if (_busyAction == OnboardingWalletConnectAction.import)
+                          const InlineLoading(tileSize: 4),
                         if (canConnectExternalWallet) ...[
-                          const SizedBox(height: KubusSpacing.sm),
-                          KubusOutlineButton(
-                            onPressed: busy
+                          const SizedBox(height: KubusSpace.s8),
+                          KubusOptionRow(
+                            onTap: busy
                                 ? null
                                 : () => unawaited(_connectExternalWallet()),
-                            isLoading: _busyAction ==
-                                OnboardingWalletConnectAction.connect,
-                            icon: Icons.account_balance_wallet_outlined,
                             label: l10n.walletSetupConnectAction,
-                            isFullWidth: true,
                           ),
+                          if (_busyAction ==
+                              OnboardingWalletConnectAction.connect)
+                            const InlineLoading(tileSize: 4),
                         ],
                       ],
                     ),
@@ -666,7 +604,7 @@ class _OnboardingWalletConnectStepState
           alignment: Alignment.topCenter,
           child: showStatus
               ? Padding(
-                  padding: const EdgeInsets.only(top: KubusSpacing.lg),
+                  padding: const EdgeInsets.only(top: KubusSpace.s21),
                   child: _WalletConnectStatusPanel(
                     phase:
                         isLinked && _phase != OnboardingWalletLinkPhase.failed
@@ -685,22 +623,25 @@ class _OnboardingWalletConnectStepState
       ],
     );
 
-    return SingleChildScrollView(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              vertical: KubusSpacing.lg,
-              horizontal: KubusSpacing.xs,
-            ),
-            child: Column(
-              children: [
-                content,
-                SizedBox(
-                  height: MediaQuery.viewInsetsOf(context).bottom > 0 ? 120 : 0,
-                ),
-              ],
+    return Material(
+      color: colors.ground,
+      child: SingleChildScrollView(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: KubusSpace.s21,
+              ),
+              child: Column(
+                children: [
+                  content,
+                  SizedBox(
+                    height:
+                        MediaQuery.viewInsetsOf(context).bottom > 0 ? 120 : 0,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -795,62 +736,45 @@ class _WalletConnectStatusPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        border: KubusBorders.onDark(),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _TimelineRow(
-            label: l10n.walletSetupStatusLocalWallet,
-            detail: localWallet,
-            state: _localWalletState,
+    final type = KubusFamilyType.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _TimelineRow(
+          label: l10n.walletSetupStatusLocalWallet,
+          detail: localWallet,
+          state: _localWalletState,
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        _TimelineRow(
+          label: l10n.walletSetupStatusAccountLink,
+          detail: null,
+          state: _accountLinkState,
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        _TimelineRow(
+          label: l10n.walletSetupStatusVerification,
+          detail: linkedWallet == null
+              ? null
+              : l10n.walletSetupStatusVerifiedLinked(linkedWallet!),
+          state: phase == OnboardingWalletLinkPhase.linked
+              ? _TimelineState.done
+              : _verificationState,
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        Text(
+          _statusHeadline(l10n),
+          style: type.smallStrong.copyWith(
+            color: phase == OnboardingWalletLinkPhase.failed
+                ? KubusColorRoles.of(context).error
+                : KubusFamilyColors.of(context).ink,
           ),
-          const SizedBox(height: KubusSpacing.xs),
-          _TimelineRow(
-            label: l10n.walletSetupStatusAccountLink,
-            detail: null,
-            state: _accountLinkState,
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          _TimelineRow(
-            label: l10n.walletSetupStatusVerification,
-            detail: linkedWallet == null
-                ? null
-                : l10n.walletSetupStatusVerifiedLinked(linkedWallet!),
-            state: phase == OnboardingWalletLinkPhase.linked
-                ? _TimelineState.done
-                : _verificationState,
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          Text(
-            _statusHeadline(l10n),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: phase == OnboardingWalletLinkPhase.failed
-                      ? scheme.error
-                      : Colors.white.withValues(alpha: 0.86),
-                  fontWeight: FontWeight.w600,
-                  height: 1.35,
-                ),
-          ),
-          if (error != null) ...[
-            const SizedBox(height: KubusSpacing.xs),
-            Text(
-              error!,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.error,
-                    height: 1.35,
-                  ),
-            ),
-          ],
+        ),
+        if (error != null) ...[
+          const SizedBox(height: KubusSpace.s8),
+          KubusProblemLine(error!),
         ],
-      ),
+      ],
     );
   }
 }
@@ -868,14 +792,17 @@ class _TimelineRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     Widget marker;
     switch (state) {
       case _TimelineState.pending:
-        marker = Icon(
-          Icons.radio_button_unchecked,
-          size: 16,
-          color: Colors.white.withValues(alpha: 0.4),
+        marker = Container(
+          width: 14,
+          height: 14,
+          decoration: BoxDecoration(
+            border: Border.all(color: colors.secondary),
+          ),
         );
         break;
       case _TimelineState.active:
@@ -886,17 +813,14 @@ class _TimelineRow extends StatelessWidget {
         );
         break;
       case _TimelineState.done:
-        marker = const Icon(
-          Icons.check_circle_outline,
-          size: 16,
-          color: Colors.white,
-        );
+        marker = Text('✓', style: type.control.copyWith(color: colors.ink));
         break;
       case _TimelineState.failed:
-        marker = Icon(
-          Icons.error_outline,
-          size: 16,
-          color: scheme.error,
+        marker = Text(
+          '!',
+          style: type.control.copyWith(
+            color: KubusColorRoles.of(context).error,
+          ),
         );
         break;
     }
@@ -908,24 +832,19 @@ class _TimelineRow extends StatelessWidget {
           padding: const EdgeInsets.only(top: 1),
           child: marker,
         ),
-        const SizedBox(width: KubusSpacing.sm),
+        const SizedBox(width: KubusSpace.s13),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 label,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.88),
-                      fontWeight: FontWeight.w600,
-                    ),
+                style: type.smallStrong,
               ),
               if ((detail ?? '').isNotEmpty)
                 Text(
                   detail!,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.62),
-                      ),
+                  style: type.body,
                 ),
             ],
           ),

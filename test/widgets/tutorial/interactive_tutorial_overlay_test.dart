@@ -2,8 +2,82 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:art_kubus/widgets/tutorial/interactive_tutorial_overlay.dart';
+import 'package:art_kubus/l10n/app_localizations_sl.dart';
+
+import '../../support/qa_font_loader.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
+
+  testWidgets(
+      'a card about the whole map stands clear of the search, at 1.3x too',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final l10n = AppLocalizationsSl();
+    for (var index = 0; index < 2; index += 1) {
+      final searchKey = GlobalKey();
+      final mapKey = GlobalKey();
+      final steps = <TutorialStepDefinition>[
+        TutorialStepDefinition(
+          targetKey: mapKey,
+          title: l10n.mapTutorialStepMapTitle,
+          body: l10n.mapTutorialStepMapBody,
+        ),
+        TutorialStepDefinition(
+          targetKey: mapKey,
+          title: l10n.mapTutorialStepMarkersTitle,
+          body: l10n.mapTutorialStepMarkersBody,
+        ),
+      ];
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('sl'),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(1.3)),
+            child: Scaffold(
+              body: Stack(
+                children: <Widget>[
+                  Positioned.fill(child: SizedBox(key: mapKey)),
+                  Positioned(
+                    left: 21,
+                    right: 21,
+                    top: 72,
+                    child: SizedBox(key: searchKey, height: 48),
+                  ),
+                  InteractiveTutorialOverlay(
+                    steps: steps,
+                    currentIndex: index,
+                    onNext: () {},
+                    onBack: () {},
+                    onSkip: () {},
+                    skipLabel: 'Preskoči',
+                    backLabel: 'Nazaj',
+                    nextLabel: 'Naprej',
+                    doneLabel: 'Končano',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ));
+      // The target has a size only after its own first frame.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final search = tester.getRect(find.byKey(searchKey));
+      final card = tester.getRect(
+        find.byKey(InteractiveTutorialOverlay.tooltipKey),
+      );
+      expect(card.top, greaterThanOrEqualTo(search.bottom + 13));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets(
       'InteractiveTutorialOverlay blocks background gestures while visible',
       (tester) async {

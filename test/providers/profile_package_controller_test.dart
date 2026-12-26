@@ -16,6 +16,7 @@ import 'package:art_kubus/services/profile_package_service.dart';
 import 'package:art_kubus/services/public_action_outbox_service.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:art_kubus/services/user_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -990,6 +991,61 @@ void main() {
           reason: 'a failed lookup is never the not-found answer');
       expect(controller.user, isNull);
       expect(controller.isLoadingCritical, isFalse);
+      controller.dispose();
+    });
+
+    test('a sign-out during the read asks again, the profile is not gone',
+        () async {
+      const storage =
+          MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(storage, (_) async => null);
+      addTearDown(() => messenger.setMockMethodCallHandler(storage, null));
+      final firstAnswer = Completer<void>();
+      var reads = 0;
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.url.path.contains('/api/profiles/')) {
+          reads++;
+          if (reads == 1) await firstAnswer.future;
+        }
+        return _mockProfilePackageResponse(
+          request,
+          wallet: wallet,
+          achievementTitle: 'Backend Milestone',
+        );
+      }));
+      final controller = ProfilePackageController(walletAddress: wallet);
+
+      final load = controller.load(includeExtended: false);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(reads, 1);
+      await BackendApiService().clearAuth();
+      firstAnswer.complete();
+      await load;
+
+      expect(controller.criticalLoadNotFound, isFalse);
+      expect(controller.user?.id, wallet);
+      expect(reads, 2);
+      controller.dispose();
+    });
+
+    test('a profile asked for by its id opens after its wallet was refreshed',
+        () async {
+      const id = '067b604c-3e37-4eb6-b140-f189fe546d3e';
+      BackendApiService().setHttpClient(
+          MockClient((request) async => _mockProfilePackageResponse(
+                request,
+                wallet: wallet,
+                achievementTitle: 'Backend Milestone',
+              )));
+      ProfilePackageService.invalidate(wallet);
+      final controller = ProfilePackageController(walletAddress: id);
+
+      await controller.load(includeExtended: false);
+
+      expect(controller.criticalLoadNotFound, isFalse);
+      expect(controller.user?.id, wallet);
       controller.dispose();
     });
 

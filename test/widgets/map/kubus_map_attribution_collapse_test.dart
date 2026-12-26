@@ -1,4 +1,5 @@
 import 'package:art_kubus/utils/kubus_map_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/map/kubus_map_chrome.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,7 +23,7 @@ void main() {
 
       await tester.pump(const Duration(seconds: 7));
       expect(find.text(kubusMapAttributionCredit), findsNothing);
-      expect(find.byIcon(Icons.info_outline), findsOneWidget);
+      expect(find.byType(KubusIcon), findsOneWidget);
       final size = tester.getSize(find.byType(KubusMapAttributionControl));
       // One control-sized square (plus the surface's hairline).
       expect(size.width, size.height);

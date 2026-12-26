@@ -3,8 +3,11 @@ import '../../widgets/inline_loading.dart';
 
 import '../../services/pin_hashing.dart';
 import '../../providers/wallet_provider.dart';
-import '../../widgets/glass_components.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_flat_link.dart';
+import '../../widgets/common/kubus_problem_line.dart';
+import '../../widgets/forms/kubus_form.dart';
+import '../../widgets/kubus_button.dart';
 
 enum SessionReauthDecision {
   verified,
@@ -132,96 +135,101 @@ class _SessionReauthPromptState extends State<SessionReauthPrompt> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     final showSignInFallback = !widget.showBiometrics && !widget.showPin;
 
     return Material(
-      type: MaterialType.transparency,
+      color: colors.ground,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
-        child: LiquidGlassPanel(
-          blurSigma: KubusGlassEffects.blurSigmaHeavy,
-          padding: const EdgeInsets.all(KubusSpacing.lg),
+        child: Padding(
+          padding: const EdgeInsets.all(KubusSpace.s21),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  widget.title,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: KubusSpacing.sm),
-                Text(
-                  widget.message,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.8)),
-                ),
+                Text(widget.title, style: type.heading),
+                const SizedBox(height: KubusSpace.s13),
+                Text(widget.message, style: type.body),
                 if (_error != null) ...[
-                  const SizedBox(height: KubusSpacing.md),
-                  Text(
+                  const SizedBox(height: KubusSpace.s13),
+                  KubusProblemLine(
                     _error!,
                     key: const Key('reauth_error'),
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium
-                        ?.copyWith(color: scheme.error),
                   ),
                 ],
-                const SizedBox(height: KubusSpacing.lg),
+                const SizedBox(height: KubusSpace.s21),
                 if (widget.showBiometrics) ...[
-                  ElevatedButton(
-                    key: const Key('reauth_biometric_button'),
-                    onPressed: _busy ? null : _handleBiometric,
-                    child: _busy
-                        ? const SizedBox(
-                            height: 18,
-                            width: 18,
-                            child: InlineLoading(tileSize: 4),
-                          )
-                        : Text(widget.biometricButtonLabel),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: KubusFlatLink(
+                            key: const Key('reauth_biometric_button'),
+                            label: widget.biometricButtonLabel,
+                            onPressed: _busy ? null : _handleBiometric,
+                          ),
+                        ),
+                      ),
+                      if (_busy)
+                        const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: InlineLoading(tileSize: 4),
+                        ),
+                    ],
                   ),
-                  const SizedBox(height: KubusSpacing.md),
+                  const SizedBox(height: KubusSpace.s13),
                 ],
                 if (widget.showPin) ...[
+                  Text(widget.pinLabel, style: type.smallStrong),
+                  const SizedBox(height: KubusSpace.s8),
                   TextField(
                     key: const Key('reauth_pin_input'),
                     controller: _pinController,
                     keyboardType: TextInputType.number,
                     obscureText: true,
                     enabled: !_busy,
-                    decoration: InputDecoration(
-                      labelText: widget.pinLabel,
+                    style: kubusFlatFieldTextStyle(context),
+                    decoration: kubusFlatFieldDecoration(
+                      context,
                     ),
                     onSubmitted: (_) => _handlePin(),
                   ),
-                  const SizedBox(height: KubusSpacing.md),
-                  ElevatedButton(
+                  const SizedBox(height: KubusSpace.s13),
+                  KubusButton(
                     key: const Key('reauth_pin_submit'),
                     onPressed: _busy ? null : _handlePin,
-                    child: Text(widget.pinSubmitLabel),
+                    isLoading: _busy,
+                    label: widget.pinSubmitLabel,
+                    isFullWidth: true,
+                    form: true,
                   ),
-                  const SizedBox(height: KubusSpacing.md),
+                  const SizedBox(height: KubusSpace.s13),
                 ],
-                Row(
+                Wrap(
+                  spacing: KubusSpace.s13,
+                  runSpacing: KubusSpace.s8,
                   children: [
-                    TextButton(
+                    KubusFlatLink(
                       key: const Key('reauth_cancel'),
                       onPressed: _busy
                           ? null
                           : () => Navigator.of(context)
                               .pop(SessionReauthDecision.cancelled),
-                      child: Text(widget.cancelLabel),
+                      label: widget.cancelLabel,
                     ),
-                    const Spacer(),
                     if (showSignInFallback)
-                      TextButton(
+                      KubusFlatLink(
                         key: const Key('reauth_sign_in'),
                         onPressed: _busy
                             ? null
                             : () => Navigator.of(context)
                                 .pop(SessionReauthDecision.signIn),
-                        child: Text(widget.signInLabel),
+                        label: widget.signInLabel,
                       ),
                   ],
                 ),

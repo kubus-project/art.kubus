@@ -5,6 +5,7 @@ import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/web3/wallet/mnemonic_reveal_screen.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -122,9 +123,20 @@ void main() {
         return null;
       },
     );
+    const protected = MethodChannel('art.kubus/clipboard');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      protected,
+      (call) async {
+        if (call.method == 'copySensitive') {
+          clipboardText = call.arguments as String?;
+        }
+        return null;
+      },
+    );
     addTearDown(() {
       tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, null);
+        ..setMockMethodCallHandler(SystemChannels.platform, null)
+        ..setMockMethodCallHandler(protected, null);
     });
 
     final gate = _QueuedSecurityGateProvider(<bool>[true, true]);
@@ -133,7 +145,8 @@ void main() {
     await tester.pumpWidget(_buildApp(gate: gate, wallet: wallet));
     await tester.pumpAndSettle();
 
-    expect(find.byType(LiquidGlassCard), findsWidgets);
+    expect(find.byType(LiquidGlassCard), findsNothing);
+    expect(find.byType(FrostedContainer), findsNothing);
     expect(find.text('alpha'), findsNothing);
 
     await tester.tap(find.text('Show'));
@@ -146,6 +159,8 @@ void main() {
 
     expect(clipboardText, mnemonic);
     expect(find.text('Mnemonic copied to clipboard'), findsOneWidget);
+    // The copy leaves the clipboard after a minute.
+    await tester.pump(const Duration(seconds: 61));
   });
 
   testWidgets('keeps the mnemonic masked when verification fails',
@@ -196,4 +211,41 @@ void main() {
       expect(wordText.overflow, isNot(TextOverflow.ellipsis));
     });
   }
+
+  testWidgets('word grid uses two phone columns and three desktop columns',
+      (tester) async {
+    for (final width in <double>[390, 1440]) {
+      await tester.binding.setSurfaceSize(Size(width, 1100));
+      final gate = _QueuedSecurityGateProvider(<bool>[true]);
+      final wallet = _FakeWalletProvider(mnemonic: mnemonic);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        _buildEmbeddedApp(gate: gate, wallet: wallet, width: width),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('alpha'), findsNothing);
+      expect(find.byType(LiquidGlassCard), findsNothing);
+      expect(find.byType(FrostedContainer), findsNothing);
+      await tester.tap(find.text('Show'));
+      await tester.pumpAndSettle();
+
+      final alpha = tester.getTopLeft(find.text('alpha'));
+      final beta = tester.getTopLeft(find.text('beta'));
+      final gamma = tester.getTopLeft(find.text('gamma'));
+      expect(alpha.dy, beta.dy);
+      if (width >= KubusGrid.desktopFrom) {
+        expect(alpha.dy, gamma.dy);
+      } else {
+        expect(gamma.dy, greaterThan(alpha.dy));
+      }
+      final word = tester.widget<Text>(find.text('alpha'));
+      expect(
+        word.style?.fontSize,
+        KubusFamilyType.of(tester.element(find.text('alpha'))).control.fontSize,
+      );
+      expect(tester.takeException(), isNull);
+    }
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+  });
 }

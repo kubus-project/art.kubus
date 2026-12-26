@@ -3529,6 +3529,13 @@
   "sendTokenSummaryNetworkFeeLabel": "Network fee",
   "sendTokenNetworkFeeNote": "Network fees are paid in SOL. Keep a small SOL balance for gas.",
   "sendTokenNoTokensMessage": "Connect or create a wallet to select tokens for sending.",
+  "walletTokenMissing": "This token is not in your wallet. Choose another token.",
+  "walletFeeIncomplete": "The transaction was submitted, but part of the fee failed. Do not send it again.",
+  "walletAmountPrecision": "Enter an amount this token can represent exactly.",
+  "walletSubmissionUnknown": "The transaction may have gone through. Check your wallet activity before sending again.",
+  "walletSplitBalance": "Your balance is split across accounts. Enter a smaller amount or use MAX.",
+  "walletEarlierPaymentArrived": "The earlier transaction did go through, so nothing was sent now. To send the same amount once more, enter it again.",
+  "walletFeeUnknown": "Your transfer was submitted. Part of the fee may also have gone through. Check your activity and do not send the transfer again.",
   "sendTokenButtonLabel": "Send {token}",
   "@sendTokenButtonLabel": {
     "placeholders": {
@@ -4074,7 +4081,7 @@
   "desktopInstitutionNoUpcomingEventsLabel": "No upcoming events",
   "commonRemove": "Remove",
   "commonNow": "Now",
-  "commonNotAvailableShort": "N/A",
+  "commonNotAvailableShort": "–",
   "eventManagerWord": "Manage",
   "eventManagerTitle": "Event manager",
   "eventManagerCountEvents": "{n, plural, one{{n} event} other{{n} events}}",
@@ -5231,6 +5238,7 @@
   "season0PointsLabel": "KUB8 recognition",
   "season0PointsTooltip": "Off-chain progress points",
   "season0OnChainNote": "On-chain features available on dev-net for now",
+  "mnemonicRevealPageTitle": "Your words",
   "mnemonicRevealTitle": "Reveal Recovery Phrase",
   "mnemonicRevealPrivacyWarning": "Your recovery phrase (keep it private)",
   "mnemonicRevealBiometricUnavailable": "Biometric unlock unavailable. Enter PIN to reveal your recovery phrase.",
@@ -5759,7 +5767,7 @@
       "toToken": {}
     }
   },
-  "walletSwapSubmittedToastWithSignature": "Swap submitted: {fromToken} ? {toToken}. Tx: {signature}",
+  "walletSwapSubmittedToastWithSignature": "Swap submitted: {fromToken} → {toToken}. Tx: {signature}",
   "@walletSwapSubmittedToastWithSignature": {
     "placeholders": {
       "fromToken": {},
@@ -9433,6 +9441,7 @@
   "@mapSearchFieldLabel": {
     "description": "Map search accessibility label on the map."
   },
+  "mapComingBack": "The map is coming back.",
   "mapCredits": "Map credits",
   "@mapCredits": {
     "description": "Phone and desktop credits on the map."

@@ -48,10 +48,6 @@ void main() {
         2,
         'toast tone: the notice maps this background to its error square'
       ),
-      'lib/screens/auth/session_reauth_prompt.dart': (
-        1,
-        'text or mark of a failed or invalid state'
-      ),
       'lib/screens/community/group_feed_screen.dart': (
         1,
         'toast tone: the notice maps this background to its error square; text or mark of a failed or invalid state'
@@ -138,43 +134,26 @@ void main() {
         2,
         'toast tone: the notice maps this background to its error square'
       ),
-      'lib/screens/web3/wallet/mnemonic_reveal_screen.dart': (
-        1,
-        'text or mark of a failed or invalid state'
-      ),
       'lib/screens/web3/wallet/qr_scanner_screen.dart': (
-        5,
-        'toast tone: the notice maps this background to its error square; text or mark of a failed or invalid state'
+        2,
+        'toast tone: the notice maps this background to its error square'
       ),
       'lib/screens/web3/wallet/receive_token_screen.dart': (
-        4,
-        'toast tone: the notice maps this background to its error square; warning sign, not a destructive act'
+        1,
+        'toast tone: the notice maps this background to its error square'
       ),
       'lib/screens/web3/wallet/send_token_screen.dart': (
-        11,
-        'toast tone: the notice maps this background to its error square; text or mark of a failed or invalid state'
+        6,
+        'toast tone: the notice maps this background to its error square'
       ),
       'lib/screens/web3/wallet/token_swap.dart': (
-        4,
-        'toast tone: the notice maps this background to its error square; text or mark of a failed or invalid state'
+        1,
+        'toast tone: the notice maps this background to its error square'
       ),
       'lib/widgets/auth_entry_shell.dart': (1, 'text of a field in error'),
-      'lib/widgets/art_map_view.dart': (1, 'title of a map failure card'),
-      'lib/widgets/attestation_badge_panel.dart': (
-        1,
-        'text or mark of a failed or invalid state'
-      ),
       'lib/widgets/kubus_snackbar.dart': (
         1,
         'reads the tone from the background a caller gave'
-      ),
-      'lib/widgets/security_gate_overlay.dart': (
-        1,
-        'text or mark of a failed or invalid state'
-      ),
-      'lib/widgets/wallet_custody_status_panel.dart': (
-        1,
-        'state of a wallet that needs recovery'
       ),
       'lib/widgets/community/community_composer_character_counter.dart': (
         1,
@@ -190,14 +169,6 @@ void main() {
       ),
       'lib/widgets/map/dialogs/street_art_claims_dialog.dart': (
         1,
-        'text or mark of a failed or invalid state'
-      ),
-      'lib/widgets/onboarding/onboarding_wallet_connect_step.dart': (
-        3,
-        'text or mark of a failed or invalid state'
-      ),
-      'lib/widgets/security/security_hub_view.dart': (
-        2,
         'text or mark of a failed or invalid state'
       ),
       'lib/widgets/verification/institution_verification_panel.dart': (
@@ -227,10 +198,6 @@ void main() {
       'lib/widgets/artwork_gallery_view.dart': (
         1,
         'public pictures of an artwork'
-      ),
-      'lib/widgets/auth_wallet_entry_menu.dart': (
-        1,
-        'the guest sign-in choice'
       ),
       'lib/widgets/settings_confirmation.dart': (
         1,

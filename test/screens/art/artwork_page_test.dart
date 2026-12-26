@@ -8,6 +8,7 @@ import 'package:art_kubus/models/kubus_node_models.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/attendance_provider.dart';
 import 'package:art_kubus/screens/art/artwork_edit_screen.dart';
 import 'package:art_kubus/screens/community/user_profile_screen.dart' as mobile;
 import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
@@ -340,31 +341,32 @@ void main() {
       // it, the 254 (phone 167.5) square and the chapters on the content edge.
       if (desktop) {
         check('picture', 419, 0, 480, 720);
-        check('name', 920, 187, 200.3, 48);
-        check('responses', 920, 381, 480, 48);
+        check('name', 920, 120, 200.3, 48);
+        check('responses', 920, 421, 480, 48);
         check('map', 144, 466, 254, 283);
-        check('directions', 920, 308, 233.5, 60);
-        check('scan', 1166.5, 308, 233.5, 60);
-        check('visit', 419, 1256.4, 220, 48);
+        check('directions', 920, 348, 233.5, 60);
+        check('scan', 1166.5, 348, 233.5, 60);
+        // At the work, confirming stands first and over the whole column.
+        check('visit', 920, 275, 480, 60);
         check('gallery-1', 419, 846, 313, 250.4);
         check('gallery-2', 753, 867, 313, 250.4);
         check('gallery-3', 1087, 888, 313, 250.4);
         // Round 2: the figures are one quiet table after Talk.
-        check('figures', 419, 1868.4, 480, 166);
+        check('figures', 419, 1731.4, 480, 166);
       } else {
         check('picture', 0, 0, 390, 520);
         check('name', 21, 750.5, 153.6, 38);
-        check('responses', 21, 934.5, 348, 48);
+        check('responses', 21, 1041.5, 348, 48);
         check('map', 21, 520, 167.5, 167.5);
-        check('directions', 21, 861.5, 167.5, 60);
-        check('scan', 201.5, 861.5, 167.5, 60);
-        check('visit', 21, 1425.7, 220, 48);
-        check('gallery-1', 21, 1131.5, 107.33, 134.17);
-        check('gallery-2', 141.33, 1152.5, 107.33, 134.17);
-        check('gallery-3', 261.66, 1173.5, 107.33, 134.17);
+        check('directions', 21, 968.5, 167.5, 60);
+        check('scan', 201.5, 968.5, 167.5, 60);
+        check('visit', 21, 895.5, 348, 60);
+        check('gallery-1', 21, 1238.5, 107.33, 134.17);
+        check('gallery-2', 141.33, 1259.5, 107.33, 134.17);
+        check('gallery-3', 261.66, 1280.5, 107.33, 134.17);
         // R48: the gallery no longer repeats the cover's credit (two lines).
         // 8 more: the drawn room under Talk. on a narrow window.
-        check('figures', 21, 2188.8, 348, 166);
+        check('figures', 21, 2157.8, 348, 166);
       }
       final l = AppLocalizations.of(
           tester.element(find.byKey(const Key('work-name'))))!;
@@ -853,6 +855,47 @@ void main() {
       );
     });
 
+    testWidgets('one solid action: the visit at the work, the way elsewhere',
+        (tester) async {
+      final provider = await showWork(tester, size);
+      final l10n = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
+      KubusButtonVariant look(String id) =>
+          tester.widget<KubusButton>(part(id)).variant;
+      final state = provider.visit.stateFor(marker);
+      Future<void> stand(double metres) async {
+        provider.visit.updateProximity(
+            markerId: marker,
+            lat: 46.051,
+            lng: 14.5088,
+            distanceMeters: metres,
+            activationRadiusMeters: 50,
+            requiresProximity: true);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(look('visit'), KubusButtonVariant.primary);
+      expect(look('directions'), KubusButtonVariant.secondary);
+
+      await stand(400);
+      expect(part('visit'), findsNothing);
+      expect(find.byKey(const Key('visit-hint')), findsNothing);
+      expect(look('directions'), KubusButtonVariant.primary);
+
+      // Confirmed before: the way is first again, one quiet line remains.
+      state.challenge = AttendanceChallengeDto(
+          markerId: marker,
+          alreadyAttended: true,
+          challengeToken: '',
+          expiresAt: DateTime.now().toUtc().add(const Duration(minutes: 1)));
+      await stand(5);
+      expect(look('directions'), KubusButtonVariant.primary);
+      await tester.scrollUntilVisible(find.text(l10n.workVisitAlready), 200,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text(l10n.workVisitAlready), findsOneWidget);
+      expect(tester.widget<KubusPressable>(part('visit')).onPressed, isNull);
+    });
+
     testWidgets('visit ignores a second tap and shows the first result $size',
         (tester) async {
       final provider = await showWork(tester, size);
@@ -860,11 +903,11 @@ void main() {
       provider.visit.confirmBarrier = gate;
       final l10n = AppLocalizations.of(
           tester.element(find.byKey(const Key('work-name'))))!;
-      final firstTap = tester.widget<KubusPressable>(part('visit')).onPressed!;
+      final firstTap = tester.widget<KubusButton>(part('visit')).onPressed!;
 
       firstTap();
       await tester.pump();
-      expect(tester.widget<KubusPressable>(part('visit')).onPressed, isNull);
+      expect(tester.widget<KubusButton>(part('visit')).onPressed, isNull);
       firstTap();
       await tester.pump();
       expect(

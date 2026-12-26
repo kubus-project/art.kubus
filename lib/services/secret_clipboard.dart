@@ -30,7 +30,7 @@ class SecretNotCopied implements Exception {
 ///
 /// An iPhone that cannot take the protected copy gets none at all, since a
 /// plain one would stay: this says so and throws [SecretNotCopied].
-Future<void> copySecret(String value) async {
+Future<void> copySecret(String value, {bool expireOnWeb = false}) async {
   final owner = BackendApiService().pendingAuthAccountKey;
   var marked = false;
   if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || _ios)) {
@@ -52,7 +52,7 @@ Future<void> copySecret(String value) async {
   }
   _forget();
   // A browser does not let a page read the clipboard without asking.
-  if (kIsWeb) return;
+  if (kIsWeb && !expireOnWeb) return;
   void accountChanged() {
     if (BackendApiService().pendingAuthAccountKey == owner) return;
     _forget();
@@ -118,8 +118,8 @@ Future<void> _clearIfHolds(String value) async {
     if (data?.text == value) {
       await Clipboard.setData(const ClipboardData(text: ''));
     }
-  } on PlatformException {
-    // Not readable just now: what is there may be something else.
+  } catch (_) {
+    // Clipboard access may be refused. Never clear an unreadable value.
   }
 }
 

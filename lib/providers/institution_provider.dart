@@ -74,6 +74,7 @@ class InstitutionProvider extends ChangeNotifier {
     _subscriptions.clear();
     final epoch = _accountEpoch;
     _institutions = [];
+    _askedFor.clear();
     _events = [];
     _selectedInstitution = null;
     _selectedEvent = null;
@@ -84,6 +85,20 @@ class InstitutionProvider extends ChangeNotifier {
       // requested again for the account now in use.
       unawaited(_reloadPublicLists(epoch));
     }
+  }
+
+  /// Institutions a page asked for by id. The general list holds only its
+  /// first hundred and must not drop them.
+  final _askedFor = <String>{};
+
+  /// [list] plus every record a page asked for that is not in it.
+  List<Institution> _withAskedFor(List<Institution> list) {
+    final held = {for (final institution in list) institution.id};
+    return [
+      ...list,
+      ..._institutions
+          .where((i) => _askedFor.contains(i.id) && !held.contains(i.id)),
+    ];
   }
 
   /// Requests the public institution and event lists again. The device storage
@@ -145,6 +160,7 @@ class InstitutionProvider extends ChangeNotifier {
     final institution = Institution.fromJson(data);
     if (institution.id.trim().isEmpty || epoch != _accountEpoch) return null;
 
+    _askedFor.add(institution.id);
     final existingIndex = _institutions.indexWhere(
       (existing) => existing.id == institution.id,
     );
@@ -178,8 +194,8 @@ class InstitutionProvider extends ChangeNotifier {
       final localEvents = await _storage.loadEvents();
       // Read for an account that has since signed out: nothing is kept.
       if (epoch != _accountEpoch) return;
-      _institutions = localInstitutions;
-      _events = localEvents;
+      _institutions = _withAskedFor(localInstitutions);
+      _events = List.of(localEvents);
 
       if (_institutions.isEmpty && seedMockIfEmpty) {
         _seedMockData();
@@ -231,7 +247,7 @@ class InstitutionProvider extends ChangeNotifier {
       // Only overwrite local state when the backend returns real data.
       if (nextInstitutions.isNotEmpty || nextEvents.isNotEmpty) {
         if (nextInstitutions.isNotEmpty) {
-          _institutions = nextInstitutions;
+          _institutions = _withAskedFor(nextInstitutions);
         }
         if (nextEvents.isNotEmpty) {
           _events = nextEvents;

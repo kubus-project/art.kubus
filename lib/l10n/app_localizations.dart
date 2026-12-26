@@ -14370,6 +14370,48 @@ abstract class AppLocalizations {
   /// **'Connect or create a wallet to select tokens for sending.'**
   String get sendTokenNoTokensMessage;
 
+  /// No description provided for @walletTokenMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'This token is not in your wallet. Choose another token.'**
+  String get walletTokenMissing;
+
+  /// No description provided for @walletFeeIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'The transaction was submitted, but part of the fee failed. Do not send it again.'**
+  String get walletFeeIncomplete;
+
+  /// No description provided for @walletAmountPrecision.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an amount this token can represent exactly.'**
+  String get walletAmountPrecision;
+
+  /// No description provided for @walletSubmissionUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'The transaction may have gone through. Check your wallet activity before sending again.'**
+  String get walletSubmissionUnknown;
+
+  /// No description provided for @walletSplitBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Your balance is split across accounts. Enter a smaller amount or use MAX.'**
+  String get walletSplitBalance;
+
+  /// No description provided for @walletEarlierPaymentArrived.
+  ///
+  /// In en, this message translates to:
+  /// **'The earlier transaction did go through, so nothing was sent now. To send the same amount once more, enter it again.'**
+  String get walletEarlierPaymentArrived;
+
+  /// No description provided for @walletFeeUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Your transfer was submitted. Part of the fee may also have gone through. Check your activity and do not send the transfer again.'**
+  String get walletFeeUnknown;
+
   /// No description provided for @sendTokenButtonLabel.
   ///
   /// In en, this message translates to:
@@ -16666,7 +16708,7 @@ abstract class AppLocalizations {
   /// No description provided for @commonNotAvailableShort.
   ///
   /// In en, this message translates to:
-  /// **'N/A'**
+  /// **'–'**
   String get commonNotAvailableShort;
 
   /// No description provided for @eventManagerWord.
@@ -20793,6 +20835,12 @@ abstract class AppLocalizations {
   /// **'On-chain features available on dev-net for now'**
   String get season0OnChainNote;
 
+  /// No description provided for @mnemonicRevealPageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your words'**
+  String get mnemonicRevealPageTitle;
+
   /// No description provided for @mnemonicRevealTitle.
   ///
   /// In en, this message translates to:
@@ -22903,7 +22951,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletSwapSubmittedToastWithSignature.
   ///
   /// In en, this message translates to:
-  /// **'Swap submitted: {fromToken} ? {toToken}. Tx: {signature}'**
+  /// **'Swap submitted: {fromToken} → {toToken}. Tx: {signature}'**
   String walletSwapSubmittedToastWithSignature(
       Object fromToken, Object toToken, Object signature);
 
@@ -37022,6 +37070,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search art, artists, places and events'**
   String get mapSearchFieldLabel;
+
+  /// No description provided for @mapComingBack.
+  ///
+  /// In en, this message translates to:
+  /// **'The map is coming back.'**
+  String get mapComingBack;
 
   /// Phone and desktop credits on the map.
   ///

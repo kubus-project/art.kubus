@@ -1,8 +1,12 @@
 import 'dart:io';
 
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/core/app_initializer.dart';
 import 'package:art_kubus/core/app_navigator.dart';
 import 'package:art_kubus/core/shell_routes.dart';
+import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
+import 'package:art_kubus/screens/auth/sign_in_screen.dart';
+import 'package:art_kubus/main.dart' show ArtKubus;
 import 'package:art_kubus/features/map/shared/map_entry_camera.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
@@ -266,6 +270,64 @@ void main() {
     expect(
         MapEntryCamera.fromUri(Uri.parse('/en/artworks?lat=46.05&lng=14.51')),
         isNull);
+  });
+
+  testWidgets(
+      'localized auth pages use one route lookup rule and retain the full URI',
+      (tester) async {
+    final paths = <String, String>{
+      '/en/register': '/register',
+      '/sl/register': '/register',
+      '/en/onboarding': '/onboarding',
+      '/sl/onboarding': '/onboarding',
+      '/en/sign-in': '/sign-in',
+      '/sl/sign-in': '/sign-in',
+    };
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (value) {
+          context = value;
+          return const SizedBox.shrink();
+        },
+      ),
+    ));
+
+    for (final MapEntry(key: localizedPath, value: plainPath)
+        in paths.entries) {
+      final uri = Uri.parse(
+        '$localizedPath?utm_campaign=december&returnRoute=%2Fmap#continue',
+      );
+      final routeUri = ShellRoutes.routeLookupUri(uri);
+      expect(routeUri.path, plainPath, reason: localizedPath);
+      expect(routeUri.queryParameters, uri.queryParameters,
+          reason: localizedPath);
+      expect(routeUri.fragment, 'continue', reason: localizedPath);
+
+      final route = ArtKubus.buildRouteForTesting(
+        RouteSettings(name: uri.toString()),
+      );
+      expect(route.settings.name, uri.toString(), reason: localizedPath);
+      expect(route, isA<MaterialPageRoute<dynamic>>(), reason: localizedPath);
+      final plain = ArtKubus.buildRouteForTesting(
+        RouteSettings(name: uri.replace(path: plainPath).toString()),
+      );
+      final page = (route as MaterialPageRoute<dynamic>).builder(context);
+      expect(
+        page.runtimeType,
+        (plain as MaterialPageRoute<dynamic>).builder(context).runtimeType,
+        reason: localizedPath,
+      );
+      expect(
+        page,
+        switch (plainPath) {
+          '/sign-in' => isA<SignInScreen>(),
+          '/register' => isA<OnboardingFlowScreen>(),
+          _ => isA<AppInitializer>(),
+        },
+        reason: localizedPath,
+      );
+    }
   });
 
   test('map camera parser validates coordinates and clamps supported zoom', () {

@@ -14,6 +14,9 @@ class SettingsEntryScreen extends StatefulWidget {
   static const route = '/settings';
   static const securityRoute = '/settings/security';
 
+  // The Node pages have addresses of their own.
+  static const _nodeRoute = '/settings/availability-node';
+
   /// The settings page to open, null for the list.
   final String? page;
 
@@ -23,7 +26,14 @@ class SettingsEntryScreen extends StatefulWidget {
     if (path.length > 1 && path.endsWith('/')) {
       path = path.substring(0, path.length - 1);
     }
-    return path == route || path == securityRoute ? path : null;
+    if (path == route || path == securityRoute) return path;
+
+    if (!path.startsWith('$route/') ||
+        path == _nodeRoute ||
+        path.startsWith('$_nodeRoute/')) {
+      return null;
+    }
+    return route;
   }
 
   @override

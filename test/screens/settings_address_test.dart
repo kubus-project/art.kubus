@@ -132,7 +132,12 @@ void main() {
     await t.pump(const Duration(seconds: 30));
   }
 
-  for (final address in ['/settings', '/settings/security']) {
+  for (final address in [
+    '/settings',
+    '/settings/security',
+    '/settings/unknown-section',
+    '/settings/unknown/section',
+  ]) {
     test('$address waits for the session before the shell', () {
       expect(ShellRoutes.shouldWrapInitialUri(Uri.parse(address)), isTrue);
     });
@@ -177,7 +182,10 @@ void main() {
         final errors = await open(t, address, width, signedIn: false);
 
         final signIn = t.widget<SignInScreen>(find.byType(SignInScreen));
-        expect(signIn.redirectRoute, address);
+        expect(
+          signIn.redirectRoute,
+          address.startsWith('/settings/unknown') ? '/settings' : address,
+        );
         expect(find.byType(SettingsScreen), findsNothing);
 
         await t.binding.handlePopRoute();

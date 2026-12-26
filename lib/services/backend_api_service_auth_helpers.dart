@@ -174,12 +174,20 @@ class AuthAttempt {
 
   /// Carry ownership through existing asynchronous action and signer callbacks
   /// without changing their public signatures. A child route may leave first.
+  /// How many sign-in steps are under way in this tab.
+  static int _running = 0;
+
   Future<T> run<T>(Future<T> Function() step, {bool Function()? open}) async {
     check();
-    return runZoned(step, zoneValues: {
-      _scope: this,
-      if (open != null) _route: open,
-    });
+    _running++;
+    try {
+      return await runZoned(step, zoneValues: {
+        _scope: this,
+        if (open != null) _route: open,
+      });
+    } finally {
+      _running--;
+    }
   }
 }
 

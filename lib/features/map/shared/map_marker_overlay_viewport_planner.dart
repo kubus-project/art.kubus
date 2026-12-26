@@ -38,6 +38,13 @@ class MapMarkerOverlayAnchorLayout {
 // starts above the panel, so only the held-open card design needs that inset.
 const _phoneCardGap = 125.0;
 const _phoneAnchorFraction = 320 / 844;
+// The shortest line under a marker: the cover's rise over the panel, the
+// marker's foot and a visible piece of line.
+const _phoneMinCardGap =
+    MarkerOverlayCardMetrics.coverLift + _markerFaceInset + _minLine;
+// A selected cube under the search field: the field's foot below the safe
+// area, a gap and the cube.
+const _phoneMarkerRoom = 72.0 + 8.0 + 65.0;
 const _desktopCardGap = 110.0;
 const _desktopAnchorInset = 78.0;
 const _markerFaceInset = 12.0;
@@ -326,8 +333,16 @@ MapMarkerOverlayViewportPlan planSelectedMarkerOverlayViewport({
   final markerY = markerAnchor.dy.isFinite ? markerAnchor.dy : safeTop;
   final pairLeft = markerX - (effectiveCardWidth / 2);
   final pairRight = markerX + (effectiveCardWidth / 2);
-  final phoneAnchorMax = safeBottom - effectiveCardHeight - _phoneCardGap;
-  final phoneAnchorMin = safeTop + effectiveMarkerTail;
+  // On a short phone the line gives way first, then the room over the marker:
+  // the card keeps its place under it and off the search field. Four pixels
+  // stay free, so a camera that rests a hair lower still leaves it room.
+  final phoneLowest = safeBottom - effectiveCardHeight - _phoneMinCardGap - 4;
+  final phoneAnchorMin = math.max(safeTop + effectiveMarkerTail,
+      math.min(safeInsets.top + _phoneMarkerRoom, phoneLowest));
+  final phoneGap = (safeBottom - effectiveCardHeight - phoneAnchorMin)
+      .clamp(_phoneMinCardGap, _phoneCardGap)
+      .toDouble();
+  final phoneAnchorMax = safeBottom - effectiveCardHeight - phoneGap;
   final canFitPhoneCard =
       anchorPreference == MapMarkerOverlayAnchorPreference.phone &&
           phoneAnchorMax >= phoneAnchorMin;
@@ -335,7 +350,7 @@ MapMarkerOverlayViewportPlan planSelectedMarkerOverlayViewport({
       ? markerY - effectiveMarkerTail
       : markerY - effectiveCardHeight - effectiveMarkerOffset;
   final pairBottom = canFitPhoneCard
-      ? markerY + _phoneCardGap + effectiveCardHeight
+      ? markerY + phoneGap + effectiveCardHeight
       : markerY + effectiveMarkerTail;
   final targetAnchorY = switch (verticalComposition) {
     MapMarkerOverlayVerticalComposition.lowerThird when canFitPhoneCard =>
