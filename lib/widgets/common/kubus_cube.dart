@@ -61,6 +61,22 @@ class KubusCubeItem {
         onDropped = null,
         labelReach = null;
 
+  /// An empty place, drawn as the open cube with no icon on its face.
+  const KubusCubeItem.empty({
+    required this.label,
+    required this.onPressed,
+    this.id,
+    this.semanticLabel,
+  })  : glyph = null,
+        photo = null,
+        isOpen = true,
+        isNew = false,
+        current = null,
+        showLabel = true,
+        drop = false,
+        onDropped = null,
+        labelReach = null;
+
   /// The flat words under the cube.
   final String label;
   final String? id;
@@ -471,12 +487,28 @@ class KubusStairSteps {
     required KubusGrid grid,
     required double width,
     required int count,
+    double? columnWidth,
+    double? step,
   }) {
     final places = math.max(count, grid.isPhone ? grid.columns : 1);
-    final most = (width - (places - 1) * grid.gap) / places;
+    final requestedGap = step == null || columnWidth == null
+        ? grid.gap
+        : math.max(0.0, step - columnWidth);
+    final most = (width - (places - 1) * requestedGap) / places;
+    final column = columnWidth == null
+        ? (grid.isPhone ? most : math.min(grid.column, most))
+        : math.min(columnWidth, most);
+    final gap = step == null || columnWidth == null
+        ? requestedGap
+        : places <= 1
+            ? requestedGap
+            : math.min(
+                requestedGap,
+                (width - places * column) / (places - 1),
+              );
     return KubusStairSteps._(
-      grid.isPhone ? most : math.min(grid.column, most),
-      grid.gap,
+      column,
+      math.max(0.0, gap),
     );
   }
 
@@ -499,11 +531,15 @@ class KubusCubeStair extends StatelessWidget {
     super.key,
     required this.items,
     required this.slant,
+    this.columnWidth,
+    this.step,
   });
 
   /// At most four on a phone and three in the title columns on desktop.
   final List<KubusCubeItem> items;
   final KubusSlant slant;
+  final double? columnWidth;
+  final double? step;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -512,6 +548,8 @@ class KubusCubeStair extends StatelessWidget {
             grid: KubusGrid.of(context),
             width: constraints.maxWidth,
             count: items.length,
+            columnWidth: columnWidth,
+            step: step,
           );
           final labelled = KubusCube.labelsFit(context, items, steps.column);
           double top(int index) =>
