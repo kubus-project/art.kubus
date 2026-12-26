@@ -56,6 +56,9 @@ class _BrowserRestoreFlight {
   Future<bool>? adoption;
   void Function()? onConfirmationExpiry;
   bool abandoned = false;
+
+  /// The epoch that the end of the start wait itself set, if it ended.
+  int? epochAfterWait;
 }
 
 /// Runs [operation] for at most [wait]. The operation is never cancelled; only
@@ -349,9 +352,12 @@ _BrowserRestoreFlight _browserSessionRestoreFlight(BackendApiService service) {
             }
           },
           afterRefusal: (refusal) async {
-            // Without an answer the cookie may already have been rotated.
+            // Without an answer the cookie may already have been rotated. An
+            // answer after the wait still counts, a sign-out since does not.
             final status = refusal.statusCode;
-            if (migrating && (status == 429 || status == 503)) {
+            if (migrating &&
+                service.authSessionEpoch == (flight.epochAfterWait ?? epoch) &&
+                (status == 429 || status == 503)) {
               await _reopenAdoption();
             }
           },
@@ -741,6 +747,7 @@ extension BackendApiBrowserSession on BackendApiService {
       _browserSessionRestoreUnavailable = true;
       _browserRestoreRetryAt = null;
       _authSessionEpoch += 1;
+      flight?.epochAfterWait = _authSessionEpoch;
       _sessionStartEpoch = _authSessionEpoch;
       AuthAttempt.announce(() => _epochChanges.value = _authSessionEpoch);
       return false;

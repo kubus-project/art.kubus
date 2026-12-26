@@ -77,7 +77,7 @@ class BrowserSessionController {
           if (result.isSuccess && afterRestore != null) {
             answer.complete(result);
             await afterRestore();
-          } else if (!result.isSuccess && allowed?.call() != false) {
+          } else if (!result.isSuccess) {
             await afterRefusal?.call(result);
           }
           return result;
