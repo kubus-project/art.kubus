@@ -32,7 +32,7 @@ BrowserSessionController? _browserSessionFor(BackendApiService service) {
 }
 
 String? _browserSessionTokenOf(Map<String, dynamic> body) {
-  final token = _backendApiResponsePayload(body)['token'];
+  final token = _backendApiResponsePayload(body)['token'] ?? body['token'];
   if (token is! String) return null;
   final trimmed = token.trim();
   return trimmed.isEmpty ? null : trimmed;
@@ -121,42 +121,63 @@ BrowserSessionLogoutIntentStore _tabLogoutStore(BackendApiService service) =>
     service._browserLogoutFallbackStore ??=
         createBrowserSessionLogoutIntentStore();
 
-/// Writes the logout marker to both stores and verifies it. Durable when at least
-/// one store reads it back. Otherwise the intent stays unwritten in this tab and
-/// is retried before the next restore decision.
-Future<bool> _writeLogoutIntent(BackendApiService service) async {
-  final shared = await _sharedLogoutStore(service).writePendingLogout();
-  // The tab marker records whether the shared one was written: only a tab
-  // marker that is the sole record may outlive the shared marker.
-  final tab = await _tabLogoutStore(service)
-      .writePendingLogout(sharedMarkerWritten: shared);
-  final durable = shared || tab;
-  service._browserLogoutIntentUnwritten = !durable;
-  return durable;
+/// A platform store may never answer. Each step has its own deadline, so
+/// the other store and a required revocation still get their turn.
+Future<bool?> _markerStep(
+    BackendApiService service, Future<bool?> Function() step) async {
+  try {
+    return await step().timeout(service._browserSessionOperationWait);
+  } catch (_) {
+    return null;
+  }
 }
 
-Future<void> _clearLogoutIntent(BackendApiService service) async {
-  await _sharedLogoutStore(service).clear();
-  await _tabLogoutStore(service).clear();
+Future<bool> _writeLogoutIntent(BackendApiService service) async {
+  final generation = service._browserLogoutIntentSeq;
+  final shared = await _markerStep(
+      service, () => _sharedLogoutStore(service).writePendingLogout());
+  if (generation != service._browserLogoutIntentSeq) return false;
+  final tab = await _markerStep(
+      service,
+      () => _tabLogoutStore(service)
+          .writePendingLogout(sharedMarkerWritten: shared == true));
+  final durable = shared == true || tab == true;
+  if (generation == service._browserLogoutIntentSeq) {
+    service._browserLogoutIntentUnwritten = !durable;
+  }
+  return shared != null && tab != null && durable;
+}
+
+Future<bool> _clearLogoutIntent(BackendApiService service) async {
+  final cleared = await Future.wait([
+    _markerStep(service, _sharedLogoutStore(service).clear),
+    _markerStep(service, _tabLogoutStore(service).clear),
+  ]);
+  return cleared.every((result) => result == true);
 }
 
 /// Whether a logout is owed. The shared marker makes it owed. A tab marker does
 /// too, unless it was written alongside a shared marker that is now gone (stale).
 /// An unreadable shared store is unreadable, which never authorizes a restore.
 Future<_LogoutIntentState> _readLogoutIntent(BackendApiService service) async {
-  final shared = await _sharedLogoutStore(service).readPendingLogout();
+  final shared =
+      await _markerStep(service, _sharedLogoutStore(service).readPendingLogout);
   if (shared == true) return _LogoutIntentState.owed;
   final tabStore = _tabLogoutStore(service);
-  final tab = await tabStore.readPendingLogout();
+  final tab = await _markerStep(service, tabStore.readPendingLogout);
+  if (tab == null) return _LogoutIntentState.unreadable;
   if (tab == true) {
-    if (!await tabStore.readDependsOnSharedMarker()) {
+    final dependent =
+        await _markerStep(service, tabStore.readDependsOnSharedMarker);
+    if (dependent == null) return _LogoutIntentState.unreadable;
+    if (!dependent) {
       return _LogoutIntentState.owed;
     }
     // Written alongside a shared marker that is gone: another tab confirmed
     // the revocation, so this marker is stale. Acting on it would revoke
     // whatever account that tab signed in since.
     if (shared == false) {
-      await tabStore.clear();
+      await _markerStep(service, tabStore.clear);
       return _LogoutIntentState.none;
     }
     // Shared unreadable: no verdict, so neither owed nor cleared.
@@ -213,7 +234,8 @@ Future<Map<String, dynamic>> _browserSessionIssueAfterEmailLogin(
   final result = await _browserSessionBounded(
     controller.issue(
       loginToken: loginToken,
-      allowed: () => ownsCookie() && attempt.current && !keep.isCompleted,
+      allowed: () =>
+          ownsCookie() && attempt.current && attempt._keepIssue == keep,
       retained: keep.future,
       onRevoked: (result) async {
         await _settleLogoutIntent(service, generation, result);
@@ -408,19 +430,8 @@ Future<bool> _browserSessionAdopt(
     service._browserRestoreBlocked = false;
     service._browserSessionRestoreUnavailable = false;
     service._browserRestoreRetryAt = null;
-    if (renewal) return true;
-    try {
-      await service.syncSecureAccountStatusFromResponse(
-        body,
-        sessionEpoch: sessionEpoch,
-        fetchIfMissing: false,
-      );
-      await service.setLastSignInMethod(
-        AuthSignInMethod.email,
-        sessionEpoch: sessionEpoch,
-      );
-    } catch (_) {
-      // Hints only: the bearer is already committed for this tab.
+    if (!renewal) {
+      _rememberSignIn(service, body, AuthSignInMethod.email, sessionEpoch);
     }
     return true;
   } catch (_) {
@@ -633,12 +644,13 @@ extension BackendApiBrowserSession on BackendApiService {
     // tab sees it owed. Only the newest intent may clear the markers.
     final generation = ++_browserLogoutIntentSeq;
     final epoch = _authSessionEpoch;
-    await _writeLogoutIntent(this);
+    final recorded = await _writeLogoutIntent(this);
     bool allowed() =>
         owner == null ||
         (generation == _browserLogoutIntentSeq && owner.current);
-    if (!allowed()) {
+    if (!allowed() || (owner != null && !recorded)) {
       if (generation == _browserLogoutIntentSeq) await _clearLogoutIntent(this);
+      if (allowed()) throw StateError('Browser session storage unavailable');
       throw const ConfirmationExpiredException();
     }
     if (!requireConfirmation) {
@@ -756,7 +768,12 @@ Future<BrowserSessionResult> _settleLogoutIntent(
       service._browserLogoutUnconfirmed = false;
       // Checked synchronously above: any newer intent is issued after this
       // clear, so its marker survives it.
-      await _clearLogoutIntent(service);
+      if (!await _clearLogoutIntent(service)) {
+        return const BrowserSessionResult.unavailable();
+      }
+      if (generation == service._browserLogoutIntentSeq) {
+        service._browserLogoutIntentUnwritten = false;
+      }
     }
   } else if (newest && result.outcome != BrowserSessionOutcome.disabled) {
     // A disabled feature leaves the marker for re-enable and cannot restore.

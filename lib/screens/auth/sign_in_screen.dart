@@ -141,8 +141,20 @@ class _SignInScreenState extends State<SignInScreen>
     final route = ModalRoute.of(context);
     final owner = attempt ?? accountAttempt ?? AuthAttempt();
     if (!owner.current) return null;
-    final result = await signInThroughSecondStep(
-        context, () => owner.run(step, open: () => route?.isActive == true));
+    Map<String, dynamic>? result;
+    try {
+      result = await signInThroughSecondStep(
+          context, () => owner.run(step, open: () => route?.isActive == true));
+    } on ConfirmationExpiredException {
+      if (!owner.renewalUnavailable) rethrow;
+    }
+    if (mounted &&
+        widget.confirmingOnly &&
+        owner.renewalUnavailable &&
+        route?.isCurrent == true) {
+      Navigator.of(context).pop(false);
+      return null;
+    }
     return owner.current && route?.isActive == true ? result : null;
   }
 

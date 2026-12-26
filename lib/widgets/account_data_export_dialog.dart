@@ -45,6 +45,7 @@ class _AccountDataExportDialog extends StatefulWidget {
 }
 
 class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
+  AuthAttempt? _attempt;
   final _account = BackendApiService().authAccountKey;
   bool get _changed =>
       BackendApiService().hasPendingAccountSwitch ||
@@ -57,6 +58,7 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
 
   @override
   void dispose() {
+    _attempt?.cancel();
     AccountIdentity.removeListener(_identityChanged);
     super.dispose();
   }
@@ -88,18 +90,19 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
       _busy = true;
       _outcome = null;
     });
-    final attempt = AuthAttempt();
+    final route = ModalRoute.of(context)!;
+    bool open() => mounted && route.isActive && !_changed;
+    final attempt = _attempt = AuthAttempt(accountHeld: open);
     Future<AccountDataExportOutcome> download() =>
         widget.service.run(shareOrigin: origin);
     AccountDataExportOutcome? outcome = await attempt.run(download);
-    if (!mounted || _changed) return;
+    if (!mounted || !open()) return;
     if (outcome == AccountDataExportOutcome.signInTooOld) {
       final confirmed = await showRecentSignInSheet(context, attempt: attempt);
-      if (!mounted || _changed) return;
+      if (!mounted || !open()) return;
       // Left without signing in: nothing failed, the button is ready again.
-      outcome =
-          confirmed ? await attempt.retry(download, open: () => mounted) : null;
-      if (!mounted || _changed) return;
+      outcome = confirmed ? await attempt.retry(download) : null;
+      if (!mounted || !open()) return;
     }
     setState(() {
       _busy = false;

@@ -96,6 +96,27 @@ void main() {
     expect(find.text(en.commonClose), findsOneWidget);
   });
 
+  testWidgets('Back drops a successful export before delivery', (tester) async {
+    AccountSessionFixture.start(accountId: 'sample');
+    addTearDown(AccountSessionFixture.end);
+    final response = Completer<List<int>>();
+    var delivered = 0;
+    await _open(
+        tester,
+        AccountDataExportService(
+          fetch: () => response.future,
+          deliver: (_, __) async => delivered++,
+        ));
+    await tester.tap(find.text(en.settingsExportDownloadButton));
+    await tester.pump();
+    expect(find.text(en.settingsExportPreparing), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    response.complete([1]);
+    await tester.pumpAndSettle();
+    expect(find.text(en.settingsExportDataDialogTitle), findsNothing);
+    expect(delivered, 0);
+  });
+
   testWidgets('while the export runs the buttons are off and progress shows',
       (tester) async {
     final gate = Completer<void>();
@@ -153,8 +174,10 @@ void main() {
     testWidgets(
         'an old sign-in is confirmed before the file is made '
         '(confirmed: $confirmed)', (tester) async {
-      SharedPreferences.setMockInitialValues(
-          <String, Object>{'secure_account_email': 'person@example.test'});
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'secure_account_email': 'person@example.test',
+        'secure_account_status_cache_v1': confirmationStatus(),
+      });
       installEmptySecureStorage();
       DeviceIdentityService.instance = DeviceIdentityService();
       AccountSessionFixture.start(accountId: 'sample');
@@ -212,8 +235,10 @@ void main() {
 
   testWidgets('an account that leaves during the confirmed retry gets no file',
       (tester) async {
-    SharedPreferences.setMockInitialValues(
-        <String, Object>{'secure_account_email': 'person@example.test'});
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'secure_account_email': 'person@example.test',
+      'secure_account_status_cache_v1': confirmationStatus(),
+    });
     installEmptySecureStorage();
     DeviceIdentityService.instance = DeviceIdentityService();
     AccountSessionFixture.start(accountId: 'sample');

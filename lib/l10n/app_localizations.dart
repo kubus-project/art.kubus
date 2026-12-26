@@ -28561,6 +28561,12 @@ abstract class AppLocalizations {
   /// **'Wallet linked to this account.'**
   String get walletSetupPhaseLinked;
 
+  /// No description provided for @walletSetupDifferentWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'A different wallet is linked to this account.'**
+  String get walletSetupDifferentWallet;
+
   /// No description provided for @walletSetupPhaseFailed.
   ///
   /// In en, this message translates to:

@@ -6913,6 +6913,7 @@
   "walletSetupPhaseWalletReady": "Lokalna denarnica je pripravljena — pripravljam povezavo računa.",
   "walletSetupPhaseLinking": "Povezujem denarnico z računom in preverjam…",
   "walletSetupPhaseLinked": "Denarnica je povezana s tem računom.",
+  "walletSetupDifferentWallet": "S tem računom je povezana druga denarnica.",
   "walletSetupPhaseFailed": "Preveri stanje povezave denarnice",
   "onboardingStageWelcome": "Dobrodošlica",
   "onboardingStageAccount": "Račun",

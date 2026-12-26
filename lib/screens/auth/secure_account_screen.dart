@@ -96,25 +96,15 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
     final attempt = AuthAttempt();
     try {
       final api = BackendApiService();
-      Map<String, dynamic> status;
-      try {
-        status = await attempt.run(() => api.getAccountSecurityStatus());
-      } catch (_) {
-        if (!mounted || !attempt.current) return;
-        status = await api.getCachedSecureAccountStatus();
+      final status = await attempt.run(() => api.getAccountSecurityStatus());
+      if (!mounted) return;
+      if (!attempt.current || status.isEmpty) {
+        setState(() => _mode = _SecureAccountMode.loadError);
+        return;
       }
-      if (!mounted || !attempt.current) return;
       _applyStatus(status);
     } catch (_) {
-      if (!mounted || !attempt.current) return;
-      setState(() {
-        _mode = _SecureAccountMode.loadError;
-        _inlineError = AppLocalizations.of(context)!.commonSomethingWentWrong;
-      });
-    } finally {
-      if (mounted && _mode == _SecureAccountMode.loading) {
-        setState(() => _mode = _SecureAccountMode.loadError);
-      }
+      if (mounted) setState(() => _mode = _SecureAccountMode.loadError);
     }
   }
 
@@ -441,7 +431,7 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        KubusProblemLine(_inlineError ?? l10n.commonSomethingWentWrong),
+        KubusProblemLine(l10n.commonDidNotLoad),
         const SizedBox(height: KubusSpace.s21),
         KubusButton(
           form: true,
@@ -468,7 +458,9 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
     var title = l10n.commonPassword;
     String? lead;
     final Widget body;
-    if (isIpfsFallbackMode) {
+    if (_mode == _SecureAccountMode.loadError) {
+      body = _buildLoadErrorState(l10n);
+    } else if (isIpfsFallbackMode) {
       body = const AppModeUnavailableState(
         featureLabel: 'Secure account setup',
         title: 'Secure account unavailable',
@@ -496,8 +488,6 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
           ),
         ],
       );
-    } else if (_mode == _SecureAccountMode.loadError) {
-      body = _buildLoadErrorState(l10n);
     } else if (_mode == _SecureAccountMode.secured) {
       title = l10n.authTitleDone;
       lead = _emailVerified

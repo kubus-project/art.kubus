@@ -16,6 +16,8 @@ import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../inline_loading.dart';
+import '../kubus_snackbar.dart';
+import '../../utils/wallet_utils.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/auth/two_factor_required.dart';
@@ -100,8 +102,11 @@ class _OnboardingWalletConnectStepState
   }
 
   Future<String?> _resolveCurrentUserId() async {
-    final user = context.read<ProfileProvider>().currentUser;
-    return user?.accountId;
+    // A replacement bearer can invalidate the profile we are trying to
+    // reload. The pending check already belongs to this signed-in account.
+    final account = BackendApiService().authAccountKey;
+    if (AccountWalletLinkService.walletToCheck(account) != null) return account;
+    return context.read<ProfileProvider>().currentUser?.accountId;
   }
 
   Future<_AccountLinkSnapshot?> _captureAccountSnapshot() async {
@@ -288,6 +293,12 @@ class _OnboardingWalletConnectStepState
         _phase = OnboardingWalletLinkPhase.linked;
         _error = null;
       });
+      if (!WalletUtils.equals(address, result.walletAddress)) {
+        ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
+          content:
+              Text(AppLocalizations.of(context)!.walletSetupDifferentWallet),
+        ));
+      }
       await widget.onWalletLinked(result.walletAddress);
     } catch (error) {
       if (error is AccountWalletLinkSupersededException) {
@@ -433,8 +444,9 @@ class _OnboardingWalletConnectStepState
                 profileProvider.hasHydratedProfile)
             ? profileWallet
             : '');
-    final checking =
-        AccountWalletLinkService.walletToCheck(profileUserId) != null;
+    final checking = AccountWalletLinkService.walletToCheck(
+            BackendApiService().authAccountKey) !=
+        null;
     final isLinked = !checking && verifiedWallet.isNotEmpty;
 
     final accountLabel = (currentUser?.displayName ?? '').trim().isNotEmpty

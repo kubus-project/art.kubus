@@ -9,6 +9,12 @@ import 'package:http/http.dart' as http;
 /// Made-up values only: nothing here is a real token or code.
 const String samplePendingToken = 'made-up-pending-token';
 
+String confirmationStatus([String account = 'sample']) => jsonEncode({
+      'accountId': account,
+      'hasEmail': true,
+      'email': 'person@example.test',
+    });
+
 http.Response jsonAnswer(int status, Map<String, dynamic> body) =>
     http.Response(jsonEncode(body), status,
         headers: const {'content-type': 'application/json'});

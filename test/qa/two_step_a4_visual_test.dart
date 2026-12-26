@@ -71,8 +71,10 @@ void main() {
   });
   setUp(() {
     installEmptySecureStorage();
-    SharedPreferences.setMockInitialValues(
-        {'secure_account_email': 'person@example.test'});
+    SharedPreferences.setMockInitialValues({
+      'secure_account_email': 'person@example.test',
+      'secure_account_status_cache_v1': confirmationStatus(),
+    });
   });
 
   Future<void> write(WidgetTester tester, Key key, String name) async {

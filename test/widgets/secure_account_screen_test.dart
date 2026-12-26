@@ -39,6 +39,7 @@ class _SigningWallet extends WalletProvider {
 
 Widget _buildHarness({
   bool pushed = false,
+  String language = 'en',
   required WalletProvider walletProvider,
   required ProfileProvider profileProvider,
 }) {
@@ -48,7 +49,7 @@ Widget _buildHarness({
       ChangeNotifierProvider<ProfileProvider>.value(value: profileProvider),
     ],
     child: MaterialApp(
-      locale: const Locale('en'),
+      locale: Locale(language),
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       initialRoute: pushed ? '/secure' : '/',
@@ -69,6 +70,48 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService().setAuthTokenForTesting(null);
   });
+
+  for (final language in ['en', 'sl']) {
+    for (final owner in [null, 'other', 'sample']) {
+      testWidgets('failed protection read, cache $owner ($language)',
+          (tester) async {
+        SharedPreferences.setMockInitialValues({
+          if (owner != null)
+            'secure_account_status_cache_v1': jsonEncode({
+              'accountId': owner,
+              'hasEmail': true,
+              'email': 'old@example.test',
+              'hasPassword': true,
+            }),
+        });
+        AccountSessionFixture.start(accountId: 'sample');
+        var failed = true;
+        BackendApiService().setHttpClient(MockClient((_) async => failed
+            ? jsonAnswer(500, {'success': false})
+            : jsonAnswer(200, {
+                'data': {'hasEmail': false, 'hasPassword': false}
+              })));
+        await tester.pumpWidget(_buildHarness(
+          language: language,
+          walletProvider: WalletProvider(deferInit: true),
+          profileProvider: ProfileProvider(),
+        ));
+        await tester.pumpAndSettle();
+        final l = AppLocalizations.of(
+            tester.element(find.byType(SecureAccountScreen)))!;
+        expect(find.text(l.commonDidNotLoad), findsOneWidget);
+        expect(find.byType(TextField), findsNothing);
+        expect(find.text(l.commonSkipForNow), findsNothing);
+        failed = false;
+        await tester.ensureVisible(find.text(l.commonRetry));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l.commonRetry));
+        await tester.pumpAndSettle();
+        expect(find.text(l.commonDidNotLoad), findsNothing);
+        expect(find.text(l.commonSkipForNow), findsOneWidget);
+      });
+    }
+  }
 
   testWidgets('secure account: the family page, no atmosphere and no panel',
       (tester) async {

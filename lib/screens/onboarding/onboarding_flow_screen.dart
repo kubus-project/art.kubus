@@ -2156,7 +2156,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<void> _pollVerificationStatus({required String trigger}) async {
-    if (_verificationPollInFlight || !mounted) return;
+    if (_verificationPollInFlight || _verificationConfirmInFlight || !mounted) {
+      return;
+    }
     final accountDraftLoadToken = _accountDraftLoadToken;
     final email = (_pendingVerificationEmail ?? '').trim();
     if (email.isEmpty) return;
@@ -2188,7 +2190,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         return;
       }
 
-      if (_autoAdvancingVerification) return;
+      if (_autoAdvancingVerification || _verificationConfirmInFlight) return;
 
       if (!_sessionMatchesPendingVerificationEmail()) {
         final pendingEmail = (_pendingVerificationEmail ?? '').trim();
@@ -3174,12 +3176,15 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                 tone: KubusSnackBarTone.neutral,
               );
             }
+            if (!mounted) return;
+            final route = ModalRoute.of(context);
+            final attempt = AuthAttempt(
+                accountHeld: () => mounted && (route?.isActive ?? true));
+            Map<String, dynamic>? loginPayload;
             try {
-              // The time limit is for the request, not for typing a code.
-              if (!mounted) return;
-              // A sign-in given up on must not sign anybody in later.
-              final attempt = AuthAttempt();
-              final loginPayload = await signInThroughSecondStep(
+              // The first step ends at credential adoption or a challenge.
+              // Neither code entry nor the signed-in continuation is timed.
+              loginPayload = await signInThroughSecondStep(
                 context,
                 () => attempt
                     .run(() => BackendApiService().loginWithEmail(
@@ -3191,38 +3196,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                   throw TimeoutException('captured sign-in');
                 }),
               );
-              if (!mounted) return;
-              if (loginPayload == null) {
-                _endCapturedSignIn();
-                _finishSignInPromptShown = true;
-                messenger.showKubusSnackBar(
-                  SnackBar(
-                      content: Text(l10n.onboardingFlowVerifySignInPrompt)),
-                  tone: KubusSnackBarTone.warning,
-                );
-                return;
-              }
-              await _accountDraftsSettled();
-              if (!mounted ||
-                  (_pendingVerificationEmail ?? '').trim().toLowerCase() !=
-                      pendingEmail.toLowerCase()) {
-                return;
-              }
-              await _mergeProfileDraftFromAuthPayloadIfMissing(loginPayload);
-              await _syncSessionProvidersAndProfile(authPayload: loginPayload);
-              if (!mounted) return;
-              // This verified sign-in deliberately changes draft ownership.
-              // Continue under the new account token, then validate its live
-              // session against the pending email below.
-              accountDraftLoadToken = _accountDraftLoadToken;
-              sessionSyncedAfterCapturedLogin = true;
-            } catch (error, stackTrace) {
-              if (kDebugMode) {
-                debugPrint(
-                  'OnboardingFlowScreen._confirmVerificationAndContinue captured login failed: $error\n$stackTrace',
-                );
-              }
-              _endCapturedSignIn();
+            } catch (_) {
+              // A refused or expired first step needs a manual sign-in.
+            }
+            if (!mounted || !(route?.isActive ?? true)) return;
+            _endCapturedSignIn();
+            if (loginPayload == null) {
+              if (accountDraftLoadToken != _accountDraftLoadToken) return;
               _finishSignInPromptShown = true;
               messenger.showKubusSnackBar(
                 SnackBar(content: Text(l10n.onboardingFlowVerifySignInPrompt)),
@@ -3230,6 +3210,36 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
               );
               return;
             }
+            await _accountDraftsSettled();
+            if (!mounted ||
+                !attempt.sameSession ||
+                (_verificationRequired &&
+                    _pendingVerificationEmail!.trim().toLowerCase() !=
+                        pendingEmail.toLowerCase())) {
+              return;
+            }
+            if (_currentSessionEmailLower() != pendingEmail.toLowerCase()) {
+              _showSnack(l10n.onboardingFlowVerifySessionMismatch,
+                  tone: KubusSnackBarTone.error);
+              return;
+            }
+            accountDraftLoadToken = _accountDraftLoadToken;
+            try {
+              await _mergeProfileDraftFromAuthPayloadIfMissing(loginPayload);
+              if (!mounted || !attempt.sameSession) return;
+              await _syncSessionProvidersAndProfile(authPayload: loginPayload);
+            } catch (_) {
+              // A profile refresh cannot change the credential decision.
+            }
+            if (!mounted ||
+                !attempt.sameSession ||
+                accountDraftLoadToken != _accountDraftLoadToken) {
+              return;
+            }
+            // Reloading the signed-in drafts replaced the guest progress.
+            _completed.add(_OnboardingStep.account);
+            _deferred.remove(_OnboardingStep.account);
+            sessionSyncedAfterCapturedLogin = true;
           } else {
             _finishSignInPromptShown = true;
             messenger.showKubusSnackBar(
@@ -3269,7 +3279,12 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
         _clearPendingEmailVerificationState();
         await _executeKeptActionAfterAuthentication(emailConfirmed: true);
-        await _persistLocalDrafts();
+        if (!mounted || accountDraftLoadToken != _accountDraftLoadToken) return;
+        try {
+          await _persistLocalDrafts().timeout(const Duration(seconds: 2));
+        } catch (_) {
+          // The confirmed session can continue without a saved draft.
+        }
         if (!mounted || accountDraftLoadToken != _accountDraftLoadToken) return;
         messenger.showKubusSnackBar(
           SnackBar(
@@ -3284,7 +3299,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       if (hadVerifyEmailStep || _steps.contains(_OnboardingStep.verifyEmail)) {
         _completed.add(_OnboardingStep.verifyEmail);
         _deferred.remove(_OnboardingStep.verifyEmail);
-        await _persistProgress();
+        try {
+          await _persistProgress().timeout(const Duration(seconds: 2));
+        } catch (_) {
+          // Keep the completed step in memory.
+        }
         if (!mounted || accountDraftLoadToken != _accountDraftLoadToken) return;
       }
 

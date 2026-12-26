@@ -104,6 +104,13 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
 
   String? _message;
 
+  void _renewalFailure() {
+    if (!_isOpen || !accountAttempt.renewalUnavailable) return;
+    setState(() {
+      _message = AppLocalizations.of(context)!.browserSessionRestoreUnavailable;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -149,10 +156,11 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
       if (signedIn != null && accountAttempt.hasProof) {
         Navigator.of(context).pop(true);
       } else {
+        _renewalFailure();
         setState(() => _busy = false);
       }
     } on ConfirmationExpiredException {
-      // The session or route ended.
+      _renewalFailure();
     } catch (error) {
       if (!mounted || !_isOpen) return;
       setState(() {
@@ -210,6 +218,10 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
   /// Passkey, Google and anything else: the normal sign-in page.
   Future<void> _elsewhere() async {
     if (_busy || !_isOpen) return;
+    if (accountAttempt.renewalUnavailable) {
+      accountAttempt.requestSignIn();
+      return;
+    }
     // In a browser the renewal is a request: one page, and none once closed.
     setState(() => _busy = true);
     try {
@@ -217,6 +229,7 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
       await accountAttempt.run(accountAttempt.ensureLiveSession,
           open: () => route.isActive);
     } on ConfirmationExpiredException {
+      _renewalFailure();
       return;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -234,6 +247,7 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
       Navigator.of(context).pop(true);
     } else {
       accountAttempt.discardProof();
+      _renewalFailure();
     }
   }
 
@@ -267,7 +281,7 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
       children: [
         Text(l.reauthSheetBody, style: type.body),
         const SizedBox(height: KubusSpace.s21),
-        if (_email != null) ...[
+        if (!accountAttempt.renewalUnavailable && _email != null) ...[
           TextField(
             key: const ValueKey('reauth_password'),
             controller: _password,
@@ -291,7 +305,7 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
           const SizedBox(height: KubusSpace.s13),
           KubusProblemLine(_message!),
         ],
-        if (canSign) ...[
+        if (!accountAttempt.renewalUnavailable && canSign) ...[
           const SizedBox(height: KubusSpace.s8),
           KubusButton(
             form: true,

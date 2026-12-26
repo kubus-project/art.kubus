@@ -306,8 +306,10 @@ void main() {
   testWidgets('linking with an old sign-in confirms once and goes on',
       (tester) async {
     installEmptySecureStorage();
-    SharedPreferences.setMockInitialValues(
-        {'secure_account_email': 'person@example.test'});
+    SharedPreferences.setMockInitialValues({
+      'secure_account_email': 'person@example.test',
+      'secure_account_status_cache_v1': confirmationStatus(),
+    });
     // Even a signer of the account's own wallet is not offered while linking.
     final token = AccountSessionFixture.jwt(
         accountId: 'sample', wallet: 'wallet-made-up');

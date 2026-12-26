@@ -46,6 +46,89 @@ String expiredSessionJwt(String id,
               'nonce': id,
             }))).replaceAll('=', '')}.synthetic';
 
+/// Holds just the selected hint, leaving credential IO functional.
+class HeldSignInPreference extends InMemorySharedPreferencesStore {
+  HeldSignInPreference(this.name) : super.empty();
+  final String name;
+  bool started = false;
+  final release = Completer<void>();
+
+  void install() => SharedPreferencesStorePlatform.instance = this;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key == 'flutter.$name') {
+      started = true;
+      await release.future;
+    }
+    return super.setValue(valueType, key, value);
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    if (key == 'flutter.secure_account_email' &&
+        (name == 'remove' || name == 'failed remove')) {
+      started = true;
+      await release.future;
+    }
+    return super.remove(key);
+  }
+}
+
+class _StalledStore extends AuthCredentialStore {
+  _StalledStore(this.step) : super(web: true);
+  final String step;
+  bool held = false;
+  Future<T> hold<T>() {
+    held = true;
+    return Completer<T>().future;
+  }
+
+  @override
+  Future<String?> readClosureReceipt() =>
+      step == 'receipt' ? hold<String?>() : super.readClosureReceipt();
+
+  @override
+  Future<bool> saveSession(String access, String? refresh) {
+    if (step == 'save') return hold<bool>();
+    if (step.startsWith('failed')) return Future.value(false);
+    return super.saveSession(access, refresh);
+  }
+
+  @override
+  Future<CredentialCleanupResult> clear() => step == 'failed cleanup'
+      ? hold<CredentialCleanupResult>()
+      : super.clear();
+}
+
+class _StalledMarker extends FlakyIntentStore {
+  _StalledMarker(this.step);
+  final String step;
+  bool held = false;
+  int writes = 0;
+  int clears = 0;
+
+  @override
+  Future<bool> writePendingLogout({bool sharedMarkerWritten = false}) {
+    writes++;
+    if (step == 'write' || (step == 'failed write' && writes == 2)) {
+      held = true;
+      return Completer<bool>().future;
+    }
+    return super.writePendingLogout(sharedMarkerWritten: sharedMarkerWritten);
+  }
+
+  @override
+  Future<bool> clear() {
+    clears++;
+    if (step == 'clear' || (step == 'failed clear' && clears == 2)) {
+      held = true;
+      return Completer<bool>().future;
+    }
+    return super.clear();
+  }
+}
+
 class _HeldStore extends AuthCredentialStore {
   _HeldStore() : super(web: true);
   final started = Completer<void>();
@@ -256,6 +339,79 @@ void main() {
   }
 
   group('email login on web', () {
+    for (final step in [
+      'receipt',
+      'save',
+      'failed cleanup',
+      'remove',
+      'failed remove',
+      'write',
+      'clear',
+      'failed write',
+      'failed clear',
+      'sign_in_device_id_v1',
+      'auth_onboarding_completed',
+      'auth_last_sign_in_method_v1',
+      'secure_account_email',
+      'secure_account_email_verified_v1',
+      'secure_account_status_cache_v1',
+      'secure_account_status_cache_ts_v1',
+    ]) {
+      testWidgets('a stalled $step settles and frees the cookie lock',
+          (tester) async {
+        final preference = HeldSignInPreference(step)..install();
+        final store = _StalledStore(step);
+        final marker = _StalledMarker(step);
+        final lock = InProcessBrowserSessionLock();
+        final second = BrowserSessionController(api: session, lock: lock);
+        api.resetCredentialStoreForTesting(store: store);
+        api.debugSetBrowserSessionForTesting(
+            BrowserSessionController(api: session, lock: lock),
+            isWeb: () => true);
+        api.debugSetBrowserSessionLogoutIntentStoresForTesting(
+            primary: marker, fallback: FlakyIntentStore());
+        api.debugSetBrowserSessionWaitsForTesting(
+            operation: const Duration(seconds: 1));
+        final token = sessionJwt('issued');
+        session.issueScript = () => BrowserSessionResult.success({
+              'data': {
+                'token': token,
+                'user': {'id': 'acct-1', 'email': 'a@example.invalid'},
+              }
+            });
+        serveEmailLogin(jwt('acct-1'));
+        bool? signedIn;
+        unawaited(api
+            .loginWithEmail(
+                email: 'a@example.invalid', password: 'made-up-password')
+            .then<void>((_) {
+          signedIn = true;
+        }, onError: (Object _) {
+          signedIn = false;
+        }));
+        await tester.pump();
+        for (var i = 0; i < 16; i++) {
+          await tester.pump(const Duration(seconds: 1));
+        }
+        expect(preference.started || marker.held || store.held, isTrue);
+        expect(signedIn, isNotNull);
+        if (step.startsWith('failed') ||
+            const {'receipt', 'save', 'write', 'clear'}.contains(step)) {
+          expect(signedIn, isFalse);
+        } else {
+          expect(signedIn, isTrue);
+        }
+        expect(api.getAuthToken(), signedIn == true ? token : isNull);
+        if (signedIn == false && session.issueCalls > 0) {
+          expect(session.logoutCalls, 2);
+        }
+        var renewed = false;
+        unawaited(second.restore().then<void>((r) => renewed = r.isSuccess));
+        await tester.pump();
+        expect(renewed, isTrue);
+      });
+    }
+
     for (final timeout in [false, true]) {
       test(
           'uncommitted first issue is revoked across reload (timeout $timeout)',
@@ -287,6 +443,32 @@ void main() {
         expect(api.getAuthToken(), isNull);
       });
     }
+
+    test(
+        'cancel before adoption revokes, cancel after adoption keeps the cookie',
+        () async {
+      final store = _HeldStore();
+      api.resetCredentialStoreForTesting(store: store);
+      serveEmailLogin(jwt('login'));
+      Future<Map<String, dynamic>> login() => api.loginWithEmail(
+          email: 'a@example.invalid', password: 'made-up-password');
+      final first = AuthAttempt();
+      final cancelled = expectLater(first.run(login), throwsA(anything));
+      await store.started.future;
+      first.cancel();
+      store.result.complete(true);
+      await cancelled;
+      await pumpEventQueue();
+      expect(api.getAuthToken(), isNull);
+      expect(session.logoutCalls, 2);
+      api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+      final second = AuthAttempt();
+      await second.run(login);
+      second.cancel();
+      await pumpEventQueue();
+      expect(api.getAuthToken(), jwt('session'));
+      expect(session.logoutCalls, 3);
+    });
 
     test('issues a session and keeps only the session-bound bearer', () async {
       serveEmailLogin(jwt('login'));

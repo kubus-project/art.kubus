@@ -276,6 +276,49 @@ void main() {
     BackendApiService.authSessionMutationMaxWait = const Duration(seconds: 2);
   });
 
+  test('a real accepted bind keeps its credential across a failed profile read',
+      () async {
+    final api = BackendApiService();
+    final original = AccountSessionFixture.jwt(accountId: kUserId);
+    final replacement =
+        AccountSessionFixture.jwt(accountId: kUserId, wallet: kWallet);
+    api.setAuthTokenForTesting(original);
+    var binds = 0;
+    var reads = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path.endsWith('/bind-wallet')) {
+        binds++;
+        return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {'token': replacement},
+            }),
+            200);
+      }
+      return http.Response('{}', 404);
+    }));
+    Future<AccountWalletLinkResult> link() => AccountWalletLinkService(
+          signWalletChallenge: (_) async => 'made-up-signature',
+          fetchMyProfile: () async {
+            if (++reads == 1) throw StateError('offline');
+            expect(api.getAuthToken(), replacement);
+            return _accountAProfileResponse();
+          },
+        ).linkWalletToCurrentAccount(
+          walletAddress: kWallet,
+          expectedUserId: kUserId,
+          originalAuthToken: api.getAuthToken()!,
+        );
+    await expectLater(
+        link(), throwsA(isA<AccountWalletLinkVerificationException>()));
+    expect(api.getAuthToken(), replacement);
+    expect(AccountWalletLinkService.walletToCheck(kUserId), kWallet);
+    expect((await link()).walletAddress, kWallet);
+    expect(AccountWalletLinkService.walletToCheck(kUserId), isNull);
+    expect(api.getAuthToken(), replacement);
+    expect(binds, 1);
+  });
+
   testWidgets('a late bind cannot commit or be repeated before reconciliation',
       (tester) async {
     final api = BackendApiService();
@@ -787,7 +830,7 @@ void main() {
     ).timeout(const Duration(seconds: 5));
 
     expect(error, isA<AccountWalletLinkVerificationException>());
-    expect(error.toString(), contains('could not confirm'));
+    expect(error.toString(), contains('may have reached the server'));
     expect(BackendApiService().getAuthToken(), 'account-b-token');
     expect(walletProvider.boundIdentity, isNull);
     await _expectNoAccountWalletPrefs();

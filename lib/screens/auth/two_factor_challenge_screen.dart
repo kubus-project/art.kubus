@@ -145,6 +145,11 @@ class _TwoFactorChallengeScreenState extends State<TwoFactorChallengeScreen>
       Navigator.of(context).pop(result);
     } catch (error) {
       if (!mounted || !accountAttempt.current) return;
+      if (accountAttempt.renewalUnavailable &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+        return;
+      }
       var failure = TwoFactorFailure.from(error);
       // No try is left for this sign-in.
       if (failure.kind == TwoFactorFailureKind.invalidCode &&

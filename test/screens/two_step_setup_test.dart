@@ -324,8 +324,10 @@ void main() {
 
   testWidgets('the sheet is a centred dialog on desktop; Escape cancels',
       (tester) async {
-    SharedPreferences.setMockInitialValues(
-        {'secure_account_email': 'person@example.test'});
+    SharedPreferences.setMockInitialValues({
+      'secure_account_email': 'person@example.test',
+      'secure_account_status_cache_v1': confirmationStatus(),
+    });
     answers['/api/auth/two-factor/recovery-codes'] = () => reauthRequired();
     final l = await open(
         tester, const TwoStepManageScreen(task: TwoStepTask.newCodes),
@@ -393,8 +395,10 @@ void main() {
 
   testWidgets('after a new sign-in the new codes ask for a new code',
       (tester) async {
-    SharedPreferences.setMockInitialValues(
-        {'secure_account_email': 'person@example.test'});
+    SharedPreferences.setMockInitialValues({
+      'secure_account_email': 'person@example.test',
+      'secure_account_status_cache_v1': confirmationStatus(),
+    });
     var tries = 0;
     final used = <String>{};
     String lastCode() => bodies.last['code'] as String;

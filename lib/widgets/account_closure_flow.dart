@@ -231,6 +231,7 @@ class _AccountClosureConfirmDialogState
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return SettingsConfirmation(
+        key: ObjectKey(_attempt),
         title: l10n.settingsFinalConfirmationTitle,
         body: _busy
             ? l10n.settingsDeleteAccountBusy

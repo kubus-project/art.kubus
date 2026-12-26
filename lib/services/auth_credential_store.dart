@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -40,6 +43,12 @@ class AuthCredentialStore {
   // closure removes the account (sign-in then fails), an uncommitted one leaves
   // the account intact and the user can simply try again.
   static const closureReceiptKey = 'account_closure_status_receipt_v1';
+  static const _refusedKey = 'account_closure_refused_v1';
+  String? _refused;
+  bool get receiptCleanupPending => _refused != null;
+
+  String _receiptId(String raw) => sha256.convert(utf8.encode(raw)).toString();
+
   String? _webClosureReceipt;
   bool get closureReceiptPersistenceAvailable => true;
 
@@ -52,10 +61,62 @@ class AuthCredentialStore {
         if (await _secure.read(key: closureReceiptKey) != receipt) {
           throw StateError('Closure receipt storage unavailable');
         }
+        // Never allow a fresh DELETE to inherit an earlier refusal.
+        if ((_refused ?? await _secure.read(key: _refusedKey)) != null) {
+          await _secure.delete(key: _refusedKey);
+          if (await _secure.read(key: _refusedKey) != null) {
+            throw StateError('Closure cleanup pending');
+          }
+          _refused = null;
+        }
       });
 
-  Future<String?> readClosureReceipt() => _run((_) async =>
-      _web ? _webClosureReceipt : _secure.read(key: closureReceiptKey));
+  Future<String?> readClosureReceipt() => _run((_) async {
+        if (_web) return _webClosureReceipt;
+        final raw = await _secure.read(key: closureReceiptKey);
+        if (raw == null) return null;
+        _refused ??= await _secure.read(key: _refusedKey);
+        if (_refused != _receiptId(raw)) return raw;
+        await _removeRefused();
+        return null;
+      });
+
+  /// Serialized with preparation. Only an exact match may be removed.
+  /// A failed reread or deletion leaves a durable, non-bearer retry record.
+  Future<void> discardClosureReceipt(String raw) => _run((_) async {
+        if (_web) {
+          if (_webClosureReceipt == raw) _webClosureReceipt = null;
+          return;
+        }
+        String? stored;
+        try {
+          stored = await _secure.read(key: closureReceiptKey);
+          if (stored != raw) return;
+        } catch (_) {
+          // Record the refusal now and compare again on the next read.
+        }
+        _refused = _receiptId(raw);
+        try {
+          await _secure.write(key: _refusedKey, value: _refused);
+          if (await _secure.read(key: _refusedKey) != _refused) {
+            throw StateError('Refusal record unavailable');
+          }
+        } catch (_) {
+          // Still try deletion. The refusal remains known in this process.
+        }
+        if (stored == raw) await _removeRefused();
+      });
+
+  Future<void> _removeRefused() async {
+    try {
+      await _secure.delete(key: closureReceiptKey);
+      if (await _secure.read(key: closureReceiptKey) != null) return;
+      await _secure.delete(key: _refusedKey);
+      _refused = null;
+    } catch (_) {
+      // A refused operation never becomes pending again.
+    }
+  }
 
   /// Removes a receipt after a definitive server refusal of a fresh attempt.
   Future<void> clearClosureReceipt() => _run((_) async {

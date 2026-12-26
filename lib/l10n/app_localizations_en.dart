@@ -16620,6 +16620,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walletSetupPhaseLinked => 'Wallet linked to this account.';
 
   @override
+  String get walletSetupDifferentWallet =>
+      'A different wallet is linked to this account.';
+
+  @override
   String get walletSetupPhaseFailed => 'Wallet link status needs checking';
 
   @override

@@ -22,6 +22,13 @@ Future<Map<String, dynamic>> _finishSignIn(
 }) async {
   attempt.check();
   final epoch = attempt._epoch;
+  if (data['success'] == false ||
+      (!registration &&
+          !attempt._confirming &&
+          !continuesSession &&
+          _browserSessionTokenOf(data) == null)) {
+    throw const FormatException('Invalid sign-in response');
+  }
   final wallet = attempt._wallet;
   if (wallet != null) {
     final token = _browserSessionTokenOf(data);
@@ -54,39 +61,52 @@ Future<Map<String, dynamic>> _finishSignIn(
     attempt.check();
     final committed = await service._persistTokenFromResponse(data,
         expectedEpoch: epoch, attempt: attempt);
-    attempt.check();
-    if (attempt.account != service.authAccountKey) {
-      await _backendApiDropForeignSecurityStatus(service, unowned: true);
+    if (_browserSessionTokenOf(data) != null) {
+      _rememberSignIn(service, data, method, committed,
+          switched: attempt.account != service.authAccountKey);
     }
-    if (method != AuthSignInMethod.passkey) {
-      await service.syncSecureAccountStatusFromResponse(data,
-          sessionEpoch: committed, fetchIfMissing: false);
-    }
-    attempt.check();
-    await service.setLastSignInMethod(method, sessionEpoch: committed);
-    attempt.check();
     return data;
   } finally {
+    // Successful adoption already released the cookie. A failed or abandoned
+    // issue must revoke before the next tab gets the lock, even if superseded.
     final keep = attempt._keepIssue;
     if (keep != null) {
-      final failed =
-          attempt._issuedGeneration == service._browserLogoutIntentSeq;
+      final generation = attempt._issuedGeneration;
       attempt._keepIssue = null;
       attempt._issuedGeneration = null;
-      if (failed) {
+      if (generation == service._browserLogoutIntentSeq) {
         service._browserRestoreBlocked = true;
         service._browserLogoutUnconfirmed = true;
-        // The marker lands before the revoke; a store that hangs holds up
-        // neither the person signing in nor the revoke for longer than that.
-        unawaited(_browserSessionBounded(_writeLogoutIntent(service),
-                service._browserSessionOperationWait)
-            .then<void>((_) {}, onError: (Object _) {})
+        unawaited(_writeLogoutIntent(service)
             .whenComplete(() => keep.complete(false)));
       } else {
-        keep.complete(true);
+        keep.complete(false);
       }
     }
   }
+}
+
+void _rememberSignIn(BackendApiService service, Map<String, dynamic> data,
+    AuthSignInMethod method, int epoch,
+    {bool switched = false}) {
+  if (epoch != service.authSessionEpoch) return;
+  AuthAttempt.announce(() {
+    unawaited(service.setLastSignInMethod(method, sessionEpoch: epoch));
+    unawaited(() async {
+      try {
+        if (switched) {
+          await _backendApiDropForeignSecurityStatus(service, unowned: true);
+        }
+        if (method != AuthSignInMethod.passkey &&
+            epoch == service.authSessionEpoch) {
+          await service.syncSecureAccountStatusFromResponse(data,
+              sessionEpoch: epoch, fetchIfMissing: false);
+        }
+      } catch (_) {
+        // A hint only.
+      }
+    }());
+  });
 }
 
 /// A replacement minted from a plain proof has no browser family, so a tab
@@ -123,8 +143,8 @@ Future<Map<String, dynamic>> _finishAccountAction(
     }
   }
   attempt.check();
-  await service.syncSecureAccountStatusFromResponse(data,
-      sessionEpoch: attempt._epoch, fetchIfMissing: false);
+  unawaited(service.syncSecureAccountStatusFromResponse(data,
+      sessionEpoch: attempt._epoch, fetchIfMissing: false));
   return data;
 }
 
@@ -672,6 +692,8 @@ Future<Map<String, dynamic>> _backendApiGetAccountSecurityStatus(
   BackendApiService service,
 ) async {
   try {
+    final account = service._tokenAccountId(service._authToken);
+    final session = service._sessionStartEpoch;
     const path = '/api/auth/account-security-status';
     final response = await service._sendAuthRequest(
       'GET',
@@ -684,7 +706,23 @@ Future<Map<String, dynamic>> _backendApiGetAccountSecurityStatus(
       final data = raw['data'] is Map<String, dynamic>
           ? raw['data'] as Map<String, dynamic>
           : raw;
-      return service._normalizeSecurityStatusMap(data);
+      if (raw['success'] == false ||
+          service.isResponseForAnotherAccount(raw) ||
+          !_statusMatchesAccount(data, account) ||
+          data['hasEmail'] is! bool ||
+          (data['hasEmail'] == true &&
+              (data['email'] is! String ||
+                  (data['email'] as String).trim().isEmpty))) {
+        return <String, dynamic>{};
+      }
+      final status = service._normalizeSecurityStatusMap(data);
+      if (account != null &&
+          session == service._sessionStartEpoch &&
+          account == service.pendingAuthAccountKey) {
+        service._liveSecurityEmail =
+            (account: account, email: service._confirmationEmail(status));
+      }
+      return status;
     }
     throw BackendApiRequestException(
       statusCode: response.statusCode,
@@ -705,9 +743,8 @@ Future<void> _backendApiSyncSecureAccountStatusToPrefs(
   var sessionEpoch = service._authSessionEpoch;
   try {
     if (!AppConfig.isFeatureEnabled('emailAuth')) return;
-    final status = service._normalizeSecurityStatusMap(
-      await service.getAccountSecurityStatus(),
-    );
+    final status = await service.getAccountSecurityStatus();
+    if (status.isEmpty) return;
 
     await service._persistSecureAccountStatus(
       hasEmail: status['hasEmail'] == true,
@@ -1024,8 +1061,8 @@ Future<Map<String, dynamic>> _backendApiBindAuthenticatedWallet(
       if (continuesSession) {
         service._browserBoundToken = _browserSessionTokenOf(data);
       }
-      await service.syncSecureAccountStatusFromResponse(data,
-          sessionEpoch: sessionEpoch);
+      unawaited(service.syncSecureAccountStatusFromResponse(data,
+          sessionEpoch: sessionEpoch));
       return data;
     }
     throw BackendApiRequestException(

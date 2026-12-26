@@ -23,6 +23,20 @@ import '../../support/account_session_fixture.dart';
 import '../../support/settings_fixture.dart';
 import '../../support/settings_navigation.dart';
 
+class _Ceremony extends PasskeyProtectionService {
+  final answer = Completer<Map<String, dynamic>>();
+  int prompts = 0;
+
+  @override
+  Future<bool> supported() async => true;
+
+  @override
+  Future<Map<String, dynamic>> create(Map<String, dynamic> options) {
+    prompts++;
+    return answer.future;
+  }
+}
+
 class _Gate extends SecurityGateProvider {
   _Gate(this.allowed);
   final bool allowed;
@@ -662,6 +676,48 @@ void main() {
     expect(provider.isBusy, isFalse);
   });
 
+  for (final inPrompt in [false, true]) {
+    testWidgets('leaving Settings stops Add (in prompt $inPrompt)',
+        (tester) async {
+      final options = Completer<void>();
+      final ceremony = _Ceremony();
+      final paths = <String>[];
+      final api = BackendApiService()..resetCredentialStoreForTesting();
+      final provider = _provider([], add: (label) async {
+        await ceremony.registerAccountPasskey(api: api, deviceLabel: label);
+      });
+      addTearDown(provider.dispose);
+      final l = await _open(tester, provider, gate: _Gate(true));
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.contains('/passkey/register/')) {
+          paths.add(request.url.path);
+          await options.future;
+        }
+        return jsonAnswer(200, {'data': <String, dynamic>{}});
+      }));
+      if (inPrompt) options.complete();
+      await tester.tap(find.text(l.settingsPagePasskeys));
+      await tester.pumpAndSettle();
+      final add = find.text(l.securityHubAddAccountPasskey);
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pump();
+      expect(provider.isBusy, isTrue);
+      expect(paths, ['/api/auth/passkey/register/options']);
+      expect(ceremony.prompts, inPrompt ? 1 : 0);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(add, findsNothing);
+      if (!inPrompt) options.complete();
+      ceremony.answer.complete({'id': 'sample'});
+      await tester.pumpAndSettle();
+      expect(ceremony.prompts, inPrompt ? 1 : 0);
+      expect(paths, ['/api/auth/passkey/register/options']);
+      expect(provider.isBusy, isFalse);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+  }
+
   testWidgets('an old sign-in is confirmed once, then the passkey is made',
       (tester) async {
     var tries = 0;
@@ -680,6 +736,8 @@ void main() {
     AccountSessionFixture.start(accountId: 'sample');
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString('secure_account_email', 'person@example.test');
+    await preferences.setString(
+        'secure_account_status_cache_v1', confirmationStatus());
     BackendApiService().setHttpClient(MockClient((request) async => jsonAnswer(
           200,
           {

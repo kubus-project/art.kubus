@@ -1172,6 +1172,7 @@ class BackendApiService
   @visibleForTesting
   void setAuthTokenForTesting(String? token) {
     if ((token ?? '').isEmpty) _signInMethod = AuthSignInMethod.unknown;
+    _liveSecurityEmail = null;
     _authToken = token;
     _credentialTargetToken = token;
     _authWalletCanonical = _tryExtractWalletFromToken(token);
@@ -1798,7 +1799,10 @@ class BackendApiService
       throw StateError('Authentication request belongs to an ended session');
     }
     final epoch = ++_authSessionEpoch;
-    if (!renewal) _sessionStartEpoch = epoch;
+    if (!renewal) {
+      _sessionStartEpoch = epoch;
+      _liveSecurityEmail = null;
+    }
     // A sign-in happened: the held question is answered.
     _heldSecondStep = null;
     _browserCookieBelongsElsewhere = false;
@@ -1829,7 +1833,7 @@ class BackendApiService
         (switchWasPending || pendingAuthAccountKey != liveAccount)) {
       AuthAttempt.announce(AccountIdentity.notifyListenersChanged);
     }
-    return _withAuthSessionMutationLock(
+    final committed = await _withAuthSessionMutationLock(
       () => _commitAuthSessionLocked(
         token,
         epoch: epoch,
@@ -1837,6 +1841,8 @@ class BackendApiService
         refreshToken: refreshToken,
       ),
     );
+    if (_hasInitializedBinding) unawaited(_rememberOnboarding(committed));
+    return committed;
   }
 
   Future<int> _commitAuthSessionLocked(
@@ -1853,7 +1859,11 @@ class BackendApiService
       // Checked before any secret is written, so a refused or account-switched
       // session never reaches storage.
       if (_hasInitializedBinding) {
-        await _reconcileClosureReceiptFor(_accountKeyOf(token));
+        await _reconcileClosureReceiptFor(_accountKeyOf(token))
+            .timeout(const Duration(seconds: 3));
+        if (epoch != _authSessionEpoch) {
+          throw StateError('Authentication session changed');
+        }
       }
       attempt?.check();
       final stored = !_hasInitializedBinding ||
@@ -1870,30 +1880,40 @@ class BackendApiService
         }
         _browserBoundToken = token;
       }
-      _authToken = token;
-      _authWalletCanonical = _tryExtractWalletFromToken(token);
-      AuthAttempt.announce(
-          () => AccountIdentity.setAccountKey(_accountKeyOf(token)));
-      if (previousIdentity.isNotEmpty &&
-          previousIdentity != _authIdentityOf(token)) {
-        await AuthAttempt.announce(AccountIdentity.notifyChanged);
-      }
-      if (epoch != _authSessionEpoch) {
-        throw StateError('Authentication session changed');
-      }
-      if (_hasInitializedBinding) {
-        final prefs = await SharedPreferences.getInstance();
-        if (epoch == _authSessionEpoch && attempt?.current != false) {
-          await prefs.setBool(PreferenceKeys.hasCompletedAuthOnboarding, true);
-        }
-      }
-      if (attempt != null) attempt._issuedGeneration = null;
-      return epoch;
     } catch (_) {
       if (epoch == _authSessionEpoch) {
-        await _clearAuthLocked();
+        // Invalidate synchronously. The store serializes late writes with
+        // deletion, but neither a failed save nor its cleanup owns the cookie.
+        unawaited(_finishClearAuth(_invalidateAuthSession()));
       }
       rethrow;
+    }
+
+    // The last check and installation are one synchronous decision. Nothing
+    // below can turn it back into a failed sign-in, even a leaving route.
+    _authToken = token;
+    _authWalletCanonical = _tryExtractWalletFromToken(token);
+    attempt?._keepIssue?.complete(true);
+    attempt?._keepIssue = null;
+    attempt?._issuedGeneration = null;
+    AuthAttempt.announce(() {
+      AccountIdentity.setAccountKey(_accountKeyOf(token));
+      if (previousIdentity.isNotEmpty &&
+          previousIdentity != _authIdentityOf(token)) {
+        AccountIdentity.notifyChanged().ignore();
+      }
+    });
+    return epoch;
+  }
+
+  Future<void> _rememberOnboarding(int epoch) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (epoch == _authSessionEpoch) {
+        await prefs.setBool(PreferenceKeys.hasCompletedAuthOnboarding, true);
+      }
+    } catch (_) {
+      // A hint only.
     }
   }
 
@@ -1973,14 +1993,10 @@ class BackendApiService
     return _withAuthSessionMutationLock(() => _finishClearAuth(epoch));
   }
 
-  Future<void> _clearAuthLocked() async {
-    final epoch = _invalidateAuthSession();
-    await _finishClearAuth(epoch);
-  }
-
   int _invalidateAuthSession() {
     _authSessionEpoch += 1;
     _sessionStartEpoch = _authSessionEpoch;
+    _liveSecurityEmail = null;
     _authToken = null;
     _credentialTargetToken = null;
     _authWalletCanonical = null;
@@ -1997,23 +2013,21 @@ class BackendApiService
   }
 
   Future<void> _finishClearAuth(int epoch) async {
-    final cleanup = _credentialStore.clear();
+    final cleanup = Future.sync(_credentialStore.clear)
+        .timeout(const Duration(seconds: 3))
+        .onError((Object _, StackTrace __) => const CredentialCleanupResult(
+            complete: false, restartBlocked: false));
     try {
       await AccountIdentity.purgeChangedAccount().timeout(
         const Duration(seconds: 1),
       );
     } catch (_) {}
-    try {
-      final result = await cleanup.timeout(const Duration(seconds: 3));
-      if (!result.complete || !result.restartBlocked) {
-        AppConfig.debugPrint(
-          'BackendApiService: credential cleanup incomplete; restoration blocked where marker persisted',
-        );
-      }
-    } catch (_) {
-      // The serialized cleanup continues: timing out must not allow a late
-      // write to overtake deletion or a new account's persistence.
-      AppConfig.debugPrint('BackendApiService: credential cleanup pending');
+    final result = await cleanup;
+    if (!result.complete || !result.restartBlocked) {
+      // The serialized cleanup continues behind its deadline.
+      AppConfig.debugPrint(
+        'BackendApiService: credential cleanup incomplete; restoration blocked where marker persisted',
+      );
     }
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -2959,17 +2973,31 @@ class BackendApiService
     return _backendApiNormalizeSecurityStatusMap(data);
   }
 
-  /// The address kept for the account now signed in; never another's.
+  ({String account, String? email})? _liveSecurityEmail;
+
+  /// Account id and address must come from the same record.
   Future<String?> keptAccountEmail() async {
-    final prefs = await SharedPreferences.getInstance();
-    final owner = await _backendApiSecureStatusOwner(prefs);
-    if (authAccountKey.isEmpty ||
-        (owner.isNotEmpty && owner != authAccountKey)) {
+    final account = _tokenAccountId(_authToken);
+    if (account == null || account != pendingAuthAccountKey) return null;
+    final live = _liveSecurityEmail;
+    if (live != null && live.account == account) return live.email;
+    try {
+      final status = await getCachedSecureAccountStatus();
+      if (account != _tokenAccountId(_authToken) ||
+          account != pendingAuthAccountKey) {
+        return null;
+      }
+      final latest = _liveSecurityEmail;
+      if (latest != null && latest.account == account) return latest.email;
+      return _confirmationEmail(status);
+    } catch (_) {
       return null;
     }
-    final email =
-        (prefs.getString(PreferenceKeys.secureAccountEmail) ?? '').trim();
-    return email.isEmpty ? null : email;
+  }
+
+  String? _confirmationEmail(Map<String, dynamic> status) {
+    final email = status['email'];
+    return email is String && email.trim().contains('@') ? email.trim() : null;
   }
 
   Future<Map<String, dynamic>> getCachedSecureAccountStatus() async {
@@ -13207,6 +13235,7 @@ class BackendApiService
   /// account is refused while the receipt remains unresolved. Another
   /// account can sign in without destroying the originating receipt.
   Future<void> _reconcileClosureReceiptFor(String accountKey) async {
+    if (_credentialStore.receiptCleanupPending) _closureReceiptLoaded = false;
     final stored = await _storedClosureReceipt();
     if (stored == null) return;
     if (accountKey.isNotEmpty && stored.accountId == accountKey) {
@@ -13253,13 +13282,9 @@ class BackendApiService
 
   /// Removes exactly [receipt], of a closure that certainly did not happen.
   Future<void> _discardClosureReceipt(AccountClosureReceipt receipt) async {
-    try {
-      // Read again: a sign-out forgets the copy in memory.
-      if (await _credentialStore.readClosureReceipt() == receipt.encode()) {
-        _closureReceiptLoaded = false;
-        await _credentialStore.clearClosureReceipt();
-      }
-    } catch (_) {}
+    _closureReceiptLoaded = false;
+    await _credentialStore.discardClosureReceipt(receipt.encode());
+    _closureReceiptLoaded = false;
   }
 
   /// A client error the server answered definitively, which cannot be the
@@ -13398,6 +13423,7 @@ class BackendApiService
       try {
         await saveAccountClosureReceipt(receipt);
         requireSameSession();
+        AuthAttempt.active?.check();
       } catch (_) {
         // No DELETE left: this receipt closes nothing and must not keep the
         // account out.

@@ -45,6 +45,7 @@ class _FakeWalletProvider extends WalletProvider {
   int createForAccountLinkCalls = 0;
   int importForAccountLinkCalls = 0;
   String? lastImportedMnemonic;
+  String? readOnlyWallet;
   bool ensureBackendSessionCalled = false;
   bool legacyCreateWalletCalled = false;
 
@@ -86,7 +87,9 @@ class _FakeWalletProvider extends WalletProvider {
     AccountCacheScope? accountScope,
     bool Function()? sessionStillValid,
     String? expectedAccountKey,
-  }) async {}
+  }) async {
+    readOnlyWallet = address;
+  }
 }
 
 class _FakeProfileProvider extends ProfileProvider {
@@ -224,6 +227,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() async {
+    AccountWalletLinkService.forgetChecksForTesting();
     SharedPreferences.setMockInitialValues(<String, Object>{
       'user_id': kUserId,
     });
@@ -567,11 +571,44 @@ void main() {
     }
   }
 
+  testWidgets('a different verified wallet ends Retry and continues once',
+      (tester) async {
+    const other = 'walletlinkedtestaddress0000000000002';
+    var binds = 0;
+    final harness = await _pumpStep(tester,
+        linkService: AccountWalletLinkService(
+          bindWallet: (_, {signature}) async {
+            binds++;
+            throw TimeoutException('no answer');
+          },
+          fetchMyProfile: () async => {
+            'data': {'userId': kUserId, 'walletAddress': other},
+          },
+        ));
+    await tester.tap(find.text('Create wallet'));
+    await _settle(tester);
+    final previous = harness.profileProvider.authenticatedLoads;
+    await tester.tap(find.text('Retry'));
+    await _settle(tester, 5);
+    expect(find.text('A different wallet is linked to this account.'),
+        findsOneWidget);
+    expect(harness.profileProvider.authenticatedLoads, greaterThan(previous));
+    expect(harness.linkedWallets, [other]);
+    expect(harness.walletProvider.readOnlyWallet, other);
+    expect(find.text('Retry'), findsNothing);
+    expect(find.textContaining('Verified linked wallet'), findsWidgets);
+    expect(AccountWalletLinkService.walletToCheck(kUserId), isNull);
+    expect(binds, 1);
+    expect(harness.walletProvider.createForAccountLinkCalls, 1);
+  });
+
   testWidgets('a second refusal stops after one fresh wallet bind',
       (tester) async {
     addTearDown(AccountSessionFixture.end);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('secure_account_email', 'person@example.test');
+    await prefs.setString(
+        'secure_account_status_cache_v1', confirmationStatus(kUserId));
     var logins = 0;
     BackendApiService().setHttpClient(MockClient((request) async {
       if (!request.url.path.endsWith('/login/email')) {
@@ -622,6 +659,8 @@ void main() {
       final preferences = await SharedPreferences.getInstance();
       await preferences.setString(
           'secure_account_email', 'person@example.test');
+      await preferences.setString(
+          'secure_account_status_cache_v1', confirmationStatus(kUserId));
       BackendApiService().setHttpClient(MockClient(
           (request) async => request.url.path == '/api/auth/login/email'
               ? jsonAnswer(200, {

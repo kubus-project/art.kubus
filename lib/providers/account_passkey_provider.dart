@@ -138,10 +138,14 @@ class AccountPasskeyProvider extends ChangeNotifier {
     String deviceLabel, {
     required Future<bool> Function() verifyLocal,
     Future<bool> Function()? confirmSignIn,
+    bool Function()? pageOpen,
   }) async {
     final changes = _accountChanges;
     final attempt = AuthAttempt(
-        accountHeld: () => !_disposed && changes == _accountChanges);
+        accountHeld: () =>
+            !_disposed &&
+            changes == _accountChanges &&
+            (pageOpen?.call() ?? true));
     var left = false;
     final ran = await _run(
       verifyLocal: verifyLocal,

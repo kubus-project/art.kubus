@@ -91,6 +91,7 @@ String _browserBearer(String nonce, {required bool expired}) {
 
 /// The browser's cookie, which can still give a new bearer.
 class _Cookie implements BrowserSessionApi {
+  BrowserSessionOutcome? refusal;
   int restoreCalls = 0;
   int logoutCalls = 0;
   int issueCalls = 0;
@@ -104,6 +105,7 @@ class _Cookie implements BrowserSessionApi {
   Future<BrowserSessionResult> restore() async {
     restoreCalls += 1;
     await slow?.future;
+    if (refusal != null) return BrowserSessionResult.failure(refusal!);
     return BrowserSessionResult.success({
       'success': true,
       'data': {
@@ -159,8 +161,10 @@ void main() {
 
   setUp(() {
     installEmptySecureStorage();
-    SharedPreferences.setMockInitialValues(
-        {'secure_account_email': 'person@example.test'});
+    SharedPreferences.setMockInitialValues({
+      'secure_account_email': 'person@example.test',
+      'secure_account_status_cache_v1': confirmationStatus(),
+    });
     DeviceIdentityService.instance = DeviceIdentityService();
     result = null;
     answers = {};
@@ -620,6 +624,75 @@ void main() {
     });
     return cookie;
   }
+
+  for (final cache in [
+    null,
+    '{',
+    '{}',
+    '{"accountId":"other"}',
+    '{"accountId":"sample","email":42}'
+  ]) {
+    testWidgets('no password for an unowned address ($cache)', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        PreferenceKeys.secureAccountEmail: 'old@example.test',
+        if (cache != null) PreferenceKeys.secureAccountStatusCacheV1: cache,
+      });
+      final l = await open(tester,
+          accountWallet: 'wallet-made-up', signer: 'wallet-made-up');
+      expect(find.byKey(const ValueKey('reauth_password')), findsNothing);
+      // The wallet names its own account; it needs no address.
+      expect(find.text(l.reauthSheetWalletAction), findsOneWidget);
+      expect(find.text(l.reauthSheetOtherAction), findsOneWidget);
+      expect(find.text(l.commonCancel), findsOneWidget);
+    });
+  }
+
+  for (final way in ['password', 'other']) {
+    for (final refusal in [
+      null,
+      BrowserSessionOutcome.rateLimited,
+      BrowserSessionOutcome.unavailable,
+    ]) {
+      testWidgets('failed renewal explains recovery ($way, $refusal)',
+          (tester) async {
+        final cookie = browser()..refusal = refusal;
+        if (refusal == null) cookie.slow = Completer<void>();
+        api.debugSetBrowserSessionWaitsForTesting(
+            restore: const Duration(milliseconds: 300));
+        final l = await open(tester);
+        api.setAuthTokenForTesting(_browserBearer('old', expired: true));
+        if (way == 'password') {
+          await confirmWithPassword(tester);
+        } else {
+          await press(tester, find.text(l.reauthSheetOtherAction));
+        }
+        expect(cookie.restoreCalls, 1);
+        expect(find.text(l.browserSessionRestoreUnavailable), findsOneWidget);
+        expect(find.text(l.reauthSheetOtherAction), findsOneWidget);
+        expect(coordinator.failures, isEmpty);
+        await press(tester, find.text(l.reauthSheetOtherAction));
+        expect(coordinator.failures, hasLength(1));
+        expect(cookie.restoreCalls, 1);
+        cookie.slow?.complete();
+        await settle(tester);
+        expect(api.getAuthToken(), isNull);
+      });
+    }
+  }
+
+  testWidgets('renewal refused while typing returns to the sheet',
+      (tester) async {
+    final cookie = browser()..refusal = BrowserSessionOutcome.unavailable;
+    final l = await open(tester);
+    await toSignInPage(tester, l);
+    api.setAuthTokenForTesting(_browserBearer('old', expired: true));
+    await signInWithEmailOnPage(tester, l);
+    expect(cookie.restoreCalls, 1);
+    expect(find.byType(SignInScreen), findsNothing);
+    expect(find.text(l.browserSessionRestoreUnavailable), findsOneWidget);
+    await press(tester, find.text(l.commonCancel));
+    expect(coordinator.failures, isEmpty);
+  });
 
   testWidgets('Secure Account finishes loading across a browser renewal',
       (tester) async {

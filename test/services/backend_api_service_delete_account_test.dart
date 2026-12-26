@@ -48,6 +48,9 @@ String walletJwt(String wallet, {String level = 'wallet_signed'}) {
 /// In-memory secure storage. The platform plugin is not available to tests.
 class _MemorySecureStorage extends FlutterSecureStorage {
   final Map<String, String> values = {};
+  int failingReads = 0;
+  bool keepReceipt = false;
+  int receiptDeletes = 0;
 
   @override
   Future<void> write(
@@ -68,14 +71,19 @@ class _MemorySecureStorage extends FlutterSecureStorage {
 
   @override
   Future<String?> read(
-          {required String key,
-          IOSOptions? iOptions,
-          AndroidOptions? aOptions,
-          LinuxOptions? lOptions,
-          WebOptions? webOptions,
-          MacOsOptions? mOptions,
-          WindowsOptions? wOptions}) async =>
-      values[key];
+      {required String key,
+      IOSOptions? iOptions,
+      AndroidOptions? aOptions,
+      LinuxOptions? lOptions,
+      WebOptions? webOptions,
+      MacOsOptions? mOptions,
+      WindowsOptions? wOptions}) async {
+    if (key == AuthCredentialStore.closureReceiptKey && failingReads > 0) {
+      failingReads--;
+      throw StateError('read failed');
+    }
+    return values[key];
+  }
 
   @override
   Future<void> delete(
@@ -86,6 +94,10 @@ class _MemorySecureStorage extends FlutterSecureStorage {
       WebOptions? webOptions,
       MacOsOptions? mOptions,
       WindowsOptions? wOptions}) async {
+    if (key == AuthCredentialStore.closureReceiptKey) {
+      receiptDeletes++;
+      if (keepReceipt) return;
+    }
     values.remove(key);
   }
 }
@@ -303,6 +315,47 @@ void main() {
       // The next sign-in for this account is not refused as half closed.
       await api.setAuthToken(_jwtFor('user-a'));
     });
+  }
+
+  for (final abandoned in [true, false]) {
+    for (final readFailure in [true, false]) {
+      test(
+          'receipt cleanup survives restart (abandoned $abandoned, read failure $readFailure)',
+          () async {
+        final secure = _MemorySecureStorage();
+        final token = _jwtFor('user-a');
+        void reopen() {
+          api.setAuthTokenForTesting(null);
+          api.resetCredentialStoreForTesting(
+              store: AuthCredentialStore(web: false, secureStorage: secure));
+        }
+
+        reopen();
+        api.setAuthTokenForTesting(token);
+        var deletes = 0;
+        api.setHttpClient(MockClient((request) async {
+          if (request.url.path.endsWith('/prepare')) {
+            if (abandoned) secure.failingReads = readFailure ? 2 : 1;
+            return preparedReceipt();
+          }
+          deletes++;
+          if (readFailure) secure.failingReads = 1;
+          return http.Response('{"errorCode":"REAUTH_REQUIRED"}', 401);
+        }));
+        secure.keepReceipt = !readFailure;
+        await expectLater(api.deleteMyAccount(), throwsA(anything));
+        expect(deletes, abandoned ? 0 : 1);
+        reopen();
+        await api.setAuthToken(token);
+        expect(api.getAuthToken(), token);
+        expect(await api.loadAccountClosureReceipt(), isNull);
+        secure.keepReceipt = false;
+        await api.setAuthToken(token);
+        expect(secure.values[AuthCredentialStore.closureReceiptKey], isNull);
+        expect(
+            secure.receiptDeletes, greaterThanOrEqualTo(readFailure ? 1 : 2));
+      });
+    }
   }
 
   test('failed receipt persistence prevents DELETE', () async {

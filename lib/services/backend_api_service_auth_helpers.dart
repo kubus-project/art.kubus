@@ -105,6 +105,9 @@ class AuthAttempt {
     return token;
   }
 
+  bool _renewalUnavailable = false;
+  bool get renewalUnavailable => _renewalUnavailable && current;
+
   Future<void> ensureLiveSession() async {
     check();
     final api = BackendApiService();
@@ -114,12 +117,18 @@ class AuthAttempt {
     final live = await run(() => api.restoreExistingSession());
     check();
     if (!live && api.browserSessionRestoreUnavailable) {
+      _renewalUnavailable = true;
       throw const ConfirmationExpiredException();
     }
     if (!live) _expired();
   }
 
   Never _expired() {
+    requestSignIn();
+    throw const ConfirmationExpiredException();
+  }
+
+  void requestSignIn() {
     check();
     cancel();
     final api = BackendApiService();
@@ -128,7 +137,6 @@ class AuthAttempt {
       unawaited(api.clearAuth());
       api._askToSignInAgain('/session/confirmation');
     });
-    throw const ConfirmationExpiredException();
   }
 
   static final _scope = Object();
@@ -222,7 +230,7 @@ const List<String> secureAccountStatusPrefKeys = <String>[
 ];
 
 /// The account id the cached status belongs to, or empty.
-Future<String> _backendApiSecureStatusOwner(SharedPreferences prefs) async {
+String _backendApiSecureStatusOwner(SharedPreferences prefs) {
   try {
     final decoded = jsonDecode(
         prefs.getString(PreferenceKeys.secureAccountStatusCacheV1) ?? '');
@@ -242,7 +250,7 @@ Future<void> _backendApiDropForeignSecurityStatus(
   final account = service.authAccountKey;
   if (account.isEmpty) return;
   final prefs = await SharedPreferences.getInstance();
-  final owner = await _backendApiSecureStatusOwner(prefs);
+  final owner = _backendApiSecureStatusOwner(prefs);
   if (owner == account || (owner.isEmpty && !unowned)) return;
   if (service.authAccountKey != account) return;
   await Future.wait(secureAccountStatusPrefKeys.map(prefs.remove));
@@ -304,6 +312,10 @@ Future<void> _backendApiPersistSecureAccountStatus({
   );
 }
 
+bool _statusMatchesAccount(Map<String, dynamic> status, String? account) =>
+    const ['accountId', 'account_id', 'userId', 'user_id']
+        .every((key) => status[key] == null || status[key] == account);
+
 Map<String, dynamic> _backendApiNormalizeSecurityStatusMap(
   Map<String, dynamic> data,
 ) {
@@ -322,15 +334,20 @@ Future<Map<String, dynamic>> _backendApiGetCachedSecureAccountStatus(
   BackendApiService service,
 ) async {
   final prefs = await SharedPreferences.getInstance();
-  // Only the account the details were kept for reads them: never a guest.
   final account = service.authAccountKey;
-  if (account.isNotEmpty &&
-      account == await _backendApiSecureStatusOwner(prefs)) {
-    final decoded =
-        jsonDecode(prefs.getString(PreferenceKeys.secureAccountStatusCacheV1)!);
-    return service._normalizeSecurityStatusMap(
-      Map<String, dynamic>.from(decoded as Map),
-    );
+  try {
+    final decoded = jsonDecode(
+        prefs.getString(PreferenceKeys.secureAccountStatusCacheV1) ?? '');
+    if (account.isNotEmpty &&
+        decoded is Map<String, dynamic> &&
+        decoded['accountId'] == account &&
+        _statusMatchesAccount(decoded, account) &&
+        (decoded['hasEmail'] == true || decoded['email'] == null) &&
+        (decoded['email'] == null || decoded['email'] is String)) {
+      return service._normalizeSecurityStatusMap(decoded);
+    }
+  } catch (_) {
+    // Missing or damaged account record.
   }
   return <String, dynamic>{};
 }
@@ -356,6 +373,9 @@ Future<void> _backendApiSyncSecureAccountStatusFromResponse(
     final securityStatus = service._mapOrNull(payload['securityStatus']) ??
         service._mapOrNull(body['securityStatus']);
     if (securityStatus != null) {
+      if (!_statusMatchesAccount(securityStatus, service.authAccountKey)) {
+        return;
+      }
       final normalized = service._normalizeSecurityStatusMap(securityStatus);
       await service._persistSecureAccountStatus(
         hasEmail: normalized['hasEmail'] == true,

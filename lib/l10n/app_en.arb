@@ -7126,6 +7126,7 @@
   "walletSetupPhaseWalletReady": "Local wallet ready — preparing account link.",
   "walletSetupPhaseLinking": "Linking wallet to your account and verifying…",
   "walletSetupPhaseLinked": "Wallet linked to this account.",
+  "walletSetupDifferentWallet": "A different wallet is linked to this account.",
   "walletSetupPhaseFailed": "Wallet link status needs checking",
   "onboardingStageWelcome": "Welcome",
   "onboardingStageAccount": "Account",

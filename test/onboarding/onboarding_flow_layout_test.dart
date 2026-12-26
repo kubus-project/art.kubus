@@ -1,3 +1,4 @@
+import '../auth/browser_session_backend_test.dart' show HeldSignInPreference;
 import '../support/two_factor_answers.dart';
 import 'package:art_kubus/screens/auth/two_factor_challenge_screen.dart';
 import 'dart:async';
@@ -3719,6 +3720,68 @@ void main() {
     expect(answered, isTrue);
     expect(BackendApiService().hasAuthSession, isFalse);
   });
+
+  for (final hint in [
+    PreferenceKeys.hasCompletedAuthOnboarding,
+    PreferenceKeys.authLastSignInMethodV1,
+  ]) {
+    testWidgets('captured login finishes once while $hint is held',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1024));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const email = 'captured@example.test';
+      final token = AccountSessionFixture.jwt(accountId: 'test', email: email);
+      final held = HeldSignInPreference(hint)..install();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('onboarding_verification_email_v3', email);
+      var logins = 0;
+      var verified = false;
+      _installBackendMock((request) async {
+        if (request.url.path == '/api/auth/email-status') {
+          return jsonAnswer(200, {'success': true, 'verified': verified});
+        }
+        if (request.url.path == '/api/auth/login/email') {
+          logins++;
+          return jsonAnswer(200, {
+            'success': true,
+            'data': {
+              'token': token,
+              'user': {'id': 'test', 'email': email},
+            }
+          });
+        }
+        return jsonAnswer(200, {
+          'success': true,
+          'data': {..._profileJson(walletAddress: ''), 'userId': 'test'},
+        });
+      });
+      await tester.pumpWidget(_buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'verifyEmail'),
+        locale: const Locale('en'),
+        size: const Size(390, 1024),
+      ));
+      await _pumpOnboardingReady(tester);
+      await _pumpUntilFound(tester, find.text('I verified / Continue'));
+      final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
+      verified = true;
+      await flow.debugCaptureEmailCredentials(
+          email: email, password: 'made-up-password');
+      await tester.tap(find.text('I verified / Continue').last);
+      final prompt = _flowL10n(tester).onboardingFlowVerifySignInPrompt;
+      for (var i = 0; i < 65; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.text(prompt), findsNothing);
+      }
+      expect(held.started, isTrue);
+      expect(flow.debugCompletedStepIds, contains('verifyEmail'));
+      held.release.complete();
+      await tester.pump(const Duration(seconds: 2));
+      expect(logins, 1);
+      expect(BackendApiService().getAuthToken(), token);
+      expect(flow.debugCurrentStepId, 'role');
+      expect(find.text(prompt), findsNothing);
+    });
+  }
 
   for (final captured in [false, true]) {
     testWidgets(

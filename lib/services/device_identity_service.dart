@@ -44,9 +44,11 @@ class DeviceIdentityService {
     final platform = _platform;
     if (platform == null) return null;
     // Calls at the same moment share one read and write.
-    final id = await (_pending ??=
-        (platform == 'ios' ? _readOrCreateInKeychain() : _readOrCreate())
-            .whenComplete(() => _pending = null));
+    final id = await (_pending ??= (platform == 'ios'
+            ? _readOrCreateInKeychain()
+            : _readOrCreate()
+                .timeout(const Duration(seconds: 3), onTimeout: () => null))
+        .whenComplete(() => _pending = null));
     return id == null ? null : DeviceIdentity(id: id, platform: platform);
   }
 

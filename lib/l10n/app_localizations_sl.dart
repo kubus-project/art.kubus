@@ -16820,6 +16820,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get walletSetupPhaseLinked => 'Denarnica je povezana s tem računom.';
 
   @override
+  String get walletSetupDifferentWallet =>
+      'S tem računom je povezana druga denarnica.';
+
+  @override
   String get walletSetupPhaseFailed => 'Preveri stanje povezave denarnice';
 
   @override

@@ -236,8 +236,11 @@ void main() {
       DeviceIdentityService.instance = DeviceIdentityService();
       BackendApiService().resetCredentialStoreForTesting();
       AccountSessionFixture.start(accountId: 'closure-entry-account');
-      SharedPreferences.setMockInitialValues(
-          <String, Object>{'secure_account_email': 'person@example.test'});
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'secure_account_email': 'person@example.test',
+        'secure_account_status_cache_v1':
+            confirmationStatus('closure-entry-account'),
+      });
       BackendApiService().setHttpClient(MockClient(
           (request) async => request.url.path == '/api/auth/login/email'
               ? jsonAnswer(200, {
@@ -284,6 +287,12 @@ void main() {
       expect(find.text(l10n.settingsDeleteAccountFinalConfirmationBody),
           findsOneWidget);
       expect(BackendApiService().getAuthToken(), isNotNull);
+      await BackendApiService()
+          .setAuthToken(AccountSessionFixture.jwt(accountId: 'next-account'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.settingsDeleteAccountFinalConfirmationBody),
+          findsNothing);
+      expect(api.calls, 1);
     });
   }
 

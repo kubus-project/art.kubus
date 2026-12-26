@@ -36,6 +36,8 @@ class _AccountPasskeysSettingsState extends State<AccountPasskeysSettings> {
   KubusFamilyType get _type => KubusFamilyType.of(context);
 
   Future<void> _add() async {
+    final route = ModalRoute.of(context);
+    bool open() => mounted && (route?.isActive ?? false);
     final provider = widget.provider;
     final messenger = ScaffoldMessenger.of(context);
     final l10n = _l10n;
@@ -43,21 +45,21 @@ class _AccountPasskeysSettingsState extends State<AccountPasskeysSettings> {
       final ran = await provider.add(
         l10n.walletBackupProtectionDefaultPasskeyName,
         verifyLocal: _verifyLocalAction,
+        pageOpen: open,
         confirmSignIn: () async =>
-            mounted && await showRecentSignInSheet(context),
+            mounted && open() && await showRecentSignInSheet(context),
       );
-      if (!mounted || !ran) return;
+      if (!open() || !ran) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.securityHubAccountPasskeyAdded)),
         tone: KubusSnackBarTone.success,
       );
     } catch (error) {
-      if (mounted) {
-        messenger.showKubusSnackBar(
-          SnackBar(content: Text(provider.friendlyError(error, l10n))),
-          tone: KubusSnackBarTone.error,
-        );
-      }
+      if (!open()) return;
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(provider.friendlyError(error, l10n))),
+        tone: KubusSnackBarTone.error,
+      );
     }
   }
 
@@ -105,7 +107,7 @@ class _AccountPasskeysSettingsState extends State<AccountPasskeysSettings> {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = _l10n;
     final verified = await widget.provider.verifyLocalAction(gate);
-    if (!mounted) return false;
+    if (!mounted || ModalRoute.of(context)?.isActive != true) return false;
     if (!verified) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.securityHubAuthenticationFailed)),

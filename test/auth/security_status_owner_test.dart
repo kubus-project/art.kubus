@@ -73,6 +73,40 @@ void main() {
     expect(await api.keptAccountEmail(), isNull);
   });
 
+  test('one owned record supplies the address until a live read replaces it',
+      () async {
+    await keepForAccountA();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        PreferenceKeys.secureAccountEmail, 'old@example.test');
+    expect(await api.keptAccountEmail(), 'a@example.invalid');
+    api.setHttpClient(MockClient((_) async => _json({
+          'data': {'hasEmail': true, 'email': 'new@example.test'},
+        })));
+    await api.getAccountSecurityStatus();
+    expect(await api.keptAccountEmail(), 'new@example.test');
+    AccountSessionFixture.start(accountId: 'account-b');
+    expect(await api.keptAccountEmail(), isNull);
+  });
+
+  test('a foreign security record cannot acquire the current account id',
+      () async {
+    AccountSessionFixture.start(accountId: 'account-a');
+    final foreign = {
+      'accountId': 'account-b',
+      'hasEmail': true,
+      'email': 'b@example.invalid'
+    };
+    await api.syncSecureAccountStatusFromResponse({'securityStatus': foreign},
+        fetchIfMissing: false);
+    expect(await api.keptAccountEmail(), isNull);
+    api.setHttpClient(MockClient((_) async => _json({
+          'data': {...foreign, 'accountId': 'account-a', 'userId': 'account-b'},
+        })));
+    await api.getAccountSecurityStatus();
+    expect(await api.keptAccountEmail(), isNull);
+  });
+
   test('another account signing in drops them', () async {
     await keepForAccountA();
     api.setAuthTokenForTesting(null);

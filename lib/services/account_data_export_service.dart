@@ -78,8 +78,10 @@ class AccountDataExportService {
     final api = BackendApiService();
     final account = api.authAccountKey;
     final signedIn = api.hasAuthSession;
+    final attempt = AuthAttempt.active;
     var left = false;
     void check() => left = left ||
+        attempt?.current == false ||
         api.pendingAuthAccountKey != account ||
         api.hasAuthSession != signedIn;
     AccountIdentity.addListener(check);
