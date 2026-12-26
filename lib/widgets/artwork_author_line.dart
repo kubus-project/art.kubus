@@ -43,8 +43,12 @@ class ArtworkAuthorLine extends StatelessWidget {
     this.style,
     this.maxLines = 1,
     this.detail = false,
+    this.suffix = '',
     this.openProfile = _openProfile,
   });
+
+  /// Written straight after the maker's name, such as the year of the work.
+  final String suffix;
 
   final bool detail;
   final Artwork artwork;
@@ -79,6 +83,7 @@ class ArtworkAuthorLine extends StatelessWidget {
           author: author,
           name: name,
           handle: handle,
+          suffix: suffix,
           style: style,
           maxLines: maxLines,
           openProfile: openProfile,
@@ -93,6 +98,7 @@ class ArtworkAuthorLine extends StatelessWidget {
       linkToProfile: multipleCredits || detail,
       includeByPrefix: !detail,
       detail: detail,
+      suffix: suffix,
     );
   }
 }
@@ -104,6 +110,7 @@ class _AuthorProfileLink extends StatelessWidget {
     required this.author,
     required this.name,
     required this.handle,
+    required this.suffix,
     required this.style,
     required this.maxLines,
     required this.openProfile,
@@ -112,6 +119,7 @@ class _AuthorProfileLink extends StatelessWidget {
   final ArtworkAuthorProfile author;
   final String name;
   final String? handle;
+  final String suffix;
   final TextStyle? style;
   final int? maxLines;
   final ArtworkAuthorProfileOpener openProfile;
@@ -141,7 +149,7 @@ class _AuthorProfileLink extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: l10n.artworkAuthorOpenProfile(spoken),
+      label: '${l10n.artworkAuthorOpenProfile(spoken)}$suffix',
       excludeSemantics: true,
       onTap: open,
       child: ConstrainedBox(
@@ -166,6 +174,8 @@ class _AuthorProfileLink extends StatelessWidget {
                       text: handle,
                       style: name.isEmpty ? nameStyle : handleStyle,
                     ),
+                  if (suffix.isNotEmpty)
+                    TextSpan(text: suffix, style: baseStyle),
                 ],
               ),
               maxLines: maxLines,

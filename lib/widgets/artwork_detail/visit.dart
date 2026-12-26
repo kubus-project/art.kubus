@@ -63,7 +63,6 @@ extension _Visit on _ArtworkDetailState {
         DateFormat.yMMMd(l10n.localeName).format(time.toLocal());
     final uri = Uri.tryParse(claimUrl ?? '');
     return _stack([
-      const SizedBox(height: 34),
       Text(l10n.exhibitionDetailPoapTitle, style: type.rowTitle),
       Text(l10n.workRecordHint, style: type.small),
       if (AppConfig.web3Enabled && rewardAmount != null)
@@ -148,7 +147,6 @@ extension _Visit on _ArtworkDetailState {
           focusNode: _visitFocus,
           skipTraversal: true,
           child: _stack([
-            const SizedBox(height: 21),
             if (!alreadyAttended) ...[
               Text(l10n.workVisitHint,
                   key: const Key('visit-hint'),

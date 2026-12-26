@@ -1401,6 +1401,9 @@ class ArtworkProvider extends ChangeNotifier {
     return _comments[artworkId] ?? [];
   }
 
+  /// Whether the thread was read for this account, so an empty one is empty.
+  bool commentsKnown(String artworkId) => _comments.containsKey(artworkId);
+
   String? commentLoadError(String artworkId) => _commentLoadErrors[artworkId];
   String? commentSubmitError(String artworkId) =>
       _commentSubmitErrors[artworkId];
@@ -1612,6 +1615,10 @@ class ArtworkProvider extends ChangeNotifier {
           .map(_mergeSavedBookmarkState)
           .map(_bindCurrentMediaToTrustedUrls)
           .toList(growable: false);
+      final heldComments = {
+        for (final id in _comments.keys)
+          id: _artworkById[id]?.reportedCommentsCount,
+      };
       _artworks
         ..clear()
         ..addAll(merged);
@@ -1624,7 +1631,14 @@ class ArtworkProvider extends ChangeNotifier {
       _supplementalArtworkIds.removeWhere(
         (artworkId) => !_artworkById.containsKey(artworkId),
       );
-      _comments.clear();
+      // The threads already read stay, unless the list now counts another
+      // number: someone wrote or removed a comment, so the page reads again.
+      _comments.removeWhere((artworkId, _) {
+        final artwork = _artworkById[artworkId];
+        if (artwork == null) return true;
+        final counted = artwork.reportedCommentsCount;
+        return counted != null && counted != heldComments[artworkId];
+      });
       _lastArtworksLoadAt = DateTime.now();
 
       notifyListeners();

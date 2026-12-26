@@ -82,7 +82,8 @@ void main() {
 
     for (final (name, width, left) in <(String, double, double)>[
       ('wide.png', 899, 0),
-      ('square.png', 755, 0),
+      // R77.2: a near-square work stands from 144 to 899.
+      ('square.png', 755, 144),
       ('tall.png', 480, 419),
     ]) {
       await tester.pumpWidget(

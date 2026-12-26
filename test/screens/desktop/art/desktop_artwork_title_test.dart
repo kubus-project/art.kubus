@@ -11,7 +11,6 @@ import 'package:art_kubus/screens/desktop/art/desktop_artwork_detail_screen.dart
 import 'package:art_kubus/screens/art/art_detail_screen.dart';
 import 'package:art_kubus/widgets/detail/artwork_provenance_section.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
-import 'package:art_kubus/widgets/artwork_detail/artwork_detail_page.dart';
 import 'package:art_kubus/widgets/artwork_private_preview_image.dart';
 import 'package:art_kubus/widgets/artwork_gallery_view.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
@@ -310,7 +309,7 @@ void main() {
     // builds; let that complete in real time, then settle the frames.
     await tester.runAsync(() async {
       for (var i = 0; i < 200; i++) {
-        if (find.byType(ArtworkName).evaluate().isNotEmpty) break;
+        if (find.byKey(const Key('work-name')).evaluate().isNotEmpty) break;
         await Future<void>.delayed(const Duration(milliseconds: 25));
         await tester.pump(const Duration(milliseconds: 25));
       }
@@ -318,7 +317,7 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.byType(ArtworkName), findsOneWidget);
+    expect(find.byKey(const Key('work-name')), findsOneWidget);
   }
 
   testWidgets(

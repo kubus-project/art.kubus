@@ -8,11 +8,14 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_offset_block.dart';
+import '../common/kubus_reading_order.dart';
 import '../common/programme_detail_head.dart';
 import '../common/programme_load_failure.dart';
 import '../common/programme_place_row.dart';
 import '../profile/profile_opening_geometry.dart';
 import 'record_columns.dart';
+
+part 'record_opening_artwork.dart';
 
 enum RecordSquarePosition { overPicture, hangingUnderPicture }
 
@@ -22,12 +25,19 @@ class RecordOpeningPicture {
     required this.semanticLabel,
     this.headers = const <String, String>{},
     this.onPressed,
+    this.builder,
   });
 
   final String url;
   final Map<String, String> headers;
   final String semanticLabel;
   final VoidCallback? onPressed;
+
+  /// Draws the photograph itself, for a page whose picture opens a viewer or
+  /// is read with the account's permission. [url] then only names it. It tells
+  /// the opening the file's size, and when it did not load.
+  final Widget Function(BuildContext context, ValueChanged<Size> onSize,
+      VoidCallback onFailed)? builder;
 }
 
 /// Marks the square that stands alone on the page, with no picture behind it:
@@ -148,6 +158,11 @@ class RecordFactTable extends StatelessWidget {
       )..layout();
       labelWidth = math.max(labelWidth, painter.width).toDouble();
       painter.dispose();
+    }
+    // With large text on a narrow window the labels wrap, not the row.
+    final window = MediaQuery.sizeOf(context).width;
+    if (window > 0) {
+      labelWidth = math.min(labelWidth, window * .4).toDouble();
     }
     final line = TextPainter(
       text: TextSpan(text: ' ', style: type.body),
@@ -377,7 +392,10 @@ class RecordOpeningGeometry {
             ? 755.0
             : ProfileOpeningGeometry.masterWidth;
     final pictureWidth = artwork ? band * scale : base.coverWidth;
-    final pictureLeft = artwork && ratio < .9 ? base.contentLeft : 0.0;
+    // A narrower picture keeps the right edge of the wide one.
+    final pictureLeft = artwork
+        ? ProfileOpeningGeometry.masterWidth * scale - pictureWidth
+        : 0.0;
     final pictureHeight = artwork
         ? math
             .min(pictureWidth / ratio,
@@ -464,7 +482,10 @@ class RecordOpening extends StatefulWidget {
   const RecordOpening({
     super.key,
     this.picture,
-    required this.square,
+    this.square,
+    this.squareCaption = false,
+    this.pictureFrame,
+    this.beside,
     this.squarePosition = RecordSquarePosition.overPicture,
     this.artwork = false,
     this.artworkFallback,
@@ -486,7 +507,20 @@ class RecordOpening extends StatefulWidget {
   });
 
   final RecordOpeningPicture? picture;
-  final Widget square;
+
+  /// Null only on an artwork without a place.
+  final Widget? square;
+
+  /// The artwork's square carries its own words under it, so only its width
+  /// is set.
+  final bool squareCaption;
+
+  /// Artwork only: what stands around the picture, or around its drawing, and
+  /// may grow under it.
+  final Widget Function(Widget picture)? pictureFrame;
+
+  /// Artwork, desktop: what stands beside the square, from the content edge.
+  final Widget? beside;
   final RecordSquarePosition squarePosition;
   final bool artwork;
   final Widget? artworkFallback;
@@ -588,9 +622,13 @@ class _RecordOpeningState extends State<RecordOpening> {
         builder: (context, constraints) {
           final width = constraints.maxWidth;
           if (width >= RecordOpeningGeometry.desktopFrom) {
-            return _desktop(context, _geometry(width));
+            return widget.artwork
+                ? _artworkDesktop(context, _geometry(width))
+                : _desktop(context, _geometry(width));
           }
-          return _phone(context, width, _geometry(width));
+          return widget.artwork
+              ? _artworkPhone(context, width, _geometry(width))
+              : _phone(context, width, _geometry(width));
         },
       );
 
@@ -598,6 +636,15 @@ class _RecordOpeningState extends State<RecordOpening> {
     final picture = widget.picture!;
     final attempt = _attempt;
     final colors = KubusFamilyColors.of(context);
+    if (picture.builder case final builder?) {
+      return KeyedSubtree(
+        key: const ValueKey<String>('record-opening-picture'),
+        child: KeyedSubtree(
+          key: ValueKey<int>(attempt),
+          child: builder(context, _reportSize, () => _reportFailure(attempt)),
+        ),
+      );
+    }
     Widget image = KubusCachedImage(
       key: ValueKey<int>(attempt),
       imageUrl: picture.url,
@@ -631,7 +678,9 @@ class _RecordOpeningState extends State<RecordOpening> {
       {required Key key, bool overlapsPicture = false}) {
     final child = ColoredBox(
       color: KubusFamilyColors.of(context).ground,
-      child: SizedBox.square(dimension: side, child: widget.square),
+      child: widget.squareCaption
+          ? SizedBox(width: side, child: widget.square)
+          : SizedBox.square(dimension: side, child: widget.square),
     );
     if (!overlapsPicture) return KeyedSubtree(key: key, child: child);
     return SizedBox.square(
@@ -755,7 +804,6 @@ class _RecordOpeningState extends State<RecordOpening> {
         .min(437 * scale,
             geometry.personLeft - geometry.contentLeft - KubusSpace.s21)
         .toDouble();
-    final fallback = widget.artwork ? widget.artworkFallback : null;
     // On the page's own ground the tools are flat: no block.
     final head = _headTools(context, onPicture: false);
     return Column(
@@ -806,7 +854,7 @@ class _RecordOpeningState extends State<RecordOpening> {
                   ),
                 ),
               ),
-            if (!hasPicture && !widget.artwork)
+            if (!hasPicture)
               Positioned(
                 left: geometry.contentLeft,
                 top: floor - 34 * scale - emptySide,
@@ -818,25 +866,6 @@ class _RecordOpeningState extends State<RecordOpening> {
                   ),
                 ),
               ),
-            if (!hasPicture && widget.artwork) ...[
-              Positioned(
-                left: geometry.contentLeft,
-                top: floor - 34 * scale - emptySide,
-                child: SizedBox.square(
-                  dimension: emptySide,
-                  child: fallback ?? widget.square,
-                ),
-              ),
-              Positioned(
-                left: geometry.squareLeft,
-                top: floor - 34 * scale - geometry.squareSize,
-                child: _square(
-                  context,
-                  geometry.squareSize,
-                  key: const ValueKey<String>('record-opening-square'),
-                ),
-              ),
-            ],
             if (head != null)
               Positioned(
                 top: 34 * scale,
@@ -879,33 +908,21 @@ class _RecordOpeningState extends State<RecordOpening> {
     final largeSide = math.max(0, width - 2 * gutter).toDouble();
     final largeTop = 103.0;
     final hasPhoneText = widget.phoneTextBesideSquare != null;
-    final showMiniArtwork = widget.artwork && !hasPicture;
     final mainSquareBottom = hasPicture
         ? math
             .max(geometry.pictureBottom,
                 geometry.squareTop + geometry.squareSize)
             .toDouble()
         : largeTop + largeSide;
-    final miniTop = !hasPicture && widget.artwork
-        ? mainSquareBottom + KubusSpace.s21
-        : geometry.pictureBottom;
-    final sideWidth = hasPicture || widget.artwork
+    final sideWidth = hasPicture
         ? geometry.squareLeft + geometry.squareSize
         : hasPhoneText
             ? 0.0
             : width;
     final phoneTextTop = hasPicture
         ? geometry.pictureBottom + KubusSpace.s13
-        : hasPicture || widget.artwork
-            ? miniTop + KubusSpace.s13
-            : mainSquareBottom + KubusSpace.s13;
-    final baseHeroHeight = !hasPicture && !widget.artwork
-        ? mainSquareBottom
-        : hasPicture
-            ? mainSquareBottom
-            : miniTop + geometry.squareSize;
-    final headerGap =
-        hasPicture || widget.artwork ? KubusSpace.s34 : KubusSpace.s21;
+        : mainSquareBottom + KubusSpace.s13;
+    final headerGap = hasPicture ? KubusSpace.s34 : KubusSpace.s21;
     final head = _headTools(
       context,
       onPicture: hasPicture,
@@ -922,7 +939,7 @@ class _RecordOpeningState extends State<RecordOpening> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(width: sideWidth, height: baseHeroHeight),
+                SizedBox(width: sideWidth, height: mainSquareBottom),
                 if (hasPhoneText)
                   Expanded(
                     child: Padding(
@@ -959,7 +976,7 @@ class _RecordOpeningState extends State<RecordOpening> {
                       widget.squarePosition == RecordSquarePosition.overPicture,
                 ),
               ),
-            if (!hasPicture && !widget.artwork)
+            if (!hasPicture)
               Positioned(
                 left: gutter,
                 top: largeTop,
@@ -969,25 +986,6 @@ class _RecordOpeningState extends State<RecordOpening> {
                     largeSide,
                     key: const ValueKey<String>('record-opening-square'),
                   ),
-                ),
-              ),
-            if (!hasPicture && widget.artwork)
-              Positioned(
-                left: gutter,
-                top: largeTop,
-                child: SizedBox.square(
-                  dimension: largeSide,
-                  child: widget.artworkFallback ?? widget.square,
-                ),
-              ),
-            if (showMiniArtwork)
-              Positioned(
-                left: geometry.squareLeft,
-                top: miniTop,
-                child: _square(
-                  context,
-                  geometry.squareSize,
-                  key: const ValueKey<String>('record-opening-square'),
                 ),
               ),
             if (head != null)

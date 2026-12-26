@@ -8,7 +8,9 @@ import '../../config/config.dart';
 import '../../providers/account_verification_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../common/keyboard_inset_padding.dart';
+import '../common/kubus_icon.dart';
 import '../common/kubus_screen_header.dart';
 import '../dashboard/kubus_dashboard_chrome.dart';
 import '../inline_loading.dart';
@@ -231,16 +233,9 @@ class _ArtistApplicationSheetState extends State<_ArtistApplicationSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     return KeyboardInsetPadding(
       child: Container(
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(KubusRadius.xl),
-            topRight: Radius.circular(KubusRadius.xl),
-          ),
-        ),
+        decoration: BoxDecoration(color: KubusFamilyColors.of(context).ground),
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(KubusSpacing.lg),
@@ -255,7 +250,20 @@ class _ArtistApplicationSheetState extends State<_ArtistApplicationSheet> {
                     KubusSheetHeader(
                       title: l10n.verificationArtistFormTitle,
                       subtitle: l10n.verificationArtistFormSubtitle,
-                      showHandle: false,
+                      titleStyle:
+                          KubusFamilyType.of(context).subheading.copyWith(
+                                fontSize: KubusSpace.s21,
+                                height: 25 / KubusSpace.s21,
+                              ),
+                      subtitleStyle: KubusFamilyType.of(context).small,
+                      padding: EdgeInsets.zero,
+                      trailing: IconButton(
+                        tooltip: MaterialLocalizations.of(context)
+                            .closeButtonTooltip,
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: KubusIcon(KubusGlyph.close,
+                            color: KubusFamilyColors.of(context).ink),
+                      ),
                     ),
                     const SizedBox(height: KubusSpacing.sm),
                     TextFormField(

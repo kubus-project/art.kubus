@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
+import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -44,14 +45,16 @@ import '../../services/share/share_types.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../utils/artwork_edit_navigation.dart';
 import '../../utils/artwork_editorial_hold_message.dart';
+import '../../models/art_marker.dart';
 import '../../utils/artwork_location_actions.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/design_tokens.dart';
-import '../../utils/family_picture_variant.dart';
+import '../../utils/artwork_navigation.dart';
 import '../../utils/keyboard_inset_resolver.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/user_profile_navigation.dart';
 import '../../utils/wallet_action_guard.dart';
 import '../artwork_author_line.dart';
 import '../artwork_gallery_view.dart';
@@ -60,10 +63,18 @@ import '../collaboration_panel.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_arrival.dart';
 import '../common/programme_cover.dart';
-import '../common/programme_detail_head.dart';
+import '../common/programme_load_failure.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_kind_square.dart';
-import '../common/kubus_offset_block.dart';
+import '../detail/close_by_row.dart';
+import '../detail/place_square.dart';
+import '../detail/record_columns.dart';
+import '../detail/record_opening.dart';
+import '../map_marker_style_config.dart';
+import '../map/map_record_drawing.dart';
+import '../map/marker_model.dart';
+import '../navigation/kubus_page.dart';
+import '../kubus_button.dart';
 import '../common/kubus_reading_order.dart';
 import '../common/kubus_pressable.dart';
 import '../common/kubus_square_title.dart';
@@ -72,7 +83,6 @@ import '../detail/artwork_provenance_section.dart';
 import '../detail/detail_shell_components.dart';
 import '../detail/public_link_blocks.dart';
 import '../glass_components.dart';
-import '../identity/kubus_identity_avatar.dart';
 import '../inline_loading.dart';
 import '../map/dialogs/street_art_claims_dialog.dart';
 import '../navigation/kubus_family_header.dart';
@@ -149,6 +159,12 @@ class ArtworkDetailPage extends StatefulWidget {
   @visibleForTesting
   static void Function(String artworkId)? artworkViewedRecorderForTesting;
 
+  /// Replace the nearby read and the block list behind "Close by".
+  @visibleForTesting
+  static CloseByMarkerReader? closeByReaderForTesting;
+  @visibleForTesting
+  static CloseByBlockedReader? closeByBlockedForTesting;
+
   final String artworkId, publicEntryId;
   final String? attendanceMarkerId;
   final ShareEntityType publicEntityType;
@@ -173,6 +189,10 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
   final _postedKey = GlobalKey();
   String? _postedId;
   final _composerKey = GlobalKey();
+  // Moves the one "Close by" between the phone's body and the desktop's
+  // opening without a second read; a new account reads again.
+  GlobalKey _closeByKey = GlobalKey();
+  double? _coverRatio;
   void _update(VoidCallback change) => setState(change);
 
   _ArtworkPageAccount get _currentPageAccount {
@@ -295,16 +315,21 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
   late TextEditingController _commentController;
   late ScrollController _scrollController;
   final GlobalKey _commentsSectionKey = GlobalKey();
-  bool _showComments = false;
+  // One read of the thread for each account that looks at the page.
+  bool _commentsRead = false, _allComments = false;
   int _commentsScrollGeneration = 0;
+
+  Future<void> _readComments() {
+    if (!mounted || _commentsRead) return Future<void>.value();
+    _commentsRead = true;
+    return context.read<ArtworkProvider>().loadComments(widget.artworkId);
+  }
 
   Future<void> _openCommentsAndScroll(ArtworkProvider provider) async {
     final session = _capturePageSession();
     final generation = ++_commentsScrollGeneration;
     if (!_isCommentsScrollCurrent(generation, session)) return;
-    final loading = provider.isLoading('load_comments_${widget.artworkId}')
-        ? Future<void>.value()
-        : provider.loadComments(widget.artworkId);
+    final loading = _readComments();
     await _scrollToComments(generation, session);
     if (!_isCommentsScrollCurrent(generation, session)) return;
     await loading;
@@ -317,7 +342,6 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
     _ArtworkPageSessionCapture session,
   ) =>
       _pageSessionStillHolds(session) &&
-      _showComments &&
       _commentsScrollGeneration == generation;
   Future<void> _scrollToComments(
     int generation,
@@ -327,7 +351,6 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted ||
         !_pageSessionStillHolds(session) ||
-        !_showComments ||
         _commentsScrollGeneration != generation ||
         !_scrollController.hasClients) {
       return;
@@ -474,8 +497,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
       if (widget.desktop) {
         await _loadArtworkDetails();
         if (!mounted) return;
-        final provider = context.read<ArtworkProvider>();
-        unawaited(provider.loadComments(widget.artworkId));
+        unawaited(_readComments());
         return;
       }
       unawaited(_loadArtworkDetails());
@@ -549,10 +571,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _withPhoneIsland(context, _buildPage(context));
-
-  Widget _buildPage(BuildContext context) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Consumer3<ArtworkProvider, ProfileProvider, SavedItemsProvider>(
         builder: (
@@ -581,6 +600,9 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
         _pendingAttendanceTokens.clear();
         _writing = false;
         _expandedTeam = false;
+        _commentsRead = false;
+        _allComments = false;
+        _closeByKey = GlobalKey();
         _prefetchedAttendanceMarkerId = null;
         _artworkLoading = true;
         _artworkError = null;
@@ -596,8 +618,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
       final isOwner = profileProvider.isCurrentAccount(artwork?.walletAddress);
 
       final host = DesktopPagePresentation.maybeOf(context);
-      Widget frame(Widget Function(KubusGrid grid, double outer) content,
-              {VoidCallback? options}) =>
+      Widget frame(Widget Function(KubusGrid grid, double outer) content) =>
           Scaffold(
               backgroundColor: KubusFamilyColors.of(context).ground,
               body: SafeArea(
@@ -615,39 +636,16 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
                                 Navigator.maybePop(context);
                               }
                             : null);
-                    // On the desktop ground the options belong to the page head
-                    // and move with it. Over the phone picture they float on an
-                    // offset block, as Back does.
-                    final more = options == null
-                        ? null
-                        : _action(context, 'more', KubusGlyph.more,
-                            l10n.commonActions, options);
-                    final moreInHead = grid.isDesktop ? more : null;
-                    final moreFloating = grid.isDesktop ? null : more;
                     // Heard and reached with Tab in this order: Back, the
-                    // options, the page.
+                    // page.
                     return KubusReadingOrder(
                         child: Stack(children: [
                       KubusReadingOrderPart(
-                          order: 2,
+                          order: 1,
                           child: CustomScrollView(
                               controller: _scrollController,
                               slivers: [
-                                SliverToBoxAdapter(
-                                    child: moreInHead == null
-                                        ? content(grid, outer)
-                                        : KubusReadingOrder(
-                                            child: Stack(children: [
-                                            KubusReadingOrderPart(
-                                                order: 1,
-                                                child: content(grid, outer)),
-                                            Positioned(
-                                                right: outer + inset,
-                                                top: inset,
-                                                child: KubusReadingOrderPart(
-                                                    order: 0,
-                                                    child: moreInHead)),
-                                          ]))),
+                                SliverToBoxAdapter(child: content(grid, outer)),
                                 SliverToBoxAdapter(
                                     child: SizedBox(
                                         height: grid.isDesktop
@@ -667,47 +665,42 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
                                 child: KubusBackSquare(
                                     onPressed: back,
                                     size: Size(grid.isDesktop ? 56 : 48, 48)))),
-                      if (moreFloating != null)
-                        Positioned(
-                            right: inset,
-                            top: inset,
-                            child: KubusReadingOrderPart(
-                                order: 1,
-                                child: KubusOffsetBlock(child: moreFloating))),
                     ]));
                   })));
       if (artwork == null ||
           !_isArtworkReadyForView(artwork, widget.artworkId)) {
         final failed = _artworkError != null;
-        return _holdEntryUrl(
-            frame((g, outer) => Padding(
-                padding: EdgeInsets.only(
-                    top: 144,
-                    left: outer + g.readingX,
-                    right: outer + g.gutter),
-                child: Semantics(
-                    liveRegion: true,
-                    child: _stack([
-                      if (_artworkLoading) ...[
-                        const InlineLoading(),
-                        const SizedBox(height: 13),
-                        Text(l10n.artDetailLoadingTitle)
-                      ] else if (failed) ...[
-                        Text(_artworkError!),
-                        const SizedBox(height: 21),
-                        _action(context, 'retry', KubusGlyph.refresh,
-                            l10n.commonRetry, _loadArtworkDetails,
-                            text: l10n.commonRetry)
-                      ] else
-                        Text(widget.publicEntityType == ShareEntityType.nft
-                            ? l10n.workEditionUnavailable
-                            : l10n.workUnavailable)
-                    ])))),
-            outcome: _artworkLoading
-                ? null
-                : failed
-                    ? PublicEntityOutcome.failed
-                    : PublicEntityOutcome.notFound);
+        return _withPhoneIsland(
+            context,
+            _holdEntryUrl(
+                frame((g, outer) => Padding(
+                    padding: EdgeInsets.only(
+                        top: 144,
+                        left: outer + g.readingX,
+                        right: outer + g.gutter),
+                    child: Semantics(
+                        liveRegion: true,
+                        child: _stack([
+                          if (_artworkLoading) ...[
+                            const InlineLoading(),
+                            const SizedBox(height: 13),
+                            Text(l10n.artDetailLoadingTitle)
+                          ] else if (failed) ...[
+                            Text(_artworkError!),
+                            const SizedBox(height: 21),
+                            _action(context, 'retry', KubusGlyph.refresh,
+                                l10n.commonRetry, _loadArtworkDetails,
+                                text: l10n.commonRetry)
+                          ] else
+                            Text(widget.publicEntityType == ShareEntityType.nft
+                                ? l10n.workEditionUnavailable
+                                : l10n.workUnavailable)
+                        ])))),
+                outcome: _artworkLoading
+                    ? null
+                    : failed
+                        ? PublicEntityOutcome.failed
+                        : PublicEntityOutcome.notFound));
       }
       final shellIdentity =
           DesktopShellScope.of(context)?.currentScreenIdentity;
@@ -730,18 +723,13 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
           entityId: widget.publicEntryId,
           child: DocumentTitle(
               title: artworkDocumentTitle(artwork.title, artwork.artist),
-              child: frame(
-                  (grid, outer) => _composition(
-                      artwork,
-                      grid,
-                      outer,
-                      links,
-                      isOwner,
-                      isSignedIn,
-                      artworkProvider,
-                      savedItemsProvider.isArtworkSaved(artwork.id)),
-                  options:
-                      isOwner ? () => _showArtworkOptions(artwork) : null)));
+              child: _recordPage(
+                  artwork,
+                  links,
+                  isOwner,
+                  isSignedIn,
+                  artworkProvider,
+                  savedItemsProvider.isArtworkSaved(artwork.id))));
     });
   }
 

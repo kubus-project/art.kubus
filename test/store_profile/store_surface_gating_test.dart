@@ -224,13 +224,16 @@ void main() {
           }
 
           expect(find.byTooltip(l10n.commonShare), findsOneWidget);
-          await tester.tap(find.byTooltip(l10n.profileMoreOptionsTitle));
+          // The account's places stand on the page itself, below the works.
+          final help = find.text(
+            l10n.profileMenuHelpSupportTitle,
+            skipOffstage: false,
+          );
+          expect(help, findsOneWidget);
+          await tester.ensureVisible(help);
           await settle();
           expect(find.text(l10n.profileMenuHelpSupportTitle), findsOneWidget);
-          _expectNoWeb3Copy(tester, '$name menu', locale);
-          await tester.tapAt(const Offset(10, 10));
-          await settle();
-          expect(find.text(l10n.profileMenuHelpSupportTitle), findsNothing);
+          _expectNoWeb3Copy(tester, '$name account', locale);
         }
         expect(tester.takeException(), isNull,
             reason: '$name ${locale.languageCode}');

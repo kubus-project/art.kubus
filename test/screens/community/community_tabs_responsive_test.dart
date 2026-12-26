@@ -1454,7 +1454,9 @@ void main() {
       await tester.tap(inCard(find.text('3')));
       await _letFeedLoad(tester);
       await _settleTabs(tester);
-      expect(find.text(l10n.postDetailLoadLikesFailedMessage), findsOneWidget);
+      expect(find.text(l10n.stateReadFailedTitle), findsOneWidget);
+      expect(find.text(l10n.commonRetry), findsOneWidget);
+      expect(find.text(l10n.postDetailLoadLikesFailedMessage), findsNothing);
       expect(find.textContaining('Exception'), findsNothing);
       await _closeFeed(tester);
     });

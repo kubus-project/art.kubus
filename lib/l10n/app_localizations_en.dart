@@ -1340,7 +1340,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareMessageTitle => 'Send in message';
 
   @override
-  String get shareMessageSearchHint => 'Search profiles…';
+  String get shareMessageSearchHint => 'Search profiles';
 
   @override
   String get shareMessageNoteHint => 'Add a message (optional)';
@@ -21650,6 +21650,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get workAddComment => 'Add comment';
+
+  @override
+  String get workWriteComment => 'Write a comment';
+
+  @override
+  String workShowAllComments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Show all $count comments',
+      one: 'Show 1 comment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get workCoordinates => 'Coordinates';
 
   @override
   String get workPostComment => 'Post comment';
