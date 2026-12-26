@@ -1152,7 +1152,7 @@
   "pendingActionSupportContactFailed": "We couldn't send your support message. Try again.",
   "pendingActionSupportBugFailed": "We couldn't send the report. Try again.",
   "pendingActionSupportReplyFailed": "We couldn't send your reply. Try again.",
-  "onboardingFlowVerifyContinue": "I verified / Continue",
+  "onboardingFlowVerifyContinue": "I opened the link",
   "onboardingFlowVerifySignInPrompt": "Verified - please enter password to finish signing in",
   "onboardingFlowVerifySigningIn": "Verified - signing you in...",
   "onboardingFlowVerifySignedInSuccess": "Verified account signed in successfully.",

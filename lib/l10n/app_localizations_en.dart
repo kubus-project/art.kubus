@@ -2576,7 +2576,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'We couldn\'t send your reply. Try again.';
 
   @override
-  String get onboardingFlowVerifyContinue => 'I verified / Continue';
+  String get onboardingFlowVerifyContinue => 'I opened the link';
 
   @override
   String get onboardingFlowVerifySignInPrompt =>

@@ -1038,7 +1038,7 @@
   "pendingActionSupportContactFailed": "Sporočila podpori ni bilo mogoče poslati. Poskusi znova.",
   "pendingActionSupportBugFailed": "Prijave ni bilo mogoče poslati. Poskusi znova.",
   "pendingActionSupportReplyFailed": "Odgovora ni bilo mogoče poslati. Poskusi znova.",
-  "onboardingFlowVerifyContinue": "Potrjeno / Nadaljuj",
+  "onboardingFlowVerifyContinue": "Preveri potrditev",
   "onboardingFlowVerifySignInPrompt": "Potrjeno – za dokončanje prijave vnesi geslo",
   "onboardingFlowVerifySigningIn": "Potrjeno – prijavljamo te ...",
   "onboardingFlowVerifySignedInSuccess": "Potrjen račun je uspešno prijavljen.",

@@ -4434,7 +4434,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingFlowVerifyContinue.
   ///
   /// In en, this message translates to:
-  /// **'I verified / Continue'**
+  /// **'I opened the link'**
   String get onboardingFlowVerifyContinue;
 
   /// No description provided for @onboardingFlowVerifySignInPrompt.

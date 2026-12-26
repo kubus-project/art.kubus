@@ -102,10 +102,6 @@ void main() {
         1,
         'text or mark of a failed or invalid state'
       ),
-      'lib/screens/onboarding/onboarding_flow_screen.dart': (
-        1,
-        'text or mark of a failed or invalid state'
-      ),
       'lib/screens/settings/availability_node_operator_screen.dart': (
         1,
         'state of a node that does not answer'

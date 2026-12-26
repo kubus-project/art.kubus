@@ -64,6 +64,8 @@ import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:flutter/foundation.dart';
 import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/common/kubus_flat_link.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/inline_loading.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
@@ -4768,107 +4770,76 @@ class _InlineVerificationPanelState extends State<_InlineVerificationPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    final message = (_inlineMessage ?? '').trim();
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(widget.body,
-            style: Theme.of(context)
-                .textTheme
-                .bodyLarge
-                ?.copyWith(color: scheme.onSurface)),
-        const SizedBox(height: KubusSpace.s13),
-        if (widget.email.isNotEmpty)
-          Text(
-            '${AppLocalizations.of(context)!.commonEmail}: ${widget.email}',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-          ),
-        const SizedBox(height: KubusSpace.s13),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: widget.isVerified
-                ? scheme.primaryContainer
-                : scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(KubusRadius.md),
-            border: Border.all(
-              color: widget.isVerified ? scheme.primary : scheme.outlineVariant,
+        Text(widget.body, style: type.lede),
+        if (widget.email.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s34),
+          Text(widget.email, style: type.rowTitle),
+        ],
+        const SizedBox(height: KubusSpace.s8),
+        Row(
+          children: [
+            KubusIcon(
+              widget.isVerified ? KubusGlyph.check : KubusGlyph.mail,
+              size: 20,
+              color: colors.ink,
             ),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                widget.isVerified
-                    ? Icons.check_circle_outline
-                    : Icons.mark_email_unread_outlined,
-                size: 18,
-                color: widget.isVerified ? scheme.primary : scheme.onSurface,
-              ),
-              const SizedBox(width: KubusSpace.s8),
-              Expanded(
+            const SizedBox(width: KubusSpace.s8),
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
                 child: Text(
                   widget.isVerified
-                      ? AppLocalizations.of(context)!
-                          .authVerifyEmailStatusVerified
-                      : AppLocalizations.of(context)!
-                          .authVerifyEmailStatusPending,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: widget.isVerified
-                            ? scheme.primary
-                            : scheme.onSurface,
-                      ),
+                      ? l10n.authVerifyEmailStatusVerified
+                      : l10n.authVerifyEmailStatusPending,
+                  style: type.small,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
         if (!widget.isVerified) ...[
-          const SizedBox(height: KubusSpace.s13),
+          const SizedBox(height: KubusSpace.s34),
           KubusButton(
-            onPressed: _sending || widget.email.isEmpty ? null : _resend,
-            isLoading: _sending,
-            label: AppLocalizations.of(context)!.authVerifyEmailResendButton,
-            isFullWidth: true,
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          KubusButton(
+            form: true,
             onPressed: widget.isRefreshingVerification || widget.email.isEmpty
                 ? null
                 : () => unawaited(widget.onRefreshVerification()),
             isLoading: widget.isRefreshingVerification,
-            label: AppLocalizations.of(context)!.onboardingFlowVerifyContinue,
+            label: l10n.onboardingFlowVerifyContinue,
             isFullWidth: true,
           ),
+          const SizedBox(height: KubusSpace.s13),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: KubusFlatLink(
+              onPressed: _sending || widget.email.isEmpty ? null : _resend,
+              label: l10n.authVerifyEmailResendButton,
+            ),
+          ),
         ] else ...[
-          const SizedBox(height: KubusSpacing.sm),
-          Text(
-            AppLocalizations.of(context)!
-                .onboardingFlowVerifyEmailConfirmedHint,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.76),
-                ),
+          const SizedBox(height: KubusSpace.s21),
+          Text(l10n.onboardingFlowVerifyEmailConfirmedHint, style: type.body),
+        ],
+        if (message.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s8),
+          Semantics(
+            liveRegion: true,
+            child: Text(message, style: type.small),
           ),
         ],
         if (widget.requiresFinishSignIn && widget.email.isNotEmpty) ...[
-          const SizedBox(height: KubusSpacing.md),
-          Text(
-            AppLocalizations.of(context)!.onboardingFlowVerifySignInTitle,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          Text(
-            AppLocalizations.of(context)!.onboardingFlowVerifySignInDescription,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.78),
-                ),
-          ),
-          const SizedBox(height: KubusSpacing.sm),
+          const SizedBox(height: KubusSpace.s34),
+          Text(l10n.onboardingFlowVerifySignInTitle, style: type.section),
+          const SizedBox(height: KubusSpace.s8),
+          Text(l10n.onboardingFlowVerifySignInDescription, style: type.body),
+          const SizedBox(height: KubusSpace.s21),
           _FinishVerificationSignInPanel(
             email: widget.email,
             onAuthSuccess: widget.onAuthSuccess,
@@ -4876,16 +4847,6 @@ class _InlineVerificationPanelState extends State<_InlineVerificationPanel> {
             onBusyChanged: widget.onBusyChanged,
           ),
         ],
-        if ((_inlineMessage ?? '').trim().isNotEmpty) ...[
-          const SizedBox(height: KubusSpacing.sm),
-          Text(
-            _inlineMessage!,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.75),
-                ),
-          ),
-        ],
-        const SizedBox(height: KubusSpacing.xs),
       ],
     );
   }
@@ -5031,64 +4992,43 @@ class _FinishVerificationSignInPanelState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(KubusSpacing.sm),
-      decoration: BoxDecoration(
-        color: scheme.surface.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        border: Border.all(
-          color: scheme.outline.withValues(alpha: 0.24),
+    final problem = (_inlineError ?? '').trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _passwordController,
+          obscureText: true,
+          enableSuggestions: false,
+          autocorrect: false,
+          decoration: InputDecoration(labelText: l10n.commonPassword),
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.email,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          TextField(
-            controller: _passwordController,
-            obscureText: true,
-            enableSuggestions: false,
-            autocorrect: false,
-            decoration: InputDecoration(
-              labelText: l10n.commonPassword,
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          if ((_inlineError ?? '').trim().isNotEmpty) ...[
-            const SizedBox(height: KubusSpacing.xs),
-            Text(
-              _inlineError!,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.error,
-                  ),
-            ),
-          ],
-          const SizedBox(height: KubusSpacing.sm),
-          KubusButton(
-            onPressed: _submitting ? null : _submit,
-            isLoading: _submitting,
-            label: l10n.commonSignIn,
-            isFullWidth: true,
-          ),
-          TextButton(
+        if (problem.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s13),
+          KubusProblemLine(problem),
+        ],
+        const SizedBox(height: KubusSpace.s21),
+        KubusButton(
+          form: true,
+          onPressed: _submitting ? null : _submit,
+          isLoading: _submitting,
+          label: l10n.commonSignIn,
+          isFullWidth: true,
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: KubusFlatLink(
             onPressed: _submitting
                 ? null
                 : () => Navigator.of(context).pushNamed(
                       '/forgot-password',
                       arguments: {'email': widget.email},
                     ),
-            child: Text(l10n.authForgotPasswordLink),
+            label: l10n.authForgotPasswordLink,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

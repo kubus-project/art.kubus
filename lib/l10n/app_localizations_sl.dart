@@ -2597,7 +2597,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Odgovora ni bilo mogoče poslati. Poskusi znova.';
 
   @override
-  String get onboardingFlowVerifyContinue => 'Potrjeno / Nadaljuj';
+  String get onboardingFlowVerifyContinue => 'Preveri potrditev';
 
   @override
   String get onboardingFlowVerifySignInPrompt =>
