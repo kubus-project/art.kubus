@@ -6,8 +6,12 @@ import '../../models/onboarding_completion_navigation.dart';
 import '../../models/protected_action_requirements.dart';
 import '../../providers/activation_prompt_provider.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_map_tokens.dart';
-import 'kubus_map_chrome.dart';
+import '../common/kubus_family_brand.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_offset_block.dart';
+import '../kubus_button.dart';
 
 /// Non-blocking invitation to create an account, shown after a visitor has
 /// demonstrated interest.
@@ -45,98 +49,101 @@ class _KubusActivationPromptCardState extends State<KubusActivationPromptCard> {
     }
 
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
 
     return Semantics(
       container: true,
       child: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: widget.maxWidth),
-          // One flat chrome surface (no blur, single hairline) like the other
-          // map clusters; the prompt is not a glass sheet over the map.
-          child: buildKubusMapChromeSurface(
-            context: context,
-            margin: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-            borderRadius: BorderRadius.circular(KubusRadius.surface),
-            padding: const EdgeInsets.fromLTRB(
-              KubusSpacing.md,
-              KubusSpacing.sm,
-              KubusSpacing.sm,
-              KubusSpacing.md,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: KubusSpacing.sm),
-                        child: Text(
-                          l10n.activationPromptTitle,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: scheme.onSurface,
+          // A square block on the ground with the family's offset, like the
+          // map panels; the prompt is no sheet over the map.
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
+            child: KubusOffsetBlock(
+              child: Material(
+                color: colors.ground,
+                shape: Border.all(color: colors.offset, width: 2),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    KubusSpace.s21,
+                    KubusSpace.s8,
+                    KubusSpace.s8,
+                    KubusSpace.s21,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.only(top: KubusSpace.s13),
+                              child: KubusFamilyBrandText(
+                                l10n.activationPromptTitle,
+                                style: type.rowTitle,
+                              ),
+                            ),
                           ),
+                          IconButton(
+                            onPressed: provider.dismiss,
+                            icon: const KubusIcon(KubusGlyph.close, size: 20),
+                            tooltip: l10n.activationPromptDismiss,
+                            color: colors.ink,
+                            constraints: const BoxConstraints(
+                              minWidth: KubusMapMetrics.mobileControlSize,
+                              minHeight: KubusMapMetrics.mobileControlSize,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(right: KubusSpace.s13),
+                        child: KubusFamilyBrandText(
+                          l10n.activationPromptBody,
+                          style: type.body.copyWith(color: colors.secondary),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      onPressed: provider.dismiss,
-                      icon: const Icon(Icons.close, size: 20),
-                      tooltip: l10n.activationPromptDismiss,
-                      color: scheme.onSurfaceVariant,
-                      constraints: const BoxConstraints(
-                        minWidth: KubusMapMetrics.mobileControlSize,
-                        minHeight: KubusMapMetrics.mobileControlSize,
+                      const SizedBox(height: KubusSpace.s21),
+                      Padding(
+                        padding: const EdgeInsets.only(right: KubusSpace.s13),
+                        child: KubusButton(
+                          form: true,
+                          isFullWidth: true,
+                          label: l10n.activationPromptCta,
+                          onPressed: () async {
+                            final navigator = Navigator.of(context);
+                            await provider.accept();
+                            // This is proactive account acquisition, not a
+                            // legacy standalone registration detour. Map
+                            // browsing remains public; accepting the
+                            // invitation creates an account (and verifies its
+                            // email) and nothing else: no role, profile,
+                            // wallet or permissions. Completion pops back to
+                            // the map the visitor was exploring.
+                            await navigator.pushNamed(
+                              '/onboarding',
+                              arguments: <String, Object?>{
+                                'initialStepId': 'account',
+                                'completionRoute': '/map',
+                                'requirements': ProtectedActionRequirements
+                                    .accountOnly.storageValue,
+                                'completionNavigation':
+                                    OnboardingCompletionNavigation
+                                        .returnToOrigin.storageValue,
+                              },
+                            );
+                          },
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: KubusSpacing.sm),
-                  child: Text(
-                    l10n.activationPromptBody,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: KubusSpacing.md),
-                // A fixed 48px box: the button fills it, so the touch target
-                // does not depend on the button's own minimum-size rules.
-                SizedBox(
-                  width: double.infinity,
-                  height: KubusMapMetrics.mobileControlSize,
-                  child: FilledButton(
-                    onPressed: () async {
-                      final navigator = Navigator.of(context);
-                      await provider.accept();
-                      // This is proactive account acquisition, not a legacy
-                      // standalone registration detour. Map browsing remains
-                      // public; accepting the invitation creates an account
-                      // (and verifies its email) and nothing else: no role,
-                      // profile, wallet or permissions. Completion pops back to
-                      // the map the visitor was exploring.
-                      await navigator.pushNamed(
-                        '/onboarding',
-                        arguments: <String, Object?>{
-                          'initialStepId': 'account',
-                          'completionRoute': '/map',
-                          'requirements': ProtectedActionRequirements
-                              .accountOnly.storageValue,
-                          'completionNavigation': OnboardingCompletionNavigation
-                              .returnToOrigin.storageValue,
-                        },
-                      );
-                    },
-                    child: Text(l10n.activationPromptCta),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),

@@ -4,6 +4,7 @@ import '../common/kubus_family_brand.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_action_tile.dart';
+import '../common/kubus_stock_icon.dart';
 
 class SharedSettingsRowTile extends StatelessWidget {
   final String title;
@@ -155,7 +156,7 @@ class SharedSettingsRowTile extends StatelessWidget {
                             width: leadingBorderWidth,
                           ),
                   ),
-                  child: Icon(
+                  child: KubusStockIcon(
                     icon,
                     size: leadingIconSize,
                     color: resolvedLeadingIconColor,
@@ -197,7 +198,7 @@ class SharedSettingsRowTile extends StatelessWidget {
                 trailing!,
               ] else if (shouldShowChevron) ...[
                 SizedBox(width: trailingGap),
-                Icon(
+                KubusStockIcon(
                   Icons.arrow_forward_ios,
                   size: KubusSizes.trailingChevron,
                   color: resolvedChevronColor,

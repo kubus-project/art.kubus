@@ -4493,7 +4493,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               ),
             MarkerInfoDetailAction(
               icon: isSaved ? Icons.bookmark : Icons.bookmark_border,
-              glyph: KubusGlyph.save,
+              glyph: KubusGlyph.bookmark(isSaved),
               label: '',
               tooltip: isSaved ? l10n.commonSavedToast : l10n.commonSave,
               isToggle: true,
@@ -4518,7 +4518,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               icon: artwork.isLikedByCurrentUser
                   ? Icons.favorite
                   : Icons.favorite_border,
-              glyph: KubusGlyph.like,
+              glyph: KubusGlyph.heart(artwork.isLikedByCurrentUser),
               label: artwork.reportedLikesCount == null
                   ? ''
                   : artwork.likesCount.toString(),

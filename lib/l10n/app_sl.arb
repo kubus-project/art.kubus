@@ -482,8 +482,6 @@
   "analyticsMetricArchiveObjectsCreatedDescription": "Digitalne izdaje, povezane z umetninami.",
   "analyticsMetricKub8RecognitionLabel": "KUB8 iz značk",
   "analyticsMetricKub8RecognitionDescription": "Vsota nagrad KUB8, določenih pri značkah, ki jih je ta profil odklenil. Ni prihodek ali prodaja.",
-  "analyticsPresetArtistSubtitle": "Doseg umetnin, odziv skupnosti, AR aktivnost in priznanja.",
-  "analyticsPresetInstitutionSubtitle": "Doseg obiskovalcev, programi, razstave in priznanja.",
   "analyticsExportNoDataToast": "Za izvoz ni na voljo analitičnih podatkov.",
   "analyticsExportFailedToast": "Analitike ni bilo mogoče izvoziti.",
   "collectiblesLoadFailed": "Digitalnih izdaj ni bilo mogoče naložiti: {error}",
@@ -2555,65 +2553,15 @@
   "artworkCreatorLiveWorkspaceSubtitle": "Umetnina je objavljena, podrobnosti pa lahko še naprej urejaš v tem delovnem prostoru.",
   "artistStudioCreateOptionCollectionTitle": "Ustvari zbirko",
   "artistStudioCreateOptionCollectionSubtitle": "Združi umetnine v zbirko.",
-  "collectionCreatorTitle": "Ustvari zbirko",
   "collectionCreatorNameRequiredError": "Ime zbirke je obvezno",
   "collectionCreatorCreateFailed": "Ustvarjanje zbirke ni uspelo.",
   "collectionCreatorCreateFailedWithError": "Ustvarjanje zbirke ni uspelo. Poskusi znova.",
-  "collectionCreatorShellDraftSubtitle": "Oblikuj zbirko in jo shrani za odklep sodelovanja.",
-  "collectionCreatorShellSavedSubtitle": "Zbirka je shranjena. Nadaljuj kuriranje ali povabi sodelavce v istem kontekstu.",
-  "collectionCreatorReadyBasicsLabel": "Osnove zaključene",
-  "collectionCreatorReadyBasicsDescription": "Ime in opis sta izpolnjena.",
-  "collectionCreatorReadyCoverLabel": "Naslovna slika dodana",
-  "collectionCreatorReadyCoverComplete": "Naslovnica zbirke je pripravljena.",
-  "collectionCreatorReadyCoverPending": "Neobvezno, a na namizju močno priporočeno.",
-  "collectionCreatorReadySelectionLabel": "Izbor umetnin pripravljen",
-  "collectionCreatorReadySelectionComplete": "Izbranih je {count} umetnin.",
-  "@collectionCreatorReadySelectionComplete": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "collectionCreatorReadySelectionPending": "Izberi umetnine za jedro zbirke.",
-  "collectionCreatorReadyVisibilityLabel": "Vidnost izbrana",
-  "collectionCreatorReadyVisibilityPublic": "Javna zbirka je vidna vsem.",
-  "collectionCreatorReadyVisibilityPrivate": "Zasebna zbirka je še vedno dostopna sodelavcem.",
-  "collectionCreatorStatusSavedSubtitle": "Shranjena zbirka",
-  "collectionCreatorStatusDraftSubtitle": "Osnutek v pripravi",
-  "collectionCreatorSummaryIdLabel": "ID zbirke",
-  "collectionCreatorSummaryNotCreatedYet": "Še ni ustvarjena",
-  "collectionCreatorSummarySelectedArtworksLabel": "Izbrane umetnine",
-  "collectionCreatorSummaryVisibilityLabel": "Vidnost",
-  "collectionCreatorReadinessTitle": "Pripravljenost",
-  "collectionCreatorReadinessSubtitle": "Hiter pregled pred shranjevanjem.",
-  "collectionCreatorQuickActionsTitle": "Hitre akcije",
-  "collectionCreatorQuickActionsSubtitle": "Ohrani potek dela v tem ustvarjalniku.",
-  "collectionCreatorQuickActionUpdate": "Posodobi zbirko",
   "collectionCreatorQuickActionSave": "Shrani zbirko",
   "collectionCreatorQuickActionOpen": "Odpri zbirko",
-  "collectionCreatorCollaborationReadySubtitle": "Povabi sokuratorje brez zapuščanja delovnega prostora.",
-  "collectionCreatorCollaborationLockedSubtitle": "Za odklep sodelovanja najprej shrani.",
-  "collectionCreatorCollaborationLockedMessage": "Ko je zbirka shranjena, lahko tukaj povabiš sodelavce, da kuriranje ostane v kontekstu.",
-  "collectionCreatorSavedInfoBox": "Zbirka je shranjena. Sodelovanje je na voljo v stranski vrstici, izbor pa lahko še naprej urejaš spodaj.",
   "collectionCreatorPartialSuccessToast": "Zbirka je bila morda ustvarjena, vendar je aplikacija še ne more lokalno razrešiti. Pred dodajanjem del osveži zbirke.",
-  "collectionCreatorPartialSuccessInfoBox": "Strežnik je zbirko sprejel, vendar ni vrnil ID-ja zbirke. Pred pripenjanjem umetnin preveri zbirke ali jih osveži.",
-  "collectionCreatorPartialSuccessArtworkAttachmentInfo": "Izbrane umetnine niso bile pripete, ker ID zbirke še ni na voljo.",
+  "collectionCreatorPartialSuccessInfoBox": "Zbirka je morda že shranjena. Preden shraniš znova, poglej med svoje zbirke.",
+  "collectionCreatorPartialSuccessArtworkAttachmentInfo": "Izbrana dela vanjo še niso dodana.",
   "collectionCreatorPartialSuccessArtworkAttachmentFailedToast": "Zbirka je shranjena, vendar izbranih umetnin ni bilo mogoče pripeti. Odpri zbirko in jih poskusi dodati znova.",
-  "collectionCreatorConnectWalletLabel": "Poveži denarnico za nalaganje in kuratoziranje knjižnice umetnin v tem ustvarjalniku.",
-  "collectionCreatorArtworkLibraryLoadingLabel": "Tvoja knjižnica umetnin se še nalaga. Če je zaledje počasno, lahko nadaljuješ z urejanjem osnovnih podatkov zbirke in se sem vrneš pozneje.",
-  "collectionCreatorArtworkLibraryPlaceholderLabel": "Naloži svojo knjižnico umetnin, da izbereš dela za to zbirko. Tako je prvo odpiranje hitrejše in brez nepotrebnih klicev API-ja.",
-  "collectionCreatorLoadingLibraryLabel": "Nalagam knjižnico…",
-  "collectionCreatorLoadArtworkLibraryLabel": "Naloži knjižnico umetnin",
-  "collectionCreatorArtworkSelectedLabel": "Izbrano",
-  "collectionCreatorArtworkAddLabel": "Dodaj",
-  "collectionCreatorConnectWalletToLoad": "Poveži denarnico za nalaganje in kuratoziranje knjižnice umetnin v tem ustvarjalniku.",
-  "collectionCreatorLoadingLibrary": "Nalagam knjižnico…",
-  "collectionCreatorLoadArtworkLibrary": "Naloži knjižnico umetnin",
-  "collectionCreatorLibraryStillLoading": "Tvoja knjižnica umetnin se še naklanja. Če je backend počasen, lahko nadaljuješ s kuratoiranjem osnovnih podatkov zbirke in se vrneš sem kasneje.",
-  "collectionCreatorLoadBeforeSave": "Naloži svojo knjižnico umetnin, da izabereš dela za to zbirko. To izboljša hitrost prvega odpiranja in izogniti se nepotrebnih klicev API-ja.",
-  "collectionCreatorArtworkSelected": "Izbrano",
-  "collectionCreatorArtworkAdd": "Dodaj",
   "collectionDetailLoadFailedMessage": "Nalaganje podrobnosti zbirke ni uspelo. Poskusi znova.",
   "collectionDetailNoArtworksYet": "Zaenkrat ni umetnin.",
   "collectionDetailAddArtwork": "Dodaj umetnino",
@@ -3561,7 +3509,7 @@
   "artistStudioPromoteCollection": "Promoviraj zbirko",
   "artistStudioPromoteComingSoon": "Orodja za promocijo bodo kmalu na voljo.",
   "artistStudioTabGallery": "Galerija",
-  "artistStudioTabAnalytics": "Analitika",
+  "artistStudioTabAnalytics": "Številke",
   "artistStudioUnlocksAfterDaoApprovalToast": "Studio za umetnike se odklene, ko je tvoja prijava odobrena.",
   "artistStudioLockedTitle": "Umetniški studio je zaklenjen",
   "artistStudioLockedDescription": "Prijavi se kot umetnik in odkleni orodja za objavljanje, predstavljanje in spremljanje svojega dela.",
@@ -3745,91 +3693,24 @@
       "wallet": {}
     }
   },
-  "marketplaceConnectWalletTitle": "Povezava denarnice",
-  "marketplaceConnectWalletDescription": "Denarnico Solana poveži, če želiš videti digitalne izdaje, vezane na račun.",
-  "marketplaceEmptyCollectionTitle": "Digitalnih izdaj še ni",
-  "marketplaceEmptyCollectionDescription": "Ustvari digitalne izdaje iz umetnin in jih hrani tukaj.",
-  "marketplaceExploreArArtButton": "Razišči AR umetnost",
-  "marketplaceSettingsShowArOnlyTitle": "Prikaži samo AR zbirke",
-  "marketplaceSettingsShowArOnlyDescription": "Filtriraj zbirke, ki zahtevajo AR interakcijo.",
-  "marketplaceFeaturedTab": "Izpostavljeno",
+  "marketplaceConnectWalletDescription": "Poveži denarnico, da vidiš svoje izdaje.",
   "marketplaceTrendingTab": "V trendu",
-  "marketplaceMyListingsTab": "Moje objave",
-  "marketplaceFeaturedCollectionsTitle": "Izpostavljene zbirke",
-  "marketplaceFeaturedCollectionsSubtitle": "Kurirane izdaje in AR serije iz skupnosti.",
-  "marketplaceNoMintedNftsTitle": "Digitalnih izdaj še ni",
-  "marketplaceNoMintedNftsDescription": "Digitalne izdaje se prikažejo, ko umetnina dobi digitalno izdajo.",
-  "marketplaceTrendingThisWeekTitle": "V trendu ta teden",
-  "marketplaceTrendingThisWeekSubtitle": "Objave z največ dejavnosti ta teden.",
-  "marketplaceNoTrendingNftsTitle": "Aktivnih digitalnih izdaj še ni",
-  "marketplaceNoTrendingNftsDescription": "Preveri pozneje, ko bo dejavnost digitalnih izdaj večja.",
-  "marketplaceMyCollectionTitle": "Moje digitalne izdaje",
-  "marketplaceMyCollectionCount": "{count} digitalnih izdaj",
-  "@marketplaceMyCollectionCount": {
-    "placeholders": {
-      "count": {}
-    }
-  },
-  "marketplaceListedForSaleTitle": "Objavljeno za prodajo",
-  "marketplaceListNftForSaleTitle": "Objavi digitalno izdajo",
+  "marketplaceListNftForSaleTitle": "Ponudi naprodaj",
   "marketplacePriceKub8Label": "Cena (KUB8)",
   "marketplaceDetailCollectionLabel": "Zbirka",
   "marketplaceDetailArtworkLabel": "Umetnina",
-  "marketplaceTokenIdLabel": "ID žetona",
-  "marketplaceMintedLabel": "Izdano kot digitalna izdaja",
   "marketplaceTotalSupplyLabel": "Skupna zaloga",
   "marketplaceRarityLabel": "Redkost",
-  "marketplaceOwnedNftStatus": "Digitalna izdaja v lasti",
-  "marketplaceOwnedNftListedStatus": "Digitalna izdaja v lasti, objavljena",
-  "marketplaceListForSaleButton": "Objavi za prodajo",
+  "marketplaceListForSaleButton": "Ponudi naprodaj",
   "marketplaceListForSaleSuccessToast": "Digitalna izdaja je objavljena.",
   "marketplaceListForSaleFailedToast": "Digitalne izdaje trenutno ni mogoče objaviti.",
-  "marketplaceRemoveFromSaleTitle": "Odstrani iz prodaje",
-  "marketplaceRemoveFromSaleConfirmBody": "Odstrani to digitalno izdajo iz objav?",
+  "marketplaceRemoveFromSaleTitle": "Umakni iz prodaje",
+  "marketplaceRemoveFromSaleConfirmBody": "Ta izdaja ne bo več ponujena naprodaj.",
   "marketplaceRemoveFromSaleSuccessToast": "Digitalna izdaja je odstranjena iz objave.",
-  "marketplaceMintConnectWalletTitle": "Denarnica je potrebna za digitalne izdaje",
-  "marketplaceMintConnectWalletDescription": "Denarnico poveži, če želiš ustvariti digitalne izdaje iz umetnin.",
-  "marketplaceMintSuccessTitle": "Ustvarjanje je uspelo",
-  "marketplaceMintSuccessDescription": "Tvoja digitalna izdaja je pripravljena. Ogledaš si jo lahko v denarnici.",
-  "marketplaceViewInWalletButton": "Ogled v denarnici",
-  "marketplaceMintFailedTitle": "Ustvarjanje ni uspelo",
-  "marketplaceMintFailedDescription": "Digitalne izdaje trenutno ni mogoče ustvariti. Poskusi znova.",
   "marketplaceArBadgeLabel": "AR",
   "marketplaceListedForLabel": "Objavljeno za",
-  "marketplaceOwnedLabel": "V lasti",
-  "marketplacePropertiesTitle": "Lastnosti",
-  "marketplaceSoldOutBadgeLabel": "RAZPRODANO",
-  "marketplaceCardActionListed": "Objavljeno",
-  "marketplaceCardActionMint": "Kuj",
-  "marketplaceCardActionView": "Poglej",
-  "marketplaceNftArtworkStatus": "Umetnina digitalne izdaje",
-  "marketplaceNftArtworkStatusArEnabled": "Umetnina digitalne izdaje - AR omogočen",
-  "marketplaceMintUnavailableLabel": "Izdaja ni na voljo",
   "marketplaceSoldOutLabel": "Razprodano",
   "marketplacePrimarySoldOutLabel": "Primarna prodaja razprodana",
-  "marketplaceMintNftButtonLabel": "Ustvari digitalno izdajo",
-  "marketplaceArRequiredTitle": "AR je obvezen",
-  "marketplaceArRequiredDescription": "Ta digitalna izdaja zahteva interakcijo z lokacijo umetnine. Obišči umetnino in uporabi AR-skener, če ga je ustvarjalec omogočil.",
-  "marketplaceGoToArButton": "Pojdi na AR",
-  "marketplaceMintDialogTitle": "Ustvari digitalno izdajo",
-  "marketplaceMintConfirmCollectionDescription": "Nastala bo digitalna izdaja iz zbirke \"{collection}\".",
-  "@marketplaceMintConfirmCollectionDescription": {
-    "placeholders": {
-      "collection": {}
-    }
-  },
-  "marketplaceMintPriceLabel": "Cena izdaje:",
-  "marketplaceConfirmMintButton": "Potrdi izdajo",
-  "marketplaceTokenNumberLabel": "Žeton #{tokenId}",
-  "@marketplaceTokenNumberLabel": {
-    "placeholders": {
-      "tokenId": {
-        "type": "String"
-      }
-    }
-  },
-  "marketplaceHelpTooltip": "Pomoč za tržnico",
-  "marketplaceSettingsTooltip": "Nastavitve tržnice",
   "marketplaceOpenSeriesDetailsSemantic": "Odpri podrobnosti za {title}",
   "@marketplaceOpenSeriesDetailsSemantic": {
     "placeholders": {
@@ -3844,18 +3725,10 @@
     }
   },
   "marketplaceShareTooltip": "Deli zbirko",
-  "marketplaceListForSaleTooltip": "Objavi za prodajo",
-  "marketplaceRemoveFromSaleTooltip": "Odstrani iz prodaje",
   "marketplaceRemoveFromSaleFailedToast": "Digitalne izdaje trenutno ni mogoče odstraniti iz objave.",
-  "marketplaceValueNotListedLabel": "Ni objavljeno",
   "marketplaceValueLastSaleLabel": "Zadnja prodaja",
   "marketplaceValueMintPriceLabel": "Cena izdaje",
-  "marketplaceOwnedCollectionTitle": "Zbirka v lasti",
-  "marketplaceOwnedCollectionSubtitle": "Digitalne izdaje, trenutno v tej denarnici.",
-  "marketplaceListedForSaleSubtitle": "Digitalne izdaje, trenutno vidne na tržnici.",
-  "marketplaceArOnlyFilterActiveLabel": "Samo AR",
-  "marketplaceArOnlyFilterInactiveLabel": "Vse izdaje",
-  "marketplaceListingDialogDescription": "Nastavi prodajno ceno v KUB8 za {title}.",
+  "marketplaceListingDialogDescription": "{title} bo prikazana kot naprodaj po tej ceni v KUB8.",
   "@marketplaceListingDialogDescription": {
     "placeholders": {
       "title": {}
@@ -3865,7 +3738,6 @@
   "marketplacePriceInvalidError": "Vnesi ceno, večjo od 0.",
   "marketplacePropertyMintTimestampLabel": "Izdano ob",
   "marketplacePropertyMintedByLabel": "Kdo je izdal",
-  "marketplaceNftCollectibleLabel": "Digitalna izdaja",
   "collectibleRarityCommon": "Običajno",
   "collectibleRarityUncommon": "Neobičajno",
   "collectibleRarityRare": "Redko",
@@ -3890,45 +3762,17 @@
   "daoProposalTypeFeatureRequest": "Zahteva za funkcijo",
   "daoProposalTypeGovernance": "Upravljanje",
   "daoProposalTypeCommunity": "Skupnost",
-  "daoProposalRequirementsTitle": "Zahteve za predlog",
-  "daoProposalRequirementWalletConnected": "Za oddajo je potrebna povezava denarnice",
-  "daoProposalRequirementClearlyDefined": "Predlog mora biti jasno opredeljen",
-  "daoProposalRequirementVotingPeriod": "Obdobje glasovanja: 3–14 dni",
-  "daoProposalRequirementQuorumTargets": "Cilji kvoruma so določeni v nastavitvah DAO",
   "daoProposalFillRequiredFieldsToast": "Prosim, izpolni vsa obvezna polja",
   "daoProposalWalletRequiredToast": "Za oddajo predlogov poveži denarnico.",
   "daoProposalSubmittedToast": "Predlog je oddan v DAO",
   "daoProposalSubmitFailedToast": "Predloga trenutno ni mogoče oddati.",
-  "daoQuorumReached": "Kvorum dosežen",
-  "daoQuorumPending": "Kvorum ni dosežen",
   "daoVoteWalletRequiredToast": "Pred glasovanjem poveži denarnico.",
   "daoVoteSubmittedYesToast": "Glas ZA oddan",
   "daoVoteSubmittedNoToast": "Glas PROTI oddan",
   "daoVoteSubmitFailedToast": "Glasu trenutno ni mogoče oddati.",
-  "daoVoteYesButton": "Glasuj ZA",
-  "daoVoteNoButton": "Glasuj PROTI",
-  "daoProposalVotesYesLabel": "Za: {count}",
-  "@daoProposalVotesYesLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
-  "daoProposalVotesNoLabel": "Proti: {count}",
-  "@daoProposalVotesNoLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
-  "daoProposalVotesAbstainLabel": "Vzdržan: {count}",
-  "@daoProposalVotesAbstainLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
+  "daoVoteYesButton": "Glasuj za",
+  "daoVoteNoButton": "Glasuj proti",
   "daoVotingHistoryUnknownProposal": "Neznan predlog",
-  "daoVoteChoiceYes": "Za",
-  "daoVoteChoiceNo": "Proti",
-  "daoVoteChoiceAbstain": "Vzdržan",
   "daoVotingResultPassing": "Sprejet",
   "daoVotingResultNotPassing": "Ni sprejet",
   "daoVotingHistoryYourPowerLabel": "Tvoja moč: {power}",
@@ -3938,17 +3782,19 @@
     }
   },
   "daoVotingHistoryEmptyTitle": "Zaenkrat še ni zgodovine glasovanja",
-  "daoVotingHistoryEmptyDescription": "Oddaj svoj prvi glas pri aktivnem predlogu",
-  "daoActiveProposalsEmptyTitle": "Ni aktivnih predlogov",
-  "daoActiveProposalsEmptyDescription": "Oddaj predlog ali pregled, da se upravljanje premakne naprej.",
-  "daoTreasuryTitle": "Zakladnica DAO",
-  "daoTreasurySubtitle": "Sredstva skupnosti za razvoj platforme",
+  "governanceTreasuryLatestOnly": "Šteto iz zadnjih {count} zapisov.",
+  "@governanceTreasuryLatestOnly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "daoTreasuryInflowLabel": "Priliv",
   "daoTreasuryOutflowLabel": "Odliv",
   "daoTreasuryProposalsLabel": "Predlogi",
   "daoRecentTransactionsTitle": "Nedavne transakcije",
   "daoRecentTransactionsEmptyTitle": "Ni nedavnih transakcij",
-  "daoRecentTransactionsEmptyDescription": "",
   "commonTimeAgoDays": "pred {count} d",
   "@commonTimeAgoDays": {
     "placeholders": {
@@ -3968,21 +3814,9 @@
     }
   },
   "daoTreasuryProposalsEmptyTitle": "Zaenkrat še ni predlogov zakladnice",
-  "daoTreasuryProposalsEmptyDescription": "Ustvari predlog zakladnice za podporo pobudam skupnosti.",
   "daoTreasuryProposalsTitle": "Predlogi zakladnice",
-  "daoCreateProposalButton": "Ustvari predlog",
-  "daoVoteDelegationTitle": "Delegiranje glasovanja",
-  "daoVoteDelegationSubtitle": "Delegiraj svojo glasovalno moč zaupanja vrednim članom skupnosti",
-  "daoTopDelegatesTitle": "Najboljši delegati",
-  "daoTopDelegatesEmptyTitle": "Zaenkrat ni delegatov",
   "daoTopDelegatesEmptyDescription": "Zaenkrat ni registriranih delegatov.",
   "daoDelegateActiveLabel": "Aktiven",
-  "daoTapToDelegateHint": "Tapni za delegiranje",
-  "daoDelegationActionsTitle": "Dejanja delegiranja",
-  "daoDelegationActionsSubtitle": "Izberi, kako želiš uporabiti svojo glasovalno moč",
-  "daoDelegateToTrustedMembersButton": "Delegiraj zaupanja vrednim članom",
-  "daoSelfDelegateButton": "Samodelegiraj",
-  "daoRevokeButton": "Prekliči",
   "daoDelegateVotingPowerDialogTitle": "Delegiraj glasovalno moč",
   "daoDelegateVotingPowerDialogBody": "Ali res želiš delegirati svojo glasovalno moč {votingPower} delegatu {delegateName}?",
   "@daoDelegateVotingPowerDialogBody": {
@@ -3991,8 +3825,6 @@
       "delegateName": {}
     }
   },
-  "daoDelegationBenefitsTitle": "Prednosti delegiranja",
-  "daoDelegationBenefitsBody": "• Delegat bo glasoval v tvojem imenu\n• Delegiranje lahko kadarkoli prekličeš\n• Tvoja glasovalna moč ostane tvoja",
   "daoConfirmDelegationButton": "Potrdi delegiranje",
   "daoDelegationSuccessToast": "Glasovalna moč je uspešno delegirana delegatu {delegateName}",
   "@daoDelegationSuccessToast": {
@@ -4001,17 +3833,6 @@
     }
   },
   "daoDelegationFailedToast": "Delegacije ni bilo mogoče shraniti. Poskusi znova.",
-  "daoViewDelegationDetailsAction": "Ogled podrobnosti",
-  "daoDelegationActiveTitle": "Delegiranje je aktivno",
-  "daoDelegationDetailDelegateLabel": "Delegat",
-  "daoDelegationDetailVotingPowerLabel": "Glasovalna moč",
-  "daoDelegationDetailStatusLabel": "Status",
-  "daoDelegationDetailStartedLabel": "Začetek",
-  "daoDelegationStatusActive": "Aktivno",
-  "daoDelegationStartedJustNow": "Pravkar",
-  "daoRevokeDelegationButton": "Prekliči delegiranje",
-  "daoDelegationRevokedToast": "Delegiranje je uspešno preklicano",
-  "daoSelfDelegationEnabledToast": "Samodelegiranje omogočeno",
   "commonPost": "Objava",
   "commonComments": "Komentarji",
   "postDetailRepliesTitle": "Odgovori",
@@ -5390,14 +5211,12 @@
       "subjectType": {}
     }
   },
-  "communitySubjectSelectTitle": "Poveži predmet",
+  "communitySubjectSelectTitle": "Poveži temo",
   "communitySubjectSelectPrompt": "Poveži vsebino",
   "communitySubjectRemoveTooltip": "Odstrani predmet",
   "communitySubjectNoneLabel": "Brez predmeta",
-  "communitySubjectPickerTitle": "Izberi predmet",
   "communitySubjectPickerSearchHint": "Išči po imenu",
   "communitySubjectPickerSearchPrompt": "Začni tipkati za iskanje institucij",
-  "communitySubjectPickerLoadFailed": "Ni mogoče naložiti predmetov.",
   "communitySubjectPickerEmptyArtwork": "Ni najdenih umetnin.",
   "communitySubjectPickerEmptyExhibition": "Ni najdenih razstav.",
   "communitySubjectPickerEmptyCollection": "Ni najdenih zbirk.",
@@ -5419,9 +5238,7 @@
   "supportTier15Body": "Podpira stalne tedenske izboljšave.",
   "supportTier50Amount": "50 €",
   "supportTier50Body": "Financira eno osredotočeno razvojno sejo (nova funkcija / popravki / posodobitve vsebin).",
-  "collectionCreatorAddArtworksTitle": "Dodaj umetnine",
   "collectionCreatorSearchArtworksLabel": "Iskanje",
-  "collectionCreatorSearchArtworksHint": "Iskanje umetnin...",
   "collectionCreatorNoArtworksAvailable": "Ni razpoložljivih umetnin",
   "commonChange": "Spremeni",
   "commonOpen": "Odpri",
@@ -5490,34 +5307,16 @@
   "daoHubAppBarTitle": "Skupnostno upravljanje",
   "labsDaoSemanticLabel": "Skupnostno upravljanje",
   "labsMarketplaceSemanticLabel": "Digitalne izdaje",
-  "daoHubHeaderSubtitle": "Eksperimentalno odločanje za umetnike, institucije in kulturno sodelovanje",
   "daoHubInfoDialogTitle": "Kako deluje skupnostno upravljanje",
   "daoHubInfoDialogBody": "Ta laboratorij skupnosti daje pregleden način za predlaganje, pregledovanje in razpravo o odločitvah platforme. KUB8 beleži sodelovanje in priznanje; ni finančna vrednost.",
   "daoHubTabActiveProposals": "Predlogi",
-  "daoHubTabVotingHistory": "Zgodovina glasovanja",
-  "daoHubTabCreateProposal": "Ustvari",
   "daoHubTabTreasury": "Zakladnica",
-  "daoHubTabDelegation": "Delegiranje",
-  "daoCreateProposalTitle": "Ustvari nov predlog",
-  "daoCreateProposalSubtitle": "Oddaj predlog, o katerem bo skupnost glasovala",
   "daoCreateProposalFieldTitleLabel": "Naslov predloga",
   "daoCreateProposalFieldTitleHint": "Vnesi jasen, opisni naslov",
   "daoCreateProposalFieldDescriptionHint": "Dodaj podrobno razlago predloga",
   "daoCreateProposalFieldVotingPeriodLabel": "Obdobje glasovanja (dni)",
   "daoCreateProposalFieldVotingPeriodHint": "Koliko dni naj bo glasovanje odprto?",
   "daoCreateProposalSubmitButtonLabel": "Oddaj predlog",
-  "daoProposalCategoryPlatformUpdate": "Posodobitev platforme",
-  "daoProposalCategoryNewFeature": "Nova funkcija",
-  "daoProposalCategoryPolicyChange": "Sprememba pravil",
-  "daoProposalCategoryTreasuryAllocation": "Razporeditev zakladnice",
-  "daoProposalCategoryCommunityInitiative": "Skupnostna pobuda",
-  "daoProposalCategoryTechnicalImprovement": "Tehnična izboljšava",
-  "daoVoteResultPassed": "Sprejeto",
-  "daoVoteResultFailed": "Ni sprejeto",
-  "daoVotingHistoryInfoDateLabel": "Datum",
-  "daoVotingHistoryInfoYourVoteLabel": "Tvoj glas",
-  "daoVotingHistoryInfoParticipationLabel": "Udeležba",
-  "daoVotingHistoryInfoYourVotingPowerLabel": "Tvoja glasovalna moč",
   "desktopGovernanceSidebarOverviewTitle": "Pregled DAO",
   "desktopGovernanceSidebarQuickActionsTitle": "Hitre akcije",
   "desktopGovernanceQuickActionCreateProposalTitle": "Ustvari predlog",
@@ -5710,11 +5509,6 @@
   "userProfileAchievementCategorySpecial": "Posebno",
   "userProfileAchievementCategoryStreetArt": "Ulična umetnost",
   "daoHubStatYourVotingPowerLabel": "Tvoja glasovalna moč",
-  "daoHubStatActiveProposalsLabel": "Aktivni predlogi",
-  "daoHubStatTotalDelegatesLabel": "Skupaj delegatov",
-  "daoDelegationCurrentStatusTitle": "Tvoj status delegiranja",
-  "daoDelegationDelegatorsLabel": "Delegatorji",
-  "daoDelegationSelfLabel": "Jaz",
   "commonSubmit": "Pošlji",
   "commonTimeAgoMonths": "{count, plural, =1{pred 1 mes.} other{pred {count} mes.}}",
   "@commonTimeAgoMonths": {
@@ -5855,137 +5649,23 @@
   "groupFeedSignInToPostLabel": "Prijavi se za objavo.",
   "communityOfflinePosting": "Nisi na spletu. Objava ostane tukaj.",
   "groupFeedJoinToPostLabel": "Pridruži se skupini, da lahko objavljaš.",
-  "analyticsDisabledTitle": "Analitika onemogočena",
-  "analyticsDisabledDescription": "Ta funkcija je trenutno izklopljena.",
-  "analyticsNoProfileSelectedTitle": "Profil ni izbran",
-  "analyticsNoProfileSelectedDescription": "Manjka naslov denarnice.",
-  "analyticsPausedTitle": "Analitika začasno ustavljena",
-  "analyticsPausedDescription": "Omogoči analitiko v nastavitvah za prikaz grafov.",
-  "analyticsUnableToLoadTitle": "Ni bilo mogoče naložiti",
-  "analyticsUnableToLoadDescription": "Poskusi znova pozneje.",
   "analyticsNoDataYetTitle": "Za zdaj ni podatkov",
-  "analyticsNoDataYetDescription": "Graf se bo zapolnil, ko bo aktivnost na voljo.",
-  "analyticsTimeframeLabel": "Obdobje",
-  "analyticsMetricLabel": "Meritev",
-  "analyticsYourAnalyticsTitle": "Tvoja analitika",
-  "analyticsPublicAnalyticsTitle": "Javna analitika",
-  "analyticsPostsCreatedTitle": "Ustvarjene objave",
   "analyticsMetricLikesReceivedLabel": "Prejeti všečki",
   "analyticsMetricViewsReceivedLabel": "Prejeti ogledi",
   "analyticsMetricEngagementLabel": "Vključenost",
   "analyticsMetricViewsGivenLabel": "Oddani ogledi",
-  "analyticsTabOverview": "Pregled",
   "analyticsTabTrends": "Trendi",
-  "analyticsTabInsights": "Vpogledi",
-  "analyticsTabCompare": "Primerjava",
-  "analyticsHomeContextLabel": "Domov",
-  "analyticsHomeSubtitle": "Poenotena osebna analitika dosega, aktivnosti in zagona v celotni aplikaciji.",
-  "analyticsProfileSubtitle": "Enotna analitika profila z javnimi meritvami in meritvami za lastnika.",
-  "analyticsCommunitySubtitle": "Isti analitični sistem, prilagojen objavam skupnosti in odzivnim signalom.",
-  "analyticsShowFiltersAction": "Prikaži filtre",
-  "analyticsHideFiltersAction": "Skrij filtre",
   "analyticsThisPeriodLabel": "To obdobje",
-  "analyticsVsPreviousPeriod": "v primerjavi s prejšnjim obdobjem {period}",
-  "@analyticsVsPreviousPeriod": {
-    "placeholders": {
-      "period": {}
-    }
-  },
   "analyticsChartOverTimeTitle": "{metric} skozi čas",
   "@analyticsChartOverTimeTitle": {
     "placeholders": {
       "metric": {}
     }
   },
-  "analyticsSectionKeyMetrics": "Ključne meritve",
-  "analyticsSectionGoalProgress": "Napredek do cilja",
-  "analyticsPercentComplete": "{percent} dokončano",
-  "@analyticsPercentComplete": {
-    "placeholders": {
-      "percent": {}
-    }
-  },
-  "analyticsTargetValue": "Cilj: {value}",
-  "@analyticsTargetValue": {
-    "placeholders": {
-      "value": {}
-    }
-  },
-  "analyticsSectionTrendAnalysis": "Analiza trenda",
-  "analyticsTrendOverall": "Splošni trend",
-  "analyticsTrendGrowthRate": "Stopnja rasti",
-  "analyticsTrendVolatility": "Volatilnost",
-  "analyticsTrendMomentum": "Zagon",
-  "analyticsSectionSeasonalityPattern": "Sezonski vzorec",
-  "analyticsNotEnoughDataTitle": "Ni dovolj podatkov",
-  "analyticsSeasonalityEmptyDescription": "Sezonski vzorec bo na voljo, ko bo zabeležene več aktivnosti.",
-  "analyticsSectionGrowthProjections": "Projekcije rasti",
-  "analyticsGrowthProjectionEmptyDescription": "Projekcije zahtevajo dovolj zgodovinskih podatkov v izbranem obdobju.",
-  "analyticsSectionInsights": "Vpogledi",
-  "analyticsInsightsEmptyTitle": "Vpogledov še ni",
-  "analyticsInsightsEmptyDescription": "Začni uporabljati platformo, da se začnejo ustvarjati analitični vpogledi.",
-  "analyticsSectionPerformanceBreakdown": "Razčlenitev uspešnosti",
-  "analyticsSectionRecommendations": "Priporočila",
-  "analyticsRecommendationsEmptyDescription": "Priporočila se prikažejo, ko je na voljo dovolj analitičnih podatkov.",
-  "analyticsSectionPeriodComparison": "Primerjava obdobij",
-  "analyticsComparisonsEmptyDescription": "Primerjave zahtevajo dovolj analitičnih podatkov.",
-  "analyticsSectionPeerAnalysis": "Primerjava z drugimi",
-  "analyticsPeerAnalysisEmptyDescription": "Primerjava z drugimi zahteva agregirane podatke platforme.",
-  "analyticsSectionMarketPosition": "Tržni položaj",
-  "analyticsMarketPositionEmptyDescription": "Vpogledi v tržni položaj zahtevajo agregirane podatke platforme.",
-  "analyticsTrendStable": "Stabilno",
-  "analyticsTrendUpward": "Narašča",
-  "analyticsTrendDownward": "Pada",
-  "analyticsVolatilityLow": "Nizka",
-  "analyticsVolatilityMedium": "Srednja",
-  "analyticsVolatilityHigh": "Visoka",
-  "analyticsMomentumStrong": "Močan",
-  "analyticsMomentumWeak": "Šibek",
-  "analyticsKeyMetricHourlyAverage": "Povp. na uro",
-  "analyticsKeyMetricDailyAverage": "Povp. na dan",
-  "analyticsKeyMetricPeakHour": "Vrh ure",
-  "analyticsKeyMetricPeak": "Vrh",
-  "analyticsKeyMetricConsistency": "Doslednost",
-  "analyticsProjectionNext7Days": "Naslednjih 7 dni",
-  "analyticsProjectionNext30Days": "Naslednjih 30 dni",
-  "analyticsPeakBucket": "Najmočnejši interval: {value}",
-  "@analyticsPeakBucket": {
-    "placeholders": {
-      "value": {}
-    }
-  },
-  "analyticsAveragePerBucket": "Povprečno {metric} na {bucket}: {value}",
-  "@analyticsAveragePerBucket": {
-    "placeholders": {
-      "metric": {},
-      "bucket": {},
-      "value": {}
-    }
-  },
-  "analyticsConsistencyValue": "Doslednost: {value}",
-  "@analyticsConsistencyValue": {
-    "placeholders": {
-      "value": {}
-    }
-  },
-  "analyticsPerformanceStability": "Stabilnost",
-  "analyticsPerformanceGrowth": "Rast",
-  "analyticsPerformanceActivity": "Aktivnost",
-  "analyticsRecommendationImproveConsistency": "Izboljšaj doslednost",
-  "analyticsRecommendationConsistencyDescription": "Aktivnost je bila zabeležena v {activeBuckets} od {totalBuckets} intervalov.",
-  "@analyticsRecommendationConsistencyDescription": {
-    "placeholders": {
-      "activeBuckets": {},
-      "totalBuckets": {}
-    }
-  },
-  "analyticsRecommendationReverseDecline": "Obrni padec",
-  "analyticsRecommendationReverseDeclineDescription": "To obdobje zaostaja za prejšnjim obdobjem.",
-  "analyticsRecommendationMaintainMomentum": "Ohrani zagon",
-  "analyticsRecommendationMaintainMomentumDescription": "To obdobje presega prejšnje obdobje.",
+  "analyticsSectionInsights": "Kar izstopa",
   "analyticsComparisonTotal": "Skupaj",
-  "analyticsComparisonAveragePerHour": "Povp. / ura",
-  "analyticsComparisonAveragePerDay": "Povp. / dan",
+  "analyticsComparisonAveragePerHour": "Povprečje na uro",
+  "analyticsComparisonAveragePerDay": "Povprečje na dan",
   "analyticsSharePeriodValue": "Obdobje: {period}",
   "@analyticsSharePeriodValue": {
     "placeholders": {
@@ -5998,15 +5678,7 @@
       "change": {}
     }
   },
-  "analyticsShareTrendValue": "Trend: {trend}",
-  "@analyticsShareTrendValue": {
-    "placeholders": {
-      "trend": {}
-    }
-  },
   "analyticsShareUnavailable": "Analitike v tej napravi ni mogoče deliti.",
-  "analyticsBucketHour": "uro",
-  "analyticsBucketDay": "dan",
   "userProfileCollectionsDesktopSubtitle": "Kurirani izbori del",
   "userProfileNoCollectionsTitle": "Še ni zbirk",
   "userProfileNoCollectionsDescription": "Tvoje zbirke se bodo prikazale tukaj",
@@ -6037,11 +5709,6 @@
   "desktopProfileYourPostsTitle": "Tvoje objave",
   "desktopProfileYourPostsSubtitle": "Vsebina, ki si jo delil s skupnostjo",
   "commonUnknownArtist": "Neznan umetnik",
-  "daoAnalyticsTitle": "DAO analitika",
-  "daoAnalyticsProposalsByTypeTitle": "Predlogi po vrsti",
-  "daoAnalyticsProposalsByStatusTitle": "Predlogi po statusu",
-  "daoAnalyticsNoProposalsYetLabel": "Še ni predlogov.",
-  "daoTreasuryTotalLabel": "Skupaj",
   "profileInvitesTooltip": "Vabila",
   "profileMenuViewHistoryTitle": "Zgodovina ogledov",
   "profileNoPostsYetDescription": "Ni še objav.",
@@ -6049,26 +5716,11 @@
   "profilePerformanceSectionTitle": "Uspešnost",
   "profilePerformanceArtworksViewedTitle": "Ogledane umetnine",
   "profilePerformanceDiscoveriesTitle": "Odkritja",
-  "daoTreasuryTotalValueLabel": "Skupna vrednost zakladnice",
   "daoDelegationSelectDelegateTitle": "Izberi delegata",
-  "daoDelegationSelectDelegateSubtitle": "Izberi zaupanja vrednega člana skupnosti, ki bo glasoval v tvojem imenu",
-  "daoDelegationDelegatorsCountLabel": "{count, plural, one{1 delegator} two{2 delegatorja} few{{count} delegatorji} other{{count} delegatorjev}}",
-  "@daoDelegationDelegatorsCountLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
   "daoDelegationParticipationRateLabel": "{percent}% udeležbe",
   "@daoDelegationParticipationRateLabel": {
     "placeholders": {
       "percent": {}
-    }
-  },
-  "daoProposalVotesSupportSummaryLabel": "{totalVotes} glasov • {supportPct}% podpore",
-  "@daoProposalVotesSupportSummaryLabel": {
-    "placeholders": {
-      "totalVotes": {},
-      "supportPct": {}
     }
   },
   "commonSearchHint": "Išči…",
@@ -6959,7 +6611,7 @@
   "analyticsMetricFollowersLabel": "Sledilci",
   "analyticsMetricFollowersDescription": "Osebe, ki sledijo temu profilu.",
   "analyticsMetricFollowingLabel": "Sledim",
-  "analyticsMetricFollowingDescription": "Profili, ki jim ta denarnica sledi.",
+  "analyticsMetricFollowingDescription": "Profili, ki jim ta profil sledi.",
   "analyticsMetricPostsLabel": "Objave",
   "analyticsMetricPostsDescription": "Objave v skupnosti, ki jih je objavil ta profil.",
   "analyticsMetricCommentsLabel": "Komentarji",
@@ -7028,110 +6680,53 @@
   "analyticsMetricDaoRecentTransactionsDescription": "Nedavna aktivnost zakladnice in izvrševanja DAO.",
   "analyticsPresetProfileTitle": "Analitika profila",
   "analyticsPresetProfileScopeLabel": "Profil",
-  "analyticsPresetProfileSubtitle": "Občinstvo, objavljanje in vključenost profila.",
   "analyticsPresetCommunityTitle": "Analitika skupnosti",
   "analyticsPresetCommunityScopeLabel": "Skupnost",
-  "analyticsPresetCommunitySubtitle": "Objave, pogovori in odziv skupnosti.",
   "analyticsPresetArtistTitle": "Analitika umetnika",
   "analyticsPresetArtistScopeLabel": "Umetniški studio",
   "analyticsPresetInstitutionTitle": "Analitika institucije",
   "analyticsPresetInstitutionScopeLabel": "Središče institucije",
   "analyticsPresetPlatformTitle": "Analitika platforme",
   "analyticsPresetPlatformScopeLabel": "Platforma",
-  "analyticsPresetPlatformSubtitle": "Zdravje in uporaba platforme (samo za skrbnike).",
   "analyticsPresetDaoTitle": "Analitika DAO",
   "analyticsPresetDaoScopeLabel": "DAO",
-  "analyticsPresetDaoSubtitle": "Predlogi upravljanja, glasovanje, delegati in tok zakladnice.",
   "analyticsScopePublicLabel": "Javno",
   "analyticsScopePrivateLabel": "Zasebno",
   "analyticsBlockedWalletRequiredTitle": "Poveži denarnico",
-  "analyticsBlockedWalletRequiredDescription": "Analitika je na voljo, ko je denarnica povezana.",
-  "analyticsBlockedDisabledTitle": "Analitika je onemogočena",
-  "analyticsBlockedDisabledDescription": "V nastavitvah omogoči analitiko za prikaz grafov in vpogledov.",
+  "analyticsBlockedWalletRequiredDescription": "Poveži denarnico, da vidiš svoje številke.",
+  "analyticsBlockedDisabledTitle": "Številke so izklopljene",
+  "analyticsBlockedDisabledDescription": "Tvoje številke so izklopljene. Vklopi jih v nastavitvah, da jih vidiš.",
   "analyticsBlockedOpenSettings": "Odpri nastavitve",
   "analyticsProfileDisabledMessage": "Tvoje številke so izklopljene. Vklopi jih in poglej, kolikokrat so odprli tvoja dela.",
-  "analyticsBlockedUnavailableTitle": "Analitika ni na voljo",
-  "analyticsBlockedUnavailableDescription": "Analitika v tej različici aplikacije ni na voljo.",
-  "analyticsBlockedAdminRequiredTitle": "Skrbniška analitika",
-  "analyticsBlockedAdminRequiredDescription": "Analitika platforme zahteva skrbniško sejo.",
-  "analyticsBlockedOwnerRequiredTitle": "Zasebna analitika",
-  "analyticsBlockedOwnerRequiredDescription": "Uporabi denarnico, ki je lastnica tega delovnega prostora.",
-  "analyticsBlockedPrivateOnlyTitle": "Zasebna analitika",
-  "analyticsBlockedPrivateOnlyDescription": "Ta analitični prostor je na voljo samo lastniku.",
+  "analyticsBlockedUnavailableTitle": "Številke niso na voljo",
+  "analyticsBlockedUnavailableDescription": "Ta različica aplikacije nima številk za prikaz.",
+  "analyticsBlockedAdminRequiredTitle": "Za skrbnike",
+  "analyticsBlockedAdminRequiredDescription": "Številke za celotno platformo vidi samo skrbnik.",
+  "analyticsBlockedOwnerRequiredTitle": "Zasebne številke",
+  "analyticsBlockedOwnerRequiredDescription": "Te številke vidi samo lastnik te strani.",
+  "analyticsBlockedPrivateOnlyTitle": "Zasebne številke",
+  "analyticsBlockedPrivateOnlyDescription": "Te številke vidi samo lastnik.",
   "analyticsBlockedArtistPendingTitle": "Preverjanje umetnika je v teku",
-  "analyticsBlockedArtistPendingDescription": "Analitika umetnika se odklene po odobritvi DAO.",
+  "analyticsBlockedArtistPendingDescription": "Tvojo prijavo za umetnika še pregledujemo. Številke se odprejo po odobritvi.",
   "analyticsBlockedArtistRejectedTitle": "Preverjanje umetnika je zavrnjeno",
-  "analyticsBlockedArtistRejectedDescription": "Za uporabo analitike umetnika je potrebna odobrena umetniška vloga.",
+  "analyticsBlockedArtistRejectedDescription": "Tvoja prijava za umetnika ni bila odobrena. Številke se odprejo, ko je prijava odobrena.",
   "analyticsBlockedArtistApprovalRequiredTitle": "Potrebna je odobritev umetnika",
-  "analyticsBlockedArtistApprovalRequiredDescription": "Za odklep analitike umetnika oddaj vlogo za DAO preverjanje umetnika.",
+  "analyticsBlockedArtistApprovalRequiredDescription": "Oddaj prijavo za umetnika, da vidiš te številke.",
   "analyticsBlockedInstitutionPendingTitle": "Preverjanje institucije je v teku",
-  "analyticsBlockedInstitutionPendingDescription": "Številke se odprejo, ko bo tvoja ustanova odobrena.",
+  "analyticsBlockedInstitutionPendingDescription": "Te številke se odprejo, ko bo tvoja ustanova odobrena.",
   "analyticsBlockedInstitutionRejectedTitle": "Preverjanje institucije je zavrnjeno",
-  "analyticsBlockedInstitutionRejectedDescription": "Za uporabo analitike je potrebna odobrena vloga institucije.",
+  "analyticsBlockedInstitutionRejectedDescription": "Tvoja ustanova ni bila odobrena. Številke se odprejo, ko je prijava odobrena.",
   "analyticsBlockedInstitutionApprovalRequiredTitle": "Potrebna je odobritev institucije",
-  "analyticsBlockedInstitutionApprovalRequiredDescription": "Za te številke oddaj vlogo za pregled ustanove.",
-  "analyticsNoMetricsTitle": "Ni podprtih metrik",
-  "analyticsNoMetricsDescription": "Ta analitični pogled nima metrik za trenutni obseg.",
-  "analyticsSeriesUnavailableTitle": "Časovna vrsta ni na voljo",
-  "analyticsSeriesUnavailableDescription": "Ta metrika je na voljo samo kot trenutni posnetek.",
-  "analyticsLoadingLabel": "Nalaganje analitike",
-  "analyticsRefreshingLabel": "Posodabljanje …",
+  "analyticsBlockedInstitutionApprovalRequiredDescription": "Oddaj prijavo ustanove, da vidiš te številke.",
+  "analyticsNoMetricsDescription": "Tukaj ni številk za prikaz.",
+  "analyticsSeriesUnavailableDescription": "Za to številko ni zgodovine po času.",
   "analyticsExportAction": "Izvozi",
-  "analyticsTrendTitle": "{metric} – trend",
-  "@analyticsTrendTitle": {
-    "placeholders": {
-      "metric": {}
-    }
-  },
-  "analyticsTrendComparedSubtitle": "{timeframe} v primerjavi s prejšnjim obdobjem",
-  "@analyticsTrendComparedSubtitle": {
-    "placeholders": {
-      "timeframe": {}
-    }
-  },
-  "analyticsTrendErrorTitle": "Trenda ni mogoče naložiti",
-  "analyticsTrendErrorDescription": "Poskusi z drugo metriko ali drugim obdobjem.",
-  "analyticsSeriesCurrentLabel": "Trenutno",
-  "analyticsSeriesPreviousLabel": "Prejšnje",
-  "analyticsComparisonSectionTitle": "Primerjava",
-  "analyticsComparisonsEmptyTitle": "Primerjave še ni",
+  "analyticsComparisonSectionTitle": "V primerjavi s prejšnjim obdobjem",
   "analyticsBreakdownSectionTitle": "Razčlenitev",
   "analyticsPreviousValueLabel": "Prejšnje: {value}",
   "@analyticsPreviousValueLabel": {
     "placeholders": {
       "value": {}
-    }
-  },
-  "analyticsComparisonAverageBucketLabel": "Povprečje na interval",
-  "analyticsComparisonActivityCoverage": "Pokritost aktivnosti",
-  "analyticsInsightActivePatternTitle": "Vzorec aktivnosti ({timeframe})",
-  "@analyticsInsightActivePatternTitle": {
-    "placeholders": {
-      "timeframe": {}
-    }
-  },
-  "analyticsInsightActivePatternDescription": "{activeBuckets} od {totalBuckets} intervalov je zabeležilo: {metric}.",
-  "@analyticsInsightActivePatternDescription": {
-    "placeholders": {
-      "activeBuckets": {},
-      "totalBuckets": {},
-      "metric": {}
-    }
-  },
-  "analyticsInsightPeakTitle": "Najmočnejši interval",
-  "analyticsInsightPeakDescription": "Najmočnejši interval je dosegel {value}.",
-  "@analyticsInsightPeakDescription": {
-    "placeholders": {
-      "value": {}
-    }
-  },
-  "analyticsInsightMomentumUpTitle": "Zagon se je okrepil",
-  "analyticsInsightMomentumDownTitle": "Zagon se je umiril",
-  "analyticsInsightMomentumDescription": "{metric}: {change} glede na prejšnje obdobje.",
-  "@analyticsInsightMomentumDescription": {
-    "placeholders": {
-      "metric": {},
-      "change": {}
     }
   },
   "analyticsShareMetricValue": "Metrika: {metric}",
@@ -7153,15 +6748,6 @@
       "metric": {}
     }
   },
-  "analyticsCardSemanticsLabel": "Analitika: {metric}",
-  "@analyticsCardSemanticsLabel": {
-    "placeholders": {
-      "metric": {}
-    }
-  },
-  "analyticsFilterSheetTitle": "Filtri analitike",
-  "analyticsFilterTimeframeSectionTitle": "Časovno obdobje",
-  "analyticsFilterSummaryTooltip": "Prilagodi filtre analitike",
   "analyticsTimeframeLabel24h": "Zadnjih 24 ur",
   "analyticsTimeframeLabel7d": "Zadnjih 7 dni",
   "analyticsTimeframeLabel30d": "Zadnjih 30 dni",
@@ -7291,8 +6877,6 @@
   "spatialQualityArchive": "Arhivsko",
   "spatialViewerReset": "Ponastavi pogled",
   "spatialViewerFullscreen": "Celozaslonsko",
-  "spatialViewerRetry": "Poskusi znova",
-  "spatialViewerUnavailable": "Ta prostorski arhiv trenutno ni na voljo.",
   "spatialViewerLoading": "Nalaganje 3D pogleda …",
   "spatialViewerActivate": "Dotakni se za upravljanje",
   "spatialViewerDragHint": "Povleci za pogled naokoli",
@@ -7392,7 +6976,7 @@
   "spatialCaptureSaved": "Zajeto zasebno na tem telefonu. Obdelaj zdaj ali pozneje v Prostorski knjižnici.",
   "spatialLibraryTitle": "Prostorska knjižnica",
   "spatialLibraryOpen": "Odpri knjižnico",
-  "spatialLibraryOnPhone": "3D posnetki so shranjeni na telefonu, ki jih je posnel.",
+  "spatialLibraryOnPhone": "3D posnetki ostanejo na telefonu, ki jih je posnel.",
   "spatialLibrarySignIn": "Prijavi se, da vidiš svoje posnetke.",
   "spatialLibraryOtherAccount": "Na tem telefonu so tudi posnetki drugega računa. Prijavi se z njim, da jih vidiš.",
   "spatialLibraryDeleteHeldWarning": "Zajem tega zapisa je še odprt. Z izbrisom zavržeš tudi ta zajem.",
@@ -7401,7 +6985,10 @@
   "spatialCaptureRecordGoneSave": "Zapisa, ki ga dopolnjuješ, ni več na tem telefonu. Posneto lahko shraniš kot nov zajem.",
   "spatialCaptureRecordGoneRestart": "Posnetkov tega zajema ni več na tem telefonu. Začni znova.",
   "spatialCaptureSaveAsNew": "Shrani kot nov zajem",
-  "spatialLibraryEmpty": "Tvoji zasebni prostorski zajemi se prikažejo tukaj.",
+  "spatialLibraryStorageSentence": "Posneto {raw}, dokončano {finished}, skupaj {all}.",
+  "spatialLibraryFilterNoHit": "Temu filtru ne ustreza noben posnetek.",
+  "spatialLibraryFilterClear": "Počisti filter",
+  "spatialLibraryEmpty": "Tu še ni posnetkov.",
   "spatialLibraryFilterAll": "Vse",
   "spatialLibraryFilterCaptured": "Zajeto",
   "spatialLibraryFilterProcessing": "Obdelava",
@@ -7421,8 +7008,8 @@
   "spatialLibraryRawStorage": "Izvorni zajem",
   "spatialLibraryProcessedStorage": "Obdelano",
   "spatialLibraryTotalStorage": "Skupaj",
-  "spatialLibraryNodeConnected": "Node povezan",
-  "spatialLibraryNodeConnect": "Poveži Node",
+  "spatialLibraryNodeConnected": "Tvoj node je povezan",
+  "spatialLibraryNodeConnect": "Poveži svoj node",
   "spatialLibraryProcess": "Obdelaj",
   "spatialLibraryRetryUpload": "Ponovi nalaganje",
   "spatialLibraryRetryProcessing": "Ponovi obdelavo",
@@ -7432,7 +7019,12 @@
   "spatialLibraryDeleteRaw": "Izbriši izvorni zajem",
   "spatialLibraryDeleteProcessed": "Izbriši lokalni obdelani rezultat",
   "spatialLibraryDeleteRecord": "Izbriši lokalni zapis",
-  "spatialLibraryDeleteRecordWarning": "To izbriše samo lokalni zapis. Objavljeni javni arhiv bo ostal objavljen.",
+  "spatialLibraryDeleteRecordWarning": "Zapis se izbriše s te naprave: izvorni zajem, obdelani rezultat, ime in opomba. Kar je objavljeno, ostane objavljeno.",
+  "spatialLibraryDeleteRawWarning": "Izvorni zajem se izbriše s te naprave. Obdelani rezultat in zapis ostaneta. Tega zajema ne moreš več obdelati ali dopolniti.",
+  "spatialLibraryDeleteProcessedWarning": "Obdelani rezultat se izbriše s te naprave. Izvorni zajem in zapis ostaneta, zato ga lahko znova obdelaš.",
+  "spatialLibraryDeleteProcessedFinalWarning": "Obdelani rezultat se izbriše s te naprave. Izvorni zajem je že izbrisan, zato ga ne moreš narediti znova. Zapis obdrži ime in opombo.",
+  "spatialLibraryDeletePublishedStays": "Kar je objavljeno, ostane objavljeno.",
+  "spatialLibraryDepthLabel": "Globina",
   "spatialLibraryProcessorUnavailable": "Nobena možnost obdelave ni na voljo. Tvoj zasebni zajem ostaja varno shranjen.",
   "spatialLibraryOperationFailed": "Dejanja nismo mogli dokončati. Tvoj zasebni izvorni zajem ostaja nedotaknjen.",
   "arStatusTracking": "Sledenje",
@@ -7488,7 +7080,7 @@
   "spatialLibrarySectionProcessing": "Obdelava",
   "spatialLibrarySectionArchive": "Arhiv",
   "spatialLibraryCoverage": "Pokritost",
-  "spatialLibraryCoveragePercent": "{percent} % pokritosti",
+  "spatialLibraryCoveragePercent": "{percent} %",
   "@spatialLibraryCoveragePercent": {
     "placeholders": {
       "percent": {
@@ -7496,16 +7088,9 @@
       }
     }
   },
-  "spatialLibraryTrackedViews": "{count, plural, =1{1 sledeni pogled} other{{count} sledenih pogledov}}",
-  "@spatialLibraryTrackedViews": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "spatialLibraryDepthAvailable": "Globina je na voljo",
-  "spatialLibraryDepthUnavailable": "Ni podatkov o globini",
+  "spatialLibraryTrackedViews": "Sledeni pogledi",
+  "spatialLibraryDepthAvailable": "Na voljo",
+  "spatialLibraryDepthUnavailable": "Ni zapisana",
   "spatialLibraryRawSource": "Izvorni zajem",
   "spatialLibraryRawSourceDeleted": "Izvorni zajem je izbrisan",
   "spatialLibraryContinueCapture": "Nadaljuj zajem",
@@ -8037,7 +7622,7 @@
       }
     }
   },
-  "daoQuorumRequirementLabel": "Potrebna sklepčnost: {percent} % glasovalne moči",
+  "daoQuorumRequirementLabel": "Sklepčnost: {percent} % glasovalne moči",
   "@daoQuorumRequirementLabel": {
     "placeholders": {
       "percent": {
@@ -8045,8 +7630,6 @@
       }
     }
   },
-  "daoResultsNotion": "Rezultati",
-  "daoNotEligibleTitle": "Ta denarnica nima glasovalne moči",
   "daoNotEligibleBody": "Glasovi so uteženi s KUB8 v vaši denarnici v trenutku glasovanja. Denarnica brez KUB8 ne more glasovati.",
   "daoTreasuryOnChainLabel": "Stanje zakladnice na verigi",
   "daoTreasuryLedgerLabel": "Zabeleženi premiki zakladnice",
@@ -8255,8 +7838,8 @@
   },
   "artistPortfolioSectionPublicArt": "Tvoji vnosi javne umetnosti",
   "artistPortfolioSectionCollections": "Zbirke in razstave",
-  "artistPortfolioAuthoredUnsupported": "Avtorskih del na tem strežniku zaenkrat ni mogoče prikazati ločeno.",
-  "artistPortfolioPublicArtUnsupported": "Na tem strežniku še ne moremo ločeno prikazati dodanih del javne umetnosti. Tvoji prispevki na zemljevidu so še vedno vidni.",
+  "artistPortfolioAuthoredUnsupported": "Tvojih lastnih del zdaj tukaj ne moremo prikazati.",
+  "artistPortfolioPublicArtUnsupported": "Dodane javne umetnosti zdaj tukaj ne moremo prikazati. Na zemljevidu je še vedno vidna.",
   "artistPortfolioLoadMore": "Naloži več",
   "artistPortfolioPublicArtEmptyDescription": "Zabeležena na zemljevidu. Avtorstvo ostane pri umetniku.",
   "artistPortfolioCollectionsEmptyDescription": "Zbirke in razstave, ki jih ustvariš, se prikažejo tukaj.",
@@ -8470,11 +8053,11 @@
   "storeArtistReview": "Uredniki pregledajo vsakega umetnika, preden lahko objavlja izvirna dela.",
   "storeArtistApply": "Pošlji portfolio, medij in kratko izjavo.",
   "storeStudioGallery": "Naloži, uredi in opiši svoje umetnine.",
-  "verificationStatusNotApplied": "NI PRIJAVE",
-  "verificationStatusPending": "ČAKA NA PREGLED",
-  "verificationStatusApproved": "PREVERJENO",
-  "verificationStatusRejected": "NI ODOBRENO",
-  "verificationStatusRevoked": "UMAKNJENO",
+  "verificationStatusNotApplied": "Ni prijave",
+  "verificationStatusPending": "Čaka na pregled",
+  "verificationStatusApproved": "Preverjeno",
+  "verificationStatusRejected": "Ni odobreno",
+  "verificationStatusRevoked": "Umaknjeno",
   "verificationArtistDetailNotApplied": "Pošlji portfolio, medij in kratko izjavo. Denarnica ni potrebna.",
   "verificationArtistDetailPending": "Tvoja prijava čaka na pregled. Obvestili te bomo, ko bo odločeno.",
   "verificationArtistDetailApproved": "Si preverjen umetnik. Studio je pripravljen.",
@@ -10398,5 +9981,229 @@
   "gangTipBothJustOpened": "",
   "@gangTipBothJustOpened": {"description": "Intentionally unused until a native Slovene speaker approves the line; Slovene shows the recorded fact without a joke."},
   "savedItemsFactUntil": "Do {date}",
-  "@savedItemsFactUntil": { "placeholders": { "date": { "type": "String" } } }
+  "@savedItemsFactUntil": { "placeholders": { "date": { "type": "String" } } },
+  "governancePageTitle": "Upravljaj",
+  "governanceProposeTitle": "Predlagaj",
+  "governanceVoteRule": "En cel KUB8 je en glas. Šteje se, ko glasuješ.",
+  "governanceOpenProposalsLabel": "Odprti predlogi",
+  "governanceDelegatesLabel": "Delegati",
+  "governanceNewProposal": "Nov predlog",
+  "governanceDelegateAction": "Delegiraj",
+  "governanceYourVotes": "Tvoji glasovi",
+  "governanceFiguresAction": "Številke",
+  "governanceNoOpenProposals": "Ni odprtih predlogov.",
+  "governanceWriteFirst": "Napiši prvega.",
+  "governanceEarlierProposals": "Prejšnji predlogi",
+  "governanceCloses": "Konec",
+  "governanceClosed": "Zaključen",
+  "governanceTally": "{yes} za, {no} proti, {abstain} vzdržanih",
+  "@governanceTally": {
+    "placeholders": {
+      "yes": {
+        "type": "int"
+      },
+      "no": {
+        "type": "int"
+      },
+      "abstain": {
+        "type": "int"
+      }
+    }
+  },
+  "governanceVotedYes": "Tvoj glas: za.",
+  "governanceVotedNo": "Tvoj glas: proti.",
+  "governanceVotedAbstain": "Tvoj glas: vzdržan.",
+  "governanceChangeVote": "Spremeni svoj glas",
+  "governanceVotesCast": "Oddanih glasov: {count}",
+  "@governanceVotesCast": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "governanceTrustCount": "Zaupanje: {count}",
+  "@governanceTrustCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "governanceDelegateRecords": "Z delegiranjem zapišeš, da tej osebi zaupaš, s KUB8, ki jih imaš zdaj. Če pozneje izbereš drugo osebo, ta izbira zamenja prejšnjo.",
+  "governanceDelegateNoVote": "Ta oseba ne glasuje namesto tebe. Vsak glas šteje samo KUB8 denarnice, ki ga odda.",
+  "governanceTxTreasury": "Premik v zakladnici",
+  "governanceTxExecution": "Izveden predlog",
+  "governanceTxReward": "Nagrada delegatu",
+  "governanceRequireSigner": "Denarnica, ki lahko podpisuje",
+  "governanceRequireWords": "Naslov in opis",
+  "governanceRequirePeriod": "Glasovanje je odprto {days, plural, one{{days} dan} two{{days} dneva} few{{days} dni} other{{days} dni}}",
+  "@governanceRequirePeriod": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "governancePeriodTooShort": "Glasovanje mora biti odprto vsaj en dan.",
+  "governancePeriodEmptyHint": "Če pustiš prazno, sedem dni.",
+  "marketplacePageTitle": "Tržnica",
+  "marketplaceSectionEditions": "Izdaje",
+  "marketplaceSectionMine": "Moje",
+  "marketplaceNotForSale": "Ni naprodaj",
+  "marketplaceMadeOf": "Narejenih: {made} od {total}",
+  "marketplaceNumber": "Št. {number}",
+  "marketplaceNumberLabel": "Številka",
+  "marketplaceMadeLabel": "Narejenih",
+  "marketplaceMadeOnLabel": "Narejeno dne",
+  "marketplaceEmpty": "Tukaj še ni izdaj.",
+  "marketplaceNothingMatches": "Nič ne ustreza.",
+  "marketplaceClearFilter": "Počisti filter",
+  "marketplaceFilterTitle": "Razvrsti in filtriraj",
+  "marketplaceFilterAr": "Samo dela z AR",
+  "marketplaceFilterForSale": "Samo naprodaj",
+  "marketplaceFilterMine": "Samo moje",
+  "marketplaceOrderLabel": "Vrstni red",
+  "marketplaceOrderCount": "Število izdaj",
+  "marketplaceOrderFewestLeft": "Najmanj preostalih",
+  "marketplaceOrderForSale": "Najprej naprodaj",
+  "marketplaceViewWall": "Stena",
+  "marketplaceViewRows": "Vrstice",
+  "marketplaceYoursTitle": "Tvoje",
+  "marketplaceResultCount": "{count, plural, one{{count} izdaja} two{{count} izdaji} few{{count} izdaje} other{{count} izdaj}}",
+  "marketplaceViewLabel": "Prikaz",
+  "collectionCreatorLede": "Zberi svoja in dodana dela.",
+  "collectionCoverAdd": "Dodaj naslovnico",
+  "collectionNameLabel": "Ime",
+  "collectionAboutLabel": "O zbirki",
+  "collectionWorksChosen": "Izbranih: {count}",
+  "@collectionWorksChosen": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "collectionWorksEmpty": "Nimaš še nobenega dela.",
+  "collectionWorksMakeOne": "Ustvari delo",
+  "collectionWorksSignIn": "Prijavi se in izberi svoja dela.",
+  "collectionWorksConnectWallet": "Poveži denarnico in dodaj dela.",
+  "collectionWorksAtOnce": "Dotik delo takoj doda ali odstrani.",
+  "collectionSaveChanges": "Shrani spremembe",
+  "kubusNodeOperatorTitle": "Upravljavec",
+  "kubusNodeAboutHardware": "Oprema",
+  "kubusNodeAboutComputeRewards": "Nagrade za računanje",
+  "spatialLibraryWord": "Knjižnica",
+  "analyticsFiguresTitle": "Številke",
+  "analyticsAllFigures": "Vse številke",
+  "analyticsPeriodShort24h": "24 h",
+  "analyticsPeriodShort7d": "7 d",
+  "analyticsPeriodShort30d": "30 d",
+  "analyticsPeriodShort90d": "90 d",
+  "analyticsPeriodShort1y": "1 l",
+  "analyticsChangeOnPeriodBefore": "{change} glede na prejšnje obdobje",
+  "@analyticsChangeOnPeriodBefore": {
+    "placeholders": {
+      "change": { "type": "String" }
+    }
+  },
+  "analyticsNothingInPeriod": "V tem obdobju še ni nič.",
+  "analyticsPeriodBeforeLabel": "Prejšnje obdobje",
+  "analyticsChartReadout": "{date}: {value}, prej {previous}",
+  "@analyticsChartReadout": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "value": { "type": "String" },
+      "previous": { "type": "String" }
+    }
+  },
+  "analyticsChartSummary": "{metric}, {period}: skupaj {total}. Največ {value} ({date}).",
+  "@analyticsChartSummary": {
+    "placeholders": {
+      "metric": { "type": "String" },
+      "period": { "type": "String" },
+      "total": { "type": "String" },
+      "value": { "type": "String" },
+      "date": { "type": "String" }
+    }
+  },
+  "analyticsFindingDaysTitle": "{metric}: {active} od {total} dni",
+  "@analyticsFindingDaysTitle": {
+    "placeholders": {
+      "metric": { "type": "String" },
+      "active": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "analyticsFindingHoursTitle": "{metric}: {active} od {total} ur",
+  "@analyticsFindingHoursTitle": {
+    "placeholders": {
+      "metric": { "type": "String" },
+      "active": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "analyticsFindingWeeksTitle": "{metric}: {active} od {total} tednov",
+  "@analyticsFindingWeeksTitle": {
+    "placeholders": {
+      "metric": { "type": "String" },
+      "active": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "analyticsFindingRestBody": "{quiet, plural, =0{Nekaj je bilo v prav vsakem.} other{V drugih ni bilo nič.}}",
+  "@analyticsFindingRestBody": {
+    "placeholders": {
+      "quiet": { "type": "int" }
+    }
+  },
+  "analyticsFindingPeakDay": "Najbolj živahen dan: {value}",
+  "@analyticsFindingPeakDay": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "analyticsFindingPeakHour": "Najbolj živahna ura: {value}",
+  "@analyticsFindingPeakHour": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "analyticsFindingPeakWeek": "Najbolj živahen teden: {value}",
+  "@analyticsFindingPeakWeek": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "analyticsFindingPeakBody": "Datum: {date}",
+  "@analyticsFindingPeakBody": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "analyticsActiveDaysLabel": "Dnevi, ko je kaj bilo",
+  "analyticsActiveHoursLabel": "Ure, ko je kaj bilo",
+  "analyticsActiveWeeksLabel": "Tedni, ko je kaj bilo",
+  "analyticsComparisonAveragePerWeek": "Povprečje na teden",
+  "analyticsBlockedOpenMap": "Odpri zemljevid",
+  "securityPageTitle": "Varnost",
+  "securityGroupWallet": "Denarnica",
+  "securityGroupAccountPasskeys": "Ključi za dostop do računa",
+  "securityGroupThisDevice": "Ta naprava",
+  "securityLeadCannotSign": "Ta naprava še ne more podpisovati za tvojo denarnico.",
+  "securityLeadPhraseNotSaved": "Svoje obnovitvene fraze še nimaš shranjene.",
+  "securityLeadSavePhrase": "Shrani obnovitveno frazo",
+  "securityLeadNoBackup": "Tvoja denarnica še nima šifrirane kopije.",
+  "securityLeadMakeBackup": "Naredi kopijo",
+  "securityLeadNoPin": "Ta naprava še nima PIN kode.",
+  "securityLeadSetPin": "Nastavi PIN kodo",
+  "securityLeadNothingMissing": "Nič ne manjka.",
+  "securityStateNotRead": "Tega ni bilo mogoče prebrati.",
+  "securityStateNoPasskey": "Še ni nobenega.",
+  "securityStateNotAvailableHere": "Tukaj ni na voljo.",
+  "securityStatePinSet": "PIN je nastavljen.",
+  "securityStateNoPin": "PIN ni nastavljen.",
+  "securityStateBiometricsOn": "Biometrično odklepanje je vklopljeno.",
+  "securityStateAutoLockOff": "Aplikacija se na tej napravi ne zaklene sama.",
+  "securityStateBiometricsOff": "Biometrično odklepanje je izklopljeno."
 }

@@ -12,6 +12,7 @@ import '../../providers/themeprovider.dart';
 import '../../services/backend_api_service.dart';
 import '../web3/artist/artist_studio.dart';
 import '../web3/institution/institution_hub.dart';
+import '../../widgets/common/kubus_stock_icon.dart';
 
 /// Season 0 landing screen for the Ljubljana beta launch.
 /// CTAs track analytics events (best-effort) then navigate.
@@ -135,7 +136,7 @@ class Season0Screen extends StatelessWidget {
               const SizedBox(width: KubusSpacing.xs + KubusSpacing.xxs),
               Tooltip(
                 message: l10n.season0PointsTooltip,
-                child: Icon(
+                child: KubusStockIcon(
                   Icons.info_outline,
                   size: 16,
                   color: roles.foregroundMuted,

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import '../../inline_loading.dart';
 import 'package:provider/provider.dart';
 
 import '../../../l10n/app_localizations.dart';
@@ -9,8 +8,15 @@ import '../../../models/art_marker.dart';
 import '../../../models/street_art_claim.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/street_art_claims_provider.dart';
-import '../../../utils/design_tokens.dart';
+import '../../../utils/kubus_color_roles.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../common/kubus_family_brand.dart';
+import '../../common/kubus_flat_link.dart';
+import '../../common/kubus_problem_line.dart';
+import '../../common/kubus_sheet.dart';
+import '../../creator/flat/creator_fields.dart';
 import '../../glass_components.dart';
+import '../../kubus_button.dart';
 import '../../kubus_snackbar.dart';
 
 class StreetArtClaimsDialog extends StatefulWidget {
@@ -188,6 +194,7 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
   Future<String?> _promptReviewNote(StreetArtClaimReviewAction action) async {
     final l10n = AppLocalizations.of(context)!;
     var noteText = '';
+    final note = TextEditingController();
 
     String actionLabel(StreetArtClaimReviewAction value) {
       switch (value) {
@@ -213,15 +220,13 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
         title: Text(actionLabel(action)),
         content: SizedBox(
           width: 420,
-          child: TextField(
-            minLines: 2,
-            maxLines: 4,
-            onChanged: (value) => noteText = value,
-            decoration: InputDecoration(
-              labelText: l10n.mapMarkerClaimNoteLabel,
-              border: OutlineInputBorder(
-                borderRadius: KubusRadius.circular(KubusRadius.md),
-              ),
+          child: KubusDisposedWithSheet(
+            onDispose: note.dispose,
+            child: CreatorTextBox(
+              label: l10n.mapMarkerClaimNoteLabel,
+              controller: note,
+              maxLines: 3,
+              onChanged: (value) => noteText = value,
             ),
           ),
         ),
@@ -295,7 +300,22 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final roles = KubusColorRoles.of(context);
+    Color stateColor(StreetArtClaimStatus status) => switch (status) {
+          StreetArtClaimStatus.approved => roles.positiveAction,
+          StreetArtClaimStatus.rejectedOwner ||
+          StreetArtClaimStatus.rejectedDao =>
+            roles.destructive,
+          _ => roles.warningAction,
+        };
+    Widget review(StreetArtClaim claim, StreetArtClaimReviewAction action,
+            String label) =>
+        KubusFlatLink(
+          onPressed: () => unawaited(_reviewClaim(claim, action)),
+          label: label,
+        );
 
     return Consumer<StreetArtClaimsProvider>(
       builder: (context, provider, _) {
@@ -314,90 +334,53 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (!widget.isMarkerOwner) ...[
-                  Text(
-                    l10n.mapMarkerClaimSubmitTitle,
-                    style: KubusTypography.textTheme.titleMedium?.copyWith(
-                      color: scheme.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: KubusSpacing.sm),
-                  TextField(
+                  Text(l10n.mapMarkerClaimSubmitTitle, style: type.rowTitle),
+                  const SizedBox(height: KubusSpace.s13),
+                  CreatorTextBox(
                     controller: _reasonController,
-                    minLines: 2,
-                    maxLines: 4,
-                    decoration: InputDecoration(
-                      labelText: l10n.mapMarkerClaimReasonLabel,
-                      border: OutlineInputBorder(
-                        borderRadius: KubusRadius.circular(KubusRadius.md),
-                      ),
-                    ),
+                    maxLines: 2,
+                    label: l10n.mapMarkerClaimReasonLabel,
                   ),
-                  const SizedBox(height: KubusSpacing.sm),
-                  TextField(
+                  const SizedBox(height: KubusSpace.s13),
+                  CreatorTextBox(
                     controller: _evidenceController,
-                    decoration: InputDecoration(
-                      labelText: l10n.mapMarkerClaimEvidenceUrlLabel,
-                      border: OutlineInputBorder(
-                        borderRadius: KubusRadius.circular(KubusRadius.md),
-                      ),
-                    ),
+                    label: l10n.mapMarkerClaimEvidenceUrlLabel,
                   ),
-                  const SizedBox(height: KubusSpacing.sm),
-                  TextField(
+                  const SizedBox(height: KubusSpace.s13),
+                  CreatorTextBox(
                     controller: _profileNameController,
-                    decoration: InputDecoration(
-                      labelText: l10n.mapMarkerClaimProfileNameLabel,
-                      border: OutlineInputBorder(
-                        borderRadius: KubusRadius.circular(KubusRadius.md),
-                      ),
-                    ),
+                    label: l10n.mapMarkerClaimProfileNameLabel,
                   ),
-                  const SizedBox(height: KubusSpacing.sm),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton.icon(
-                      onPressed: isSubmitting ? null : _submitClaim,
-                      icon: isSubmitting
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: InlineLoading(tileSize: 4),
-                            )
-                          : const Icon(Icons.gavel_outlined),
-                      label: Text(l10n.mapMarkerClaimSubmitButton),
-                    ),
+                  const SizedBox(height: KubusSpace.s21),
+                  KubusButton(
+                    form: true,
+                    isFullWidth: true,
+                    isLoading: isSubmitting,
+                    onPressed: isSubmitting ? null : _submitClaim,
+                    label: l10n.mapMarkerClaimSubmitButton,
                   ),
-                  const SizedBox(height: KubusSpacing.md),
+                  const SizedBox(height: KubusSpace.s21),
                 ],
                 if (hasError) ...[
-                  Text(
-                    l10n.commonActionFailedToast,
-                    style: KubusTypography.textTheme.bodySmall?.copyWith(
-                      color: scheme.error,
-                    ),
-                  ),
-                  const SizedBox(height: KubusSpacing.sm),
+                  KubusProblemLine(l10n.commonActionFailedToast),
+                  const SizedBox(height: KubusSpace.s8),
                 ],
                 if (isLoading)
                   SizedBox(
                     height: 120,
-                    child: Center(
-                      child: Text(
-                        l10n.mapMarkerClaimLoading,
-                        style: KubusTypography.textTheme.bodyMedium,
-                      ),
+                    child: Align(
+                      alignment: AlignmentDirectional.topStart,
+                      child: Text(l10n.mapMarkerClaimLoading, style: type.body),
                     ),
                   )
                 else if (claims.isEmpty) ...[
                   if (!hasError)
                     SizedBox(
                       height: 120,
-                      child: Center(
-                        child: Text(
-                          l10n.mapMarkerClaimNoClaims,
-                          style: KubusTypography.textTheme.bodyMedium,
-                        ),
+                      child: Align(
+                        alignment: AlignmentDirectional.topStart,
+                        child:
+                            Text(l10n.mapMarkerClaimNoClaims, style: type.body),
                       ),
                     ),
                 ] else
@@ -406,7 +389,8 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
                     child: ListView.separated(
                       shrinkWrap: true,
                       itemCount: claims.length,
-                      separatorBuilder: (_, __) => const Divider(),
+                      separatorBuilder: (_, __) => Divider(
+                          color: colors.offset, thickness: 2, height: 2),
                       itemBuilder: (context, index) {
                         final claim = claims[index];
                         final claimant =
@@ -417,116 +401,82 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
                         final canOwnerReview = _canOwnerReview(claim);
                         final canDaoReview = _canDaoReview(claim);
 
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              claimant,
-                              style: KubusTypography.textTheme.titleSmall
-                                  ?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: scheme.onSurface,
-                              ),
-                            ),
-                            const SizedBox(height: KubusSpacing.xxs),
-                            Text(
-                              '${_statusLabel(l10n, claim.status)} • ${_stageLabel(l10n, claim.reviewStage)}',
-                              style:
-                                  KubusTypography.textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurface.withValues(
-                                  alpha: 0.72,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: KubusSpacing.xs),
-                            Text(
-                              claim.reason,
-                              style: KubusTypography.textTheme.bodyMedium,
-                            ),
-                            if ((claim.evidenceUrl ?? '').trim().isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  top: KubusSpacing.xs,
-                                ),
-                                child: Text(
-                                  claim.evidenceUrl!,
-                                  style: KubusTypography.textTheme.bodySmall,
-                                ),
-                              ),
-                            if (canOwnerReview) ...[
-                              const SizedBox(height: KubusSpacing.sm),
-                              Wrap(
-                                spacing: KubusSpacing.xs,
-                                runSpacing: KubusSpacing.xs,
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                              vertical: KubusSpace.s8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              KubusFamilyBrandText(claimant,
+                                  style: type.rowTitle),
+                              const SizedBox(height: KubusSpace.s8),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  OutlinedButton(
-                                    onPressed: () => unawaited(
-                                      _reviewClaim(
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: ColoredBox(
+                                      color: stateColor(claim.status),
+                                      child: const SizedBox.square(
+                                          dimension: KubusSpace.s13),
+                                    ),
+                                  ),
+                                  const SizedBox(width: KubusSpace.s8),
+                                  Expanded(
+                                    child: Text(
+                                      '${_statusLabel(l10n, claim.status)} · ${_stageLabel(l10n, claim.reviewStage)}',
+                                      style: type.small,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: KubusSpace.s8),
+                              KubusFamilyBrandText(claim.reason,
+                                  style: type.body),
+                              if ((claim.evidenceUrl ?? '').trim().isNotEmpty)
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.only(top: KubusSpace.s8),
+                                  child: Text(
+                                    claim.evidenceUrl!,
+                                    style: type.small
+                                        .copyWith(color: colors.secondary),
+                                  ),
+                                ),
+                              if (canOwnerReview)
+                                Wrap(
+                                  spacing: KubusSpace.s13,
+                                  children: [
+                                    review(
                                         claim,
                                         StreetArtClaimReviewAction.approve,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      l10n.mapMarkerClaimActionApprove,
-                                    ),
-                                  ),
-                                  OutlinedButton(
-                                    onPressed: () => unawaited(
-                                      _reviewClaim(
+                                        l10n.mapMarkerClaimActionApprove),
+                                    review(
                                         claim,
                                         StreetArtClaimReviewAction.reject,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      l10n.mapMarkerClaimActionReject,
-                                    ),
-                                  ),
-                                  OutlinedButton(
-                                    onPressed: () => unawaited(
-                                      _reviewClaim(
+                                        l10n.mapMarkerClaimActionReject),
+                                    review(
                                         claim,
                                         StreetArtClaimReviewAction.escalate,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      l10n.mapMarkerClaimActionEscalate,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                            if (canDaoReview) ...[
-                              const SizedBox(height: KubusSpacing.sm),
-                              Wrap(
-                                spacing: KubusSpacing.xs,
-                                runSpacing: KubusSpacing.xs,
-                                children: [
-                                  OutlinedButton(
-                                    onPressed: () => unawaited(
-                                      _reviewClaim(
+                                        l10n.mapMarkerClaimActionEscalate),
+                                  ],
+                                ),
+                              if (canDaoReview)
+                                Wrap(
+                                  spacing: KubusSpace.s13,
+                                  children: [
+                                    review(
                                         claim,
                                         StreetArtClaimReviewAction.approveDao,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      l10n.mapMarkerClaimActionApproveDao,
-                                    ),
-                                  ),
-                                  OutlinedButton(
-                                    onPressed: () => unawaited(
-                                      _reviewClaim(
+                                        l10n.mapMarkerClaimActionApproveDao),
+                                    review(
                                         claim,
                                         StreetArtClaimReviewAction.rejectDao,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      l10n.mapMarkerClaimActionRejectDao,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                                        l10n.mapMarkerClaimActionRejectDao),
+                                  ],
+                                ),
                             ],
-                          ],
+                          ),
                         );
                       },
                     ),

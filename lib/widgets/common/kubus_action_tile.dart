@@ -5,6 +5,7 @@ import '../../utils/kubus_color_roles.dart';
 import '../inline_loading.dart';
 import 'kubus_atmosphere.dart';
 import 'kubus_family_brand.dart';
+import 'kubus_stock_icon.dart';
 
 enum KubusActionTileLayout {
   /// Phone grid: the title anchored low, the destination glyph cropped in
@@ -181,7 +182,8 @@ class KubusActionTile extends StatelessWidget {
           )
         : !arrowTravels
             ? ExcludeSemantics(
-                child: Icon(Icons.arrow_forward, size: 16, color: accent),
+                child: KubusStockIcon(Icons.arrow_forward,
+                    size: 16, color: accent),
               )
             : ExcludeSemantics(
                 child: TweenAnimationBuilder<double>(
@@ -193,7 +195,8 @@ class KubusActionTile extends StatelessWidget {
                   curve: Curves.easeOutCubic,
                   builder: (context, dx, child) =>
                       Transform.translate(offset: Offset(dx, 0), child: child),
-                  child: Icon(Icons.arrow_forward, size: 16, color: accent),
+                  child: KubusStockIcon(Icons.arrow_forward,
+                      size: 16, color: accent),
                 ),
               );
 

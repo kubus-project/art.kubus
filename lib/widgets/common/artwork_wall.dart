@@ -11,6 +11,7 @@ import '../inline_loading.dart';
 import 'kubus_family_brand.dart';
 import 'kubus_cached_image.dart';
 import 'kubus_pressable.dart';
+import 'kubus_stock_icon.dart';
 
 enum ArtworkWallState { ready, pending, failed }
 
@@ -706,7 +707,7 @@ class _WallTileState extends State<_WallTile> {
                             border: Border.all(color: colors.ink, width: 2),
                           ),
                           child: selected
-                              ? Icon(Icons.check,
+                              ? KubusStockIcon(Icons.check,
                                   size: 15, color: colors.ground)
                               : null,
                         ),

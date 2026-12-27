@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// How a group lays its actions out.
 ///
@@ -167,7 +168,7 @@ class _SubjectActionButton extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(action.icon, size: 18, color: foreground),
+                    KubusStockIcon(action.icon, size: 18, color: foreground),
                     const SizedBox(width: KubusSpacing.xs),
                     Flexible(
                       child: Text(
@@ -240,7 +241,7 @@ class _SubjectActionIconButton extends StatelessWidget {
                   ),
                   borderRadius: BorderRadius.circular(KubusRadius.sm),
                 ),
-                child: Icon(action.icon, size: 18, color: foreground),
+                child: KubusStockIcon(action.icon, size: 18, color: foreground),
               ),
             ),
           ),

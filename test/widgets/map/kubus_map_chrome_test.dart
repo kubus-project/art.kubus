@@ -27,6 +27,7 @@ import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
 import 'package:art_kubus/widgets/map/kubus_activation_prompt_card.dart';
 import 'package:art_kubus/widgets/map/kubus_map_chrome.dart';
 import 'package:art_kubus/widgets/map/map_desktop_chrome.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -492,7 +493,7 @@ void main() {
       await tester.pump();
 
       expect(
-        tester.getSize(find.byType(FilledButton)).height,
+        tester.getSize(find.byType(KubusButton)).height,
         greaterThanOrEqualTo(KubusMapMetrics.mobileControlSize),
       );
       expect(

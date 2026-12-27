@@ -197,14 +197,6 @@ extension _SettingsLayout on _SettingsScreenState {
     final guest = !profile.isSignedIn;
     final name =
         guest ? l.settingsPageGuest : user?.displayName ?? l.settingsPageMe;
-    final initials = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((s) => s.isNotEmpty)
-        .take(2)
-        .map((w) => w.characters.first)
-        .join()
-        .toUpperCase();
     return ConstrainedBox(
         key: const Key("settings_identity"),
         constraints: const BoxConstraints(minHeight: 48),
@@ -216,20 +208,16 @@ extension _SettingsLayout on _SettingsScreenState {
                   child: guest
                       ? const Center(
                           child: KubusIcon(KubusGlyph.profile, size: 24))
-                      : (user?.avatar ?? '').isNotEmpty
-                          ? KubusIdentityAvatar(
-                              avatarUrl: user?.avatar,
-                              wallet: user?.walletAddress ?? '',
-                              radius: 17,
-                              isArtist: user?.isArtist ?? false,
-                              isInstitution: user?.isInstitution ?? false)
-                          : ColoredBox(
-                              color: colors.ink,
-                              child: Center(
-                                  child: Text(initials,
-                                      textScaler: TextScaler.noScaling,
-                                      style: type.smallStrong
-                                          .copyWith(color: colors.ground)))))),
+                      // The same picture as everywhere else: the account's own,
+                      // or the square portrait drawn for it.
+                      : KubusIdentityAvatar(
+                          avatarUrl: user?.avatar,
+                          wallet: user?.walletAddress ?? '',
+                          displayName: user?.displayName,
+                          radius: 17,
+                          isArtist: user?.isArtist ?? false,
+                          isInstitution: user?.isInstitution ?? false,
+                          fetchMissingAvatar: false))),
           const SizedBox(width: 13),
           Flexible(
               child: Column(

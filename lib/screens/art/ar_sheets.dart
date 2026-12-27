@@ -500,13 +500,13 @@ class ArArtworkDetailsSheet extends StatelessWidget {
           ),
           ArSheetActionRow(
             label: likeLabel,
-            glyph: KubusGlyph.like,
+            glyph: KubusGlyph.heart(liked),
             onPressed: onLike,
             selected: liked,
           ),
           ArSheetActionRow(
             label: saveLabel,
-            glyph: KubusGlyph.save,
+            glyph: KubusGlyph.bookmark(saved),
             onPressed: onSave,
             selected: saved,
           ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
+import 'kubus_stock_icon.dart';
 
 class KubusSocialLinkChip extends StatefulWidget {
   const KubusSocialLinkChip({
@@ -97,7 +98,7 @@ class _KubusSocialLinkChipState extends State<KubusSocialLinkChip> {
                         borderRadius: BorderRadius.circular(KubusRadius.sm),
                       ),
                       alignment: Alignment.center,
-                      child: Icon(
+                      child: KubusStockIcon(
                         widget.icon,
                         size: 13,
                         color: widget.color,

@@ -5,6 +5,7 @@ import '../../utils/media_url_resolver.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_flat_link.dart';
 import 'detail_shell_components.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// A claimable attendance record within its event or exhibition columns.
 /// [code] is an internal identifier and is never shown as page copy.
@@ -151,7 +152,7 @@ class _IconBlock extends StatelessWidget {
     return ColoredBox(
       color: colors.offset,
       child: Center(
-        child: Icon(
+        child: KubusStockIcon(
           Icons.verified_outlined,
           size: 24,
           color: colors.secondary,

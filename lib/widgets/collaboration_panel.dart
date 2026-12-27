@@ -791,8 +791,8 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
               IconButton(
                 tooltip: AppLocalizations.of(context)!.commonRefresh,
                 onPressed: _loadMembers,
-                icon: Icon(
-                  Icons.refresh,
+                icon: KubusIcon(
+                  KubusGlyph.refresh,
                   color: KubusFamilyColors.of(context).ink,
                 ),
               ),
@@ -1039,6 +1039,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
                           // in an ellipsis. Opened, it grows with the text size so
                           // that every role can be read in full.
                           isExpanded: true,
+                          icon: const KubusIcon(KubusGlyph.chevron, size: 18),
                           menuWidth: math.min(
                             MediaQuery.textScalerOf(context).scale(150),
                             MediaQuery.sizeOf(context).width -
@@ -1079,7 +1080,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
                 child: IconButton(
                   tooltip: l10n.commonRemove,
                   onPressed: () => unawaited(_removeMember(member)),
-                  icon: Icon(Icons.person_remove, color: colors.ink),
+                  icon: KubusIcon(KubusGlyph.close, color: colors.ink),
                 ),
               );
         if (narrow) {

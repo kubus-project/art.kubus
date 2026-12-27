@@ -435,7 +435,7 @@ extension _Composition on _ArtworkDetailState {
               _action(
                   context,
                   'like',
-                  KubusGlyph.like,
+                  KubusGlyph.heart(liked),
                   a.reportedLikesCount == null
                       ? (liked ? l.workUnlike : l.artworkDetailLike)
                       : '${liked ? l.workUnlike : l.artworkDetailLike}, ${l.communityPostLikesCount(a.likesCount)}',
@@ -461,7 +461,7 @@ extension _Composition on _ArtworkDetailState {
           _action(
               context,
               'save',
-              KubusGlyph.save,
+              KubusGlyph.bookmark(saved),
               saved ? l.workUnsave : l.commonSave,
               _pendingArtworkSaveTokens.containsKey(a.id)
                   ? null

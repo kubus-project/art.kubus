@@ -4,6 +4,7 @@ import '../common/kubus_atmosphere.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_stock_icon.dart';
 
 enum WalletActionType {
   send,
@@ -355,7 +356,7 @@ class KubusWalletMetaPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           if (icon != null) ...<Widget>[
-            Icon(icon, size: KubusSizes.chipIcon, color: baseColor),
+            KubusStockIcon(icon, size: KubusSizes.chipIcon, color: baseColor),
             const SizedBox(width: KubusSpacing.xs),
           ],
           Flexible(child: labelText),

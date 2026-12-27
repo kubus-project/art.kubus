@@ -104,8 +104,10 @@ class HomeLink extends StatelessWidget {
                 : start
                     ? Alignment.centerLeft
                     : Alignment.centerRight,
-            child: Text(label,
-                style: ink
+            // The brand word keeps its own letters inside a link too.
+            child: _linkWords(
+                label,
+                ink
                     ? type.control.copyWith(color: colors.ground)
                     : type.link.copyWith(
                         color: removes,
@@ -130,6 +132,10 @@ class HomeLink extends StatelessWidget {
         label: semanticLabel ?? label, onPressed: press, child: child);
   }
 }
+
+Widget _linkWords(String label, TextStyle style) => label.contains('kubus')
+    ? KubusFamilyBrandText(label, style: style)
+    : Text(label, style: style);
 
 class HomeMessage extends StatelessWidget {
   const HomeMessage(this.text,

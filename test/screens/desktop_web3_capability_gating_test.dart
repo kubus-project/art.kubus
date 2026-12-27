@@ -117,8 +117,10 @@ Future<void> _pumpGovernance(
   SharedPreferences.setMockInitialValues(<String, Object>{
     'DAO Governance_onboarding_completed': true,
   });
-  await tester.binding.setSurfaceSize(const Size(1440, 900));
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  // A desktop window: a phone's width would ask for the phone island.
+  tester.view.physicalSize = const Size(1440, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
 
   final theme = ThemeProvider();
   final web3 = Web3Provider()..bindWalletProvider(wallet);
@@ -167,10 +169,10 @@ void main() {
     final context = tester.element(find.byType(DesktopGovernanceHubScreen));
     final l10n = AppLocalizations.of(context)!;
     expect(find.text(l10n.daoHubTabActiveProposals), findsOneWidget);
-    expect(find.text(l10n.daoHubTabCreateProposal), findsNothing);
+    expect(find.text(l10n.governanceNewProposal), findsNothing);
     expect(find.text(l10n.daoVoteYesButton), findsNothing);
     expect(find.text(l10n.daoVoteNoButton), findsNothing);
-    expect(find.text(l10n.daoHubTabDelegation), findsNothing);
+    expect(find.text(l10n.governanceDelegateAction), findsNothing);
     expect(find.text(l10n.daoHubStatYourVotingPowerLabel), findsNothing);
   });
 
@@ -183,7 +185,7 @@ void main() {
     final context = tester.element(find.byType(DesktopGovernanceHubScreen));
     final l10n = AppLocalizations.of(context)!;
     expect(find.text(l10n.walletActionReadOnlyReconnectToast), findsOneWidget);
-    expect(find.text(l10n.daoHubTabCreateProposal), findsNothing);
+    expect(find.text(l10n.governanceNewProposal), findsNothing);
     expect(find.text(l10n.daoVoteYesButton), findsNothing);
   });
 
@@ -195,20 +197,20 @@ void main() {
 
     final context = tester.element(find.byType(DesktopGovernanceHubScreen));
     final l10n = AppLocalizations.of(context)!;
-    expect(find.text(l10n.daoHubTabCreateProposal), findsNothing);
+    expect(find.text(l10n.governanceNewProposal), findsNothing);
 
     wallet.replaceAuthority(
       _authority(wallet: 'wallet-member', signer: true),
     );
     await tester.pump(const Duration(milliseconds: 800));
-    expect(find.text(l10n.daoHubTabCreateProposal), findsWidgets);
+    expect(find.text(l10n.governanceNewProposal), findsWidgets);
     expect(find.text(l10n.daoVoteYesButton), findsOneWidget);
 
     wallet.replaceAuthority(
       _authority(wallet: 'wallet-member'),
     );
     await tester.pump(const Duration(milliseconds: 800));
-    expect(find.text(l10n.daoHubTabCreateProposal), findsNothing);
+    expect(find.text(l10n.governanceNewProposal), findsNothing);
     expect(find.text(l10n.daoVoteYesButton), findsNothing);
   });
 

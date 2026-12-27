@@ -925,14 +925,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Vsota nagrad KUB8, določenih pri značkah, ki jih je ta profil odklenil. Ni prihodek ali prodaja.';
 
   @override
-  String get analyticsPresetArtistSubtitle =>
-      'Doseg umetnin, odziv skupnosti, AR aktivnost in priznanja.';
-
-  @override
-  String get analyticsPresetInstitutionSubtitle =>
-      'Doseg obiskovalcev, programi, razstave in priznanja.';
-
-  @override
   String get analyticsExportNoDataToast =>
       'Za izvoz ni na voljo analitičnih podatkov.';
 
@@ -6400,9 +6392,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Združi umetnine v zbirko.';
 
   @override
-  String get collectionCreatorTitle => 'Ustvari zbirko';
-
-  @override
   String get collectionCreatorNameRequiredError => 'Ime zbirke je obvezno';
 
   @override
@@ -6413,112 +6402,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ustvarjanje zbirke ni uspelo. Poskusi znova.';
 
   @override
-  String get collectionCreatorShellDraftSubtitle =>
-      'Oblikuj zbirko in jo shrani za odklep sodelovanja.';
-
-  @override
-  String get collectionCreatorShellSavedSubtitle =>
-      'Zbirka je shranjena. Nadaljuj kuriranje ali povabi sodelavce v istem kontekstu.';
-
-  @override
-  String get collectionCreatorReadyBasicsLabel => 'Osnove zaključene';
-
-  @override
-  String get collectionCreatorReadyBasicsDescription =>
-      'Ime in opis sta izpolnjena.';
-
-  @override
-  String get collectionCreatorReadyCoverLabel => 'Naslovna slika dodana';
-
-  @override
-  String get collectionCreatorReadyCoverComplete =>
-      'Naslovnica zbirke je pripravljena.';
-
-  @override
-  String get collectionCreatorReadyCoverPending =>
-      'Neobvezno, a na namizju močno priporočeno.';
-
-  @override
-  String get collectionCreatorReadySelectionLabel =>
-      'Izbor umetnin pripravljen';
-
-  @override
-  String collectionCreatorReadySelectionComplete(int count) {
-    return 'Izbranih je $count umetnin.';
-  }
-
-  @override
-  String get collectionCreatorReadySelectionPending =>
-      'Izberi umetnine za jedro zbirke.';
-
-  @override
-  String get collectionCreatorReadyVisibilityLabel => 'Vidnost izbrana';
-
-  @override
-  String get collectionCreatorReadyVisibilityPublic =>
-      'Javna zbirka je vidna vsem.';
-
-  @override
-  String get collectionCreatorReadyVisibilityPrivate =>
-      'Zasebna zbirka je še vedno dostopna sodelavcem.';
-
-  @override
-  String get collectionCreatorStatusSavedSubtitle => 'Shranjena zbirka';
-
-  @override
-  String get collectionCreatorStatusDraftSubtitle => 'Osnutek v pripravi';
-
-  @override
-  String get collectionCreatorSummaryIdLabel => 'ID zbirke';
-
-  @override
-  String get collectionCreatorSummaryNotCreatedYet => 'Še ni ustvarjena';
-
-  @override
-  String get collectionCreatorSummarySelectedArtworksLabel =>
-      'Izbrane umetnine';
-
-  @override
-  String get collectionCreatorSummaryVisibilityLabel => 'Vidnost';
-
-  @override
-  String get collectionCreatorReadinessTitle => 'Pripravljenost';
-
-  @override
-  String get collectionCreatorReadinessSubtitle =>
-      'Hiter pregled pred shranjevanjem.';
-
-  @override
-  String get collectionCreatorQuickActionsTitle => 'Hitre akcije';
-
-  @override
-  String get collectionCreatorQuickActionsSubtitle =>
-      'Ohrani potek dela v tem ustvarjalniku.';
-
-  @override
-  String get collectionCreatorQuickActionUpdate => 'Posodobi zbirko';
-
-  @override
   String get collectionCreatorQuickActionSave => 'Shrani zbirko';
 
   @override
   String get collectionCreatorQuickActionOpen => 'Odpri zbirko';
-
-  @override
-  String get collectionCreatorCollaborationReadySubtitle =>
-      'Povabi sokuratorje brez zapuščanja delovnega prostora.';
-
-  @override
-  String get collectionCreatorCollaborationLockedSubtitle =>
-      'Za odklep sodelovanja najprej shrani.';
-
-  @override
-  String get collectionCreatorCollaborationLockedMessage =>
-      'Ko je zbirka shranjena, lahko tukaj povabiš sodelavce, da kuriranje ostane v kontekstu.';
-
-  @override
-  String get collectionCreatorSavedInfoBox =>
-      'Zbirka je shranjena. Sodelovanje je na voljo v stranski vrstici, izbor pa lahko še naprej urejaš spodaj.';
 
   @override
   String get collectionCreatorPartialSuccessToast =>
@@ -6526,40 +6413,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get collectionCreatorPartialSuccessInfoBox =>
-      'Strežnik je zbirko sprejel, vendar ni vrnil ID-ja zbirke. Pred pripenjanjem umetnin preveri zbirke ali jih osveži.';
+      'Zbirka je morda že shranjena. Preden shraniš znova, poglej med svoje zbirke.';
 
   @override
   String get collectionCreatorPartialSuccessArtworkAttachmentInfo =>
-      'Izbrane umetnine niso bile pripete, ker ID zbirke še ni na voljo.';
+      'Izbrana dela vanjo še niso dodana.';
 
   @override
   String get collectionCreatorPartialSuccessArtworkAttachmentFailedToast =>
       'Zbirka je shranjena, vendar izbranih umetnin ni bilo mogoče pripeti. Odpri zbirko in jih poskusi dodati znova.';
-
-  @override
-  String get collectionCreatorConnectWalletLabel =>
-      'Poveži denarnico za nalaganje in kuratoziranje knjižnice umetnin v tem ustvarjalniku.';
-
-  @override
-  String get collectionCreatorArtworkLibraryLoadingLabel =>
-      'Tvoja knjižnica umetnin se še nalaga. Če je zaledje počasno, lahko nadaljuješ z urejanjem osnovnih podatkov zbirke in se sem vrneš pozneje.';
-
-  @override
-  String get collectionCreatorArtworkLibraryPlaceholderLabel =>
-      'Naloži svojo knjižnico umetnin, da izbereš dela za to zbirko. Tako je prvo odpiranje hitrejše in brez nepotrebnih klicev API-ja.';
-
-  @override
-  String get collectionCreatorLoadingLibraryLabel => 'Nalagam knjižnico…';
-
-  @override
-  String get collectionCreatorLoadArtworkLibraryLabel =>
-      'Naloži knjižnico umetnin';
-
-  @override
-  String get collectionCreatorArtworkSelectedLabel => 'Izbrano';
-
-  @override
-  String get collectionCreatorArtworkAddLabel => 'Dodaj';
 
   @override
   String get collectionCreatorNoArtworksAvailable =>
@@ -6567,12 +6429,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get collectionCreatorSearchArtworksLabel => 'Iskanje';
-
-  @override
-  String get collectionCreatorSearchArtworksHint => 'Iskanje umetnin...';
-
-  @override
-  String get collectionCreatorAddArtworksTitle => 'Dodaj umetnine';
 
   @override
   String get collectionDetailLoadFailedMessage =>
@@ -9534,7 +9390,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get artistStudioTabExhibitions => 'Razstave';
 
   @override
-  String get artistStudioTabAnalytics => 'Analitika';
+  String get artistStudioTabAnalytics => 'Številke';
 
   @override
   String get artistStudioUnlocksAfterDaoApprovalToast =>
@@ -10037,70 +9893,14 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get marketplaceConnectWalletTitle => 'Povezava denarnice';
-
-  @override
   String get marketplaceConnectWalletDescription =>
-      'Denarnico Solana poveži, če želiš videti digitalne izdaje, vezane na račun.';
-
-  @override
-  String get marketplaceSettingsShowArOnlyTitle => 'Prikaži samo AR zbirke';
-
-  @override
-  String get marketplaceSettingsShowArOnlyDescription =>
-      'Filtriraj zbirke, ki zahtevajo AR interakcijo.';
-
-  @override
-  String get marketplaceFeaturedTab => 'Izpostavljeno';
+      'Poveži denarnico, da vidiš svoje izdaje.';
 
   @override
   String get marketplaceTrendingTab => 'V trendu';
 
   @override
-  String get marketplaceMyListingsTab => 'Moje objave';
-
-  @override
-  String get marketplaceFeaturedCollectionsTitle => 'Izpostavljene zbirke';
-
-  @override
-  String get marketplaceFeaturedCollectionsSubtitle =>
-      'Kurirane izdaje in AR serije iz skupnosti.';
-
-  @override
-  String get marketplaceNoMintedNftsTitle => 'Digitalnih izdaj še ni';
-
-  @override
-  String get marketplaceNoMintedNftsDescription =>
-      'Digitalne izdaje se prikažejo, ko umetnina dobi digitalno izdajo.';
-
-  @override
-  String get marketplaceTrendingThisWeekTitle => 'V trendu ta teden';
-
-  @override
-  String get marketplaceTrendingThisWeekSubtitle =>
-      'Objave z največ dejavnosti ta teden.';
-
-  @override
-  String get marketplaceNoTrendingNftsTitle =>
-      'Aktivnih digitalnih izdaj še ni';
-
-  @override
-  String get marketplaceNoTrendingNftsDescription =>
-      'Preveri pozneje, ko bo dejavnost digitalnih izdaj večja.';
-
-  @override
-  String get marketplaceMyCollectionTitle => 'Moje digitalne izdaje';
-
-  @override
-  String marketplaceMyCollectionCount(Object count) {
-    return '$count digitalnih izdaj';
-  }
-
-  @override
-  String get marketplaceListedForSaleTitle => 'Objavljeno za prodajo';
-
-  @override
-  String get marketplaceListNftForSaleTitle => 'Objavi digitalno izdajo';
+  String get marketplaceListNftForSaleTitle => 'Ponudi naprodaj';
 
   @override
   String get marketplacePriceKub8Label => 'Cena (KUB8)';
@@ -10112,36 +9912,13 @@ class AppLocalizationsSl extends AppLocalizations {
   String get marketplaceDetailArtworkLabel => 'Umetnina';
 
   @override
-  String get marketplaceTokenIdLabel => 'ID žetona';
-
-  @override
-  String get marketplaceMintedLabel => 'Izdano kot digitalna izdaja';
-
-  @override
   String get marketplaceTotalSupplyLabel => 'Skupna zaloga';
 
   @override
   String get marketplaceRarityLabel => 'Redkost';
 
   @override
-  String get marketplaceOwnedNftStatus => 'Digitalna izdaja v lasti';
-
-  @override
-  String get marketplaceOwnedNftListedStatus =>
-      'Digitalna izdaja v lasti, objavljena';
-
-  @override
-  String get marketplaceEmptyCollectionTitle => 'Digitalnih izdaj še ni';
-
-  @override
-  String get marketplaceEmptyCollectionDescription =>
-      'Ustvari digitalne izdaje iz umetnin in jih hrani tukaj.';
-
-  @override
-  String get marketplaceExploreArArtButton => 'Razišči AR umetnost';
-
-  @override
-  String get marketplaceListForSaleButton => 'Objavi za prodajo';
+  String get marketplaceListForSaleButton => 'Ponudi naprodaj';
 
   @override
   String get marketplaceListForSaleSuccessToast =>
@@ -10152,40 +9929,15 @@ class AppLocalizationsSl extends AppLocalizations {
       'Digitalne izdaje trenutno ni mogoče objaviti.';
 
   @override
-  String get marketplaceRemoveFromSaleTitle => 'Odstrani iz prodaje';
+  String get marketplaceRemoveFromSaleTitle => 'Umakni iz prodaje';
 
   @override
   String get marketplaceRemoveFromSaleConfirmBody =>
-      'Odstrani to digitalno izdajo iz objav?';
+      'Ta izdaja ne bo več ponujena naprodaj.';
 
   @override
   String get marketplaceRemoveFromSaleSuccessToast =>
       'Digitalna izdaja je odstranjena iz objave.';
-
-  @override
-  String get marketplaceMintConnectWalletTitle =>
-      'Denarnica je potrebna za digitalne izdaje';
-
-  @override
-  String get marketplaceMintConnectWalletDescription =>
-      'Denarnico poveži, če želiš ustvariti digitalne izdaje iz umetnin.';
-
-  @override
-  String get marketplaceMintSuccessTitle => 'Ustvarjanje je uspelo';
-
-  @override
-  String get marketplaceMintSuccessDescription =>
-      'Tvoja digitalna izdaja je pripravljena. Ogledaš si jo lahko v denarnici.';
-
-  @override
-  String get marketplaceViewInWalletButton => 'Ogled v denarnici';
-
-  @override
-  String get marketplaceMintFailedTitle => 'Ustvarjanje ni uspelo';
-
-  @override
-  String get marketplaceMintFailedDescription =>
-      'Digitalne izdaje trenutno ni mogoče ustvariti. Poskusi znova.';
 
   @override
   String get marketplaceArBadgeLabel => 'AR';
@@ -10194,76 +9946,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get marketplaceListedForLabel => 'Objavljeno za';
 
   @override
-  String get marketplaceOwnedLabel => 'V lasti';
-
-  @override
-  String get marketplacePropertiesTitle => 'Lastnosti';
-
-  @override
-  String get marketplaceSoldOutBadgeLabel => 'RAZPRODANO';
-
-  @override
-  String get marketplaceCardActionListed => 'Objavljeno';
-
-  @override
-  String get marketplaceCardActionMint => 'Kuj';
-
-  @override
-  String get marketplaceCardActionView => 'Poglej';
-
-  @override
-  String get marketplaceNftArtworkStatus => 'Umetnina digitalne izdaje';
-
-  @override
-  String get marketplaceNftArtworkStatusArEnabled =>
-      'Umetnina digitalne izdaje - AR omogočen';
-
-  @override
-  String get marketplaceMintUnavailableLabel => 'Izdaja ni na voljo';
-
-  @override
   String get marketplaceSoldOutLabel => 'Razprodano';
 
   @override
   String get marketplacePrimarySoldOutLabel => 'Primarna prodaja razprodana';
-
-  @override
-  String get marketplaceMintNftButtonLabel => 'Ustvari digitalno izdajo';
-
-  @override
-  String get marketplaceArRequiredTitle => 'AR je obvezen';
-
-  @override
-  String get marketplaceArRequiredDescription =>
-      'Ta digitalna izdaja zahteva interakcijo z lokacijo umetnine. Obišči umetnino in uporabi AR-skener, če ga je ustvarjalec omogočil.';
-
-  @override
-  String get marketplaceGoToArButton => 'Pojdi na AR';
-
-  @override
-  String get marketplaceMintDialogTitle => 'Ustvari digitalno izdajo';
-
-  @override
-  String marketplaceMintConfirmCollectionDescription(Object collection) {
-    return 'Nastala bo digitalna izdaja iz zbirke \"$collection\".';
-  }
-
-  @override
-  String get marketplaceMintPriceLabel => 'Cena izdaje:';
-
-  @override
-  String get marketplaceConfirmMintButton => 'Potrdi izdajo';
-
-  @override
-  String marketplaceTokenNumberLabel(String tokenId) {
-    return 'Žeton #$tokenId';
-  }
-
-  @override
-  String get marketplaceHelpTooltip => 'Pomoč za tržnico';
-
-  @override
-  String get marketplaceSettingsTooltip => 'Nastavitve tržnice';
 
   @override
   String marketplaceOpenSeriesDetailsSemantic(Object title) {
@@ -10280,17 +9966,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get marketplaceShareTooltip => 'Deli zbirko';
 
   @override
-  String get marketplaceListForSaleTooltip => 'Objavi za prodajo';
-
-  @override
-  String get marketplaceRemoveFromSaleTooltip => 'Odstrani iz prodaje';
-
-  @override
   String get marketplaceRemoveFromSaleFailedToast =>
       'Digitalne izdaje trenutno ni mogoče odstraniti iz objave.';
-
-  @override
-  String get marketplaceValueNotListedLabel => 'Ni objavljeno';
 
   @override
   String get marketplaceValueLastSaleLabel => 'Zadnja prodaja';
@@ -10299,25 +9976,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get marketplaceValueMintPriceLabel => 'Cena izdaje';
 
   @override
-  String get marketplaceOwnedCollectionTitle => 'Zbirka v lasti';
-
-  @override
-  String get marketplaceOwnedCollectionSubtitle =>
-      'Digitalne izdaje, trenutno v tej denarnici.';
-
-  @override
-  String get marketplaceListedForSaleSubtitle =>
-      'Digitalne izdaje, trenutno vidne na tržnici.';
-
-  @override
-  String get marketplaceArOnlyFilterActiveLabel => 'Samo AR';
-
-  @override
-  String get marketplaceArOnlyFilterInactiveLabel => 'Vse izdaje';
-
-  @override
   String marketplaceListingDialogDescription(Object title) {
-    return 'Nastavi prodajno ceno v KUB8 za $title.';
+    return '$title bo prikazana kot naprodaj po tej ceni v KUB8.';
   }
 
   @override
@@ -10331,9 +9991,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get marketplacePropertyMintedByLabel => 'Kdo je izdal';
-
-  @override
-  String get marketplaceNftCollectibleLabel => 'Digitalna izdaja';
 
   @override
   String get collectibleRarityCommon => 'Običajno';
@@ -10409,25 +10066,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get daoProposalTypeCommunity => 'Skupnost';
 
   @override
-  String get daoProposalRequirementsTitle => 'Zahteve za predlog';
-
-  @override
-  String get daoProposalRequirementWalletConnected =>
-      'Za oddajo je potrebna povezava denarnice';
-
-  @override
-  String get daoProposalRequirementClearlyDefined =>
-      'Predlog mora biti jasno opredeljen';
-
-  @override
-  String get daoProposalRequirementVotingPeriod =>
-      'Obdobje glasovanja: 3–14 dni';
-
-  @override
-  String get daoProposalRequirementQuorumTargets =>
-      'Cilji kvoruma so določeni v nastavitvah DAO';
-
-  @override
   String get daoProposalFillRequiredFieldsToast =>
       'Prosim, izpolni vsa obvezna polja';
 
@@ -10443,12 +10081,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Predloga trenutno ni mogoče oddati.';
 
   @override
-  String get daoQuorumReached => 'Kvorum dosežen';
-
-  @override
-  String get daoQuorumPending => 'Kvorum ni dosežen';
-
-  @override
   String get daoVoteWalletRequiredToast => 'Pred glasovanjem poveži denarnico.';
 
   @override
@@ -10461,37 +10093,13 @@ class AppLocalizationsSl extends AppLocalizations {
   String get daoVoteSubmitFailedToast => 'Glasu trenutno ni mogoče oddati.';
 
   @override
-  String get daoVoteYesButton => 'Glasuj ZA';
+  String get daoVoteYesButton => 'Glasuj za';
 
   @override
-  String get daoVoteNoButton => 'Glasuj PROTI';
-
-  @override
-  String daoProposalVotesYesLabel(Object count) {
-    return 'Za: $count';
-  }
-
-  @override
-  String daoProposalVotesNoLabel(Object count) {
-    return 'Proti: $count';
-  }
-
-  @override
-  String daoProposalVotesAbstainLabel(Object count) {
-    return 'Vzdržan: $count';
-  }
+  String get daoVoteNoButton => 'Glasuj proti';
 
   @override
   String get daoVotingHistoryUnknownProposal => 'Neznan predlog';
-
-  @override
-  String get daoVoteChoiceYes => 'Za';
-
-  @override
-  String get daoVoteChoiceNo => 'Proti';
-
-  @override
-  String get daoVoteChoiceAbstain => 'Vzdržan';
 
   @override
   String get daoVotingResultPassing => 'Sprejet';
@@ -10509,21 +10117,9 @@ class AppLocalizationsSl extends AppLocalizations {
       'Zaenkrat še ni zgodovine glasovanja';
 
   @override
-  String get daoVotingHistoryEmptyDescription =>
-      'Oddaj svoj prvi glas pri aktivnem predlogu';
-
-  @override
-  String get daoActiveProposalsEmptyTitle => 'Ni aktivnih predlogov';
-
-  @override
-  String get daoActiveProposalsEmptyDescription =>
-      'Oddaj predlog ali pregled, da se upravljanje premakne naprej.';
-
-  @override
-  String get daoTreasuryTitle => 'Zakladnica DAO';
-
-  @override
-  String get daoTreasurySubtitle => 'Sredstva skupnosti za razvoj platforme';
+  String governanceTreasuryLatestOnly(int count) {
+    return 'Šteto iz zadnjih $count zapisov.';
+  }
 
   @override
   String get daoTreasuryInflowLabel => 'Priliv';
@@ -10539,9 +10135,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get daoRecentTransactionsEmptyTitle => 'Ni nedavnih transakcij';
-
-  @override
-  String get daoRecentTransactionsEmptyDescription => '';
 
   @override
   String commonTimeAgoDays(Object count) {
@@ -10563,27 +10156,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Zaenkrat še ni predlogov zakladnice';
 
   @override
-  String get daoTreasuryProposalsEmptyDescription =>
-      'Ustvari predlog zakladnice za podporo pobudam skupnosti.';
-
-  @override
   String get daoTreasuryProposalsTitle => 'Predlogi zakladnice';
-
-  @override
-  String get daoCreateProposalButton => 'Ustvari predlog';
-
-  @override
-  String get daoVoteDelegationTitle => 'Delegiranje glasovanja';
-
-  @override
-  String get daoVoteDelegationSubtitle =>
-      'Delegiraj svojo glasovalno moč zaupanja vrednim članom skupnosti';
-
-  @override
-  String get daoTopDelegatesTitle => 'Najboljši delegati';
-
-  @override
-  String get daoTopDelegatesEmptyTitle => 'Zaenkrat ni delegatov';
 
   @override
   String get daoTopDelegatesEmptyDescription =>
@@ -10593,26 +10166,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get daoDelegateActiveLabel => 'Aktiven';
 
   @override
-  String get daoTapToDelegateHint => 'Tapni za delegiranje';
-
-  @override
-  String get daoDelegationActionsTitle => 'Dejanja delegiranja';
-
-  @override
-  String get daoDelegationActionsSubtitle =>
-      'Izberi, kako želiš uporabiti svojo glasovalno moč';
-
-  @override
-  String get daoDelegateToTrustedMembersButton =>
-      'Delegiraj zaupanja vrednim članom';
-
-  @override
-  String get daoSelfDelegateButton => 'Samodelegiraj';
-
-  @override
-  String get daoRevokeButton => 'Prekliči';
-
-  @override
   String get daoDelegateVotingPowerDialogTitle => 'Delegiraj glasovalno moč';
 
   @override
@@ -10620,13 +10173,6 @@ class AppLocalizationsSl extends AppLocalizations {
       Object votingPower, Object delegateName) {
     return 'Ali res želiš delegirati svojo glasovalno moč $votingPower delegatu $delegateName?';
   }
-
-  @override
-  String get daoDelegationBenefitsTitle => 'Prednosti delegiranja';
-
-  @override
-  String get daoDelegationBenefitsBody =>
-      '• Delegat bo glasoval v tvojem imenu\n• Delegiranje lahko kadarkoli prekličeš\n• Tvoja glasovalna moč ostane tvoja';
 
   @override
   String get daoConfirmDelegationButton => 'Potrdi delegiranje';
@@ -10639,39 +10185,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get daoDelegationFailedToast =>
       'Delegacije ni bilo mogoče shraniti. Poskusi znova.';
-
-  @override
-  String get daoViewDelegationDetailsAction => 'Ogled podrobnosti';
-
-  @override
-  String get daoDelegationActiveTitle => 'Delegiranje je aktivno';
-
-  @override
-  String get daoDelegationDetailDelegateLabel => 'Delegat';
-
-  @override
-  String get daoDelegationDetailVotingPowerLabel => 'Glasovalna moč';
-
-  @override
-  String get daoDelegationDetailStatusLabel => 'Status';
-
-  @override
-  String get daoDelegationDetailStartedLabel => 'Začetek';
-
-  @override
-  String get daoDelegationStatusActive => 'Aktivno';
-
-  @override
-  String get daoDelegationStartedJustNow => 'Pravkar';
-
-  @override
-  String get daoRevokeDelegationButton => 'Prekliči delegiranje';
-
-  @override
-  String get daoDelegationRevokedToast => 'Delegiranje je uspešno preklicano';
-
-  @override
-  String get daoSelfDelegationEnabledToast => 'Samodelegiranje omogočeno';
 
   @override
   String get commonPost => 'Objava';
@@ -13830,7 +13343,7 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get communitySubjectSelectTitle => 'Poveži predmet';
+  String get communitySubjectSelectTitle => 'Poveži temo';
 
   @override
   String get communitySubjectSelectPrompt => 'Poveži vsebino';
@@ -13842,18 +13355,11 @@ class AppLocalizationsSl extends AppLocalizations {
   String get communitySubjectNoneLabel => 'Brez predmeta';
 
   @override
-  String get communitySubjectPickerTitle => 'Izberi predmet';
-
-  @override
   String get communitySubjectPickerSearchHint => 'Išči po imenu';
 
   @override
   String get communitySubjectPickerSearchPrompt =>
       'Začni tipkati za iskanje institucij';
-
-  @override
-  String get communitySubjectPickerLoadFailed =>
-      'Ni mogoče naložiti predmetov.';
 
   @override
   String get communitySubjectPickerEmptyArtwork => 'Ni najdenih umetnin.';
@@ -14071,10 +13577,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get labsMarketplaceSemanticLabel => 'Digitalne izdaje';
 
   @override
-  String get daoHubHeaderSubtitle =>
-      'Eksperimentalno odločanje za umetnike, institucije in kulturno sodelovanje';
-
-  @override
   String get daoHubInfoDialogTitle => 'Kako deluje skupnostno upravljanje';
 
   @override
@@ -14085,23 +13587,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get daoHubTabActiveProposals => 'Predlogi';
 
   @override
-  String get daoHubTabVotingHistory => 'Zgodovina glasovanja';
-
-  @override
-  String get daoHubTabCreateProposal => 'Ustvari';
-
-  @override
   String get daoHubTabTreasury => 'Zakladnica';
-
-  @override
-  String get daoHubTabDelegation => 'Delegiranje';
-
-  @override
-  String get daoCreateProposalTitle => 'Ustvari nov predlog';
-
-  @override
-  String get daoCreateProposalSubtitle =>
-      'Oddaj predlog, o katerem bo skupnost glasovala';
 
   @override
   String get daoCreateProposalFieldTitleLabel => 'Naslov predloga';
@@ -14123,42 +13609,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get daoCreateProposalSubmitButtonLabel => 'Oddaj predlog';
-
-  @override
-  String get daoProposalCategoryPlatformUpdate => 'Posodobitev platforme';
-
-  @override
-  String get daoProposalCategoryNewFeature => 'Nova funkcija';
-
-  @override
-  String get daoProposalCategoryPolicyChange => 'Sprememba pravil';
-
-  @override
-  String get daoProposalCategoryTreasuryAllocation => 'Razporeditev zakladnice';
-
-  @override
-  String get daoProposalCategoryCommunityInitiative => 'Skupnostna pobuda';
-
-  @override
-  String get daoProposalCategoryTechnicalImprovement => 'Tehnična izboljšava';
-
-  @override
-  String get daoVoteResultPassed => 'Sprejeto';
-
-  @override
-  String get daoVoteResultFailed => 'Ni sprejeto';
-
-  @override
-  String get daoVotingHistoryInfoDateLabel => 'Datum';
-
-  @override
-  String get daoVotingHistoryInfoYourVoteLabel => 'Tvoj glas';
-
-  @override
-  String get daoVotingHistoryInfoParticipationLabel => 'Udeležba';
-
-  @override
-  String get daoVotingHistoryInfoYourVotingPowerLabel => 'Tvoja glasovalna moč';
 
   @override
   String get desktopGovernanceSidebarOverviewTitle => 'Pregled DAO';
@@ -14753,21 +14203,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get daoHubStatYourVotingPowerLabel => 'Tvoja glasovalna moč';
-
-  @override
-  String get daoHubStatActiveProposalsLabel => 'Aktivni predlogi';
-
-  @override
-  String get daoHubStatTotalDelegatesLabel => 'Skupaj delegatov';
-
-  @override
-  String get daoDelegationCurrentStatusTitle => 'Tvoj status delegiranja';
-
-  @override
-  String get daoDelegationDelegatorsLabel => 'Delegatorji';
-
-  @override
-  String get daoDelegationSelfLabel => 'Jaz';
 
   @override
   String get commonDialogSemanticLabel => 'Dialog';
@@ -15428,53 +14863,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Pridruži se skupini, da lahko objavljaš.';
 
   @override
-  String get analyticsDisabledTitle => 'Analitika onemogočena';
-
-  @override
-  String get analyticsDisabledDescription =>
-      'Ta funkcija je trenutno izklopljena.';
-
-  @override
-  String get analyticsNoProfileSelectedTitle => 'Profil ni izbran';
-
-  @override
-  String get analyticsNoProfileSelectedDescription =>
-      'Manjka naslov denarnice.';
-
-  @override
-  String get analyticsPausedTitle => 'Analitika začasno ustavljena';
-
-  @override
-  String get analyticsPausedDescription =>
-      'Omogoči analitiko v nastavitvah za prikaz grafov.';
-
-  @override
-  String get analyticsUnableToLoadTitle => 'Ni bilo mogoče naložiti';
-
-  @override
-  String get analyticsUnableToLoadDescription => 'Poskusi znova pozneje.';
-
-  @override
   String get analyticsNoDataYetTitle => 'Za zdaj ni podatkov';
-
-  @override
-  String get analyticsNoDataYetDescription =>
-      'Graf se bo zapolnil, ko bo aktivnost na voljo.';
-
-  @override
-  String get analyticsTimeframeLabel => 'Obdobje';
-
-  @override
-  String get analyticsMetricLabel => 'Meritev';
-
-  @override
-  String get analyticsYourAnalyticsTitle => 'Tvoja analitika';
-
-  @override
-  String get analyticsPublicAnalyticsTitle => 'Javna analitika';
-
-  @override
-  String get analyticsPostsCreatedTitle => 'Ustvarjene objave';
 
   @override
   String get analyticsMetricLikesReceivedLabel => 'Prejeti všečki';
@@ -15489,45 +14878,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get analyticsMetricViewsGivenLabel => 'Oddani ogledi';
 
   @override
-  String get analyticsTabOverview => 'Pregled';
-
-  @override
   String get analyticsTabTrends => 'Trendi';
 
   @override
-  String get analyticsTabInsights => 'Vpogledi';
-
-  @override
-  String get analyticsTabCompare => 'Primerjava';
-
-  @override
-  String get analyticsHomeContextLabel => 'Domov';
-
-  @override
-  String get analyticsHomeSubtitle =>
-      'Poenotena osebna analitika dosega, aktivnosti in zagona v celotni aplikaciji.';
-
-  @override
-  String get analyticsProfileSubtitle =>
-      'Enotna analitika profila z javnimi meritvami in meritvami za lastnika.';
-
-  @override
-  String get analyticsCommunitySubtitle =>
-      'Isti analitični sistem, prilagojen objavam skupnosti in odzivnim signalom.';
-
-  @override
-  String get analyticsShowFiltersAction => 'Prikaži filtre';
-
-  @override
-  String get analyticsHideFiltersAction => 'Skrij filtre';
-
-  @override
   String get analyticsThisPeriodLabel => 'To obdobje';
-
-  @override
-  String analyticsVsPreviousPeriod(Object period) {
-    return 'v primerjavi s prejšnjim obdobjem $period';
-  }
 
   @override
   String analyticsChartOverTimeTitle(Object metric) {
@@ -15535,195 +14889,16 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String get analyticsSectionKeyMetrics => 'Ključne meritve';
-
-  @override
-  String get analyticsSectionGoalProgress => 'Napredek do cilja';
-
-  @override
-  String analyticsPercentComplete(Object percent) {
-    return '$percent dokončano';
-  }
-
-  @override
-  String analyticsTargetValue(Object value) {
-    return 'Cilj: $value';
-  }
-
-  @override
-  String get analyticsSectionTrendAnalysis => 'Analiza trenda';
-
-  @override
-  String get analyticsTrendOverall => 'Splošni trend';
-
-  @override
-  String get analyticsTrendGrowthRate => 'Stopnja rasti';
-
-  @override
-  String get analyticsTrendVolatility => 'Volatilnost';
-
-  @override
-  String get analyticsTrendMomentum => 'Zagon';
-
-  @override
-  String get analyticsSectionSeasonalityPattern => 'Sezonski vzorec';
-
-  @override
-  String get analyticsNotEnoughDataTitle => 'Ni dovolj podatkov';
-
-  @override
-  String get analyticsSeasonalityEmptyDescription =>
-      'Sezonski vzorec bo na voljo, ko bo zabeležene več aktivnosti.';
-
-  @override
-  String get analyticsSectionGrowthProjections => 'Projekcije rasti';
-
-  @override
-  String get analyticsGrowthProjectionEmptyDescription =>
-      'Projekcije zahtevajo dovolj zgodovinskih podatkov v izbranem obdobju.';
-
-  @override
-  String get analyticsSectionInsights => 'Vpogledi';
-
-  @override
-  String get analyticsInsightsEmptyTitle => 'Vpogledov še ni';
-
-  @override
-  String get analyticsInsightsEmptyDescription =>
-      'Začni uporabljati platformo, da se začnejo ustvarjati analitični vpogledi.';
-
-  @override
-  String get analyticsSectionPerformanceBreakdown => 'Razčlenitev uspešnosti';
-
-  @override
-  String get analyticsSectionRecommendations => 'Priporočila';
-
-  @override
-  String get analyticsRecommendationsEmptyDescription =>
-      'Priporočila se prikažejo, ko je na voljo dovolj analitičnih podatkov.';
-
-  @override
-  String get analyticsSectionPeriodComparison => 'Primerjava obdobij';
-
-  @override
-  String get analyticsComparisonsEmptyDescription =>
-      'Primerjave zahtevajo dovolj analitičnih podatkov.';
-
-  @override
-  String get analyticsSectionPeerAnalysis => 'Primerjava z drugimi';
-
-  @override
-  String get analyticsPeerAnalysisEmptyDescription =>
-      'Primerjava z drugimi zahteva agregirane podatke platforme.';
-
-  @override
-  String get analyticsSectionMarketPosition => 'Tržni položaj';
-
-  @override
-  String get analyticsMarketPositionEmptyDescription =>
-      'Vpogledi v tržni položaj zahtevajo agregirane podatke platforme.';
-
-  @override
-  String get analyticsTrendStable => 'Stabilno';
-
-  @override
-  String get analyticsTrendUpward => 'Narašča';
-
-  @override
-  String get analyticsTrendDownward => 'Pada';
-
-  @override
-  String get analyticsVolatilityLow => 'Nizka';
-
-  @override
-  String get analyticsVolatilityMedium => 'Srednja';
-
-  @override
-  String get analyticsVolatilityHigh => 'Visoka';
-
-  @override
-  String get analyticsMomentumStrong => 'Močan';
-
-  @override
-  String get analyticsMomentumWeak => 'Šibek';
-
-  @override
-  String get analyticsKeyMetricHourlyAverage => 'Povp. na uro';
-
-  @override
-  String get analyticsKeyMetricDailyAverage => 'Povp. na dan';
-
-  @override
-  String get analyticsKeyMetricPeakHour => 'Vrh ure';
-
-  @override
-  String get analyticsKeyMetricPeak => 'Vrh';
-
-  @override
-  String get analyticsKeyMetricConsistency => 'Doslednost';
-
-  @override
-  String get analyticsProjectionNext7Days => 'Naslednjih 7 dni';
-
-  @override
-  String get analyticsProjectionNext30Days => 'Naslednjih 30 dni';
-
-  @override
-  String analyticsPeakBucket(Object value) {
-    return 'Najmočnejši interval: $value';
-  }
-
-  @override
-  String analyticsAveragePerBucket(Object metric, Object bucket, Object value) {
-    return 'Povprečno $metric na $bucket: $value';
-  }
-
-  @override
-  String analyticsConsistencyValue(Object value) {
-    return 'Doslednost: $value';
-  }
-
-  @override
-  String get analyticsPerformanceStability => 'Stabilnost';
-
-  @override
-  String get analyticsPerformanceGrowth => 'Rast';
-
-  @override
-  String get analyticsPerformanceActivity => 'Aktivnost';
-
-  @override
-  String get analyticsRecommendationImproveConsistency =>
-      'Izboljšaj doslednost';
-
-  @override
-  String analyticsRecommendationConsistencyDescription(
-      Object activeBuckets, Object totalBuckets) {
-    return 'Aktivnost je bila zabeležena v $activeBuckets od $totalBuckets intervalov.';
-  }
-
-  @override
-  String get analyticsRecommendationReverseDecline => 'Obrni padec';
-
-  @override
-  String get analyticsRecommendationReverseDeclineDescription =>
-      'To obdobje zaostaja za prejšnjim obdobjem.';
-
-  @override
-  String get analyticsRecommendationMaintainMomentum => 'Ohrani zagon';
-
-  @override
-  String get analyticsRecommendationMaintainMomentumDescription =>
-      'To obdobje presega prejšnje obdobje.';
+  String get analyticsSectionInsights => 'Kar izstopa';
 
   @override
   String get analyticsComparisonTotal => 'Skupaj';
 
   @override
-  String get analyticsComparisonAveragePerHour => 'Povp. / ura';
+  String get analyticsComparisonAveragePerHour => 'Povprečje na uro';
 
   @override
-  String get analyticsComparisonAveragePerDay => 'Povp. / dan';
+  String get analyticsComparisonAveragePerDay => 'Povprečje na dan';
 
   @override
   String analyticsSharePeriodValue(Object period) {
@@ -15736,19 +14911,8 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String analyticsShareTrendValue(Object trend) {
-    return 'Trend: $trend';
-  }
-
-  @override
   String get analyticsShareUnavailable =>
       'Analitike v tej napravi ni mogoče deliti.';
-
-  @override
-  String get analyticsBucketHour => 'uro';
-
-  @override
-  String get analyticsBucketDay => 'dan';
 
   @override
   String get userProfileCollectionsDesktopSubtitle => 'Kurirani izbori del';
@@ -15856,52 +15020,11 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonUnknownArtist => 'Neznan umetnik';
 
   @override
-  String get daoAnalyticsTitle => 'DAO analitika';
-
-  @override
-  String get daoAnalyticsProposalsByTypeTitle => 'Predlogi po vrsti';
-
-  @override
-  String get daoAnalyticsProposalsByStatusTitle => 'Predlogi po statusu';
-
-  @override
-  String get daoAnalyticsNoProposalsYetLabel => 'Še ni predlogov.';
-
-  @override
-  String get daoTreasuryTotalLabel => 'Skupaj';
-
-  @override
-  String get daoTreasuryTotalValueLabel => 'Skupna vrednost zakladnice';
-
-  @override
   String get daoDelegationSelectDelegateTitle => 'Izberi delegata';
-
-  @override
-  String get daoDelegationSelectDelegateSubtitle =>
-      'Izberi zaupanja vrednega člana skupnosti, ki bo glasoval v tvojem imenu';
-
-  @override
-  String daoDelegationDelegatorsCountLabel(num count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count delegatorjev',
-      few: '$count delegatorji',
-      two: '2 delegatorja',
-      one: '1 delegator',
-    );
-    return '$_temp0';
-  }
 
   @override
   String daoDelegationParticipationRateLabel(Object percent) {
     return '$percent% udeležbe';
-  }
-
-  @override
-  String daoProposalVotesSupportSummaryLabel(
-      Object totalVotes, Object supportPct) {
-    return '$totalVotes glasov • $supportPct% podpore';
   }
 
   @override
@@ -16953,7 +16076,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsMetricFollowingDescription =>
-      'Profili, ki jim ta denarnica sledi.';
+      'Profili, ki jim ta profil sledi.';
 
   @override
   String get analyticsMetricPostsLabel => 'Objave';
@@ -17191,18 +16314,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get analyticsPresetProfileScopeLabel => 'Profil';
 
   @override
-  String get analyticsPresetProfileSubtitle =>
-      'Občinstvo, objavljanje in vključenost profila.';
-
-  @override
   String get analyticsPresetCommunityTitle => 'Analitika skupnosti';
 
   @override
   String get analyticsPresetCommunityScopeLabel => 'Skupnost';
-
-  @override
-  String get analyticsPresetCommunitySubtitle =>
-      'Objave, pogovori in odziv skupnosti.';
 
   @override
   String get analyticsPresetArtistTitle => 'Analitika umetnika';
@@ -17223,18 +16338,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get analyticsPresetPlatformScopeLabel => 'Platforma';
 
   @override
-  String get analyticsPresetPlatformSubtitle =>
-      'Zdravje in uporaba platforme (samo za skrbnike).';
-
-  @override
   String get analyticsPresetDaoTitle => 'Analitika DAO';
 
   @override
   String get analyticsPresetDaoScopeLabel => 'DAO';
-
-  @override
-  String get analyticsPresetDaoSubtitle =>
-      'Predlogi upravljanja, glasovanje, delegati in tok zakladnice.';
 
   @override
   String get analyticsScopePublicLabel => 'Javno';
@@ -17247,14 +16354,14 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsBlockedWalletRequiredDescription =>
-      'Analitika je na voljo, ko je denarnica povezana.';
+      'Poveži denarnico, da vidiš svoje številke.';
 
   @override
-  String get analyticsBlockedDisabledTitle => 'Analitika je onemogočena';
+  String get analyticsBlockedDisabledTitle => 'Številke so izklopljene';
 
   @override
   String get analyticsBlockedDisabledDescription =>
-      'V nastavitvah omogoči analitiko za prikaz grafov in vpogledov.';
+      'Tvoje številke so izklopljene. Vklopi jih v nastavitvah, da jih vidiš.';
 
   @override
   String get analyticsBlockedOpenSettings => 'Odpri nastavitve';
@@ -17264,32 +16371,32 @@ class AppLocalizationsSl extends AppLocalizations {
       'Tvoje številke so izklopljene. Vklopi jih in poglej, kolikokrat so odprli tvoja dela.';
 
   @override
-  String get analyticsBlockedUnavailableTitle => 'Analitika ni na voljo';
+  String get analyticsBlockedUnavailableTitle => 'Številke niso na voljo';
 
   @override
   String get analyticsBlockedUnavailableDescription =>
-      'Analitika v tej različici aplikacije ni na voljo.';
+      'Ta različica aplikacije nima številk za prikaz.';
 
   @override
-  String get analyticsBlockedAdminRequiredTitle => 'Skrbniška analitika';
+  String get analyticsBlockedAdminRequiredTitle => 'Za skrbnike';
 
   @override
   String get analyticsBlockedAdminRequiredDescription =>
-      'Analitika platforme zahteva skrbniško sejo.';
+      'Številke za celotno platformo vidi samo skrbnik.';
 
   @override
-  String get analyticsBlockedOwnerRequiredTitle => 'Zasebna analitika';
+  String get analyticsBlockedOwnerRequiredTitle => 'Zasebne številke';
 
   @override
   String get analyticsBlockedOwnerRequiredDescription =>
-      'Uporabi denarnico, ki je lastnica tega delovnega prostora.';
+      'Te številke vidi samo lastnik te strani.';
 
   @override
-  String get analyticsBlockedPrivateOnlyTitle => 'Zasebna analitika';
+  String get analyticsBlockedPrivateOnlyTitle => 'Zasebne številke';
 
   @override
   String get analyticsBlockedPrivateOnlyDescription =>
-      'Ta analitični prostor je na voljo samo lastniku.';
+      'Te številke vidi samo lastnik.';
 
   @override
   String get analyticsBlockedArtistPendingTitle =>
@@ -17297,7 +16404,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsBlockedArtistPendingDescription =>
-      'Analitika umetnika se odklene po odobritvi DAO.';
+      'Tvojo prijavo za umetnika še pregledujemo. Številke se odprejo po odobritvi.';
 
   @override
   String get analyticsBlockedArtistRejectedTitle =>
@@ -17305,7 +16412,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsBlockedArtistRejectedDescription =>
-      'Za uporabo analitike umetnika je potrebna odobrena umetniška vloga.';
+      'Tvoja prijava za umetnika ni bila odobrena. Številke se odprejo, ko je prijava odobrena.';
 
   @override
   String get analyticsBlockedArtistApprovalRequiredTitle =>
@@ -17313,7 +16420,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsBlockedArtistApprovalRequiredDescription =>
-      'Za odklep analitike umetnika oddaj vlogo za DAO preverjanje umetnika.';
+      'Oddaj prijavo za umetnika, da vidiš te številke.';
 
   @override
   String get analyticsBlockedInstitutionPendingTitle =>
@@ -17321,7 +16428,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsBlockedInstitutionPendingDescription =>
-      'Številke se odprejo, ko bo tvoja ustanova odobrena.';
+      'Te številke se odprejo, ko bo tvoja ustanova odobrena.';
 
   @override
   String get analyticsBlockedInstitutionRejectedTitle =>
@@ -17329,7 +16436,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsBlockedInstitutionRejectedDescription =>
-      'Za uporabo analitike je potrebna odobrena vloga institucije.';
+      'Tvoja ustanova ni bila odobrena. Številke se odprejo, ko je prijava odobrena.';
 
   @override
   String get analyticsBlockedInstitutionApprovalRequiredTitle =>
@@ -17337,59 +16444,21 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsBlockedInstitutionApprovalRequiredDescription =>
-      'Za te številke oddaj vlogo za pregled ustanove.';
+      'Oddaj prijavo ustanove, da vidiš te številke.';
 
   @override
-  String get analyticsNoMetricsTitle => 'Ni podprtih metrik';
-
-  @override
-  String get analyticsNoMetricsDescription =>
-      'Ta analitični pogled nima metrik za trenutni obseg.';
-
-  @override
-  String get analyticsSeriesUnavailableTitle => 'Časovna vrsta ni na voljo';
+  String get analyticsNoMetricsDescription => 'Tukaj ni številk za prikaz.';
 
   @override
   String get analyticsSeriesUnavailableDescription =>
-      'Ta metrika je na voljo samo kot trenutni posnetek.';
-
-  @override
-  String get analyticsLoadingLabel => 'Nalaganje analitike';
-
-  @override
-  String get analyticsRefreshingLabel => 'Posodabljanje …';
+      'Za to številko ni zgodovine po času.';
 
   @override
   String get analyticsExportAction => 'Izvozi';
 
   @override
-  String analyticsTrendTitle(Object metric) {
-    return '$metric – trend';
-  }
-
-  @override
-  String analyticsTrendComparedSubtitle(Object timeframe) {
-    return '$timeframe v primerjavi s prejšnjim obdobjem';
-  }
-
-  @override
-  String get analyticsTrendErrorTitle => 'Trenda ni mogoče naložiti';
-
-  @override
-  String get analyticsTrendErrorDescription =>
-      'Poskusi z drugo metriko ali drugim obdobjem.';
-
-  @override
-  String get analyticsSeriesCurrentLabel => 'Trenutno';
-
-  @override
-  String get analyticsSeriesPreviousLabel => 'Prejšnje';
-
-  @override
-  String get analyticsComparisonSectionTitle => 'Primerjava';
-
-  @override
-  String get analyticsComparisonsEmptyTitle => 'Primerjave še ni';
+  String get analyticsComparisonSectionTitle =>
+      'V primerjavi s prejšnjim obdobjem';
 
   @override
   String get analyticsBreakdownSectionTitle => 'Razčlenitev';
@@ -17397,42 +16466,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String analyticsPreviousValueLabel(Object value) {
     return 'Prejšnje: $value';
-  }
-
-  @override
-  String get analyticsComparisonAverageBucketLabel => 'Povprečje na interval';
-
-  @override
-  String get analyticsComparisonActivityCoverage => 'Pokritost aktivnosti';
-
-  @override
-  String analyticsInsightActivePatternTitle(Object timeframe) {
-    return 'Vzorec aktivnosti ($timeframe)';
-  }
-
-  @override
-  String analyticsInsightActivePatternDescription(
-      Object activeBuckets, Object totalBuckets, Object metric) {
-    return '$activeBuckets od $totalBuckets intervalov je zabeležilo: $metric.';
-  }
-
-  @override
-  String get analyticsInsightPeakTitle => 'Najmočnejši interval';
-
-  @override
-  String analyticsInsightPeakDescription(Object value) {
-    return 'Najmočnejši interval je dosegel $value.';
-  }
-
-  @override
-  String get analyticsInsightMomentumUpTitle => 'Zagon se je okrepil';
-
-  @override
-  String get analyticsInsightMomentumDownTitle => 'Zagon se je umiril';
-
-  @override
-  String analyticsInsightMomentumDescription(Object metric, Object change) {
-    return '$metric: $change glede na prejšnje obdobje.';
   }
 
   @override
@@ -17449,20 +16482,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String analyticsExportSubjectLabel(Object preset, Object metric) {
     return 'Izvoz: $preset – $metric';
   }
-
-  @override
-  String analyticsCardSemanticsLabel(Object metric) {
-    return 'Analitika: $metric';
-  }
-
-  @override
-  String get analyticsFilterSheetTitle => 'Filtri analitike';
-
-  @override
-  String get analyticsFilterTimeframeSectionTitle => 'Časovno obdobje';
-
-  @override
-  String get analyticsFilterSummaryTooltip => 'Prilagodi filtre analitike';
 
   @override
   String get analyticsTimeframeLabel24h => 'Zadnjih 24 ur';
@@ -17735,13 +16754,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialViewerFullscreen => 'Celozaslonsko';
 
   @override
-  String get spatialViewerRetry => 'Poskusi znova';
-
-  @override
-  String get spatialViewerUnavailable =>
-      'Ta prostorski arhiv trenutno ni na voljo.';
-
-  @override
   String get spatialViewerLoading => 'Nalaganje 3D pogleda …';
 
   @override
@@ -18001,7 +17013,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialLibraryOnPhone =>
-      '3D posnetki so shranjeni na telefonu, ki jih je posnel.';
+      '3D posnetki ostanejo na telefonu, ki jih je posnel.';
 
   @override
   String get spatialLibrarySignIn => 'Prijavi se, da vidiš svoje posnetke.';
@@ -18033,8 +17045,20 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialCaptureSaveAsNew => 'Shrani kot nov zajem';
 
   @override
-  String get spatialLibraryEmpty =>
-      'Tvoji zasebni prostorski zajemi se prikažejo tukaj.';
+  String spatialLibraryStorageSentence(
+      String raw, String finished, String all) {
+    return 'Posneto $raw, dokončano $finished, skupaj $all.';
+  }
+
+  @override
+  String get spatialLibraryFilterNoHit =>
+      'Temu filtru ne ustreza noben posnetek.';
+
+  @override
+  String get spatialLibraryFilterClear => 'Počisti filter';
+
+  @override
+  String get spatialLibraryEmpty => 'Tu še ni posnetkov.';
 
   @override
   String get spatialLibraryFilterAll => 'Vse';
@@ -18094,10 +17118,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialLibraryTotalStorage => 'Skupaj';
 
   @override
-  String get spatialLibraryNodeConnected => 'Node povezan';
+  String get spatialLibraryNodeConnected => 'Tvoj node je povezan';
 
   @override
-  String get spatialLibraryNodeConnect => 'Poveži Node';
+  String get spatialLibraryNodeConnect => 'Poveži svoj node';
 
   @override
   String get spatialLibraryProcess => 'Obdelaj';
@@ -18129,7 +17153,26 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialLibraryDeleteRecordWarning =>
-      'To izbriše samo lokalni zapis. Objavljeni javni arhiv bo ostal objavljen.';
+      'Zapis se izbriše s te naprave: izvorni zajem, obdelani rezultat, ime in opomba. Kar je objavljeno, ostane objavljeno.';
+
+  @override
+  String get spatialLibraryDeleteRawWarning =>
+      'Izvorni zajem se izbriše s te naprave. Obdelani rezultat in zapis ostaneta. Tega zajema ne moreš več obdelati ali dopolniti.';
+
+  @override
+  String get spatialLibraryDeleteProcessedWarning =>
+      'Obdelani rezultat se izbriše s te naprave. Izvorni zajem in zapis ostaneta, zato ga lahko znova obdelaš.';
+
+  @override
+  String get spatialLibraryDeleteProcessedFinalWarning =>
+      'Obdelani rezultat se izbriše s te naprave. Izvorni zajem je že izbrisan, zato ga ne moreš narediti znova. Zapis obdrži ime in opombo.';
+
+  @override
+  String get spatialLibraryDeletePublishedStays =>
+      'Kar je objavljeno, ostane objavljeno.';
+
+  @override
+  String get spatialLibraryDepthLabel => 'Globina';
 
   @override
   String get spatialLibraryProcessorUnavailable =>
@@ -18286,25 +17329,17 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String spatialLibraryCoveragePercent(int percent) {
-    return '$percent % pokritosti';
+    return '$percent %';
   }
 
   @override
-  String spatialLibraryTrackedViews(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count sledenih pogledov',
-      one: '1 sledeni pogled',
-    );
-    return '$_temp0';
-  }
+  String get spatialLibraryTrackedViews => 'Sledeni pogledi';
 
   @override
-  String get spatialLibraryDepthAvailable => 'Globina je na voljo';
+  String get spatialLibraryDepthAvailable => 'Na voljo';
 
   @override
-  String get spatialLibraryDepthUnavailable => 'Ni podatkov o globini';
+  String get spatialLibraryDepthUnavailable => 'Ni zapisana';
 
   @override
   String get spatialLibraryRawSource => 'Izvorni zajem';
@@ -18525,30 +17560,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get spatialCaptureAnotherOpen =>
       'Zajem za drugo umetniško delo je še odprt. Preden začneš novega, ga dokončaj ali zavrzi.';
-
-  @override
-  String get collectionCreatorConnectWalletToLoad =>
-      'Poveži denarnico za nalaganje in kuratoziranje knjižnice umetnin v tem ustvarjalniku.';
-
-  @override
-  String get collectionCreatorLoadingLibrary => 'Nalagam knjižnico…';
-
-  @override
-  String get collectionCreatorLoadArtworkLibrary => 'Naloži knjižnico umetnin';
-
-  @override
-  String get collectionCreatorLibraryStillLoading =>
-      'Tvoja knjižnica umetnin se še naklanja. Če je backend počasen, lahko nadaljuješ s kuratoiranjem osnovnih podatkov zbirke in se vrneš sem kasneje.';
-
-  @override
-  String get collectionCreatorLoadBeforeSave =>
-      'Naloži svojo knjižnico umetnin, da izabereš dela za to zbirko. To izboljša hitrost prvega odpiranja in izogniti se nepotrebnih klicev API-ja.';
-
-  @override
-  String get collectionCreatorArtworkSelected => 'Izbrano';
-
-  @override
-  String get collectionCreatorArtworkAdd => 'Dodaj';
 
   @override
   String get walletHomeNoCollectiblesTitle => 'Digitalnih izdaj še ni';
@@ -19360,14 +18371,8 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String daoQuorumRequirementLabel(String percent) {
-    return 'Potrebna sklepčnost: $percent % glasovalne moči';
+    return 'Sklepčnost: $percent % glasovalne moči';
   }
-
-  @override
-  String get daoResultsNotion => 'Rezultati';
-
-  @override
-  String get daoNotEligibleTitle => 'Ta denarnica nima glasovalne moči';
 
   @override
   String get daoNotEligibleBody =>
@@ -19902,11 +18907,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artistPortfolioAuthoredUnsupported =>
-      'Avtorskih del na tem strežniku zaenkrat ni mogoče prikazati ločeno.';
+      'Tvojih lastnih del zdaj tukaj ne moremo prikazati.';
 
   @override
   String get artistPortfolioPublicArtUnsupported =>
-      'Na tem strežniku še ne moremo ločeno prikazati dodanih del javne umetnosti. Tvoji prispevki na zemljevidu so še vedno vidni.';
+      'Dodane javne umetnosti zdaj tukaj ne moremo prikazati. Na zemljevidu je še vedno vidna.';
 
   @override
   String get artistPortfolioLoadMore => 'Naloži več';
@@ -20433,19 +19438,19 @@ class AppLocalizationsSl extends AppLocalizations {
   String get storeStudioGallery => 'Naloži, uredi in opiši svoje umetnine.';
 
   @override
-  String get verificationStatusNotApplied => 'NI PRIJAVE';
+  String get verificationStatusNotApplied => 'Ni prijave';
 
   @override
-  String get verificationStatusPending => 'ČAKA NA PREGLED';
+  String get verificationStatusPending => 'Čaka na pregled';
 
   @override
-  String get verificationStatusApproved => 'PREVERJENO';
+  String get verificationStatusApproved => 'Preverjeno';
 
   @override
-  String get verificationStatusRejected => 'NI ODOBRENO';
+  String get verificationStatusRejected => 'Ni odobreno';
 
   @override
-  String get verificationStatusRevoked => 'UMAKNJENO';
+  String get verificationStatusRevoked => 'Umaknjeno';
 
   @override
   String get verificationArtistDetailNotApplied =>
@@ -24879,4 +23884,423 @@ class AppLocalizationsSl extends AppLocalizations {
   String savedItemsFactUntil(String date) {
     return 'Do $date';
   }
+
+  @override
+  String get governancePageTitle => 'Upravljaj';
+
+  @override
+  String get governanceProposeTitle => 'Predlagaj';
+
+  @override
+  String get governanceVoteRule =>
+      'En cel KUB8 je en glas. Šteje se, ko glasuješ.';
+
+  @override
+  String get governanceOpenProposalsLabel => 'Odprti predlogi';
+
+  @override
+  String get governanceDelegatesLabel => 'Delegati';
+
+  @override
+  String get governanceNewProposal => 'Nov predlog';
+
+  @override
+  String get governanceDelegateAction => 'Delegiraj';
+
+  @override
+  String get governanceYourVotes => 'Tvoji glasovi';
+
+  @override
+  String get governanceFiguresAction => 'Številke';
+
+  @override
+  String get governanceNoOpenProposals => 'Ni odprtih predlogov.';
+
+  @override
+  String get governanceWriteFirst => 'Napiši prvega.';
+
+  @override
+  String get governanceEarlierProposals => 'Prejšnji predlogi';
+
+  @override
+  String get governanceCloses => 'Konec';
+
+  @override
+  String get governanceClosed => 'Zaključen';
+
+  @override
+  String governanceTally(int yes, int no, int abstain) {
+    return '$yes za, $no proti, $abstain vzdržanih';
+  }
+
+  @override
+  String get governanceVotedYes => 'Tvoj glas: za.';
+
+  @override
+  String get governanceVotedNo => 'Tvoj glas: proti.';
+
+  @override
+  String get governanceVotedAbstain => 'Tvoj glas: vzdržan.';
+
+  @override
+  String get governanceChangeVote => 'Spremeni svoj glas';
+
+  @override
+  String governanceVotesCast(int count) {
+    return 'Oddanih glasov: $count';
+  }
+
+  @override
+  String governanceTrustCount(int count) {
+    return 'Zaupanje: $count';
+  }
+
+  @override
+  String get governanceDelegateRecords =>
+      'Z delegiranjem zapišeš, da tej osebi zaupaš, s KUB8, ki jih imaš zdaj. Če pozneje izbereš drugo osebo, ta izbira zamenja prejšnjo.';
+
+  @override
+  String get governanceDelegateNoVote =>
+      'Ta oseba ne glasuje namesto tebe. Vsak glas šteje samo KUB8 denarnice, ki ga odda.';
+
+  @override
+  String get governanceTxTreasury => 'Premik v zakladnici';
+
+  @override
+  String get governanceTxExecution => 'Izveden predlog';
+
+  @override
+  String get governanceTxReward => 'Nagrada delegatu';
+
+  @override
+  String get governanceRequireSigner => 'Denarnica, ki lahko podpisuje';
+
+  @override
+  String get governanceRequireWords => 'Naslov in opis';
+
+  @override
+  String governanceRequirePeriod(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days dni',
+      few: '$days dni',
+      two: '$days dneva',
+      one: '$days dan',
+    );
+    return 'Glasovanje je odprto $_temp0';
+  }
+
+  @override
+  String get governancePeriodTooShort =>
+      'Glasovanje mora biti odprto vsaj en dan.';
+
+  @override
+  String get governancePeriodEmptyHint => 'Če pustiš prazno, sedem dni.';
+
+  @override
+  String get marketplacePageTitle => 'Tržnica';
+
+  @override
+  String get marketplaceSectionEditions => 'Izdaje';
+
+  @override
+  String get marketplaceSectionMine => 'Moje';
+
+  @override
+  String get marketplaceNotForSale => 'Ni naprodaj';
+
+  @override
+  String marketplaceMadeOf(int made, int total) {
+    return 'Narejenih: $made od $total';
+  }
+
+  @override
+  String marketplaceNumber(String number) {
+    return 'Št. $number';
+  }
+
+  @override
+  String get marketplaceNumberLabel => 'Številka';
+
+  @override
+  String get marketplaceMadeLabel => 'Narejenih';
+
+  @override
+  String get marketplaceMadeOnLabel => 'Narejeno dne';
+
+  @override
+  String get marketplaceEmpty => 'Tukaj še ni izdaj.';
+
+  @override
+  String get marketplaceNothingMatches => 'Nič ne ustreza.';
+
+  @override
+  String get marketplaceClearFilter => 'Počisti filter';
+
+  @override
+  String get marketplaceFilterTitle => 'Razvrsti in filtriraj';
+
+  @override
+  String get marketplaceFilterAr => 'Samo dela z AR';
+
+  @override
+  String get marketplaceFilterForSale => 'Samo naprodaj';
+
+  @override
+  String get marketplaceFilterMine => 'Samo moje';
+
+  @override
+  String get marketplaceOrderLabel => 'Vrstni red';
+
+  @override
+  String get marketplaceOrderCount => 'Število izdaj';
+
+  @override
+  String get marketplaceOrderFewestLeft => 'Najmanj preostalih';
+
+  @override
+  String get marketplaceOrderForSale => 'Najprej naprodaj';
+
+  @override
+  String get marketplaceViewWall => 'Stena';
+
+  @override
+  String get marketplaceViewRows => 'Vrstice';
+
+  @override
+  String get marketplaceYoursTitle => 'Tvoje';
+
+  @override
+  String marketplaceResultCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count izdaj',
+      few: '$count izdaje',
+      two: '$count izdaji',
+      one: '$count izdaja',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get marketplaceViewLabel => 'Prikaz';
+
+  @override
+  String get collectionCreatorLede => 'Zberi svoja in dodana dela.';
+
+  @override
+  String get collectionCoverAdd => 'Dodaj naslovnico';
+
+  @override
+  String get collectionNameLabel => 'Ime';
+
+  @override
+  String get collectionAboutLabel => 'O zbirki';
+
+  @override
+  String collectionWorksChosen(int count) {
+    return 'Izbranih: $count';
+  }
+
+  @override
+  String get collectionWorksEmpty => 'Nimaš še nobenega dela.';
+
+  @override
+  String get collectionWorksMakeOne => 'Ustvari delo';
+
+  @override
+  String get collectionWorksSignIn => 'Prijavi se in izberi svoja dela.';
+
+  @override
+  String get collectionWorksConnectWallet => 'Poveži denarnico in dodaj dela.';
+
+  @override
+  String get collectionWorksAtOnce => 'Dotik delo takoj doda ali odstrani.';
+
+  @override
+  String get collectionSaveChanges => 'Shrani spremembe';
+
+  @override
+  String get kubusNodeOperatorTitle => 'Upravljavec';
+
+  @override
+  String get kubusNodeAboutHardware => 'Oprema';
+
+  @override
+  String get kubusNodeAboutComputeRewards => 'Nagrade za računanje';
+
+  @override
+  String get spatialLibraryWord => 'Knjižnica';
+
+  @override
+  String get analyticsFiguresTitle => 'Številke';
+
+  @override
+  String get analyticsAllFigures => 'Vse številke';
+
+  @override
+  String get analyticsPeriodShort24h => '24 h';
+
+  @override
+  String get analyticsPeriodShort7d => '7 d';
+
+  @override
+  String get analyticsPeriodShort30d => '30 d';
+
+  @override
+  String get analyticsPeriodShort90d => '90 d';
+
+  @override
+  String get analyticsPeriodShort1y => '1 l';
+
+  @override
+  String analyticsChangeOnPeriodBefore(String change) {
+    return '$change glede na prejšnje obdobje';
+  }
+
+  @override
+  String get analyticsNothingInPeriod => 'V tem obdobju še ni nič.';
+
+  @override
+  String get analyticsPeriodBeforeLabel => 'Prejšnje obdobje';
+
+  @override
+  String analyticsChartReadout(String date, String value, String previous) {
+    return '$date: $value, prej $previous';
+  }
+
+  @override
+  String analyticsChartSummary(
+      String metric, String period, String total, String value, String date) {
+    return '$metric, $period: skupaj $total. Največ $value ($date).';
+  }
+
+  @override
+  String analyticsFindingDaysTitle(String metric, int active, int total) {
+    return '$metric: $active od $total dni';
+  }
+
+  @override
+  String analyticsFindingHoursTitle(String metric, int active, int total) {
+    return '$metric: $active od $total ur';
+  }
+
+  @override
+  String analyticsFindingWeeksTitle(String metric, int active, int total) {
+    return '$metric: $active od $total tednov';
+  }
+
+  @override
+  String analyticsFindingRestBody(int quiet) {
+    String _temp0 = intl.Intl.pluralLogic(
+      quiet,
+      locale: localeName,
+      other: 'V drugih ni bilo nič.',
+      zero: 'Nekaj je bilo v prav vsakem.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String analyticsFindingPeakDay(String value) {
+    return 'Najbolj živahen dan: $value';
+  }
+
+  @override
+  String analyticsFindingPeakHour(String value) {
+    return 'Najbolj živahna ura: $value';
+  }
+
+  @override
+  String analyticsFindingPeakWeek(String value) {
+    return 'Najbolj živahen teden: $value';
+  }
+
+  @override
+  String analyticsFindingPeakBody(String date) {
+    return 'Datum: $date';
+  }
+
+  @override
+  String get analyticsActiveDaysLabel => 'Dnevi, ko je kaj bilo';
+
+  @override
+  String get analyticsActiveHoursLabel => 'Ure, ko je kaj bilo';
+
+  @override
+  String get analyticsActiveWeeksLabel => 'Tedni, ko je kaj bilo';
+
+  @override
+  String get analyticsComparisonAveragePerWeek => 'Povprečje na teden';
+
+  @override
+  String get analyticsBlockedOpenMap => 'Odpri zemljevid';
+
+  @override
+  String get securityPageTitle => 'Varnost';
+
+  @override
+  String get securityGroupWallet => 'Denarnica';
+
+  @override
+  String get securityGroupAccountPasskeys => 'Ključi za dostop do računa';
+
+  @override
+  String get securityGroupThisDevice => 'Ta naprava';
+
+  @override
+  String get securityLeadCannotSign =>
+      'Ta naprava še ne more podpisovati za tvojo denarnico.';
+
+  @override
+  String get securityLeadPhraseNotSaved =>
+      'Svoje obnovitvene fraze še nimaš shranjene.';
+
+  @override
+  String get securityLeadSavePhrase => 'Shrani obnovitveno frazo';
+
+  @override
+  String get securityLeadNoBackup =>
+      'Tvoja denarnica še nima šifrirane kopije.';
+
+  @override
+  String get securityLeadMakeBackup => 'Naredi kopijo';
+
+  @override
+  String get securityLeadNoPin => 'Ta naprava še nima PIN kode.';
+
+  @override
+  String get securityLeadSetPin => 'Nastavi PIN kodo';
+
+  @override
+  String get securityLeadNothingMissing => 'Nič ne manjka.';
+
+  @override
+  String get securityStateNotRead => 'Tega ni bilo mogoče prebrati.';
+
+  @override
+  String get securityStateNoPasskey => 'Še ni nobenega.';
+
+  @override
+  String get securityStateNotAvailableHere => 'Tukaj ni na voljo.';
+
+  @override
+  String get securityStatePinSet => 'PIN je nastavljen.';
+
+  @override
+  String get securityStateNoPin => 'PIN ni nastavljen.';
+
+  @override
+  String get securityStateBiometricsOn =>
+      'Biometrično odklepanje je vklopljeno.';
+
+  @override
+  String get securityStateAutoLockOff =>
+      'Aplikacija se na tej napravi ne zaklene sama.';
+
+  @override
+  String get securityStateBiometricsOff =>
+      'Biometrično odklepanje je izklopljeno.';
 }

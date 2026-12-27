@@ -16,7 +16,6 @@ import 'package:art_kubus/widgets/community/community_comment_row.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/security/security_danger_zone.dart';
 import 'package:art_kubus/widgets/security/security_method_row.dart';
-import 'package:art_kubus/widgets/security/security_state_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -200,9 +199,6 @@ void main() {
                   SecurityMethodRow(
                     title: l10n.walletBackupProtectionDeleteBackupAction,
                     description: l10n.securityHubDeleteBackupRowDescription,
-                    icon: Icons.delete_forever_outlined,
-                    status: SecurityHubStatus.destructive,
-                    statusLabel: l10n.securityHubStatusDestructive,
                     actions: [
                       SecurityMethodAction(
                         label: l10n.securityHubDeleteBackupAction,

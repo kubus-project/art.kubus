@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../utils/app_animations.dart';
 import '../../utils/design_tokens.dart';
 import '../glass_components.dart';
+import 'kubus_stock_icon.dart';
 
 /// Shared map sort option row.
 class KubusSortOption extends StatelessWidget {
@@ -74,7 +75,7 @@ class KubusSortOption extends StatelessWidget {
                   const EdgeInsets.all(KubusChromeMetrics.compactCardPadding),
               child: Row(
                 children: [
-                  Icon(
+                  KubusStockIcon(
                     icon,
                     size: KubusHeaderMetrics.actionIcon,
                     color: selected
@@ -93,7 +94,7 @@ class KubusSortOption extends StatelessWidget {
                   ),
                   const Spacer(),
                   if (selected)
-                    Icon(
+                    KubusStockIcon(
                       Icons.check_circle,
                       size: KubusHeaderMetrics.actionIcon,
                       color: accent,

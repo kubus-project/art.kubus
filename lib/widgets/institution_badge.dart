@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/design_tokens.dart';
 import '../utils/kubus_color_roles.dart';
+import 'common/kubus_stock_icon.dart';
 
 class InstitutionBadge extends StatelessWidget {
   final double fontSize;
@@ -35,8 +36,8 @@ class InstitutionBadge extends StatelessWidget {
       return Semantics(
         label: label,
         child: ExcludeSemantics(
-          child:
-              Icon(Icons.apartment_rounded, size: fontSize + 4, color: accent),
+          child: KubusStockIcon(Icons.apartment_rounded,
+              size: fontSize + 4, color: accent),
         ),
       );
     }

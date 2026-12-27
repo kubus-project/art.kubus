@@ -8,6 +8,7 @@ import '../common/kubus_screen_header.dart';
 import '../glass_components.dart';
 import 'detail_shell_sections.dart';
 import 'detail_shell_tokens.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// A unified card component for detail screens with consistent styling.
 class DetailCard extends StatelessWidget {
@@ -89,7 +90,7 @@ class SectionHeader extends StatelessWidget {
         if (onAction != null && trailing == null)
           TextButton.icon(
             onPressed: onAction,
-            icon: Icon(
+            icon: KubusStockIcon(
               actionIcon ?? Icons.arrow_forward,
               size: KubusHeaderMetrics.actionIcon,
             ),
@@ -127,7 +128,7 @@ class InfoRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: DetailSpacing.sm),
       child: Row(
         children: [
-          Icon(
+          KubusStockIcon(
             icon,
             size: KubusHeaderMetrics.actionIcon,
             color: iconColor ?? scheme.onSurface.withValues(alpha: 0.55),
@@ -177,7 +178,7 @@ class StatChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: effectiveColor),
+          KubusStockIcon(icon, size: 16, color: effectiveColor),
           const SizedBox(width: DetailSpacing.xs),
           Text(
             value,
@@ -262,7 +263,7 @@ class DetailActionButton extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 18, color: fgColor),
+            KubusStockIcon(icon, size: 18, color: fgColor),
             const SizedBox(width: DetailSpacing.sm),
             Flexible(
               child: Text(
@@ -315,7 +316,7 @@ class DetailPrimaryCtaButton extends StatelessWidget {
 
     return ElevatedButton.icon(
       onPressed: onPressed,
-      icon: Icon(icon, size: iconSize),
+      icon: KubusStockIcon(icon, size: iconSize),
       label: Text(label),
       style: ElevatedButton.styleFrom(
         backgroundColor: backgroundColor,
@@ -373,7 +374,7 @@ class DetailMetadataBlock extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: Icon(
+                child: KubusStockIcon(
                   visible[i].icon,
                   size: dense ? 15 : 16,
                   color: visible[i].iconColor ??
@@ -463,7 +464,7 @@ class DetailContextCluster extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
+                KubusStockIcon(
                   item.icon,
                   size: compact ? 14 : 15,
                   color: item.color ?? scheme.onSurfaceVariant,
@@ -859,7 +860,7 @@ class _MoreActionsButton extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(actions[i].icon, size: 18),
+                KubusStockIcon(actions[i].icon, size: 18),
                 const SizedBox(width: DetailSpacing.sm),
                 Text(actions[i].label),
               ],
@@ -899,7 +900,7 @@ class _ActionFace extends StatelessWidget {
       color: fg,
       fontSize: KubusHeaderMetrics.sectionSubtitle - 2,
     );
-    final iconWidget = Icon(icon, size: stacked ? 18 : 16, color: fg);
+    final iconWidget = KubusStockIcon(icon, size: stacked ? 18 : 16, color: fg);
     final text = Text(
       label,
       maxLines: stacked ? 2 : 1,
@@ -1018,7 +1019,7 @@ class _QuietActionButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(action.icon, size: 16, color: fg),
+              KubusStockIcon(action.icon, size: 16, color: fg),
               const SizedBox(width: DetailSpacing.xs),
               Text(
                 action.label,

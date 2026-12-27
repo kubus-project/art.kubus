@@ -7,6 +7,7 @@ import 'inline_loading.dart';
 import 'common/kubus_focus_ring.dart';
 import 'kubus_button.dart';
 import '../utils/kubus_color_roles.dart';
+import 'common/kubus_stock_icon.dart';
 
 class KubusAuthMethodMetrics {
   const KubusAuthMethodMetrics._();
@@ -75,7 +76,7 @@ class KubusAuthMethodButton extends StatelessWidget {
               )
             : (icon == null
                 ? null
-                : Icon(icon, size: KubusAuthMethodMetrics.iconSize));
+                : KubusStockIcon(icon, size: KubusAuthMethodMetrics.iconSize));
     final hasLabel = !isLoading || loadingLabel != null;
 
     final content = Row(

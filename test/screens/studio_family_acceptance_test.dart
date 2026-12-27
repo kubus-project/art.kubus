@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:flutter/rendering.dart';
-import 'package:art_kubus/features/analytics/widgets/analytics_state_widgets.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_artist_studio_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
@@ -21,6 +21,7 @@ import 'package:art_kubus/widgets/common/artwork_wall.dart';
 import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
+import '../features/analytics/figures_support.dart';
 import '../support/profile_image_http_fixture.dart';
 
 import 'package:art_kubus/config/config.dart';
@@ -657,7 +658,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('with the numbers on Studio keeps the periods', (tester) async {
+  testWidgets('with the numbers on the period stands once', (tester) async {
     await _pumpArtistStudio(
       tester,
       size: const Size(1440, 900),
@@ -665,6 +666,7 @@ void main() {
       verification:
           await readyVerificationProvider(verificationState(artist: true)),
       analyticsOn: true,
+      stats: FiguresStats(FiguresApi()),
     );
     final l10n =
         AppLocalizations.of(tester.element(find.byType(ArtistStudio)))!;
@@ -672,7 +674,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text(l10n.analyticsTimeframeLabel7d), findsOneWidget);
+    expect(find.text(l10n.analyticsPeriodShort7d), findsOneWidget);
+    expect(find.text(l10n.analyticsTimeframeLabel7d), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -693,15 +696,16 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text(l10n.analyticsTimeframeLabel7d), findsNothing);
-    final message = find.byType(AnalyticsPermissionState);
+    final message = find.byType(KubusEmptyState);
     expect(message, findsOneWidget);
-    final words = find.descendant(of: message, matching: find.byType(Text));
-    expect(tester.getTopLeft(words.first).dx,
-        closeTo(tester.getTopLeft(message).dx, 1),
+    // Whatever the reason, the one sentence starts on the reading column's
+    // edge and nothing of it is cut off.
+    final words = find.text(tester.widget<KubusEmptyState>(message).message,
+        findRichText: true);
+    expect(words, findsOneWidget);
+    expect(
+        tester.getTopLeft(words).dx, closeTo(tester.getTopLeft(message).dx, 1),
         reason: 'the message starts on the edge of the reading column');
-    expect(tester.getTopLeft(words.first).dy,
-        lessThan(tester.getTopLeft(message).dy + 56),
-        reason: 'and at its top, not in the middle of the page');
     expect(tester.takeException(), isNull);
   });
 

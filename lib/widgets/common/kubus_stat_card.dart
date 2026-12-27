@@ -6,6 +6,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import 'kubus_atmosphere.dart';
 import 'kubus_context_icon.dart';
+import 'kubus_stock_icon.dart';
 
 enum KubusStatCardLayout {
   standard,
@@ -394,7 +395,7 @@ class _KubusStatChangeChip extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
+        KubusStockIcon(
           isPositive ? Icons.arrow_upward : Icons.arrow_downward,
           size: KubusHeaderMetrics.sectionSubtitle,
           color: changeColor,

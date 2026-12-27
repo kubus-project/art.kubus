@@ -415,7 +415,7 @@ void main() {
         expect(savedAction, findsOneWidget, reason: '${width.toInt()}px');
         expect(
             find.byWidgetPredicate(
-                (w) => w is KubusIcon && w.glyph == KubusGlyph.save),
+                (w) => w is KubusIcon && w.glyph == KubusGlyph.saved),
             findsOneWidget);
         expect(
           find.bySemanticsLabel('Remove institution from saved items'),

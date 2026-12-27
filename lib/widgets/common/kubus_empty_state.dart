@@ -11,14 +11,16 @@ class KubusEmptyState extends StatelessWidget {
   const KubusEmptyState({
     super.key,
     required this.message,
-    required this.actionLabel,
-    required this.onAction,
+    this.actionLabel,
+    this.onAction,
     this.decoration,
   });
 
   final String message;
-  final String actionLabel;
-  final VoidCallback onAction;
+
+  /// Both null where nothing can be done from here.
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   /// Optional illustration. It stays decorative and is excluded from semantics.
   final Widget? decoration;
@@ -66,13 +68,15 @@ class KubusEmptyState extends StatelessWidget {
               ],
             ),
           );
-          final action = HomeLink(
-            actionLabel,
-            onAction,
-            ink: true,
-            fullWidth: true,
-            minimumHeight: 55,
-          );
+          final action = actionLabel == null || onAction == null
+              ? null
+              : HomeLink(
+                  actionLabel!,
+                  onAction!,
+                  ink: true,
+                  fullWidth: true,
+                  minimumHeight: 55,
+                );
           final copy = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -83,8 +87,10 @@ class KubusEmptyState extends StatelessWidget {
                     .body
                     .copyWith(fontSize: 19, color: colors.ink),
               ),
-              const SizedBox(height: KubusSpace.s21),
-              beside ? SizedBox(width: actionWidth, child: action) : action,
+              if (action != null) ...[
+                const SizedBox(height: KubusSpace.s21),
+                beside ? SizedBox(width: actionWidth, child: action) : action,
+              ],
             ],
           );
           return Padding(

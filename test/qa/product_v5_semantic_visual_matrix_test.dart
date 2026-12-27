@@ -2,8 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:art_kubus/features/analytics/analytics_view_models.dart';
-import 'package:art_kubus/features/analytics/widgets/analytics_overview_grid.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/analytics_filters_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
@@ -385,50 +383,7 @@ void main() {
         size: const Size(390, 1300), signedIn: institution);
   });
 
-  // ANALYTICS — the lead/support hierarchy in isolation and in its screen.
-  for (final b in Brightness.values) {
-    scene('analytics-overview-${b.name}', (tester) async {
-      await surface(tester, 'analytics-overview-1440-${b.name}-en',
-          () => const _AnalyticsSheet(),
-          size: const Size(1440, 700), brightness: b, signedIn: artist);
-    });
-  }
-  scene('analytics-overview-390', (tester) async {
-    await surface(
-        tester, 'analytics-overview-390-dark-sl', () => const _AnalyticsSheet(),
-        size: const Size(390, 1100),
-        locale: const Locale('sl'),
-        signedIn: artist);
-  });
-  scene('analytics-overview-text200', (tester) async {
-    await surface(tester, 'analytics-overview-390-light-en-text200',
-        () => const _AnalyticsSheet(),
-        size: const Size(390, 2200),
-        brightness: Brightness.light,
-        textScale: 2,
-        signedIn: artist);
-  });
-  scene('analytics-overview-320-text200', (tester) async {
-    await surface(tester, 'analytics-overview-320-dark-sl-text200',
-        () => const _AnalyticsSheet(),
-        size: const Size(320, 2400),
-        locale: const Locale('sl'),
-        textScale: 2,
-        signedIn: artist);
-  });
-  scene('analytics-overview-text130', (tester) async {
-    await surface(tester, 'analytics-overview-390-light-en-text130',
-        () => const _AnalyticsSheet(),
-        size: const Size(390, 1400),
-        brightness: Brightness.light,
-        textScale: 1.3,
-        signedIn: artist);
-  });
-  scene('analytics-overview-desktop-text200', (tester) async {
-    await surface(tester, 'analytics-overview-1440-dark-en-text200',
-        () => const _AnalyticsSheet(),
-        size: const Size(1440, 900), textScale: 2, signedIn: artist);
-  });
+  // FIGURES — the statistics page in its screen.
   scene('analytics-screen-desktop', (tester) async {
     await surface(tester, 'analytics-screen-1440-dark-en-artist',
         () => const ArtistAnalytics(embedded: false),
@@ -656,78 +611,6 @@ class _ComponentSheet extends StatelessWidget {
             const SizedBox(height: KubusSpacing.sm),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _AnalyticsSheet extends StatefulWidget {
-  const _AnalyticsSheet();
-
-  @override
-  State<_AnalyticsSheet> createState() => _AnalyticsSheetState();
-}
-
-class _AnalyticsSheetState extends State<_AnalyticsSheet> {
-  String _selected = 'viewsReceived';
-
-  static const _cards = <AnalyticsOverviewCardData>[
-    AnalyticsOverviewCardData(
-      metricId: 'viewsReceived',
-      title: 'Artwork views',
-      value: '12,480',
-      icon: Icons.visibility_outlined,
-      subtitle: 'Last 30 days',
-      changeLabel: '+18%',
-      isPositive: true,
-    ),
-    AnalyticsOverviewCardData(
-      metricId: 'followers',
-      title: 'Followers',
-      value: '1,284',
-      icon: Icons.people_outline,
-      changeLabel: '+4%',
-      isPositive: true,
-    ),
-    AnalyticsOverviewCardData(
-      metricId: 'likesReceived',
-      title: 'Likes received',
-      value: '3,912',
-      icon: Icons.favorite_border,
-      changeLabel: '-2%',
-      isPositive: false,
-    ),
-    AnalyticsOverviewCardData(
-      metricId: 'artworks',
-      title: 'Published artworks',
-      value: '42',
-      icon: Icons.image_outlined,
-    ),
-    AnalyticsOverviewCardData(
-      metricId: 'arSessions',
-      title: 'AR sessions',
-      value: '608',
-      icon: Icons.view_in_ar_outlined,
-      changeLabel: '+31%',
-      isPositive: true,
-    ),
-    AnalyticsOverviewCardData(
-      metricId: 'saves',
-      title: 'Saves',
-      value: '274',
-      icon: Icons.bookmark_border,
-    ),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(KubusSpacing.lg),
-      child: AnalyticsOverviewGrid(
-        cards: _cards,
-        isLoading: false,
-        selectedMetricId: _selected,
-        onMetricSelected: (id) => setState(() => _selected = id),
       ),
     );
   }

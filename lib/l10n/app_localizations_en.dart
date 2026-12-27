@@ -916,14 +916,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sum of the KUB8 rewards defined on badges this profile has unlocked. Not income or sales.';
 
   @override
-  String get analyticsPresetArtistSubtitle =>
-      'Artwork reach, community response, AR activity, and recognition.';
-
-  @override
-  String get analyticsPresetInstitutionSubtitle =>
-      'Visitor reach, hosted programs, exhibitions, and recognition.';
-
-  @override
   String get analyticsExportNoDataToast =>
       'No analytics data available to export.';
 
@@ -6322,9 +6314,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Curate a set of artworks into a collection.';
 
   @override
-  String get collectionCreatorTitle => 'Create collection';
-
-  @override
   String get collectionCreatorNameRequiredError =>
       'Collection name is required';
 
@@ -6336,111 +6325,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Failed to create collection. Please try again.';
 
   @override
-  String get collectionCreatorShellDraftSubtitle =>
-      'Shape the collection, then save it to unlock collaboration.';
-
-  @override
-  String get collectionCreatorShellSavedSubtitle =>
-      'Collection saved. Keep curating or invite collaborators in-context.';
-
-  @override
-  String get collectionCreatorReadyBasicsLabel => 'Basics complete';
-
-  @override
-  String get collectionCreatorReadyBasicsDescription =>
-      'Name and description are filled in.';
-
-  @override
-  String get collectionCreatorReadyCoverLabel => 'Cover image added';
-
-  @override
-  String get collectionCreatorReadyCoverComplete =>
-      'Collection cover is ready.';
-
-  @override
-  String get collectionCreatorReadyCoverPending =>
-      'Optional, but strongly recommended on desktop.';
-
-  @override
-  String get collectionCreatorReadySelectionLabel => 'Artwork selection ready';
-
-  @override
-  String collectionCreatorReadySelectionComplete(int count) {
-    return '$count artwork(s) selected.';
-  }
-
-  @override
-  String get collectionCreatorReadySelectionPending =>
-      'Choose artworks to anchor the collection.';
-
-  @override
-  String get collectionCreatorReadyVisibilityLabel => 'Visibility chosen';
-
-  @override
-  String get collectionCreatorReadyVisibilityPublic =>
-      'Public collection visible to everyone.';
-
-  @override
-  String get collectionCreatorReadyVisibilityPrivate =>
-      'Private collection is still available to collaborators.';
-
-  @override
-  String get collectionCreatorStatusSavedSubtitle => 'Saved collection';
-
-  @override
-  String get collectionCreatorStatusDraftSubtitle => 'Draft in progress';
-
-  @override
-  String get collectionCreatorSummaryIdLabel => 'Collection ID';
-
-  @override
-  String get collectionCreatorSummaryNotCreatedYet => 'Not created yet';
-
-  @override
-  String get collectionCreatorSummarySelectedArtworksLabel =>
-      'Selected artworks';
-
-  @override
-  String get collectionCreatorSummaryVisibilityLabel => 'Visibility';
-
-  @override
-  String get collectionCreatorReadinessTitle => 'Readiness';
-
-  @override
-  String get collectionCreatorReadinessSubtitle =>
-      'A quick sanity check before saving.';
-
-  @override
-  String get collectionCreatorQuickActionsTitle => 'Quick actions';
-
-  @override
-  String get collectionCreatorQuickActionsSubtitle =>
-      'Keep the workflow in this creator.';
-
-  @override
-  String get collectionCreatorQuickActionUpdate => 'Update collection';
-
-  @override
   String get collectionCreatorQuickActionSave => 'Save collection';
 
   @override
   String get collectionCreatorQuickActionOpen => 'Open collection';
-
-  @override
-  String get collectionCreatorCollaborationReadySubtitle =>
-      'Invite co-curators without leaving the workspace.';
-
-  @override
-  String get collectionCreatorCollaborationLockedSubtitle =>
-      'Save once to unlock collaboration.';
-
-  @override
-  String get collectionCreatorCollaborationLockedMessage =>
-      'Once saved, collaborators can be invited here so curation stays in context.';
-
-  @override
-  String get collectionCreatorSavedInfoBox =>
-      'Collection saved. Collaboration is available from the sidebar, and you can keep refining the selection below.';
 
   @override
   String get collectionCreatorPartialSuccessToast =>
@@ -6448,39 +6336,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get collectionCreatorPartialSuccessInfoBox =>
-      'The server accepted the collection, but no collection ID was returned. Check your collections or refresh before attaching artworks.';
+      'Your collection may be saved already. Look in your collections before you save again.';
 
   @override
   String get collectionCreatorPartialSuccessArtworkAttachmentInfo =>
-      'Selected artworks were not attached because the collection ID is not available yet.';
+      'The works you chose were not added to it yet.';
 
   @override
   String get collectionCreatorPartialSuccessArtworkAttachmentFailedToast =>
       'Collection saved, but selected artworks could not be attached. Open the collection and try adding them again.';
-
-  @override
-  String get collectionCreatorConnectWalletLabel =>
-      'Connect a wallet to load and curate your artwork library inside this collection creator.';
-
-  @override
-  String get collectionCreatorArtworkLibraryLoadingLabel =>
-      'Your artwork library is still loading. If the backend is slow, you can keep editing the collection basics and come back here.';
-
-  @override
-  String get collectionCreatorArtworkLibraryPlaceholderLabel =>
-      'Load your artwork library to select pieces for this collection. This keeps the first open lighter and avoids unnecessary API calls.';
-
-  @override
-  String get collectionCreatorLoadingLibraryLabel => 'Loading library…';
-
-  @override
-  String get collectionCreatorLoadArtworkLibraryLabel => 'Load artwork library';
-
-  @override
-  String get collectionCreatorArtworkSelectedLabel => 'Selected';
-
-  @override
-  String get collectionCreatorArtworkAddLabel => 'Add';
 
   @override
   String get collectionCreatorNoArtworksAvailable =>
@@ -6488,14 +6352,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get collectionCreatorSearchArtworksLabel => 'Search';
-
-  @override
-  String get collectionCreatorSearchArtworksHint =>
-      'Find artworks by title or description...';
-
-  @override
-  String get collectionCreatorAddArtworksTitle =>
-      'Add artworks to your collection';
 
   @override
   String get collectionDetailLoadFailedMessage =>
@@ -6593,7 +6449,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Once you delete a collection, there is no going back. This action cannot be undone.';
 
   @override
-  String get collectionSettingsDeleteButton => 'Delete Collection';
+  String get collectionSettingsDeleteButton => 'Delete collection';
 
   @override
   String collectionSettingsSavedToast(Object name) {
@@ -9441,7 +9297,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get artistStudioTabExhibitions => 'Exhibitions';
 
   @override
-  String get artistStudioTabAnalytics => 'Analytics';
+  String get artistStudioTabAnalytics => 'Figures';
 
   @override
   String get artistStudioUnlocksAfterDaoApprovalToast =>
@@ -9935,70 +9791,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get marketplaceConnectWalletTitle => 'Wallet connection';
-
-  @override
   String get marketplaceConnectWalletDescription =>
-      'Connect a Solana wallet to view digital editions linked to your account.';
-
-  @override
-  String get marketplaceSettingsShowArOnlyTitle => 'Show AR-only collections';
-
-  @override
-  String get marketplaceSettingsShowArOnlyDescription =>
-      'Filter collections that require AR interaction.';
-
-  @override
-  String get marketplaceFeaturedTab => 'Featured';
+      'Connect a wallet to see your editions.';
 
   @override
   String get marketplaceTrendingTab => 'Trending';
 
   @override
-  String get marketplaceMyListingsTab => 'My listings';
-
-  @override
-  String get marketplaceFeaturedCollectionsTitle => 'Featured collections';
-
-  @override
-  String get marketplaceFeaturedCollectionsSubtitle =>
-      'Curated digital editions and AR-ready series from the community.';
-
-  @override
-  String get marketplaceNoMintedNftsTitle =>
-      'No digital editions available yet';
-
-  @override
-  String get marketplaceNoMintedNftsDescription =>
-      'Listings appear once an artwork has a digital edition.';
-
-  @override
-  String get marketplaceTrendingThisWeekTitle => 'Active this week';
-
-  @override
-  String get marketplaceTrendingThisWeekSubtitle =>
-      'Digital editions with recent community attention.';
-
-  @override
-  String get marketplaceNoTrendingNftsTitle => 'No active digital editions yet';
-
-  @override
-  String get marketplaceNoTrendingNftsDescription =>
-      'Check back later as digital edition activity grows.';
-
-  @override
-  String get marketplaceMyCollectionTitle => 'My digital editions';
-
-  @override
-  String marketplaceMyCollectionCount(Object count) {
-    return '$count digital editions';
-  }
-
-  @override
-  String get marketplaceListedForSaleTitle => 'Available listing';
-
-  @override
-  String get marketplaceListNftForSaleTitle => 'List digital edition';
+  String get marketplaceListNftForSaleTitle => 'Offer for sale';
 
   @override
   String get marketplacePriceKub8Label => 'Price (KUB8)';
@@ -10010,35 +9810,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get marketplaceDetailArtworkLabel => 'Artwork';
 
   @override
-  String get marketplaceTokenIdLabel => 'Token ID';
-
-  @override
-  String get marketplaceMintedLabel => 'Issued as digital edition';
-
-  @override
   String get marketplaceTotalSupplyLabel => 'Total supply';
 
   @override
   String get marketplaceRarityLabel => 'Rarity';
 
   @override
-  String get marketplaceOwnedNftStatus => 'Owned digital edition';
-
-  @override
-  String get marketplaceOwnedNftListedStatus => 'Owned digital edition, listed';
-
-  @override
-  String get marketplaceEmptyCollectionTitle => 'No digital editions yet';
-
-  @override
-  String get marketplaceEmptyCollectionDescription =>
-      'Create digital editions from artworks and keep them here.';
-
-  @override
-  String get marketplaceExploreArArtButton => 'Explore art map';
-
-  @override
-  String get marketplaceListForSaleButton => 'List digital edition';
+  String get marketplaceListForSaleButton => 'Offer for sale';
 
   @override
   String get marketplaceListForSaleSuccessToast => 'Listed for sale.';
@@ -10048,40 +9826,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Unable to list this digital edition right now.';
 
   @override
-  String get marketplaceRemoveFromSaleTitle => 'Remove from sale';
+  String get marketplaceRemoveFromSaleTitle => 'Take off sale';
 
   @override
   String get marketplaceRemoveFromSaleConfirmBody =>
-      'Remove this digital edition from listings?';
+      'This edition will no longer be offered for sale.';
 
   @override
   String get marketplaceRemoveFromSaleSuccessToast =>
       'Digital edition removed from listing.';
-
-  @override
-  String get marketplaceMintConnectWalletTitle =>
-      'Wallet required for digital editions';
-
-  @override
-  String get marketplaceMintConnectWalletDescription =>
-      'Connect a wallet only if you want to create digital editions from artworks.';
-
-  @override
-  String get marketplaceMintSuccessTitle => 'Digital edition created';
-
-  @override
-  String get marketplaceMintSuccessDescription =>
-      'Your digital edition is ready. You can view it in your wallet.';
-
-  @override
-  String get marketplaceViewInWalletButton => 'View in wallet';
-
-  @override
-  String get marketplaceMintFailedTitle => 'Creation failed';
-
-  @override
-  String get marketplaceMintFailedDescription =>
-      'The digital edition could not be created right now. Please try again.';
 
   @override
   String get marketplaceArBadgeLabel => 'AR';
@@ -10090,76 +9843,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get marketplaceListedForLabel => 'Listed for';
 
   @override
-  String get marketplaceOwnedLabel => 'Owned';
-
-  @override
-  String get marketplacePropertiesTitle => 'Properties';
-
-  @override
-  String get marketplaceSoldOutBadgeLabel => 'SOLD OUT';
-
-  @override
-  String get marketplaceCardActionListed => 'Listed';
-
-  @override
-  String get marketplaceCardActionMint => 'Create edition';
-
-  @override
-  String get marketplaceCardActionView => 'View';
-
-  @override
-  String get marketplaceNftArtworkStatus => 'Digital edition artwork';
-
-  @override
-  String get marketplaceNftArtworkStatusArEnabled =>
-      'Digital edition artwork - AR enabled';
-
-  @override
-  String get marketplaceMintUnavailableLabel => 'Edition creation unavailable';
-
-  @override
   String get marketplaceSoldOutLabel => 'Sold out';
 
   @override
   String get marketplacePrimarySoldOutLabel => 'Primary sold out';
-
-  @override
-  String get marketplaceMintNftButtonLabel => 'Create digital edition';
-
-  @override
-  String get marketplaceArRequiredTitle => 'Location visit required';
-
-  @override
-  String get marketplaceArRequiredDescription =>
-      'This digital edition requires interaction with the artwork’s location. Visit the artwork and use the AR scanner if the artist enabled it.';
-
-  @override
-  String get marketplaceGoToArButton => 'Go to AR';
-
-  @override
-  String get marketplaceMintDialogTitle => 'Create digital edition';
-
-  @override
-  String marketplaceMintConfirmCollectionDescription(Object collection) {
-    return 'You are creating a digital edition from the \"$collection\" collection.';
-  }
-
-  @override
-  String get marketplaceMintPriceLabel => 'Edition price:';
-
-  @override
-  String get marketplaceConfirmMintButton => 'Create digital edition';
-
-  @override
-  String marketplaceTokenNumberLabel(String tokenId) {
-    return 'Token #$tokenId';
-  }
-
-  @override
-  String get marketplaceHelpTooltip => 'Marketplace help';
-
-  @override
-  String get marketplaceSettingsTooltip => 'Marketplace settings';
 
   @override
   String marketplaceOpenSeriesDetailsSemantic(Object title) {
@@ -10176,17 +9863,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get marketplaceShareTooltip => 'Share collection';
 
   @override
-  String get marketplaceListForSaleTooltip => 'List for sale';
-
-  @override
-  String get marketplaceRemoveFromSaleTooltip => 'Remove from sale';
-
-  @override
   String get marketplaceRemoveFromSaleFailedToast =>
       'Unable to remove this digital edition from listing right now.';
-
-  @override
-  String get marketplaceValueNotListedLabel => 'Not listed';
 
   @override
   String get marketplaceValueLastSaleLabel => 'Last sale';
@@ -10195,25 +9873,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get marketplaceValueMintPriceLabel => 'Edition price';
 
   @override
-  String get marketplaceOwnedCollectionTitle => 'Owned collection';
-
-  @override
-  String get marketplaceOwnedCollectionSubtitle =>
-      'Digital editions currently held by this wallet.';
-
-  @override
-  String get marketplaceListedForSaleSubtitle =>
-      'Digital editions currently visible to marketplace buyers.';
-
-  @override
-  String get marketplaceArOnlyFilterActiveLabel => 'AR only';
-
-  @override
-  String get marketplaceArOnlyFilterInactiveLabel => 'All editions';
-
-  @override
   String marketplaceListingDialogDescription(Object title) {
-    return 'Set a KUB8 sale price for $title.';
+    return '$title will show as for sale at this price in KUB8.';
   }
 
   @override
@@ -10227,9 +9888,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get marketplacePropertyMintedByLabel => 'Issued by';
-
-  @override
-  String get marketplaceNftCollectibleLabel => 'Digital edition';
 
   @override
   String get collectibleRarityCommon => 'Common';
@@ -10304,24 +9962,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get daoProposalTypeCommunity => 'Community';
 
   @override
-  String get daoProposalRequirementsTitle => 'Proposal Requirements';
-
-  @override
-  String get daoProposalRequirementWalletConnected =>
-      'Wallet connection required to submit';
-
-  @override
-  String get daoProposalRequirementClearlyDefined =>
-      'Proposal must be clearly defined';
-
-  @override
-  String get daoProposalRequirementVotingPeriod => 'Voting period: 3-14 days';
-
-  @override
-  String get daoProposalRequirementQuorumTargets =>
-      'Quorum targets are enforced by DAO config';
-
-  @override
   String get daoProposalFillRequiredFieldsToast =>
       'Please fill in all required fields';
 
@@ -10337,12 +9977,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Unable to submit proposal right now.';
 
   @override
-  String get daoQuorumReached => 'Quorum reached';
-
-  @override
-  String get daoQuorumPending => 'Quorum pending';
-
-  @override
   String get daoVoteWalletRequiredToast => 'Connect a wallet before voting.';
 
   @override
@@ -10355,37 +9989,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get daoVoteSubmitFailedToast => 'Unable to submit vote right now.';
 
   @override
-  String get daoVoteYesButton => 'Vote Yes';
+  String get daoVoteYesButton => 'Vote yes';
 
   @override
-  String get daoVoteNoButton => 'Vote No';
-
-  @override
-  String daoProposalVotesYesLabel(Object count) {
-    return 'Yes: $count';
-  }
-
-  @override
-  String daoProposalVotesNoLabel(Object count) {
-    return 'No: $count';
-  }
-
-  @override
-  String daoProposalVotesAbstainLabel(Object count) {
-    return 'Abstain: $count';
-  }
+  String get daoVoteNoButton => 'Vote no';
 
   @override
   String get daoVotingHistoryUnknownProposal => 'Unknown Proposal';
-
-  @override
-  String get daoVoteChoiceYes => 'Yes';
-
-  @override
-  String get daoVoteChoiceNo => 'No';
-
-  @override
-  String get daoVoteChoiceAbstain => 'Abstain';
 
   @override
   String get daoVotingResultPassing => 'Passing';
@@ -10402,22 +10012,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get daoVotingHistoryEmptyTitle => 'No voting history yet';
 
   @override
-  String get daoVotingHistoryEmptyDescription =>
-      'Cast your first vote on an active proposal';
-
-  @override
-  String get daoActiveProposalsEmptyTitle => 'No active proposals';
-
-  @override
-  String get daoActiveProposalsEmptyDescription =>
-      'Submit a proposal or review to get governance moving.';
-
-  @override
-  String get daoTreasuryTitle => 'DAO Treasury';
-
-  @override
-  String get daoTreasurySubtitle =>
-      'Community-controlled funds for platform development';
+  String governanceTreasuryLatestOnly(int count) {
+    return 'Counted from the latest $count records.';
+  }
 
   @override
   String get daoTreasuryInflowLabel => 'Inflow';
@@ -10429,13 +10026,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get daoTreasuryProposalsLabel => 'Proposals';
 
   @override
-  String get daoRecentTransactionsTitle => 'Recent Transactions';
+  String get daoRecentTransactionsTitle => 'Recent transactions';
 
   @override
   String get daoRecentTransactionsEmptyTitle => 'No recent transactions';
-
-  @override
-  String get daoRecentTransactionsEmptyDescription => '';
 
   @override
   String commonTimeAgoDays(Object count) {
@@ -10456,27 +10050,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get daoTreasuryProposalsEmptyTitle => 'No treasury proposals yet';
 
   @override
-  String get daoTreasuryProposalsEmptyDescription =>
-      'Create a treasury request to allocate KUB8 to initiatives.';
-
-  @override
-  String get daoTreasuryProposalsTitle => 'Treasury Proposals';
-
-  @override
-  String get daoCreateProposalButton => 'Create proposal';
-
-  @override
-  String get daoVoteDelegationTitle => 'Vote Delegation';
-
-  @override
-  String get daoVoteDelegationSubtitle =>
-      'Delegate your voting power to trusted community members';
-
-  @override
-  String get daoTopDelegatesTitle => 'Top Delegates';
-
-  @override
-  String get daoTopDelegatesEmptyTitle => 'No delegates yet';
+  String get daoTreasuryProposalsTitle => 'Treasury proposals';
 
   @override
   String get daoTopDelegatesEmptyDescription =>
@@ -10486,25 +10060,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get daoDelegateActiveLabel => 'Active';
 
   @override
-  String get daoTapToDelegateHint => 'Tap to delegate';
-
-  @override
-  String get daoDelegationActionsTitle => 'Delegation Actions';
-
-  @override
-  String get daoDelegationActionsSubtitle =>
-      'Choose how to use your voting power';
-
-  @override
-  String get daoDelegateToTrustedMembersButton => 'Delegate to Trusted Members';
-
-  @override
-  String get daoSelfDelegateButton => 'Self Delegate';
-
-  @override
-  String get daoRevokeButton => 'Revoke';
-
-  @override
   String get daoDelegateVotingPowerDialogTitle => 'Delegate Voting Power';
 
   @override
@@ -10512,13 +10067,6 @@ class AppLocalizationsEn extends AppLocalizations {
       Object votingPower, Object delegateName) {
     return 'Are you sure you want to delegate your $votingPower voting power to $delegateName?';
   }
-
-  @override
-  String get daoDelegationBenefitsTitle => 'Delegation Benefits';
-
-  @override
-  String get daoDelegationBenefitsBody =>
-      '• Your delegate will vote on your behalf\n• You can revoke delegation anytime\n• Your voting power remains yours';
 
   @override
   String get daoConfirmDelegationButton => 'Confirm Delegation';
@@ -10531,39 +10079,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get daoDelegationFailedToast =>
       'Unable to save the delegation. Try again.';
-
-  @override
-  String get daoViewDelegationDetailsAction => 'View Details';
-
-  @override
-  String get daoDelegationActiveTitle => 'Delegation Active';
-
-  @override
-  String get daoDelegationDetailDelegateLabel => 'Delegate';
-
-  @override
-  String get daoDelegationDetailVotingPowerLabel => 'Voting Power';
-
-  @override
-  String get daoDelegationDetailStatusLabel => 'Status';
-
-  @override
-  String get daoDelegationDetailStartedLabel => 'Started';
-
-  @override
-  String get daoDelegationStatusActive => 'Active';
-
-  @override
-  String get daoDelegationStartedJustNow => 'Just now';
-
-  @override
-  String get daoRevokeDelegationButton => 'Revoke Delegation';
-
-  @override
-  String get daoDelegationRevokedToast => 'Delegation revoked successfully';
-
-  @override
-  String get daoSelfDelegationEnabledToast => 'Self-delegation enabled';
 
   @override
   String get commonPost => 'Post';
@@ -13678,17 +13193,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communitySubjectNoneLabel => 'No subject';
 
   @override
-  String get communitySubjectPickerTitle => 'Select subject';
-
-  @override
   String get communitySubjectPickerSearchHint => 'Search by name';
 
   @override
   String get communitySubjectPickerSearchPrompt =>
       'Start typing to search institutions';
-
-  @override
-  String get communitySubjectPickerLoadFailed => 'Unable to load subjects.';
 
   @override
   String get communitySubjectPickerEmptyArtwork => 'No artworks found.';
@@ -13905,10 +13414,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get labsMarketplaceSemanticLabel => 'Digital Editions';
 
   @override
-  String get daoHubHeaderSubtitle =>
-      'Experimental decision-making for artists, institutions, and cultural participation';
-
-  @override
   String get daoHubInfoDialogTitle => 'How community governance works';
 
   @override
@@ -13919,23 +13424,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get daoHubTabActiveProposals => 'Proposals';
 
   @override
-  String get daoHubTabVotingHistory => 'Voting history';
-
-  @override
-  String get daoHubTabCreateProposal => 'Create';
-
-  @override
   String get daoHubTabTreasury => 'Treasury';
-
-  @override
-  String get daoHubTabDelegation => 'Delegation';
-
-  @override
-  String get daoCreateProposalTitle => 'Create new proposal';
-
-  @override
-  String get daoCreateProposalSubtitle =>
-      'Submit a proposal for governance review';
 
   @override
   String get daoCreateProposalFieldTitleLabel => 'Proposal title';
@@ -13957,42 +13446,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get daoCreateProposalSubmitButtonLabel => 'Submit proposal';
-
-  @override
-  String get daoProposalCategoryPlatformUpdate => 'Platform update';
-
-  @override
-  String get daoProposalCategoryNewFeature => 'New feature';
-
-  @override
-  String get daoProposalCategoryPolicyChange => 'Policy change';
-
-  @override
-  String get daoProposalCategoryTreasuryAllocation => 'Treasury allocation';
-
-  @override
-  String get daoProposalCategoryCommunityInitiative => 'Community initiative';
-
-  @override
-  String get daoProposalCategoryTechnicalImprovement => 'Technical improvement';
-
-  @override
-  String get daoVoteResultPassed => 'Passed';
-
-  @override
-  String get daoVoteResultFailed => 'Not passed';
-
-  @override
-  String get daoVotingHistoryInfoDateLabel => 'Date';
-
-  @override
-  String get daoVotingHistoryInfoYourVoteLabel => 'Your vote';
-
-  @override
-  String get daoVotingHistoryInfoParticipationLabel => 'Participation';
-
-  @override
-  String get daoVotingHistoryInfoYourVotingPowerLabel => 'Your voting power';
 
   @override
   String get desktopGovernanceSidebarOverviewTitle => 'Research overview';
@@ -14577,21 +14030,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get daoHubStatYourVotingPowerLabel => 'Your voting power';
-
-  @override
-  String get daoHubStatActiveProposalsLabel => 'Active proposals';
-
-  @override
-  String get daoHubStatTotalDelegatesLabel => 'Total delegates';
-
-  @override
-  String get daoDelegationCurrentStatusTitle => 'Your delegation status';
-
-  @override
-  String get daoDelegationDelegatorsLabel => 'Delegators';
-
-  @override
-  String get daoDelegationSelfLabel => 'Self';
 
   @override
   String get commonDialogSemanticLabel => 'Dialog';
@@ -15240,52 +14678,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get groupFeedJoinToPostLabel => 'Join this group to post.';
 
   @override
-  String get analyticsDisabledTitle => 'Analytics disabled';
-
-  @override
-  String get analyticsDisabledDescription =>
-      'This feature is currently turned off.';
-
-  @override
-  String get analyticsNoProfileSelectedTitle => 'No profile selected';
-
-  @override
-  String get analyticsNoProfileSelectedDescription => 'Missing wallet address.';
-
-  @override
-  String get analyticsPausedTitle => 'Analytics paused';
-
-  @override
-  String get analyticsPausedDescription =>
-      'Enable analytics in Settings to load charts.';
-
-  @override
-  String get analyticsUnableToLoadTitle => 'Unable to load';
-
-  @override
-  String get analyticsUnableToLoadDescription => 'Please try again later.';
-
-  @override
   String get analyticsNoDataYetTitle => 'No data yet';
-
-  @override
-  String get analyticsNoDataYetDescription =>
-      'This chart will populate as activity happens.';
-
-  @override
-  String get analyticsTimeframeLabel => 'Timeframe';
-
-  @override
-  String get analyticsMetricLabel => 'Metric';
-
-  @override
-  String get analyticsYourAnalyticsTitle => 'Your analytics';
-
-  @override
-  String get analyticsPublicAnalyticsTitle => 'Public analytics';
-
-  @override
-  String get analyticsPostsCreatedTitle => 'Posts created';
 
   @override
   String get analyticsMetricLikesReceivedLabel => 'Likes received';
@@ -15300,45 +14693,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get analyticsMetricViewsGivenLabel => 'Views given';
 
   @override
-  String get analyticsTabOverview => 'Overview';
-
-  @override
   String get analyticsTabTrends => 'Trends';
 
   @override
-  String get analyticsTabInsights => 'Insights';
-
-  @override
-  String get analyticsTabCompare => 'Compare';
-
-  @override
-  String get analyticsHomeContextLabel => 'Home';
-
-  @override
-  String get analyticsHomeSubtitle =>
-      'Unified personal analytics for reach, activity, and momentum across the app.';
-
-  @override
-  String get analyticsProfileSubtitle =>
-      'A single profile-focused analytics surface with public and owner-aware metrics.';
-
-  @override
-  String get analyticsCommunitySubtitle =>
-      'The same analytics system, configured around community posting and response signals.';
-
-  @override
-  String get analyticsShowFiltersAction => 'Show filters';
-
-  @override
-  String get analyticsHideFiltersAction => 'Hide filters';
-
-  @override
   String get analyticsThisPeriodLabel => 'This period';
-
-  @override
-  String analyticsVsPreviousPeriod(Object period) {
-    return 'vs previous $period';
-  }
 
   @override
   String analyticsChartOverTimeTitle(Object metric) {
@@ -15346,194 +14704,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get analyticsSectionKeyMetrics => 'Key metrics';
-
-  @override
-  String get analyticsSectionGoalProgress => 'Goal progress';
-
-  @override
-  String analyticsPercentComplete(Object percent) {
-    return '$percent complete';
-  }
-
-  @override
-  String analyticsTargetValue(Object value) {
-    return 'Target: $value';
-  }
-
-  @override
-  String get analyticsSectionTrendAnalysis => 'Trend analysis';
-
-  @override
-  String get analyticsTrendOverall => 'Overall trend';
-
-  @override
-  String get analyticsTrendGrowthRate => 'Growth rate';
-
-  @override
-  String get analyticsTrendVolatility => 'Volatility';
-
-  @override
-  String get analyticsTrendMomentum => 'Momentum';
-
-  @override
-  String get analyticsSectionSeasonalityPattern => 'Seasonality pattern';
-
-  @override
-  String get analyticsNotEnoughDataTitle => 'Not enough data';
-
-  @override
-  String get analyticsSeasonalityEmptyDescription =>
-      'Seasonality becomes available after more activity is recorded.';
-
-  @override
-  String get analyticsSectionGrowthProjections => 'Growth projections';
-
-  @override
-  String get analyticsGrowthProjectionEmptyDescription =>
-      'Projections require enough historical data in the selected range.';
-
-  @override
-  String get analyticsSectionInsights => 'Insights';
-
-  @override
-  String get analyticsInsightsEmptyTitle => 'No insights yet';
-
-  @override
-  String get analyticsInsightsEmptyDescription =>
-      'Interact with the platform to start generating analytics.';
-
-  @override
-  String get analyticsSectionPerformanceBreakdown => 'Performance breakdown';
-
-  @override
-  String get analyticsSectionRecommendations => 'Recommendations';
-
-  @override
-  String get analyticsRecommendationsEmptyDescription =>
-      'Recommendations appear once enough analytics data is available.';
-
-  @override
-  String get analyticsSectionPeriodComparison => 'Period comparison';
-
-  @override
-  String get analyticsComparisonsEmptyDescription =>
-      'Comparisons require enough analytics data.';
-
-  @override
-  String get analyticsSectionPeerAnalysis => 'Peer analysis';
-
-  @override
-  String get analyticsPeerAnalysisEmptyDescription =>
-      'Peer benchmarking requires aggregate platform data.';
-
-  @override
-  String get analyticsSectionMarketPosition => 'Market position';
-
-  @override
-  String get analyticsMarketPositionEmptyDescription =>
-      'Market position insights require aggregate platform data.';
-
-  @override
-  String get analyticsTrendStable => 'Stable';
-
-  @override
-  String get analyticsTrendUpward => 'Upward';
-
-  @override
-  String get analyticsTrendDownward => 'Downward';
-
-  @override
-  String get analyticsVolatilityLow => 'Low';
-
-  @override
-  String get analyticsVolatilityMedium => 'Medium';
-
-  @override
-  String get analyticsVolatilityHigh => 'High';
-
-  @override
-  String get analyticsMomentumStrong => 'Strong';
-
-  @override
-  String get analyticsMomentumWeak => 'Weak';
-
-  @override
-  String get analyticsKeyMetricHourlyAverage => 'Hourly avg';
-
-  @override
-  String get analyticsKeyMetricDailyAverage => 'Daily avg';
-
-  @override
-  String get analyticsKeyMetricPeakHour => 'Peak hour';
-
-  @override
-  String get analyticsKeyMetricPeak => 'Peak';
-
-  @override
-  String get analyticsKeyMetricConsistency => 'Consistency';
-
-  @override
-  String get analyticsProjectionNext7Days => 'Next 7 days';
-
-  @override
-  String get analyticsProjectionNext30Days => 'Next 30 days';
-
-  @override
-  String analyticsPeakBucket(Object value) {
-    return 'Peak bucket: $value';
-  }
-
-  @override
-  String analyticsAveragePerBucket(Object metric, Object bucket, Object value) {
-    return 'Average $metric per $bucket: $value';
-  }
-
-  @override
-  String analyticsConsistencyValue(Object value) {
-    return 'Consistency: $value';
-  }
-
-  @override
-  String get analyticsPerformanceStability => 'Stability';
-
-  @override
-  String get analyticsPerformanceGrowth => 'Growth';
-
-  @override
-  String get analyticsPerformanceActivity => 'Activity';
-
-  @override
-  String get analyticsRecommendationImproveConsistency => 'Improve consistency';
-
-  @override
-  String analyticsRecommendationConsistencyDescription(
-      Object activeBuckets, Object totalBuckets) {
-    return 'Activity was recorded on $activeBuckets of $totalBuckets buckets.';
-  }
-
-  @override
-  String get analyticsRecommendationReverseDecline => 'Reverse the decline';
-
-  @override
-  String get analyticsRecommendationReverseDeclineDescription =>
-      'This period is down vs the previous period.';
-
-  @override
-  String get analyticsRecommendationMaintainMomentum => 'Maintain momentum';
-
-  @override
-  String get analyticsRecommendationMaintainMomentumDescription =>
-      'This period is up vs the previous period.';
+  String get analyticsSectionInsights => 'What stands out';
 
   @override
   String get analyticsComparisonTotal => 'Total';
 
   @override
-  String get analyticsComparisonAveragePerHour => 'Avg / hour';
+  String get analyticsComparisonAveragePerHour => 'Average per hour';
 
   @override
-  String get analyticsComparisonAveragePerDay => 'Avg / day';
+  String get analyticsComparisonAveragePerDay => 'Average per day';
 
   @override
   String analyticsSharePeriodValue(Object period) {
@@ -15546,19 +14726,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String analyticsShareTrendValue(Object trend) {
-    return 'Trend: $trend';
-  }
-
-  @override
   String get analyticsShareUnavailable =>
       'Unable to share analytics on this device.';
-
-  @override
-  String get analyticsBucketHour => 'hour';
-
-  @override
-  String get analyticsBucketDay => 'day';
 
   @override
   String get userProfileCollectionsDesktopSubtitle => 'Curated sets of work';
@@ -15664,50 +14833,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonUnknownArtist => 'Unknown artist';
 
   @override
-  String get daoAnalyticsTitle => 'DAO Analytics';
-
-  @override
-  String get daoAnalyticsProposalsByTypeTitle => 'Proposals by Type';
-
-  @override
-  String get daoAnalyticsProposalsByStatusTitle => 'Proposals by Status';
-
-  @override
-  String get daoAnalyticsNoProposalsYetLabel => 'No proposals yet.';
-
-  @override
-  String get daoTreasuryTotalLabel => 'Total';
-
-  @override
-  String get daoTreasuryTotalValueLabel => 'Total Treasury Value';
-
-  @override
   String get daoDelegationSelectDelegateTitle => 'Select a Delegate';
-
-  @override
-  String get daoDelegationSelectDelegateSubtitle =>
-      'Choose a trusted community member to vote on your behalf';
-
-  @override
-  String daoDelegationDelegatorsCountLabel(num count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count delegators',
-      one: '1 delegator',
-    );
-    return '$_temp0';
-  }
 
   @override
   String daoDelegationParticipationRateLabel(Object percent) {
     return '$percent% participation';
-  }
-
-  @override
-  String daoProposalVotesSupportSummaryLabel(
-      Object totalVotes, Object supportPct) {
-    return '$totalVotes votes · $supportPct% support';
   }
 
   @override
@@ -16752,7 +15882,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get analyticsMetricFollowingDescription =>
-      'Profiles followed by this wallet.';
+      'Profiles this profile follows.';
 
   @override
   String get analyticsMetricPostsLabel => 'Posts';
@@ -16990,18 +16120,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get analyticsPresetProfileScopeLabel => 'Profile';
 
   @override
-  String get analyticsPresetProfileSubtitle =>
-      'Audience, publishing, and profile engagement.';
-
-  @override
   String get analyticsPresetCommunityTitle => 'Community analytics';
 
   @override
   String get analyticsPresetCommunityScopeLabel => 'Community';
-
-  @override
-  String get analyticsPresetCommunitySubtitle =>
-      'Posting, conversation, and community response.';
 
   @override
   String get analyticsPresetArtistTitle => 'Artist analytics';
@@ -17022,18 +16144,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get analyticsPresetPlatformScopeLabel => 'Platform';
 
   @override
-  String get analyticsPresetPlatformSubtitle =>
-      'Admin-only platform health and usage.';
-
-  @override
   String get analyticsPresetDaoTitle => 'DAO analytics';
 
   @override
   String get analyticsPresetDaoScopeLabel => 'DAO';
-
-  @override
-  String get analyticsPresetDaoSubtitle =>
-      'Governance proposals, voting, delegates, and treasury flow.';
 
   @override
   String get analyticsScopePublicLabel => 'Public';
@@ -17046,14 +16160,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get analyticsBlockedWalletRequiredDescription =>
-      'Analytics are available after a wallet is connected.';
+      'Connect your wallet to see your figures.';
 
   @override
-  String get analyticsBlockedDisabledTitle => 'Analytics disabled';
+  String get analyticsBlockedDisabledTitle => 'Figures switched off';
 
   @override
   String get analyticsBlockedDisabledDescription =>
-      'Enable analytics in Settings to view charts and insights.';
+      'Your figures are switched off. Switch them on in Settings to see them.';
 
   @override
   String get analyticsBlockedOpenSettings => 'Open Settings';
@@ -17063,46 +16177,46 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your figures are switched off. Switch them on to see how often your work is opened.';
 
   @override
-  String get analyticsBlockedUnavailableTitle => 'Analytics unavailable';
+  String get analyticsBlockedUnavailableTitle => 'Figures unavailable';
 
   @override
   String get analyticsBlockedUnavailableDescription =>
-      'Analytics are not available in this app build.';
+      'This version of the app has no figures to show.';
 
   @override
-  String get analyticsBlockedAdminRequiredTitle => 'Admin analytics';
+  String get analyticsBlockedAdminRequiredTitle => 'For administrators';
 
   @override
   String get analyticsBlockedAdminRequiredDescription =>
-      'Platform analytics require an admin session.';
+      'Only an administrator can see figures for the whole platform.';
 
   @override
-  String get analyticsBlockedOwnerRequiredTitle => 'Private analytics';
+  String get analyticsBlockedOwnerRequiredTitle => 'Private figures';
 
   @override
   String get analyticsBlockedOwnerRequiredDescription =>
-      'Use the wallet that owns this workspace.';
+      'Only the owner of this page can see these figures.';
 
   @override
-  String get analyticsBlockedPrivateOnlyTitle => 'Private analytics';
+  String get analyticsBlockedPrivateOnlyTitle => 'Private figures';
 
   @override
   String get analyticsBlockedPrivateOnlyDescription =>
-      'This analytics workspace is available to its owner only.';
+      'Only the owner can see these figures.';
 
   @override
   String get analyticsBlockedArtistPendingTitle => 'Artist review pending';
 
   @override
   String get analyticsBlockedArtistPendingDescription =>
-      'Artist analytics unlock after DAO approval.';
+      'Your artist review is under way. Your figures open once it is approved.';
 
   @override
   String get analyticsBlockedArtistRejectedTitle => 'Artist review rejected';
 
   @override
   String get analyticsBlockedArtistRejectedDescription =>
-      'Submit an approved artist review before using artist analytics.';
+      'Your artist review was not approved. Your figures open after an approved review.';
 
   @override
   String get analyticsBlockedArtistApprovalRequiredTitle =>
@@ -17110,7 +16224,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get analyticsBlockedArtistApprovalRequiredDescription =>
-      'Apply for DAO artist review to unlock artist analytics.';
+      'Apply for artist review to see these figures.';
 
   @override
   String get analyticsBlockedInstitutionPendingTitle =>
@@ -17118,7 +16232,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get analyticsBlockedInstitutionPendingDescription =>
-      'Numbers open once your institution is approved.';
+      'These figures open once your institution is approved.';
 
   @override
   String get analyticsBlockedInstitutionRejectedTitle =>
@@ -17126,7 +16240,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get analyticsBlockedInstitutionRejectedDescription =>
-      'Submit an approved institution review before using analytics.';
+      'Your institution was not approved. These figures open after an approved review.';
 
   @override
   String get analyticsBlockedInstitutionApprovalRequiredTitle =>
@@ -17134,59 +16248,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get analyticsBlockedInstitutionApprovalRequiredDescription =>
-      'Apply for institution review to unlock these numbers.';
-
-  @override
-  String get analyticsNoMetricsTitle => 'No supported metrics';
+      'Apply for institution review to see these figures.';
 
   @override
   String get analyticsNoMetricsDescription =>
-      'This analytics preset has no metrics for the current scope.';
-
-  @override
-  String get analyticsSeriesUnavailableTitle => 'Series unavailable';
+      'There are no figures to show here.';
 
   @override
   String get analyticsSeriesUnavailableDescription =>
-      'This metric is available as a snapshot only.';
-
-  @override
-  String get analyticsLoadingLabel => 'Loading analytics';
-
-  @override
-  String get analyticsRefreshingLabel => 'Updating…';
+      'There is no history over time for this figure.';
 
   @override
   String get analyticsExportAction => 'Export';
 
   @override
-  String analyticsTrendTitle(Object metric) {
-    return '$metric trend';
-  }
-
-  @override
-  String analyticsTrendComparedSubtitle(Object timeframe) {
-    return '$timeframe compared with the previous period';
-  }
-
-  @override
-  String get analyticsTrendErrorTitle => 'Unable to load trend';
-
-  @override
-  String get analyticsTrendErrorDescription =>
-      'Try a different metric or timeframe.';
-
-  @override
-  String get analyticsSeriesCurrentLabel => 'Current';
-
-  @override
-  String get analyticsSeriesPreviousLabel => 'Previous';
-
-  @override
-  String get analyticsComparisonSectionTitle => 'Comparison';
-
-  @override
-  String get analyticsComparisonsEmptyTitle => 'No comparison yet';
+  String get analyticsComparisonSectionTitle =>
+      'Compared with the period before';
 
   @override
   String get analyticsBreakdownSectionTitle => 'Breakdown';
@@ -17194,42 +16271,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String analyticsPreviousValueLabel(Object value) {
     return 'Previous: $value';
-  }
-
-  @override
-  String get analyticsComparisonAverageBucketLabel => 'Average bucket';
-
-  @override
-  String get analyticsComparisonActivityCoverage => 'Activity coverage';
-
-  @override
-  String analyticsInsightActivePatternTitle(Object timeframe) {
-    return 'Active $timeframe pattern';
-  }
-
-  @override
-  String analyticsInsightActivePatternDescription(
-      Object activeBuckets, Object totalBuckets, Object metric) {
-    return '$activeBuckets of $totalBuckets intervals recorded $metric.';
-  }
-
-  @override
-  String get analyticsInsightPeakTitle => 'Peak interval';
-
-  @override
-  String analyticsInsightPeakDescription(Object value) {
-    return 'The strongest interval reached $value.';
-  }
-
-  @override
-  String get analyticsInsightMomentumUpTitle => 'Momentum improved';
-
-  @override
-  String get analyticsInsightMomentumDownTitle => 'Momentum softened';
-
-  @override
-  String analyticsInsightMomentumDescription(Object metric, Object change) {
-    return '$metric is $change versus the previous period.';
   }
 
   @override
@@ -17246,20 +16287,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String analyticsExportSubjectLabel(Object preset, Object metric) {
     return '$preset $metric export';
   }
-
-  @override
-  String analyticsCardSemanticsLabel(Object metric) {
-    return '$metric analytics';
-  }
-
-  @override
-  String get analyticsFilterSheetTitle => 'Analytics filters';
-
-  @override
-  String get analyticsFilterTimeframeSectionTitle => 'Time period';
-
-  @override
-  String get analyticsFilterSummaryTooltip => 'Adjust analytics filters';
 
   @override
   String get analyticsTimeframeLabel24h => 'Last 24 hours';
@@ -17527,13 +16554,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialViewerFullscreen => 'Fullscreen';
 
   @override
-  String get spatialViewerRetry => 'Try again';
-
-  @override
-  String get spatialViewerUnavailable =>
-      'This spatial archive is currently unavailable.';
-
-  @override
   String get spatialViewerLoading => 'Loading the 3D view…';
 
   @override
@@ -17791,7 +16811,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialLibraryOnPhone =>
-      '3D recordings are saved on the phone that made them.';
+      '3D recordings stay on the phone that made them.';
 
   @override
   String get spatialLibrarySignIn => 'Sign in to see your recordings.';
@@ -17823,8 +16843,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialCaptureSaveAsNew => 'Save as new recording';
 
   @override
-  String get spatialLibraryEmpty =>
-      'Your private spatial captures will appear here.';
+  String spatialLibraryStorageSentence(
+      String raw, String finished, String all) {
+    return '$raw recorded, $finished finished, $all in all.';
+  }
+
+  @override
+  String get spatialLibraryFilterNoHit => 'No recording fits this filter.';
+
+  @override
+  String get spatialLibraryFilterClear => 'Clear the filter';
+
+  @override
+  String get spatialLibraryEmpty => 'Nothing recorded yet.';
 
   @override
   String get spatialLibraryFilterAll => 'All';
@@ -17884,10 +16915,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialLibraryTotalStorage => 'Total';
 
   @override
-  String get spatialLibraryNodeConnected => 'Node connected';
+  String get spatialLibraryNodeConnected => 'Your node is connected';
 
   @override
-  String get spatialLibraryNodeConnect => 'Connect Node';
+  String get spatialLibraryNodeConnect => 'Connect your node';
 
   @override
   String get spatialLibraryProcess => 'Process';
@@ -17918,7 +16949,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialLibraryDeleteRecordWarning =>
-      'This removes the local record only. A published public archive will stay published.';
+      'Deletes this record from this device: the raw capture, the processed result, the name and the note. Anything you published stays published.';
+
+  @override
+  String get spatialLibraryDeleteRawWarning =>
+      'Deletes the raw capture from this device. The processed result and the record stay. You cannot process or add to this capture again.';
+
+  @override
+  String get spatialLibraryDeleteProcessedWarning =>
+      'Deletes the processed result from this device. The raw capture and the record stay, so you can process it again.';
+
+  @override
+  String get spatialLibraryDeleteProcessedFinalWarning =>
+      'Deletes the processed result from this device. The raw capture is already deleted, so it cannot be made again. The record keeps its name and note.';
+
+  @override
+  String get spatialLibraryDeletePublishedStays =>
+      'What you published stays published.';
+
+  @override
+  String get spatialLibraryDepthLabel => 'Depth';
 
   @override
   String get spatialLibraryProcessorUnavailable =>
@@ -18073,25 +17123,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spatialLibraryCoveragePercent(int percent) {
-    return '$percent% coverage';
+    return '$percent%';
   }
 
   @override
-  String spatialLibraryTrackedViews(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count tracked views',
-      one: '1 tracked view',
-    );
-    return '$_temp0';
-  }
+  String get spatialLibraryTrackedViews => 'Tracked views';
 
   @override
-  String get spatialLibraryDepthAvailable => 'Depth available';
+  String get spatialLibraryDepthAvailable => 'Available';
 
   @override
-  String get spatialLibraryDepthUnavailable => 'No depth data';
+  String get spatialLibraryDepthUnavailable => 'Not recorded';
 
   @override
   String get spatialLibraryRawSource => 'Raw source';
@@ -18308,30 +17350,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get spatialCaptureAnotherOpen =>
       'A capture for another artwork is still open. Finish or discard it before starting a new one.';
-
-  @override
-  String get collectionCreatorConnectWalletToLoad =>
-      'Connect a wallet to load and curate your artwork library in this creator.';
-
-  @override
-  String get collectionCreatorLoadingLibrary => 'Loading library…';
-
-  @override
-  String get collectionCreatorLoadArtworkLibrary => 'Load artwork library';
-
-  @override
-  String get collectionCreatorLibraryStillLoading =>
-      'Your artwork library is still loading. You can continue with the collection details and return here later.';
-
-  @override
-  String get collectionCreatorLoadBeforeSave =>
-      'Load your artwork library to select pieces for this collection.';
-
-  @override
-  String get collectionCreatorArtworkSelected => 'Selected';
-
-  @override
-  String get collectionCreatorArtworkAdd => 'Add';
 
   @override
   String get walletHomeNoCollectiblesTitle => 'No digital editions yet';
@@ -19127,14 +18145,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String daoQuorumRequirementLabel(String percent) {
-    return 'Quorum required: $percent% of voting power';
+    return 'Quorum: $percent% of voting power';
   }
-
-  @override
-  String get daoResultsNotion => 'Results';
-
-  @override
-  String get daoNotEligibleTitle => 'No voting power in this wallet';
 
   @override
   String get daoNotEligibleBody =>
@@ -19668,11 +18680,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artistPortfolioAuthoredUnsupported =>
-      'Authored artworks cannot be listed separately on this server yet.';
+      'Your own works cannot be shown here right now.';
 
   @override
   String get artistPortfolioPublicArtUnsupported =>
-      'Added public art from artworks cannot be listed separately on this server yet. Your map contributions are still shown.';
+      'Your added public art cannot be shown here right now. It is still on the map.';
 
   @override
   String get artistPortfolioLoadMore => 'Load more';
@@ -20197,19 +19209,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'Upload, organise and describe your artworks.';
 
   @override
-  String get verificationStatusNotApplied => 'NOT APPLIED';
+  String get verificationStatusNotApplied => 'Not applied';
 
   @override
-  String get verificationStatusPending => 'PENDING REVIEW';
+  String get verificationStatusPending => 'Pending review';
 
   @override
-  String get verificationStatusApproved => 'VERIFIED';
+  String get verificationStatusApproved => 'Verified';
 
   @override
-  String get verificationStatusRejected => 'NOT APPROVED';
+  String get verificationStatusRejected => 'Not approved';
 
   @override
-  String get verificationStatusRevoked => 'WITHDRAWN';
+  String get verificationStatusRevoked => 'Withdrawn';
 
   @override
   String get verificationArtistDetailNotApplied =>
@@ -24551,4 +23563,424 @@ class AppLocalizationsEn extends AppLocalizations {
   String savedItemsFactUntil(String date) {
     return 'Until $date';
   }
+
+  @override
+  String get governancePageTitle => 'Govern';
+
+  @override
+  String get governanceProposeTitle => 'Propose';
+
+  @override
+  String get governanceVoteRule =>
+      'One whole KUB8 is one vote. It is counted when you vote.';
+
+  @override
+  String get governanceOpenProposalsLabel => 'Open proposals';
+
+  @override
+  String get governanceDelegatesLabel => 'Delegates';
+
+  @override
+  String get governanceNewProposal => 'New proposal';
+
+  @override
+  String get governanceDelegateAction => 'Delegate';
+
+  @override
+  String get governanceYourVotes => 'Your votes';
+
+  @override
+  String get governanceFiguresAction => 'Figures';
+
+  @override
+  String get governanceNoOpenProposals => 'No open proposals.';
+
+  @override
+  String get governanceWriteFirst => 'Write the first one.';
+
+  @override
+  String get governanceEarlierProposals => 'Earlier proposals';
+
+  @override
+  String get governanceCloses => 'Closes';
+
+  @override
+  String get governanceClosed => 'Closed';
+
+  @override
+  String governanceTally(int yes, int no, int abstain) {
+    return '$yes yes, $no no, $abstain abstained';
+  }
+
+  @override
+  String get governanceVotedYes => 'You voted yes.';
+
+  @override
+  String get governanceVotedNo => 'You voted no.';
+
+  @override
+  String get governanceVotedAbstain => 'You abstained.';
+
+  @override
+  String get governanceChangeVote => 'Change your vote';
+
+  @override
+  String governanceVotesCast(int count) {
+    return '$count votes cast';
+  }
+
+  @override
+  String governanceTrustCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count people trust them',
+      one: '1 person trusts them',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get governanceDelegateRecords =>
+      'Delegating records that you trust this person, with the KUB8 you hold now. Choosing someone else later replaces it.';
+
+  @override
+  String get governanceDelegateNoVote =>
+      'It does not vote for you. Each vote counts only the KUB8 of the wallet that casts it.';
+
+  @override
+  String get governanceTxTreasury => 'Treasury movement';
+
+  @override
+  String get governanceTxExecution => 'Proposal carried out';
+
+  @override
+  String get governanceTxReward => 'Delegate reward';
+
+  @override
+  String get governanceRequireSigner => 'A wallet that can sign';
+
+  @override
+  String get governanceRequireWords => 'A title and a description';
+
+  @override
+  String governanceRequirePeriod(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days',
+      one: '1 day',
+    );
+    return 'Voting stays open for $_temp0';
+  }
+
+  @override
+  String get governancePeriodTooShort =>
+      'Voting must stay open for at least one day.';
+
+  @override
+  String get governancePeriodEmptyHint => 'Seven days if you leave it empty.';
+
+  @override
+  String get marketplacePageTitle => 'Market';
+
+  @override
+  String get marketplaceSectionEditions => 'Editions';
+
+  @override
+  String get marketplaceSectionMine => 'Mine';
+
+  @override
+  String get marketplaceNotForSale => 'Not for sale';
+
+  @override
+  String marketplaceMadeOf(int made, int total) {
+    return '$made of $total made';
+  }
+
+  @override
+  String marketplaceNumber(String number) {
+    return 'No. $number';
+  }
+
+  @override
+  String get marketplaceNumberLabel => 'Number';
+
+  @override
+  String get marketplaceMadeLabel => 'Made';
+
+  @override
+  String get marketplaceMadeOnLabel => 'Made on';
+
+  @override
+  String get marketplaceEmpty => 'No editions here yet.';
+
+  @override
+  String get marketplaceNothingMatches => 'Nothing matches.';
+
+  @override
+  String get marketplaceClearFilter => 'Clear the filter';
+
+  @override
+  String get marketplaceFilterTitle => 'Sort and filter';
+
+  @override
+  String get marketplaceFilterAr => 'Only works with AR';
+
+  @override
+  String get marketplaceFilterForSale => 'Only for sale';
+
+  @override
+  String get marketplaceFilterMine => 'Only mine';
+
+  @override
+  String get marketplaceOrderLabel => 'Order';
+
+  @override
+  String get marketplaceOrderCount => 'Number of editions';
+
+  @override
+  String get marketplaceOrderFewestLeft => 'Fewest left';
+
+  @override
+  String get marketplaceOrderForSale => 'For sale first';
+
+  @override
+  String get marketplaceViewWall => 'Wall';
+
+  @override
+  String get marketplaceViewRows => 'Rows';
+
+  @override
+  String get marketplaceYoursTitle => 'Yours';
+
+  @override
+  String marketplaceResultCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count editions',
+      one: '1 edition',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get marketplaceViewLabel => 'View';
+
+  @override
+  String get collectionCreatorLede => 'Curate works you made or added.';
+
+  @override
+  String get collectionCoverAdd => 'Add a cover';
+
+  @override
+  String get collectionNameLabel => 'Name';
+
+  @override
+  String get collectionAboutLabel => 'About';
+
+  @override
+  String collectionWorksChosen(int count) {
+    return '$count chosen';
+  }
+
+  @override
+  String get collectionWorksEmpty => 'You have no works yet.';
+
+  @override
+  String get collectionWorksMakeOne => 'Make a work';
+
+  @override
+  String get collectionWorksSignIn => 'Sign in to choose your works.';
+
+  @override
+  String get collectionWorksConnectWallet =>
+      'Connect your wallet to add works.';
+
+  @override
+  String get collectionWorksAtOnce =>
+      'A tap adds or removes a work right away.';
+
+  @override
+  String get collectionSaveChanges => 'Save changes';
+
+  @override
+  String get kubusNodeOperatorTitle => 'Operator';
+
+  @override
+  String get kubusNodeAboutHardware => 'Hardware';
+
+  @override
+  String get kubusNodeAboutComputeRewards => 'Computing rewards';
+
+  @override
+  String get spatialLibraryWord => 'Library';
+
+  @override
+  String get analyticsFiguresTitle => 'Figures';
+
+  @override
+  String get analyticsAllFigures => 'All figures';
+
+  @override
+  String get analyticsPeriodShort24h => '24 h';
+
+  @override
+  String get analyticsPeriodShort7d => '7 d';
+
+  @override
+  String get analyticsPeriodShort30d => '30 d';
+
+  @override
+  String get analyticsPeriodShort90d => '90 d';
+
+  @override
+  String get analyticsPeriodShort1y => '1 y';
+
+  @override
+  String analyticsChangeOnPeriodBefore(String change) {
+    return '$change on the period before';
+  }
+
+  @override
+  String get analyticsNothingInPeriod => 'Nothing yet in this period.';
+
+  @override
+  String get analyticsPeriodBeforeLabel => 'The period before';
+
+  @override
+  String analyticsChartReadout(String date, String value, String previous) {
+    return '$date: $value, before that $previous';
+  }
+
+  @override
+  String analyticsChartSummary(
+      String metric, String period, String total, String value, String date) {
+    return '$metric, $period: $total in total. The highest was $value ($date).';
+  }
+
+  @override
+  String analyticsFindingDaysTitle(String metric, int active, int total) {
+    return '$metric on $active of $total days';
+  }
+
+  @override
+  String analyticsFindingHoursTitle(String metric, int active, int total) {
+    return '$metric in $active of $total hours';
+  }
+
+  @override
+  String analyticsFindingWeeksTitle(String metric, int active, int total) {
+    return '$metric in $active of $total weeks';
+  }
+
+  @override
+  String analyticsFindingRestBody(int quiet) {
+    String _temp0 = intl.Intl.pluralLogic(
+      quiet,
+      locale: localeName,
+      other: 'The others had none.',
+      zero: 'There was something in every one.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String analyticsFindingPeakDay(String value) {
+    return 'The busiest day had $value';
+  }
+
+  @override
+  String analyticsFindingPeakHour(String value) {
+    return 'The busiest hour had $value';
+  }
+
+  @override
+  String analyticsFindingPeakWeek(String value) {
+    return 'The busiest week had $value';
+  }
+
+  @override
+  String analyticsFindingPeakBody(String date) {
+    return 'That was $date.';
+  }
+
+  @override
+  String get analyticsActiveDaysLabel => 'Days with something';
+
+  @override
+  String get analyticsActiveHoursLabel => 'Hours with something';
+
+  @override
+  String get analyticsActiveWeeksLabel => 'Weeks with something';
+
+  @override
+  String get analyticsComparisonAveragePerWeek => 'Average per week';
+
+  @override
+  String get analyticsBlockedOpenMap => 'Open the map';
+
+  @override
+  String get securityPageTitle => 'Security';
+
+  @override
+  String get securityGroupWallet => 'Wallet';
+
+  @override
+  String get securityGroupAccountPasskeys => 'Account passkeys';
+
+  @override
+  String get securityGroupThisDevice => 'This device';
+
+  @override
+  String get securityLeadCannotSign =>
+      'This device cannot sign for your wallet yet.';
+
+  @override
+  String get securityLeadPhraseNotSaved =>
+      'Your recovery phrase is not saved yet.';
+
+  @override
+  String get securityLeadSavePhrase => 'Save recovery phrase';
+
+  @override
+  String get securityLeadNoBackup => 'Your wallet has no encrypted backup yet.';
+
+  @override
+  String get securityLeadMakeBackup => 'Make a backup';
+
+  @override
+  String get securityLeadNoPin => 'This device has no PIN yet.';
+
+  @override
+  String get securityLeadSetPin => 'Set a PIN';
+
+  @override
+  String get securityLeadNothingMissing => 'Nothing is missing.';
+
+  @override
+  String get securityStateNotRead => 'This could not be read.';
+
+  @override
+  String get securityStateNoPasskey => 'None yet.';
+
+  @override
+  String get securityStateNotAvailableHere => 'Not available here.';
+
+  @override
+  String get securityStatePinSet => 'A PIN is set.';
+
+  @override
+  String get securityStateNoPin => 'No PIN is set.';
+
+  @override
+  String get securityStateBiometricsOn => 'Biometric unlock is on.';
+
+  @override
+  String get securityStateAutoLockOff =>
+      'The app does not lock by itself on this device.';
+
+  @override
+  String get securityStateBiometricsOff => 'Biometric unlock is off.';
 }

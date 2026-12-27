@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../common/kubus_stock_icon.dart';
 
 enum MapViewModeControlsDensity { mobileRail, desktopToolbar }
 
@@ -116,7 +117,7 @@ class MapViewModeControls extends StatelessWidget {
     final child = IconButton(
       tooltip: spec.tooltip,
       onPressed: spec.onPressed,
-      icon: Icon(spec.icon),
+      icon: KubusStockIcon(spec.icon),
       color: spec.active ? Theme.of(context).colorScheme.primary : null,
     );
     if (spec.controlKey == null) return child;

@@ -65,6 +65,7 @@ import '../common/kubus_arrival.dart';
 import '../common/programme_cover.dart';
 import '../common/programme_load_failure.dart';
 import '../common/kubus_icon.dart';
+import '../common/kubus_problem_line.dart';
 import '../common/kubus_kind_square.dart';
 import '../detail/close_by_row.dart';
 import '../detail/place_square.dart';
@@ -98,6 +99,7 @@ import '../spatial/walk/walk_around_mount.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../creator/flat/creator_fields.dart';
 import '../common/kubus_family_brand.dart';
+import '../common/kubus_stock_icon.dart';
 
 part 'composition.dart';
 part 'conversation.dart';

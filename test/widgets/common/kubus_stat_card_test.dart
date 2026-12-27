@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:art_kubus/widgets/common/kubus_stock_icon.dart';
 import 'package:flutter/gestures.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/common/kubus_atmosphere.dart';
@@ -83,7 +84,7 @@ void main() {
         matching: find.byIcon(Icons.people_outline),
       );
       expect(ghost, findsOneWidget);
-      final ghostIcon = tester.widget<Icon>(ghost);
+      final ghostIcon = tester.widget<KubusStockIcon>(ghost);
       expect(ghostIcon.size, greaterThanOrEqualTo(56));
       expect(ghostIcon.color!.r, closeTo(Colors.cyan.r, 0.01));
       expect(ghostIcon.color!.a, lessThan(0.25));
@@ -202,7 +203,7 @@ void main() {
               find.descendant(of: card, matching: find.byType(Material)).first;
           final ghost = find.descendant(
             of: find.byType(KubusGhostGlyph),
-            matching: find.byType(Icon),
+            matching: find.byType(KubusStockIcon),
           );
           final hasGhost = ghost.evaluate().isNotEmpty;
           double shadowAlpha() {

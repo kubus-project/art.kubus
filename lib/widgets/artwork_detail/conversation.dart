@@ -339,7 +339,7 @@ extension _Conversation on _ArtworkDetailState {
                   style: type.body),
               const SizedBox(height: 8),
               Wrap(spacing: 13, children: [
-                _action(context, 'like-${comment.id}', KubusGlyph.like,
+                _action(context, 'like-${comment.id}', KubusGlyph.heart(liked),
                     liked ? l10n.commentUnlikeTooltip : l10n.commentLikeTooltip,
                     () async {
                   if (await _auth(l10n.workSignInForLike) && mounted) {

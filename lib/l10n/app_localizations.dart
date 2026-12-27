@@ -1497,18 +1497,6 @@ abstract class AppLocalizations {
   /// **'Sum of the KUB8 rewards defined on badges this profile has unlocked. Not income or sales.'**
   String get analyticsMetricKub8RecognitionDescription;
 
-  /// No description provided for @analyticsPresetArtistSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Artwork reach, community response, AR activity, and recognition.'**
-  String get analyticsPresetArtistSubtitle;
-
-  /// No description provided for @analyticsPresetInstitutionSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Visitor reach, hosted programs, exhibitions, and recognition.'**
-  String get analyticsPresetInstitutionSubtitle;
-
   /// No description provided for @analyticsExportNoDataToast.
   ///
   /// In en, this message translates to:
@@ -10918,12 +10906,6 @@ abstract class AppLocalizations {
   /// **'Curate a set of artworks into a collection.'**
   String get artistStudioCreateOptionCollectionSubtitle;
 
-  /// No description provided for @collectionCreatorTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create collection'**
-  String get collectionCreatorTitle;
-
   /// No description provided for @collectionCreatorNameRequiredError.
   ///
   /// In en, this message translates to:
@@ -10942,150 +10924,6 @@ abstract class AppLocalizations {
   /// **'Failed to create collection. Please try again.'**
   String get collectionCreatorCreateFailedWithError;
 
-  /// No description provided for @collectionCreatorShellDraftSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Shape the collection, then save it to unlock collaboration.'**
-  String get collectionCreatorShellDraftSubtitle;
-
-  /// No description provided for @collectionCreatorShellSavedSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Collection saved. Keep curating or invite collaborators in-context.'**
-  String get collectionCreatorShellSavedSubtitle;
-
-  /// No description provided for @collectionCreatorReadyBasicsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Basics complete'**
-  String get collectionCreatorReadyBasicsLabel;
-
-  /// No description provided for @collectionCreatorReadyBasicsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Name and description are filled in.'**
-  String get collectionCreatorReadyBasicsDescription;
-
-  /// No description provided for @collectionCreatorReadyCoverLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Cover image added'**
-  String get collectionCreatorReadyCoverLabel;
-
-  /// No description provided for @collectionCreatorReadyCoverComplete.
-  ///
-  /// In en, this message translates to:
-  /// **'Collection cover is ready.'**
-  String get collectionCreatorReadyCoverComplete;
-
-  /// No description provided for @collectionCreatorReadyCoverPending.
-  ///
-  /// In en, this message translates to:
-  /// **'Optional, but strongly recommended on desktop.'**
-  String get collectionCreatorReadyCoverPending;
-
-  /// No description provided for @collectionCreatorReadySelectionLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Artwork selection ready'**
-  String get collectionCreatorReadySelectionLabel;
-
-  /// No description provided for @collectionCreatorReadySelectionComplete.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} artwork(s) selected.'**
-  String collectionCreatorReadySelectionComplete(int count);
-
-  /// No description provided for @collectionCreatorReadySelectionPending.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose artworks to anchor the collection.'**
-  String get collectionCreatorReadySelectionPending;
-
-  /// No description provided for @collectionCreatorReadyVisibilityLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Visibility chosen'**
-  String get collectionCreatorReadyVisibilityLabel;
-
-  /// No description provided for @collectionCreatorReadyVisibilityPublic.
-  ///
-  /// In en, this message translates to:
-  /// **'Public collection visible to everyone.'**
-  String get collectionCreatorReadyVisibilityPublic;
-
-  /// No description provided for @collectionCreatorReadyVisibilityPrivate.
-  ///
-  /// In en, this message translates to:
-  /// **'Private collection is still available to collaborators.'**
-  String get collectionCreatorReadyVisibilityPrivate;
-
-  /// No description provided for @collectionCreatorStatusSavedSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved collection'**
-  String get collectionCreatorStatusSavedSubtitle;
-
-  /// No description provided for @collectionCreatorStatusDraftSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Draft in progress'**
-  String get collectionCreatorStatusDraftSubtitle;
-
-  /// No description provided for @collectionCreatorSummaryIdLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Collection ID'**
-  String get collectionCreatorSummaryIdLabel;
-
-  /// No description provided for @collectionCreatorSummaryNotCreatedYet.
-  ///
-  /// In en, this message translates to:
-  /// **'Not created yet'**
-  String get collectionCreatorSummaryNotCreatedYet;
-
-  /// No description provided for @collectionCreatorSummarySelectedArtworksLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Selected artworks'**
-  String get collectionCreatorSummarySelectedArtworksLabel;
-
-  /// No description provided for @collectionCreatorSummaryVisibilityLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Visibility'**
-  String get collectionCreatorSummaryVisibilityLabel;
-
-  /// No description provided for @collectionCreatorReadinessTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Readiness'**
-  String get collectionCreatorReadinessTitle;
-
-  /// No description provided for @collectionCreatorReadinessSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'A quick sanity check before saving.'**
-  String get collectionCreatorReadinessSubtitle;
-
-  /// No description provided for @collectionCreatorQuickActionsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Quick actions'**
-  String get collectionCreatorQuickActionsTitle;
-
-  /// No description provided for @collectionCreatorQuickActionsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep the workflow in this creator.'**
-  String get collectionCreatorQuickActionsSubtitle;
-
-  /// No description provided for @collectionCreatorQuickActionUpdate.
-  ///
-  /// In en, this message translates to:
-  /// **'Update collection'**
-  String get collectionCreatorQuickActionUpdate;
-
   /// No description provided for @collectionCreatorQuickActionSave.
   ///
   /// In en, this message translates to:
@@ -11098,30 +10936,6 @@ abstract class AppLocalizations {
   /// **'Open collection'**
   String get collectionCreatorQuickActionOpen;
 
-  /// No description provided for @collectionCreatorCollaborationReadySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Invite co-curators without leaving the workspace.'**
-  String get collectionCreatorCollaborationReadySubtitle;
-
-  /// No description provided for @collectionCreatorCollaborationLockedSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Save once to unlock collaboration.'**
-  String get collectionCreatorCollaborationLockedSubtitle;
-
-  /// No description provided for @collectionCreatorCollaborationLockedMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'Once saved, collaborators can be invited here so curation stays in context.'**
-  String get collectionCreatorCollaborationLockedMessage;
-
-  /// No description provided for @collectionCreatorSavedInfoBox.
-  ///
-  /// In en, this message translates to:
-  /// **'Collection saved. Collaboration is available from the sidebar, and you can keep refining the selection below.'**
-  String get collectionCreatorSavedInfoBox;
-
   /// No description provided for @collectionCreatorPartialSuccessToast.
   ///
   /// In en, this message translates to:
@@ -11131,13 +10945,13 @@ abstract class AppLocalizations {
   /// No description provided for @collectionCreatorPartialSuccessInfoBox.
   ///
   /// In en, this message translates to:
-  /// **'The server accepted the collection, but no collection ID was returned. Check your collections or refresh before attaching artworks.'**
+  /// **'Your collection may be saved already. Look in your collections before you save again.'**
   String get collectionCreatorPartialSuccessInfoBox;
 
   /// No description provided for @collectionCreatorPartialSuccessArtworkAttachmentInfo.
   ///
   /// In en, this message translates to:
-  /// **'Selected artworks were not attached because the collection ID is not available yet.'**
+  /// **'The works you chose were not added to it yet.'**
   String get collectionCreatorPartialSuccessArtworkAttachmentInfo;
 
   /// No description provided for @collectionCreatorPartialSuccessArtworkAttachmentFailedToast.
@@ -11145,48 +10959,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Collection saved, but selected artworks could not be attached. Open the collection and try adding them again.'**
   String get collectionCreatorPartialSuccessArtworkAttachmentFailedToast;
-
-  /// No description provided for @collectionCreatorConnectWalletLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect a wallet to load and curate your artwork library inside this collection creator.'**
-  String get collectionCreatorConnectWalletLabel;
-
-  /// No description provided for @collectionCreatorArtworkLibraryLoadingLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Your artwork library is still loading. If the backend is slow, you can keep editing the collection basics and come back here.'**
-  String get collectionCreatorArtworkLibraryLoadingLabel;
-
-  /// No description provided for @collectionCreatorArtworkLibraryPlaceholderLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Load your artwork library to select pieces for this collection. This keeps the first open lighter and avoids unnecessary API calls.'**
-  String get collectionCreatorArtworkLibraryPlaceholderLabel;
-
-  /// No description provided for @collectionCreatorLoadingLibraryLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading library…'**
-  String get collectionCreatorLoadingLibraryLabel;
-
-  /// No description provided for @collectionCreatorLoadArtworkLibraryLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Load artwork library'**
-  String get collectionCreatorLoadArtworkLibraryLabel;
-
-  /// No description provided for @collectionCreatorArtworkSelectedLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Selected'**
-  String get collectionCreatorArtworkSelectedLabel;
-
-  /// No description provided for @collectionCreatorArtworkAddLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Add'**
-  String get collectionCreatorArtworkAddLabel;
 
   /// No description provided for @collectionCreatorNoArtworksAvailable.
   ///
@@ -11199,18 +10971,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search'**
   String get collectionCreatorSearchArtworksLabel;
-
-  /// No description provided for @collectionCreatorSearchArtworksHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Find artworks by title or description...'**
-  String get collectionCreatorSearchArtworksHint;
-
-  /// No description provided for @collectionCreatorAddArtworksTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Add artworks to your collection'**
-  String get collectionCreatorAddArtworksTitle;
 
   /// No description provided for @collectionDetailLoadFailedMessage.
   ///
@@ -11389,7 +11149,7 @@ abstract class AppLocalizations {
   /// No description provided for @collectionSettingsDeleteButton.
   ///
   /// In en, this message translates to:
-  /// **'Delete Collection'**
+  /// **'Delete collection'**
   String get collectionSettingsDeleteButton;
 
   /// No description provided for @collectionSettingsSavedToast.
@@ -16270,7 +16030,7 @@ abstract class AppLocalizations {
   /// No description provided for @artistStudioTabAnalytics.
   ///
   /// In en, this message translates to:
-  /// **'Analytics'**
+  /// **'Figures'**
   String get artistStudioTabAnalytics;
 
   /// No description provided for @artistStudioUnlocksAfterDaoApprovalToast.
@@ -17107,35 +16867,11 @@ abstract class AppLocalizations {
   /// **'Wallet: {wallet}'**
   String marketplaceWalletLabel(Object wallet);
 
-  /// No description provided for @marketplaceConnectWalletTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Wallet connection'**
-  String get marketplaceConnectWalletTitle;
-
   /// No description provided for @marketplaceConnectWalletDescription.
   ///
   /// In en, this message translates to:
-  /// **'Connect a Solana wallet to view digital editions linked to your account.'**
+  /// **'Connect a wallet to see your editions.'**
   String get marketplaceConnectWalletDescription;
-
-  /// No description provided for @marketplaceSettingsShowArOnlyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show AR-only collections'**
-  String get marketplaceSettingsShowArOnlyTitle;
-
-  /// No description provided for @marketplaceSettingsShowArOnlyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Filter collections that require AR interaction.'**
-  String get marketplaceSettingsShowArOnlyDescription;
-
-  /// No description provided for @marketplaceFeaturedTab.
-  ///
-  /// In en, this message translates to:
-  /// **'Featured'**
-  String get marketplaceFeaturedTab;
 
   /// No description provided for @marketplaceTrendingTab.
   ///
@@ -17143,82 +16879,10 @@ abstract class AppLocalizations {
   /// **'Trending'**
   String get marketplaceTrendingTab;
 
-  /// No description provided for @marketplaceMyListingsTab.
-  ///
-  /// In en, this message translates to:
-  /// **'My listings'**
-  String get marketplaceMyListingsTab;
-
-  /// No description provided for @marketplaceFeaturedCollectionsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Featured collections'**
-  String get marketplaceFeaturedCollectionsTitle;
-
-  /// No description provided for @marketplaceFeaturedCollectionsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Curated digital editions and AR-ready series from the community.'**
-  String get marketplaceFeaturedCollectionsSubtitle;
-
-  /// No description provided for @marketplaceNoMintedNftsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No digital editions available yet'**
-  String get marketplaceNoMintedNftsTitle;
-
-  /// No description provided for @marketplaceNoMintedNftsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Listings appear once an artwork has a digital edition.'**
-  String get marketplaceNoMintedNftsDescription;
-
-  /// No description provided for @marketplaceTrendingThisWeekTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Active this week'**
-  String get marketplaceTrendingThisWeekTitle;
-
-  /// No description provided for @marketplaceTrendingThisWeekSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital editions with recent community attention.'**
-  String get marketplaceTrendingThisWeekSubtitle;
-
-  /// No description provided for @marketplaceNoTrendingNftsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No active digital editions yet'**
-  String get marketplaceNoTrendingNftsTitle;
-
-  /// No description provided for @marketplaceNoTrendingNftsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Check back later as digital edition activity grows.'**
-  String get marketplaceNoTrendingNftsDescription;
-
-  /// No description provided for @marketplaceMyCollectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'My digital editions'**
-  String get marketplaceMyCollectionTitle;
-
-  /// No description provided for @marketplaceMyCollectionCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} digital editions'**
-  String marketplaceMyCollectionCount(Object count);
-
-  /// No description provided for @marketplaceListedForSaleTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Available listing'**
-  String get marketplaceListedForSaleTitle;
-
   /// No description provided for @marketplaceListNftForSaleTitle.
   ///
   /// In en, this message translates to:
-  /// **'List digital edition'**
+  /// **'Offer for sale'**
   String get marketplaceListNftForSaleTitle;
 
   /// No description provided for @marketplacePriceKub8Label.
@@ -17239,18 +16903,6 @@ abstract class AppLocalizations {
   /// **'Artwork'**
   String get marketplaceDetailArtworkLabel;
 
-  /// No description provided for @marketplaceTokenIdLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Token ID'**
-  String get marketplaceTokenIdLabel;
-
-  /// No description provided for @marketplaceMintedLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Issued as digital edition'**
-  String get marketplaceMintedLabel;
-
   /// No description provided for @marketplaceTotalSupplyLabel.
   ///
   /// In en, this message translates to:
@@ -17263,40 +16915,10 @@ abstract class AppLocalizations {
   /// **'Rarity'**
   String get marketplaceRarityLabel;
 
-  /// No description provided for @marketplaceOwnedNftStatus.
-  ///
-  /// In en, this message translates to:
-  /// **'Owned digital edition'**
-  String get marketplaceOwnedNftStatus;
-
-  /// No description provided for @marketplaceOwnedNftListedStatus.
-  ///
-  /// In en, this message translates to:
-  /// **'Owned digital edition, listed'**
-  String get marketplaceOwnedNftListedStatus;
-
-  /// No description provided for @marketplaceEmptyCollectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No digital editions yet'**
-  String get marketplaceEmptyCollectionTitle;
-
-  /// No description provided for @marketplaceEmptyCollectionDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Create digital editions from artworks and keep them here.'**
-  String get marketplaceEmptyCollectionDescription;
-
-  /// No description provided for @marketplaceExploreArArtButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Explore art map'**
-  String get marketplaceExploreArArtButton;
-
   /// No description provided for @marketplaceListForSaleButton.
   ///
   /// In en, this message translates to:
-  /// **'List digital edition'**
+  /// **'Offer for sale'**
   String get marketplaceListForSaleButton;
 
   /// No description provided for @marketplaceListForSaleSuccessToast.
@@ -17314,13 +16936,13 @@ abstract class AppLocalizations {
   /// No description provided for @marketplaceRemoveFromSaleTitle.
   ///
   /// In en, this message translates to:
-  /// **'Remove from sale'**
+  /// **'Take off sale'**
   String get marketplaceRemoveFromSaleTitle;
 
   /// No description provided for @marketplaceRemoveFromSaleConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'Remove this digital edition from listings?'**
+  /// **'This edition will no longer be offered for sale.'**
   String get marketplaceRemoveFromSaleConfirmBody;
 
   /// No description provided for @marketplaceRemoveFromSaleSuccessToast.
@@ -17328,48 +16950,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Digital edition removed from listing.'**
   String get marketplaceRemoveFromSaleSuccessToast;
-
-  /// No description provided for @marketplaceMintConnectWalletTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Wallet required for digital editions'**
-  String get marketplaceMintConnectWalletTitle;
-
-  /// No description provided for @marketplaceMintConnectWalletDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect a wallet only if you want to create digital editions from artworks.'**
-  String get marketplaceMintConnectWalletDescription;
-
-  /// No description provided for @marketplaceMintSuccessTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital edition created'**
-  String get marketplaceMintSuccessTitle;
-
-  /// No description provided for @marketplaceMintSuccessDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Your digital edition is ready. You can view it in your wallet.'**
-  String get marketplaceMintSuccessDescription;
-
-  /// No description provided for @marketplaceViewInWalletButton.
-  ///
-  /// In en, this message translates to:
-  /// **'View in wallet'**
-  String get marketplaceViewInWalletButton;
-
-  /// No description provided for @marketplaceMintFailedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Creation failed'**
-  String get marketplaceMintFailedTitle;
-
-  /// No description provided for @marketplaceMintFailedDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'The digital edition could not be created right now. Please try again.'**
-  String get marketplaceMintFailedDescription;
 
   /// No description provided for @marketplaceArBadgeLabel.
   ///
@@ -17383,60 +16963,6 @@ abstract class AppLocalizations {
   /// **'Listed for'**
   String get marketplaceListedForLabel;
 
-  /// No description provided for @marketplaceOwnedLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Owned'**
-  String get marketplaceOwnedLabel;
-
-  /// No description provided for @marketplacePropertiesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Properties'**
-  String get marketplacePropertiesTitle;
-
-  /// No description provided for @marketplaceSoldOutBadgeLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'SOLD OUT'**
-  String get marketplaceSoldOutBadgeLabel;
-
-  /// No description provided for @marketplaceCardActionListed.
-  ///
-  /// In en, this message translates to:
-  /// **'Listed'**
-  String get marketplaceCardActionListed;
-
-  /// No description provided for @marketplaceCardActionMint.
-  ///
-  /// In en, this message translates to:
-  /// **'Create edition'**
-  String get marketplaceCardActionMint;
-
-  /// No description provided for @marketplaceCardActionView.
-  ///
-  /// In en, this message translates to:
-  /// **'View'**
-  String get marketplaceCardActionView;
-
-  /// No description provided for @marketplaceNftArtworkStatus.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital edition artwork'**
-  String get marketplaceNftArtworkStatus;
-
-  /// No description provided for @marketplaceNftArtworkStatusArEnabled.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital edition artwork - AR enabled'**
-  String get marketplaceNftArtworkStatusArEnabled;
-
-  /// No description provided for @marketplaceMintUnavailableLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Edition creation unavailable'**
-  String get marketplaceMintUnavailableLabel;
-
   /// No description provided for @marketplaceSoldOutLabel.
   ///
   /// In en, this message translates to:
@@ -17448,72 +16974,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Primary sold out'**
   String get marketplacePrimarySoldOutLabel;
-
-  /// No description provided for @marketplaceMintNftButtonLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Create digital edition'**
-  String get marketplaceMintNftButtonLabel;
-
-  /// No description provided for @marketplaceArRequiredTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Location visit required'**
-  String get marketplaceArRequiredTitle;
-
-  /// No description provided for @marketplaceArRequiredDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'This digital edition requires interaction with the artwork’s location. Visit the artwork and use the AR scanner if the artist enabled it.'**
-  String get marketplaceArRequiredDescription;
-
-  /// No description provided for @marketplaceGoToArButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Go to AR'**
-  String get marketplaceGoToArButton;
-
-  /// No description provided for @marketplaceMintDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create digital edition'**
-  String get marketplaceMintDialogTitle;
-
-  /// No description provided for @marketplaceMintConfirmCollectionDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'You are creating a digital edition from the \"{collection}\" collection.'**
-  String marketplaceMintConfirmCollectionDescription(Object collection);
-
-  /// No description provided for @marketplaceMintPriceLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Edition price:'**
-  String get marketplaceMintPriceLabel;
-
-  /// No description provided for @marketplaceConfirmMintButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Create digital edition'**
-  String get marketplaceConfirmMintButton;
-
-  /// No description provided for @marketplaceTokenNumberLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Token #{tokenId}'**
-  String marketplaceTokenNumberLabel(String tokenId);
-
-  /// No description provided for @marketplaceHelpTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Marketplace help'**
-  String get marketplaceHelpTooltip;
-
-  /// No description provided for @marketplaceSettingsTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Marketplace settings'**
-  String get marketplaceSettingsTooltip;
 
   /// No description provided for @marketplaceOpenSeriesDetailsSemantic.
   ///
@@ -17534,29 +16994,11 @@ abstract class AppLocalizations {
   /// **'Share collection'**
   String get marketplaceShareTooltip;
 
-  /// No description provided for @marketplaceListForSaleTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'List for sale'**
-  String get marketplaceListForSaleTooltip;
-
-  /// No description provided for @marketplaceRemoveFromSaleTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove from sale'**
-  String get marketplaceRemoveFromSaleTooltip;
-
   /// No description provided for @marketplaceRemoveFromSaleFailedToast.
   ///
   /// In en, this message translates to:
   /// **'Unable to remove this digital edition from listing right now.'**
   String get marketplaceRemoveFromSaleFailedToast;
-
-  /// No description provided for @marketplaceValueNotListedLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Not listed'**
-  String get marketplaceValueNotListedLabel;
 
   /// No description provided for @marketplaceValueLastSaleLabel.
   ///
@@ -17570,40 +17012,10 @@ abstract class AppLocalizations {
   /// **'Edition price'**
   String get marketplaceValueMintPriceLabel;
 
-  /// No description provided for @marketplaceOwnedCollectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Owned collection'**
-  String get marketplaceOwnedCollectionTitle;
-
-  /// No description provided for @marketplaceOwnedCollectionSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital editions currently held by this wallet.'**
-  String get marketplaceOwnedCollectionSubtitle;
-
-  /// No description provided for @marketplaceListedForSaleSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital editions currently visible to marketplace buyers.'**
-  String get marketplaceListedForSaleSubtitle;
-
-  /// No description provided for @marketplaceArOnlyFilterActiveLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'AR only'**
-  String get marketplaceArOnlyFilterActiveLabel;
-
-  /// No description provided for @marketplaceArOnlyFilterInactiveLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'All editions'**
-  String get marketplaceArOnlyFilterInactiveLabel;
-
   /// No description provided for @marketplaceListingDialogDescription.
   ///
   /// In en, this message translates to:
-  /// **'Set a KUB8 sale price for {title}.'**
+  /// **'{title} will show as for sale at this price in KUB8.'**
   String marketplaceListingDialogDescription(Object title);
 
   /// No description provided for @marketplacePriceRequiredError.
@@ -17629,12 +17041,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Issued by'**
   String get marketplacePropertyMintedByLabel;
-
-  /// No description provided for @marketplaceNftCollectibleLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital edition'**
-  String get marketplaceNftCollectibleLabel;
 
   /// No description provided for @collectibleRarityCommon.
   ///
@@ -17780,36 +17186,6 @@ abstract class AppLocalizations {
   /// **'Community'**
   String get daoProposalTypeCommunity;
 
-  /// No description provided for @daoProposalRequirementsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Proposal Requirements'**
-  String get daoProposalRequirementsTitle;
-
-  /// No description provided for @daoProposalRequirementWalletConnected.
-  ///
-  /// In en, this message translates to:
-  /// **'Wallet connection required to submit'**
-  String get daoProposalRequirementWalletConnected;
-
-  /// No description provided for @daoProposalRequirementClearlyDefined.
-  ///
-  /// In en, this message translates to:
-  /// **'Proposal must be clearly defined'**
-  String get daoProposalRequirementClearlyDefined;
-
-  /// No description provided for @daoProposalRequirementVotingPeriod.
-  ///
-  /// In en, this message translates to:
-  /// **'Voting period: 3-14 days'**
-  String get daoProposalRequirementVotingPeriod;
-
-  /// No description provided for @daoProposalRequirementQuorumTargets.
-  ///
-  /// In en, this message translates to:
-  /// **'Quorum targets are enforced by DAO config'**
-  String get daoProposalRequirementQuorumTargets;
-
   /// No description provided for @daoProposalFillRequiredFieldsToast.
   ///
   /// In en, this message translates to:
@@ -17833,18 +17209,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to submit proposal right now.'**
   String get daoProposalSubmitFailedToast;
-
-  /// No description provided for @daoQuorumReached.
-  ///
-  /// In en, this message translates to:
-  /// **'Quorum reached'**
-  String get daoQuorumReached;
-
-  /// No description provided for @daoQuorumPending.
-  ///
-  /// In en, this message translates to:
-  /// **'Quorum pending'**
-  String get daoQuorumPending;
 
   /// No description provided for @daoVoteWalletRequiredToast.
   ///
@@ -17873,56 +17237,20 @@ abstract class AppLocalizations {
   /// No description provided for @daoVoteYesButton.
   ///
   /// In en, this message translates to:
-  /// **'Vote Yes'**
+  /// **'Vote yes'**
   String get daoVoteYesButton;
 
   /// No description provided for @daoVoteNoButton.
   ///
   /// In en, this message translates to:
-  /// **'Vote No'**
+  /// **'Vote no'**
   String get daoVoteNoButton;
-
-  /// No description provided for @daoProposalVotesYesLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Yes: {count}'**
-  String daoProposalVotesYesLabel(Object count);
-
-  /// No description provided for @daoProposalVotesNoLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'No: {count}'**
-  String daoProposalVotesNoLabel(Object count);
-
-  /// No description provided for @daoProposalVotesAbstainLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Abstain: {count}'**
-  String daoProposalVotesAbstainLabel(Object count);
 
   /// No description provided for @daoVotingHistoryUnknownProposal.
   ///
   /// In en, this message translates to:
   /// **'Unknown Proposal'**
   String get daoVotingHistoryUnknownProposal;
-
-  /// No description provided for @daoVoteChoiceYes.
-  ///
-  /// In en, this message translates to:
-  /// **'Yes'**
-  String get daoVoteChoiceYes;
-
-  /// No description provided for @daoVoteChoiceNo.
-  ///
-  /// In en, this message translates to:
-  /// **'No'**
-  String get daoVoteChoiceNo;
-
-  /// No description provided for @daoVoteChoiceAbstain.
-  ///
-  /// In en, this message translates to:
-  /// **'Abstain'**
-  String get daoVoteChoiceAbstain;
 
   /// No description provided for @daoVotingResultPassing.
   ///
@@ -17948,35 +17276,11 @@ abstract class AppLocalizations {
   /// **'No voting history yet'**
   String get daoVotingHistoryEmptyTitle;
 
-  /// No description provided for @daoVotingHistoryEmptyDescription.
+  /// No description provided for @governanceTreasuryLatestOnly.
   ///
   /// In en, this message translates to:
-  /// **'Cast your first vote on an active proposal'**
-  String get daoVotingHistoryEmptyDescription;
-
-  /// No description provided for @daoActiveProposalsEmptyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No active proposals'**
-  String get daoActiveProposalsEmptyTitle;
-
-  /// No description provided for @daoActiveProposalsEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Submit a proposal or review to get governance moving.'**
-  String get daoActiveProposalsEmptyDescription;
-
-  /// No description provided for @daoTreasuryTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'DAO Treasury'**
-  String get daoTreasuryTitle;
-
-  /// No description provided for @daoTreasurySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Community-controlled funds for platform development'**
-  String get daoTreasurySubtitle;
+  /// **'Counted from the latest {count} records.'**
+  String governanceTreasuryLatestOnly(int count);
 
   /// No description provided for @daoTreasuryInflowLabel.
   ///
@@ -17999,7 +17303,7 @@ abstract class AppLocalizations {
   /// No description provided for @daoRecentTransactionsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Recent Transactions'**
+  /// **'Recent transactions'**
   String get daoRecentTransactionsTitle;
 
   /// No description provided for @daoRecentTransactionsEmptyTitle.
@@ -18007,12 +17311,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No recent transactions'**
   String get daoRecentTransactionsEmptyTitle;
-
-  /// No description provided for @daoRecentTransactionsEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **''**
-  String get daoRecentTransactionsEmptyDescription;
 
   /// No description provided for @commonTimeAgoDays.
   ///
@@ -18038,47 +17336,11 @@ abstract class AppLocalizations {
   /// **'No treasury proposals yet'**
   String get daoTreasuryProposalsEmptyTitle;
 
-  /// No description provided for @daoTreasuryProposalsEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Create a treasury request to allocate KUB8 to initiatives.'**
-  String get daoTreasuryProposalsEmptyDescription;
-
   /// No description provided for @daoTreasuryProposalsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Treasury Proposals'**
+  /// **'Treasury proposals'**
   String get daoTreasuryProposalsTitle;
-
-  /// No description provided for @daoCreateProposalButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Create proposal'**
-  String get daoCreateProposalButton;
-
-  /// No description provided for @daoVoteDelegationTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Vote Delegation'**
-  String get daoVoteDelegationTitle;
-
-  /// No description provided for @daoVoteDelegationSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegate your voting power to trusted community members'**
-  String get daoVoteDelegationSubtitle;
-
-  /// No description provided for @daoTopDelegatesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Top Delegates'**
-  String get daoTopDelegatesTitle;
-
-  /// No description provided for @daoTopDelegatesEmptyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No delegates yet'**
-  String get daoTopDelegatesEmptyTitle;
 
   /// No description provided for @daoTopDelegatesEmptyDescription.
   ///
@@ -18092,42 +17354,6 @@ abstract class AppLocalizations {
   /// **'Active'**
   String get daoDelegateActiveLabel;
 
-  /// No description provided for @daoTapToDelegateHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap to delegate'**
-  String get daoTapToDelegateHint;
-
-  /// No description provided for @daoDelegationActionsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegation Actions'**
-  String get daoDelegationActionsTitle;
-
-  /// No description provided for @daoDelegationActionsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose how to use your voting power'**
-  String get daoDelegationActionsSubtitle;
-
-  /// No description provided for @daoDelegateToTrustedMembersButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegate to Trusted Members'**
-  String get daoDelegateToTrustedMembersButton;
-
-  /// No description provided for @daoSelfDelegateButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Self Delegate'**
-  String get daoSelfDelegateButton;
-
-  /// No description provided for @daoRevokeButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Revoke'**
-  String get daoRevokeButton;
-
   /// No description provided for @daoDelegateVotingPowerDialogTitle.
   ///
   /// In en, this message translates to:
@@ -18140,18 +17366,6 @@ abstract class AppLocalizations {
   /// **'Are you sure you want to delegate your {votingPower} voting power to {delegateName}?'**
   String daoDelegateVotingPowerDialogBody(
       Object votingPower, Object delegateName);
-
-  /// No description provided for @daoDelegationBenefitsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegation Benefits'**
-  String get daoDelegationBenefitsTitle;
-
-  /// No description provided for @daoDelegationBenefitsBody.
-  ///
-  /// In en, this message translates to:
-  /// **'• Your delegate will vote on your behalf\n• You can revoke delegation anytime\n• Your voting power remains yours'**
-  String get daoDelegationBenefitsBody;
 
   /// No description provided for @daoConfirmDelegationButton.
   ///
@@ -18170,72 +17384,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to save the delegation. Try again.'**
   String get daoDelegationFailedToast;
-
-  /// No description provided for @daoViewDelegationDetailsAction.
-  ///
-  /// In en, this message translates to:
-  /// **'View Details'**
-  String get daoViewDelegationDetailsAction;
-
-  /// No description provided for @daoDelegationActiveTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegation Active'**
-  String get daoDelegationActiveTitle;
-
-  /// No description provided for @daoDelegationDetailDelegateLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegate'**
-  String get daoDelegationDetailDelegateLabel;
-
-  /// No description provided for @daoDelegationDetailVotingPowerLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Voting Power'**
-  String get daoDelegationDetailVotingPowerLabel;
-
-  /// No description provided for @daoDelegationDetailStatusLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Status'**
-  String get daoDelegationDetailStatusLabel;
-
-  /// No description provided for @daoDelegationDetailStartedLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Started'**
-  String get daoDelegationDetailStartedLabel;
-
-  /// No description provided for @daoDelegationStatusActive.
-  ///
-  /// In en, this message translates to:
-  /// **'Active'**
-  String get daoDelegationStatusActive;
-
-  /// No description provided for @daoDelegationStartedJustNow.
-  ///
-  /// In en, this message translates to:
-  /// **'Just now'**
-  String get daoDelegationStartedJustNow;
-
-  /// No description provided for @daoRevokeDelegationButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Revoke Delegation'**
-  String get daoRevokeDelegationButton;
-
-  /// No description provided for @daoDelegationRevokedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegation revoked successfully'**
-  String get daoDelegationRevokedToast;
-
-  /// No description provided for @daoSelfDelegationEnabledToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Self-delegation enabled'**
-  String get daoSelfDelegationEnabledToast;
 
   /// No description provided for @commonPost.
   ///
@@ -23537,12 +22685,6 @@ abstract class AppLocalizations {
   /// **'No subject'**
   String get communitySubjectNoneLabel;
 
-  /// No description provided for @communitySubjectPickerTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Select subject'**
-  String get communitySubjectPickerTitle;
-
   /// No description provided for @communitySubjectPickerSearchHint.
   ///
   /// In en, this message translates to:
@@ -23554,12 +22696,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Start typing to search institutions'**
   String get communitySubjectPickerSearchPrompt;
-
-  /// No description provided for @communitySubjectPickerLoadFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Unable to load subjects.'**
-  String get communitySubjectPickerLoadFailed;
 
   /// No description provided for @communitySubjectPickerEmptyArtwork.
   ///
@@ -23963,12 +23099,6 @@ abstract class AppLocalizations {
   /// **'Digital Editions'**
   String get labsMarketplaceSemanticLabel;
 
-  /// No description provided for @daoHubHeaderSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Experimental decision-making for artists, institutions, and cultural participation'**
-  String get daoHubHeaderSubtitle;
-
   /// No description provided for @daoHubInfoDialogTitle.
   ///
   /// In en, this message translates to:
@@ -23987,41 +23117,11 @@ abstract class AppLocalizations {
   /// **'Proposals'**
   String get daoHubTabActiveProposals;
 
-  /// No description provided for @daoHubTabVotingHistory.
-  ///
-  /// In en, this message translates to:
-  /// **'Voting history'**
-  String get daoHubTabVotingHistory;
-
-  /// No description provided for @daoHubTabCreateProposal.
-  ///
-  /// In en, this message translates to:
-  /// **'Create'**
-  String get daoHubTabCreateProposal;
-
   /// No description provided for @daoHubTabTreasury.
   ///
   /// In en, this message translates to:
   /// **'Treasury'**
   String get daoHubTabTreasury;
-
-  /// No description provided for @daoHubTabDelegation.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegation'**
-  String get daoHubTabDelegation;
-
-  /// No description provided for @daoCreateProposalTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create new proposal'**
-  String get daoCreateProposalTitle;
-
-  /// No description provided for @daoCreateProposalSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Submit a proposal for governance review'**
-  String get daoCreateProposalSubtitle;
 
   /// No description provided for @daoCreateProposalFieldTitleLabel.
   ///
@@ -24058,78 +23158,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Submit proposal'**
   String get daoCreateProposalSubmitButtonLabel;
-
-  /// No description provided for @daoProposalCategoryPlatformUpdate.
-  ///
-  /// In en, this message translates to:
-  /// **'Platform update'**
-  String get daoProposalCategoryPlatformUpdate;
-
-  /// No description provided for @daoProposalCategoryNewFeature.
-  ///
-  /// In en, this message translates to:
-  /// **'New feature'**
-  String get daoProposalCategoryNewFeature;
-
-  /// No description provided for @daoProposalCategoryPolicyChange.
-  ///
-  /// In en, this message translates to:
-  /// **'Policy change'**
-  String get daoProposalCategoryPolicyChange;
-
-  /// No description provided for @daoProposalCategoryTreasuryAllocation.
-  ///
-  /// In en, this message translates to:
-  /// **'Treasury allocation'**
-  String get daoProposalCategoryTreasuryAllocation;
-
-  /// No description provided for @daoProposalCategoryCommunityInitiative.
-  ///
-  /// In en, this message translates to:
-  /// **'Community initiative'**
-  String get daoProposalCategoryCommunityInitiative;
-
-  /// No description provided for @daoProposalCategoryTechnicalImprovement.
-  ///
-  /// In en, this message translates to:
-  /// **'Technical improvement'**
-  String get daoProposalCategoryTechnicalImprovement;
-
-  /// No description provided for @daoVoteResultPassed.
-  ///
-  /// In en, this message translates to:
-  /// **'Passed'**
-  String get daoVoteResultPassed;
-
-  /// No description provided for @daoVoteResultFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Not passed'**
-  String get daoVoteResultFailed;
-
-  /// No description provided for @daoVotingHistoryInfoDateLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Date'**
-  String get daoVotingHistoryInfoDateLabel;
-
-  /// No description provided for @daoVotingHistoryInfoYourVoteLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Your vote'**
-  String get daoVotingHistoryInfoYourVoteLabel;
-
-  /// No description provided for @daoVotingHistoryInfoParticipationLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Participation'**
-  String get daoVotingHistoryInfoParticipationLabel;
-
-  /// No description provided for @daoVotingHistoryInfoYourVotingPowerLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Your voting power'**
-  String get daoVotingHistoryInfoYourVotingPowerLabel;
 
   /// No description provided for @desktopGovernanceSidebarOverviewTitle.
   ///
@@ -25156,36 +24184,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your voting power'**
   String get daoHubStatYourVotingPowerLabel;
-
-  /// No description provided for @daoHubStatActiveProposalsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Active proposals'**
-  String get daoHubStatActiveProposalsLabel;
-
-  /// No description provided for @daoHubStatTotalDelegatesLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Total delegates'**
-  String get daoHubStatTotalDelegatesLabel;
-
-  /// No description provided for @daoDelegationCurrentStatusTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Your delegation status'**
-  String get daoDelegationCurrentStatusTitle;
-
-  /// No description provided for @daoDelegationDelegatorsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegators'**
-  String get daoDelegationDelegatorsLabel;
-
-  /// No description provided for @daoDelegationSelfLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Self'**
-  String get daoDelegationSelfLabel;
 
   /// No description provided for @commonDialogSemanticLabel.
   ///
@@ -26243,95 +25241,11 @@ abstract class AppLocalizations {
   /// **'Join this group to post.'**
   String get groupFeedJoinToPostLabel;
 
-  /// No description provided for @analyticsDisabledTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Analytics disabled'**
-  String get analyticsDisabledTitle;
-
-  /// No description provided for @analyticsDisabledDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'This feature is currently turned off.'**
-  String get analyticsDisabledDescription;
-
-  /// No description provided for @analyticsNoProfileSelectedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No profile selected'**
-  String get analyticsNoProfileSelectedTitle;
-
-  /// No description provided for @analyticsNoProfileSelectedDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Missing wallet address.'**
-  String get analyticsNoProfileSelectedDescription;
-
-  /// No description provided for @analyticsPausedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Analytics paused'**
-  String get analyticsPausedTitle;
-
-  /// No description provided for @analyticsPausedDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Enable analytics in Settings to load charts.'**
-  String get analyticsPausedDescription;
-
-  /// No description provided for @analyticsUnableToLoadTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Unable to load'**
-  String get analyticsUnableToLoadTitle;
-
-  /// No description provided for @analyticsUnableToLoadDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Please try again later.'**
-  String get analyticsUnableToLoadDescription;
-
   /// No description provided for @analyticsNoDataYetTitle.
   ///
   /// In en, this message translates to:
   /// **'No data yet'**
   String get analyticsNoDataYetTitle;
-
-  /// No description provided for @analyticsNoDataYetDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'This chart will populate as activity happens.'**
-  String get analyticsNoDataYetDescription;
-
-  /// No description provided for @analyticsTimeframeLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Timeframe'**
-  String get analyticsTimeframeLabel;
-
-  /// No description provided for @analyticsMetricLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Metric'**
-  String get analyticsMetricLabel;
-
-  /// No description provided for @analyticsYourAnalyticsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Your analytics'**
-  String get analyticsYourAnalyticsTitle;
-
-  /// No description provided for @analyticsPublicAnalyticsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Public analytics'**
-  String get analyticsPublicAnalyticsTitle;
-
-  /// No description provided for @analyticsPostsCreatedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Posts created'**
-  String get analyticsPostsCreatedTitle;
 
   /// No description provided for @analyticsMetricLikesReceivedLabel.
   ///
@@ -26357,65 +25271,11 @@ abstract class AppLocalizations {
   /// **'Views given'**
   String get analyticsMetricViewsGivenLabel;
 
-  /// No description provided for @analyticsTabOverview.
-  ///
-  /// In en, this message translates to:
-  /// **'Overview'**
-  String get analyticsTabOverview;
-
   /// No description provided for @analyticsTabTrends.
   ///
   /// In en, this message translates to:
   /// **'Trends'**
   String get analyticsTabTrends;
-
-  /// No description provided for @analyticsTabInsights.
-  ///
-  /// In en, this message translates to:
-  /// **'Insights'**
-  String get analyticsTabInsights;
-
-  /// No description provided for @analyticsTabCompare.
-  ///
-  /// In en, this message translates to:
-  /// **'Compare'**
-  String get analyticsTabCompare;
-
-  /// No description provided for @analyticsHomeContextLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Home'**
-  String get analyticsHomeContextLabel;
-
-  /// No description provided for @analyticsHomeSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Unified personal analytics for reach, activity, and momentum across the app.'**
-  String get analyticsHomeSubtitle;
-
-  /// No description provided for @analyticsProfileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'A single profile-focused analytics surface with public and owner-aware metrics.'**
-  String get analyticsProfileSubtitle;
-
-  /// No description provided for @analyticsCommunitySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'The same analytics system, configured around community posting and response signals.'**
-  String get analyticsCommunitySubtitle;
-
-  /// No description provided for @analyticsShowFiltersAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Show filters'**
-  String get analyticsShowFiltersAction;
-
-  /// No description provided for @analyticsHideFiltersAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Hide filters'**
-  String get analyticsHideFiltersAction;
 
   /// No description provided for @analyticsThisPeriodLabel.
   ///
@@ -26423,336 +25283,17 @@ abstract class AppLocalizations {
   /// **'This period'**
   String get analyticsThisPeriodLabel;
 
-  /// No description provided for @analyticsVsPreviousPeriod.
-  ///
-  /// In en, this message translates to:
-  /// **'vs previous {period}'**
-  String analyticsVsPreviousPeriod(Object period);
-
   /// No description provided for @analyticsChartOverTimeTitle.
   ///
   /// In en, this message translates to:
   /// **'{metric} over time'**
   String analyticsChartOverTimeTitle(Object metric);
 
-  /// No description provided for @analyticsSectionKeyMetrics.
-  ///
-  /// In en, this message translates to:
-  /// **'Key metrics'**
-  String get analyticsSectionKeyMetrics;
-
-  /// No description provided for @analyticsSectionGoalProgress.
-  ///
-  /// In en, this message translates to:
-  /// **'Goal progress'**
-  String get analyticsSectionGoalProgress;
-
-  /// No description provided for @analyticsPercentComplete.
-  ///
-  /// In en, this message translates to:
-  /// **'{percent} complete'**
-  String analyticsPercentComplete(Object percent);
-
-  /// No description provided for @analyticsTargetValue.
-  ///
-  /// In en, this message translates to:
-  /// **'Target: {value}'**
-  String analyticsTargetValue(Object value);
-
-  /// No description provided for @analyticsSectionTrendAnalysis.
-  ///
-  /// In en, this message translates to:
-  /// **'Trend analysis'**
-  String get analyticsSectionTrendAnalysis;
-
-  /// No description provided for @analyticsTrendOverall.
-  ///
-  /// In en, this message translates to:
-  /// **'Overall trend'**
-  String get analyticsTrendOverall;
-
-  /// No description provided for @analyticsTrendGrowthRate.
-  ///
-  /// In en, this message translates to:
-  /// **'Growth rate'**
-  String get analyticsTrendGrowthRate;
-
-  /// No description provided for @analyticsTrendVolatility.
-  ///
-  /// In en, this message translates to:
-  /// **'Volatility'**
-  String get analyticsTrendVolatility;
-
-  /// No description provided for @analyticsTrendMomentum.
-  ///
-  /// In en, this message translates to:
-  /// **'Momentum'**
-  String get analyticsTrendMomentum;
-
-  /// No description provided for @analyticsSectionSeasonalityPattern.
-  ///
-  /// In en, this message translates to:
-  /// **'Seasonality pattern'**
-  String get analyticsSectionSeasonalityPattern;
-
-  /// No description provided for @analyticsNotEnoughDataTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Not enough data'**
-  String get analyticsNotEnoughDataTitle;
-
-  /// No description provided for @analyticsSeasonalityEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Seasonality becomes available after more activity is recorded.'**
-  String get analyticsSeasonalityEmptyDescription;
-
-  /// No description provided for @analyticsSectionGrowthProjections.
-  ///
-  /// In en, this message translates to:
-  /// **'Growth projections'**
-  String get analyticsSectionGrowthProjections;
-
-  /// No description provided for @analyticsGrowthProjectionEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Projections require enough historical data in the selected range.'**
-  String get analyticsGrowthProjectionEmptyDescription;
-
   /// No description provided for @analyticsSectionInsights.
   ///
   /// In en, this message translates to:
-  /// **'Insights'**
+  /// **'What stands out'**
   String get analyticsSectionInsights;
-
-  /// No description provided for @analyticsInsightsEmptyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No insights yet'**
-  String get analyticsInsightsEmptyTitle;
-
-  /// No description provided for @analyticsInsightsEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Interact with the platform to start generating analytics.'**
-  String get analyticsInsightsEmptyDescription;
-
-  /// No description provided for @analyticsSectionPerformanceBreakdown.
-  ///
-  /// In en, this message translates to:
-  /// **'Performance breakdown'**
-  String get analyticsSectionPerformanceBreakdown;
-
-  /// No description provided for @analyticsSectionRecommendations.
-  ///
-  /// In en, this message translates to:
-  /// **'Recommendations'**
-  String get analyticsSectionRecommendations;
-
-  /// No description provided for @analyticsRecommendationsEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Recommendations appear once enough analytics data is available.'**
-  String get analyticsRecommendationsEmptyDescription;
-
-  /// No description provided for @analyticsSectionPeriodComparison.
-  ///
-  /// In en, this message translates to:
-  /// **'Period comparison'**
-  String get analyticsSectionPeriodComparison;
-
-  /// No description provided for @analyticsComparisonsEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Comparisons require enough analytics data.'**
-  String get analyticsComparisonsEmptyDescription;
-
-  /// No description provided for @analyticsSectionPeerAnalysis.
-  ///
-  /// In en, this message translates to:
-  /// **'Peer analysis'**
-  String get analyticsSectionPeerAnalysis;
-
-  /// No description provided for @analyticsPeerAnalysisEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Peer benchmarking requires aggregate platform data.'**
-  String get analyticsPeerAnalysisEmptyDescription;
-
-  /// No description provided for @analyticsSectionMarketPosition.
-  ///
-  /// In en, this message translates to:
-  /// **'Market position'**
-  String get analyticsSectionMarketPosition;
-
-  /// No description provided for @analyticsMarketPositionEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Market position insights require aggregate platform data.'**
-  String get analyticsMarketPositionEmptyDescription;
-
-  /// No description provided for @analyticsTrendStable.
-  ///
-  /// In en, this message translates to:
-  /// **'Stable'**
-  String get analyticsTrendStable;
-
-  /// No description provided for @analyticsTrendUpward.
-  ///
-  /// In en, this message translates to:
-  /// **'Upward'**
-  String get analyticsTrendUpward;
-
-  /// No description provided for @analyticsTrendDownward.
-  ///
-  /// In en, this message translates to:
-  /// **'Downward'**
-  String get analyticsTrendDownward;
-
-  /// No description provided for @analyticsVolatilityLow.
-  ///
-  /// In en, this message translates to:
-  /// **'Low'**
-  String get analyticsVolatilityLow;
-
-  /// No description provided for @analyticsVolatilityMedium.
-  ///
-  /// In en, this message translates to:
-  /// **'Medium'**
-  String get analyticsVolatilityMedium;
-
-  /// No description provided for @analyticsVolatilityHigh.
-  ///
-  /// In en, this message translates to:
-  /// **'High'**
-  String get analyticsVolatilityHigh;
-
-  /// No description provided for @analyticsMomentumStrong.
-  ///
-  /// In en, this message translates to:
-  /// **'Strong'**
-  String get analyticsMomentumStrong;
-
-  /// No description provided for @analyticsMomentumWeak.
-  ///
-  /// In en, this message translates to:
-  /// **'Weak'**
-  String get analyticsMomentumWeak;
-
-  /// No description provided for @analyticsKeyMetricHourlyAverage.
-  ///
-  /// In en, this message translates to:
-  /// **'Hourly avg'**
-  String get analyticsKeyMetricHourlyAverage;
-
-  /// No description provided for @analyticsKeyMetricDailyAverage.
-  ///
-  /// In en, this message translates to:
-  /// **'Daily avg'**
-  String get analyticsKeyMetricDailyAverage;
-
-  /// No description provided for @analyticsKeyMetricPeakHour.
-  ///
-  /// In en, this message translates to:
-  /// **'Peak hour'**
-  String get analyticsKeyMetricPeakHour;
-
-  /// No description provided for @analyticsKeyMetricPeak.
-  ///
-  /// In en, this message translates to:
-  /// **'Peak'**
-  String get analyticsKeyMetricPeak;
-
-  /// No description provided for @analyticsKeyMetricConsistency.
-  ///
-  /// In en, this message translates to:
-  /// **'Consistency'**
-  String get analyticsKeyMetricConsistency;
-
-  /// No description provided for @analyticsProjectionNext7Days.
-  ///
-  /// In en, this message translates to:
-  /// **'Next 7 days'**
-  String get analyticsProjectionNext7Days;
-
-  /// No description provided for @analyticsProjectionNext30Days.
-  ///
-  /// In en, this message translates to:
-  /// **'Next 30 days'**
-  String get analyticsProjectionNext30Days;
-
-  /// No description provided for @analyticsPeakBucket.
-  ///
-  /// In en, this message translates to:
-  /// **'Peak bucket: {value}'**
-  String analyticsPeakBucket(Object value);
-
-  /// No description provided for @analyticsAveragePerBucket.
-  ///
-  /// In en, this message translates to:
-  /// **'Average {metric} per {bucket}: {value}'**
-  String analyticsAveragePerBucket(Object metric, Object bucket, Object value);
-
-  /// No description provided for @analyticsConsistencyValue.
-  ///
-  /// In en, this message translates to:
-  /// **'Consistency: {value}'**
-  String analyticsConsistencyValue(Object value);
-
-  /// No description provided for @analyticsPerformanceStability.
-  ///
-  /// In en, this message translates to:
-  /// **'Stability'**
-  String get analyticsPerformanceStability;
-
-  /// No description provided for @analyticsPerformanceGrowth.
-  ///
-  /// In en, this message translates to:
-  /// **'Growth'**
-  String get analyticsPerformanceGrowth;
-
-  /// No description provided for @analyticsPerformanceActivity.
-  ///
-  /// In en, this message translates to:
-  /// **'Activity'**
-  String get analyticsPerformanceActivity;
-
-  /// No description provided for @analyticsRecommendationImproveConsistency.
-  ///
-  /// In en, this message translates to:
-  /// **'Improve consistency'**
-  String get analyticsRecommendationImproveConsistency;
-
-  /// No description provided for @analyticsRecommendationConsistencyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Activity was recorded on {activeBuckets} of {totalBuckets} buckets.'**
-  String analyticsRecommendationConsistencyDescription(
-      Object activeBuckets, Object totalBuckets);
-
-  /// No description provided for @analyticsRecommendationReverseDecline.
-  ///
-  /// In en, this message translates to:
-  /// **'Reverse the decline'**
-  String get analyticsRecommendationReverseDecline;
-
-  /// No description provided for @analyticsRecommendationReverseDeclineDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'This period is down vs the previous period.'**
-  String get analyticsRecommendationReverseDeclineDescription;
-
-  /// No description provided for @analyticsRecommendationMaintainMomentum.
-  ///
-  /// In en, this message translates to:
-  /// **'Maintain momentum'**
-  String get analyticsRecommendationMaintainMomentum;
-
-  /// No description provided for @analyticsRecommendationMaintainMomentumDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'This period is up vs the previous period.'**
-  String get analyticsRecommendationMaintainMomentumDescription;
 
   /// No description provided for @analyticsComparisonTotal.
   ///
@@ -26763,13 +25304,13 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsComparisonAveragePerHour.
   ///
   /// In en, this message translates to:
-  /// **'Avg / hour'**
+  /// **'Average per hour'**
   String get analyticsComparisonAveragePerHour;
 
   /// No description provided for @analyticsComparisonAveragePerDay.
   ///
   /// In en, this message translates to:
-  /// **'Avg / day'**
+  /// **'Average per day'**
   String get analyticsComparisonAveragePerDay;
 
   /// No description provided for @analyticsSharePeriodValue.
@@ -26784,29 +25325,11 @@ abstract class AppLocalizations {
   /// **'Change: {change}'**
   String analyticsShareChangeValue(Object change);
 
-  /// No description provided for @analyticsShareTrendValue.
-  ///
-  /// In en, this message translates to:
-  /// **'Trend: {trend}'**
-  String analyticsShareTrendValue(Object trend);
-
   /// No description provided for @analyticsShareUnavailable.
   ///
   /// In en, this message translates to:
   /// **'Unable to share analytics on this device.'**
   String get analyticsShareUnavailable;
-
-  /// No description provided for @analyticsBucketHour.
-  ///
-  /// In en, this message translates to:
-  /// **'hour'**
-  String get analyticsBucketHour;
-
-  /// No description provided for @analyticsBucketDay.
-  ///
-  /// In en, this message translates to:
-  /// **'day'**
-  String get analyticsBucketDay;
 
   /// No description provided for @userProfileCollectionsDesktopSubtitle.
   ///
@@ -26988,72 +25511,17 @@ abstract class AppLocalizations {
   /// **'Unknown artist'**
   String get commonUnknownArtist;
 
-  /// No description provided for @daoAnalyticsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'DAO Analytics'**
-  String get daoAnalyticsTitle;
-
-  /// No description provided for @daoAnalyticsProposalsByTypeTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Proposals by Type'**
-  String get daoAnalyticsProposalsByTypeTitle;
-
-  /// No description provided for @daoAnalyticsProposalsByStatusTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Proposals by Status'**
-  String get daoAnalyticsProposalsByStatusTitle;
-
-  /// No description provided for @daoAnalyticsNoProposalsYetLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'No proposals yet.'**
-  String get daoAnalyticsNoProposalsYetLabel;
-
-  /// No description provided for @daoTreasuryTotalLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Total'**
-  String get daoTreasuryTotalLabel;
-
-  /// No description provided for @daoTreasuryTotalValueLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Total Treasury Value'**
-  String get daoTreasuryTotalValueLabel;
-
   /// No description provided for @daoDelegationSelectDelegateTitle.
   ///
   /// In en, this message translates to:
   /// **'Select a Delegate'**
   String get daoDelegationSelectDelegateTitle;
 
-  /// No description provided for @daoDelegationSelectDelegateSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a trusted community member to vote on your behalf'**
-  String get daoDelegationSelectDelegateSubtitle;
-
-  /// No description provided for @daoDelegationDelegatorsCountLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{1 delegator} other{{count} delegators}}'**
-  String daoDelegationDelegatorsCountLabel(num count);
-
   /// No description provided for @daoDelegationParticipationRateLabel.
   ///
   /// In en, this message translates to:
   /// **'{percent}% participation'**
   String daoDelegationParticipationRateLabel(Object percent);
-
-  /// No description provided for @daoProposalVotesSupportSummaryLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'{totalVotes} votes · {supportPct}% support'**
-  String daoProposalVotesSupportSummaryLabel(
-      Object totalVotes, Object supportPct);
 
   /// No description provided for @commonSearchHint.
   ///
@@ -28810,7 +27278,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsMetricFollowingDescription.
   ///
   /// In en, this message translates to:
-  /// **'Profiles followed by this wallet.'**
+  /// **'Profiles this profile follows.'**
   String get analyticsMetricFollowingDescription;
 
   /// No description provided for @analyticsMetricPostsLabel.
@@ -29221,12 +27689,6 @@ abstract class AppLocalizations {
   /// **'Profile'**
   String get analyticsPresetProfileScopeLabel;
 
-  /// No description provided for @analyticsPresetProfileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Audience, publishing, and profile engagement.'**
-  String get analyticsPresetProfileSubtitle;
-
   /// No description provided for @analyticsPresetCommunityTitle.
   ///
   /// In en, this message translates to:
@@ -29238,12 +27700,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Community'**
   String get analyticsPresetCommunityScopeLabel;
-
-  /// No description provided for @analyticsPresetCommunitySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Posting, conversation, and community response.'**
-  String get analyticsPresetCommunitySubtitle;
 
   /// No description provided for @analyticsPresetArtistTitle.
   ///
@@ -29281,12 +27737,6 @@ abstract class AppLocalizations {
   /// **'Platform'**
   String get analyticsPresetPlatformScopeLabel;
 
-  /// No description provided for @analyticsPresetPlatformSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Admin-only platform health and usage.'**
-  String get analyticsPresetPlatformSubtitle;
-
   /// No description provided for @analyticsPresetDaoTitle.
   ///
   /// In en, this message translates to:
@@ -29298,12 +27748,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'DAO'**
   String get analyticsPresetDaoScopeLabel;
-
-  /// No description provided for @analyticsPresetDaoSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Governance proposals, voting, delegates, and treasury flow.'**
-  String get analyticsPresetDaoSubtitle;
 
   /// No description provided for @analyticsScopePublicLabel.
   ///
@@ -29326,19 +27770,19 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedWalletRequiredDescription.
   ///
   /// In en, this message translates to:
-  /// **'Analytics are available after a wallet is connected.'**
+  /// **'Connect your wallet to see your figures.'**
   String get analyticsBlockedWalletRequiredDescription;
 
   /// No description provided for @analyticsBlockedDisabledTitle.
   ///
   /// In en, this message translates to:
-  /// **'Analytics disabled'**
+  /// **'Figures switched off'**
   String get analyticsBlockedDisabledTitle;
 
   /// No description provided for @analyticsBlockedDisabledDescription.
   ///
   /// In en, this message translates to:
-  /// **'Enable analytics in Settings to view charts and insights.'**
+  /// **'Your figures are switched off. Switch them on in Settings to see them.'**
   String get analyticsBlockedDisabledDescription;
 
   /// No description provided for @analyticsBlockedOpenSettings.
@@ -29356,49 +27800,49 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedUnavailableTitle.
   ///
   /// In en, this message translates to:
-  /// **'Analytics unavailable'**
+  /// **'Figures unavailable'**
   String get analyticsBlockedUnavailableTitle;
 
   /// No description provided for @analyticsBlockedUnavailableDescription.
   ///
   /// In en, this message translates to:
-  /// **'Analytics are not available in this app build.'**
+  /// **'This version of the app has no figures to show.'**
   String get analyticsBlockedUnavailableDescription;
 
   /// No description provided for @analyticsBlockedAdminRequiredTitle.
   ///
   /// In en, this message translates to:
-  /// **'Admin analytics'**
+  /// **'For administrators'**
   String get analyticsBlockedAdminRequiredTitle;
 
   /// No description provided for @analyticsBlockedAdminRequiredDescription.
   ///
   /// In en, this message translates to:
-  /// **'Platform analytics require an admin session.'**
+  /// **'Only an administrator can see figures for the whole platform.'**
   String get analyticsBlockedAdminRequiredDescription;
 
   /// No description provided for @analyticsBlockedOwnerRequiredTitle.
   ///
   /// In en, this message translates to:
-  /// **'Private analytics'**
+  /// **'Private figures'**
   String get analyticsBlockedOwnerRequiredTitle;
 
   /// No description provided for @analyticsBlockedOwnerRequiredDescription.
   ///
   /// In en, this message translates to:
-  /// **'Use the wallet that owns this workspace.'**
+  /// **'Only the owner of this page can see these figures.'**
   String get analyticsBlockedOwnerRequiredDescription;
 
   /// No description provided for @analyticsBlockedPrivateOnlyTitle.
   ///
   /// In en, this message translates to:
-  /// **'Private analytics'**
+  /// **'Private figures'**
   String get analyticsBlockedPrivateOnlyTitle;
 
   /// No description provided for @analyticsBlockedPrivateOnlyDescription.
   ///
   /// In en, this message translates to:
-  /// **'This analytics workspace is available to its owner only.'**
+  /// **'Only the owner can see these figures.'**
   String get analyticsBlockedPrivateOnlyDescription;
 
   /// No description provided for @analyticsBlockedArtistPendingTitle.
@@ -29410,7 +27854,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedArtistPendingDescription.
   ///
   /// In en, this message translates to:
-  /// **'Artist analytics unlock after DAO approval.'**
+  /// **'Your artist review is under way. Your figures open once it is approved.'**
   String get analyticsBlockedArtistPendingDescription;
 
   /// No description provided for @analyticsBlockedArtistRejectedTitle.
@@ -29422,7 +27866,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedArtistRejectedDescription.
   ///
   /// In en, this message translates to:
-  /// **'Submit an approved artist review before using artist analytics.'**
+  /// **'Your artist review was not approved. Your figures open after an approved review.'**
   String get analyticsBlockedArtistRejectedDescription;
 
   /// No description provided for @analyticsBlockedArtistApprovalRequiredTitle.
@@ -29434,7 +27878,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedArtistApprovalRequiredDescription.
   ///
   /// In en, this message translates to:
-  /// **'Apply for DAO artist review to unlock artist analytics.'**
+  /// **'Apply for artist review to see these figures.'**
   String get analyticsBlockedArtistApprovalRequiredDescription;
 
   /// No description provided for @analyticsBlockedInstitutionPendingTitle.
@@ -29446,7 +27890,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedInstitutionPendingDescription.
   ///
   /// In en, this message translates to:
-  /// **'Numbers open once your institution is approved.'**
+  /// **'These figures open once your institution is approved.'**
   String get analyticsBlockedInstitutionPendingDescription;
 
   /// No description provided for @analyticsBlockedInstitutionRejectedTitle.
@@ -29458,7 +27902,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedInstitutionRejectedDescription.
   ///
   /// In en, this message translates to:
-  /// **'Submit an approved institution review before using analytics.'**
+  /// **'Your institution was not approved. These figures open after an approved review.'**
   String get analyticsBlockedInstitutionRejectedDescription;
 
   /// No description provided for @analyticsBlockedInstitutionApprovalRequiredTitle.
@@ -29470,44 +27914,20 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedInstitutionApprovalRequiredDescription.
   ///
   /// In en, this message translates to:
-  /// **'Apply for institution review to unlock these numbers.'**
+  /// **'Apply for institution review to see these figures.'**
   String get analyticsBlockedInstitutionApprovalRequiredDescription;
-
-  /// No description provided for @analyticsNoMetricsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No supported metrics'**
-  String get analyticsNoMetricsTitle;
 
   /// No description provided for @analyticsNoMetricsDescription.
   ///
   /// In en, this message translates to:
-  /// **'This analytics preset has no metrics for the current scope.'**
+  /// **'There are no figures to show here.'**
   String get analyticsNoMetricsDescription;
-
-  /// No description provided for @analyticsSeriesUnavailableTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Series unavailable'**
-  String get analyticsSeriesUnavailableTitle;
 
   /// No description provided for @analyticsSeriesUnavailableDescription.
   ///
   /// In en, this message translates to:
-  /// **'This metric is available as a snapshot only.'**
+  /// **'There is no history over time for this figure.'**
   String get analyticsSeriesUnavailableDescription;
-
-  /// No description provided for @analyticsLoadingLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading analytics'**
-  String get analyticsLoadingLabel;
-
-  /// No description provided for @analyticsRefreshingLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Updating…'**
-  String get analyticsRefreshingLabel;
 
   /// No description provided for @analyticsExportAction.
   ///
@@ -29515,53 +27935,11 @@ abstract class AppLocalizations {
   /// **'Export'**
   String get analyticsExportAction;
 
-  /// No description provided for @analyticsTrendTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'{metric} trend'**
-  String analyticsTrendTitle(Object metric);
-
-  /// No description provided for @analyticsTrendComparedSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'{timeframe} compared with the previous period'**
-  String analyticsTrendComparedSubtitle(Object timeframe);
-
-  /// No description provided for @analyticsTrendErrorTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Unable to load trend'**
-  String get analyticsTrendErrorTitle;
-
-  /// No description provided for @analyticsTrendErrorDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Try a different metric or timeframe.'**
-  String get analyticsTrendErrorDescription;
-
-  /// No description provided for @analyticsSeriesCurrentLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Current'**
-  String get analyticsSeriesCurrentLabel;
-
-  /// No description provided for @analyticsSeriesPreviousLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Previous'**
-  String get analyticsSeriesPreviousLabel;
-
   /// No description provided for @analyticsComparisonSectionTitle.
   ///
   /// In en, this message translates to:
-  /// **'Comparison'**
+  /// **'Compared with the period before'**
   String get analyticsComparisonSectionTitle;
-
-  /// No description provided for @analyticsComparisonsEmptyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No comparison yet'**
-  String get analyticsComparisonsEmptyTitle;
 
   /// No description provided for @analyticsBreakdownSectionTitle.
   ///
@@ -29574,61 +27952,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Previous: {value}'**
   String analyticsPreviousValueLabel(Object value);
-
-  /// No description provided for @analyticsComparisonAverageBucketLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Average bucket'**
-  String get analyticsComparisonAverageBucketLabel;
-
-  /// No description provided for @analyticsComparisonActivityCoverage.
-  ///
-  /// In en, this message translates to:
-  /// **'Activity coverage'**
-  String get analyticsComparisonActivityCoverage;
-
-  /// No description provided for @analyticsInsightActivePatternTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Active {timeframe} pattern'**
-  String analyticsInsightActivePatternTitle(Object timeframe);
-
-  /// No description provided for @analyticsInsightActivePatternDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'{activeBuckets} of {totalBuckets} intervals recorded {metric}.'**
-  String analyticsInsightActivePatternDescription(
-      Object activeBuckets, Object totalBuckets, Object metric);
-
-  /// No description provided for @analyticsInsightPeakTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Peak interval'**
-  String get analyticsInsightPeakTitle;
-
-  /// No description provided for @analyticsInsightPeakDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'The strongest interval reached {value}.'**
-  String analyticsInsightPeakDescription(Object value);
-
-  /// No description provided for @analyticsInsightMomentumUpTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Momentum improved'**
-  String get analyticsInsightMomentumUpTitle;
-
-  /// No description provided for @analyticsInsightMomentumDownTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Momentum softened'**
-  String get analyticsInsightMomentumDownTitle;
-
-  /// No description provided for @analyticsInsightMomentumDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'{metric} is {change} versus the previous period.'**
-  String analyticsInsightMomentumDescription(Object metric, Object change);
 
   /// No description provided for @analyticsShareMetricValue.
   ///
@@ -29647,30 +27970,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{preset} {metric} export'**
   String analyticsExportSubjectLabel(Object preset, Object metric);
-
-  /// No description provided for @analyticsCardSemanticsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'{metric} analytics'**
-  String analyticsCardSemanticsLabel(Object metric);
-
-  /// No description provided for @analyticsFilterSheetTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Analytics filters'**
-  String get analyticsFilterSheetTitle;
-
-  /// No description provided for @analyticsFilterTimeframeSectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Time period'**
-  String get analyticsFilterTimeframeSectionTitle;
-
-  /// No description provided for @analyticsFilterSummaryTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Adjust analytics filters'**
-  String get analyticsFilterSummaryTooltip;
 
   /// No description provided for @analyticsTimeframeLabel24h.
   ///
@@ -30122,18 +28421,6 @@ abstract class AppLocalizations {
   /// **'Fullscreen'**
   String get spatialViewerFullscreen;
 
-  /// No description provided for @spatialViewerRetry.
-  ///
-  /// In en, this message translates to:
-  /// **'Try again'**
-  String get spatialViewerRetry;
-
-  /// No description provided for @spatialViewerUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'This spatial archive is currently unavailable.'**
-  String get spatialViewerUnavailable;
-
   /// No description provided for @spatialViewerLoading.
   ///
   /// In en, this message translates to:
@@ -30569,7 +28856,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialLibraryOnPhone.
   ///
   /// In en, this message translates to:
-  /// **'3D recordings are saved on the phone that made them.'**
+  /// **'3D recordings stay on the phone that made them.'**
   String get spatialLibraryOnPhone;
 
   /// No description provided for @spatialLibrarySignIn.
@@ -30620,10 +28907,28 @@ abstract class AppLocalizations {
   /// **'Save as new recording'**
   String get spatialCaptureSaveAsNew;
 
+  /// No description provided for @spatialLibraryStorageSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'{raw} recorded, {finished} finished, {all} in all.'**
+  String spatialLibraryStorageSentence(String raw, String finished, String all);
+
+  /// No description provided for @spatialLibraryFilterNoHit.
+  ///
+  /// In en, this message translates to:
+  /// **'No recording fits this filter.'**
+  String get spatialLibraryFilterNoHit;
+
+  /// No description provided for @spatialLibraryFilterClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the filter'**
+  String get spatialLibraryFilterClear;
+
   /// No description provided for @spatialLibraryEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Your private spatial captures will appear here.'**
+  /// **'Nothing recorded yet.'**
   String get spatialLibraryEmpty;
 
   /// No description provided for @spatialLibraryFilterAll.
@@ -30743,13 +29048,13 @@ abstract class AppLocalizations {
   /// No description provided for @spatialLibraryNodeConnected.
   ///
   /// In en, this message translates to:
-  /// **'Node connected'**
+  /// **'Your node is connected'**
   String get spatialLibraryNodeConnected;
 
   /// No description provided for @spatialLibraryNodeConnect.
   ///
   /// In en, this message translates to:
-  /// **'Connect Node'**
+  /// **'Connect your node'**
   String get spatialLibraryNodeConnect;
 
   /// No description provided for @spatialLibraryProcess.
@@ -30809,8 +29114,38 @@ abstract class AppLocalizations {
   /// No description provided for @spatialLibraryDeleteRecordWarning.
   ///
   /// In en, this message translates to:
-  /// **'This removes the local record only. A published public archive will stay published.'**
+  /// **'Deletes this record from this device: the raw capture, the processed result, the name and the note. Anything you published stays published.'**
   String get spatialLibraryDeleteRecordWarning;
+
+  /// No description provided for @spatialLibraryDeleteRawWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes the raw capture from this device. The processed result and the record stay. You cannot process or add to this capture again.'**
+  String get spatialLibraryDeleteRawWarning;
+
+  /// No description provided for @spatialLibraryDeleteProcessedWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes the processed result from this device. The raw capture and the record stay, so you can process it again.'**
+  String get spatialLibraryDeleteProcessedWarning;
+
+  /// No description provided for @spatialLibraryDeleteProcessedFinalWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes the processed result from this device. The raw capture is already deleted, so it cannot be made again. The record keeps its name and note.'**
+  String get spatialLibraryDeleteProcessedFinalWarning;
+
+  /// No description provided for @spatialLibraryDeletePublishedStays.
+  ///
+  /// In en, this message translates to:
+  /// **'What you published stays published.'**
+  String get spatialLibraryDeletePublishedStays;
+
+  /// No description provided for @spatialLibraryDepthLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Depth'**
+  String get spatialLibraryDepthLabel;
 
   /// No description provided for @spatialLibraryProcessorUnavailable.
   ///
@@ -31103,25 +29438,25 @@ abstract class AppLocalizations {
   /// No description provided for @spatialLibraryCoveragePercent.
   ///
   /// In en, this message translates to:
-  /// **'{percent}% coverage'**
+  /// **'{percent}%'**
   String spatialLibraryCoveragePercent(int percent);
 
   /// No description provided for @spatialLibraryTrackedViews.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 tracked view} other{{count} tracked views}}'**
-  String spatialLibraryTrackedViews(int count);
+  /// **'Tracked views'**
+  String get spatialLibraryTrackedViews;
 
   /// No description provided for @spatialLibraryDepthAvailable.
   ///
   /// In en, this message translates to:
-  /// **'Depth available'**
+  /// **'Available'**
   String get spatialLibraryDepthAvailable;
 
   /// No description provided for @spatialLibraryDepthUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'No depth data'**
+  /// **'Not recorded'**
   String get spatialLibraryDepthUnavailable;
 
   /// No description provided for @spatialLibraryRawSource.
@@ -31495,48 +29830,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A capture for another artwork is still open. Finish or discard it before starting a new one.'**
   String get spatialCaptureAnotherOpen;
-
-  /// No description provided for @collectionCreatorConnectWalletToLoad.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect a wallet to load and curate your artwork library in this creator.'**
-  String get collectionCreatorConnectWalletToLoad;
-
-  /// No description provided for @collectionCreatorLoadingLibrary.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading library…'**
-  String get collectionCreatorLoadingLibrary;
-
-  /// No description provided for @collectionCreatorLoadArtworkLibrary.
-  ///
-  /// In en, this message translates to:
-  /// **'Load artwork library'**
-  String get collectionCreatorLoadArtworkLibrary;
-
-  /// No description provided for @collectionCreatorLibraryStillLoading.
-  ///
-  /// In en, this message translates to:
-  /// **'Your artwork library is still loading. You can continue with the collection details and return here later.'**
-  String get collectionCreatorLibraryStillLoading;
-
-  /// No description provided for @collectionCreatorLoadBeforeSave.
-  ///
-  /// In en, this message translates to:
-  /// **'Load your artwork library to select pieces for this collection.'**
-  String get collectionCreatorLoadBeforeSave;
-
-  /// No description provided for @collectionCreatorArtworkSelected.
-  ///
-  /// In en, this message translates to:
-  /// **'Selected'**
-  String get collectionCreatorArtworkSelected;
-
-  /// No description provided for @collectionCreatorArtworkAdd.
-  ///
-  /// In en, this message translates to:
-  /// **'Add'**
-  String get collectionCreatorArtworkAdd;
 
   /// No description provided for @walletHomeNoCollectiblesTitle.
   ///
@@ -32838,20 +31131,8 @@ abstract class AppLocalizations {
   /// No description provided for @daoQuorumRequirementLabel.
   ///
   /// In en, this message translates to:
-  /// **'Quorum required: {percent}% of voting power'**
+  /// **'Quorum: {percent}% of voting power'**
   String daoQuorumRequirementLabel(String percent);
-
-  /// No description provided for @daoResultsNotion.
-  ///
-  /// In en, this message translates to:
-  /// **'Results'**
-  String get daoResultsNotion;
-
-  /// No description provided for @daoNotEligibleTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No voting power in this wallet'**
-  String get daoNotEligibleTitle;
 
   /// No description provided for @daoNotEligibleBody.
   ///
@@ -33756,13 +32037,13 @@ abstract class AppLocalizations {
   /// No description provided for @artistPortfolioAuthoredUnsupported.
   ///
   /// In en, this message translates to:
-  /// **'Authored artworks cannot be listed separately on this server yet.'**
+  /// **'Your own works cannot be shown here right now.'**
   String get artistPortfolioAuthoredUnsupported;
 
   /// No description provided for @artistPortfolioPublicArtUnsupported.
   ///
   /// In en, this message translates to:
-  /// **'Added public art from artworks cannot be listed separately on this server yet. Your map contributions are still shown.'**
+  /// **'Your added public art cannot be shown here right now. It is still on the map.'**
   String get artistPortfolioPublicArtUnsupported;
 
   /// No description provided for @artistPortfolioLoadMore.
@@ -34680,31 +32961,31 @@ abstract class AppLocalizations {
   /// No description provided for @verificationStatusNotApplied.
   ///
   /// In en, this message translates to:
-  /// **'NOT APPLIED'**
+  /// **'Not applied'**
   String get verificationStatusNotApplied;
 
   /// No description provided for @verificationStatusPending.
   ///
   /// In en, this message translates to:
-  /// **'PENDING REVIEW'**
+  /// **'Pending review'**
   String get verificationStatusPending;
 
   /// No description provided for @verificationStatusApproved.
   ///
   /// In en, this message translates to:
-  /// **'VERIFIED'**
+  /// **'Verified'**
   String get verificationStatusApproved;
 
   /// No description provided for @verificationStatusRejected.
   ///
   /// In en, this message translates to:
-  /// **'NOT APPROVED'**
+  /// **'Not approved'**
   String get verificationStatusRejected;
 
   /// No description provided for @verificationStatusRevoked.
   ///
   /// In en, this message translates to:
-  /// **'WITHDRAWN'**
+  /// **'Withdrawn'**
   String get verificationStatusRevoked;
 
   /// No description provided for @verificationArtistDetailNotApplied.
@@ -41672,6 +39953,703 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Until {date}'**
   String savedItemsFactUntil(String date);
+
+  /// No description provided for @governancePageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Govern'**
+  String get governancePageTitle;
+
+  /// No description provided for @governanceProposeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Propose'**
+  String get governanceProposeTitle;
+
+  /// No description provided for @governanceVoteRule.
+  ///
+  /// In en, this message translates to:
+  /// **'One whole KUB8 is one vote. It is counted when you vote.'**
+  String get governanceVoteRule;
+
+  /// No description provided for @governanceOpenProposalsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Open proposals'**
+  String get governanceOpenProposalsLabel;
+
+  /// No description provided for @governanceDelegatesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Delegates'**
+  String get governanceDelegatesLabel;
+
+  /// No description provided for @governanceNewProposal.
+  ///
+  /// In en, this message translates to:
+  /// **'New proposal'**
+  String get governanceNewProposal;
+
+  /// No description provided for @governanceDelegateAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delegate'**
+  String get governanceDelegateAction;
+
+  /// No description provided for @governanceYourVotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Your votes'**
+  String get governanceYourVotes;
+
+  /// No description provided for @governanceFiguresAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Figures'**
+  String get governanceFiguresAction;
+
+  /// No description provided for @governanceNoOpenProposals.
+  ///
+  /// In en, this message translates to:
+  /// **'No open proposals.'**
+  String get governanceNoOpenProposals;
+
+  /// No description provided for @governanceWriteFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Write the first one.'**
+  String get governanceWriteFirst;
+
+  /// No description provided for @governanceEarlierProposals.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier proposals'**
+  String get governanceEarlierProposals;
+
+  /// No description provided for @governanceCloses.
+  ///
+  /// In en, this message translates to:
+  /// **'Closes'**
+  String get governanceCloses;
+
+  /// No description provided for @governanceClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed'**
+  String get governanceClosed;
+
+  /// No description provided for @governanceTally.
+  ///
+  /// In en, this message translates to:
+  /// **'{yes} yes, {no} no, {abstain} abstained'**
+  String governanceTally(int yes, int no, int abstain);
+
+  /// No description provided for @governanceVotedYes.
+  ///
+  /// In en, this message translates to:
+  /// **'You voted yes.'**
+  String get governanceVotedYes;
+
+  /// No description provided for @governanceVotedNo.
+  ///
+  /// In en, this message translates to:
+  /// **'You voted no.'**
+  String get governanceVotedNo;
+
+  /// No description provided for @governanceVotedAbstain.
+  ///
+  /// In en, this message translates to:
+  /// **'You abstained.'**
+  String get governanceVotedAbstain;
+
+  /// No description provided for @governanceChangeVote.
+  ///
+  /// In en, this message translates to:
+  /// **'Change your vote'**
+  String get governanceChangeVote;
+
+  /// No description provided for @governanceVotesCast.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} votes cast'**
+  String governanceVotesCast(int count);
+
+  /// No description provided for @governanceTrustCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 person trusts them} other{{count} people trust them}}'**
+  String governanceTrustCount(int count);
+
+  /// No description provided for @governanceDelegateRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Delegating records that you trust this person, with the KUB8 you hold now. Choosing someone else later replaces it.'**
+  String get governanceDelegateRecords;
+
+  /// No description provided for @governanceDelegateNoVote.
+  ///
+  /// In en, this message translates to:
+  /// **'It does not vote for you. Each vote counts only the KUB8 of the wallet that casts it.'**
+  String get governanceDelegateNoVote;
+
+  /// No description provided for @governanceTxTreasury.
+  ///
+  /// In en, this message translates to:
+  /// **'Treasury movement'**
+  String get governanceTxTreasury;
+
+  /// No description provided for @governanceTxExecution.
+  ///
+  /// In en, this message translates to:
+  /// **'Proposal carried out'**
+  String get governanceTxExecution;
+
+  /// No description provided for @governanceTxReward.
+  ///
+  /// In en, this message translates to:
+  /// **'Delegate reward'**
+  String get governanceTxReward;
+
+  /// No description provided for @governanceRequireSigner.
+  ///
+  /// In en, this message translates to:
+  /// **'A wallet that can sign'**
+  String get governanceRequireSigner;
+
+  /// No description provided for @governanceRequireWords.
+  ///
+  /// In en, this message translates to:
+  /// **'A title and a description'**
+  String get governanceRequireWords;
+
+  /// No description provided for @governanceRequirePeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Voting stays open for {days, plural, =1{1 day} other{{days} days}}'**
+  String governanceRequirePeriod(int days);
+
+  /// No description provided for @governancePeriodTooShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Voting must stay open for at least one day.'**
+  String get governancePeriodTooShort;
+
+  /// No description provided for @governancePeriodEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Seven days if you leave it empty.'**
+  String get governancePeriodEmptyHint;
+
+  /// No description provided for @marketplacePageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Market'**
+  String get marketplacePageTitle;
+
+  /// No description provided for @marketplaceSectionEditions.
+  ///
+  /// In en, this message translates to:
+  /// **'Editions'**
+  String get marketplaceSectionEditions;
+
+  /// No description provided for @marketplaceSectionMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Mine'**
+  String get marketplaceSectionMine;
+
+  /// No description provided for @marketplaceNotForSale.
+  ///
+  /// In en, this message translates to:
+  /// **'Not for sale'**
+  String get marketplaceNotForSale;
+
+  /// No description provided for @marketplaceMadeOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{made} of {total} made'**
+  String marketplaceMadeOf(int made, int total);
+
+  /// No description provided for @marketplaceNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'No. {number}'**
+  String marketplaceNumber(String number);
+
+  /// No description provided for @marketplaceNumberLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Number'**
+  String get marketplaceNumberLabel;
+
+  /// No description provided for @marketplaceMadeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Made'**
+  String get marketplaceMadeLabel;
+
+  /// No description provided for @marketplaceMadeOnLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Made on'**
+  String get marketplaceMadeOnLabel;
+
+  /// No description provided for @marketplaceEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No editions here yet.'**
+  String get marketplaceEmpty;
+
+  /// No description provided for @marketplaceNothingMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches.'**
+  String get marketplaceNothingMatches;
+
+  /// No description provided for @marketplaceClearFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the filter'**
+  String get marketplaceClearFilter;
+
+  /// No description provided for @marketplaceFilterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort and filter'**
+  String get marketplaceFilterTitle;
+
+  /// No description provided for @marketplaceFilterAr.
+  ///
+  /// In en, this message translates to:
+  /// **'Only works with AR'**
+  String get marketplaceFilterAr;
+
+  /// No description provided for @marketplaceFilterForSale.
+  ///
+  /// In en, this message translates to:
+  /// **'Only for sale'**
+  String get marketplaceFilterForSale;
+
+  /// No description provided for @marketplaceFilterMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Only mine'**
+  String get marketplaceFilterMine;
+
+  /// No description provided for @marketplaceOrderLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Order'**
+  String get marketplaceOrderLabel;
+
+  /// No description provided for @marketplaceOrderCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Number of editions'**
+  String get marketplaceOrderCount;
+
+  /// No description provided for @marketplaceOrderFewestLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Fewest left'**
+  String get marketplaceOrderFewestLeft;
+
+  /// No description provided for @marketplaceOrderForSale.
+  ///
+  /// In en, this message translates to:
+  /// **'For sale first'**
+  String get marketplaceOrderForSale;
+
+  /// No description provided for @marketplaceViewWall.
+  ///
+  /// In en, this message translates to:
+  /// **'Wall'**
+  String get marketplaceViewWall;
+
+  /// No description provided for @marketplaceViewRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Rows'**
+  String get marketplaceViewRows;
+
+  /// No description provided for @marketplaceYoursTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Yours'**
+  String get marketplaceYoursTitle;
+
+  /// No description provided for @marketplaceResultCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 edition} other{{count} editions}}'**
+  String marketplaceResultCount(int count);
+
+  /// No description provided for @marketplaceViewLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get marketplaceViewLabel;
+
+  /// No description provided for @collectionCreatorLede.
+  ///
+  /// In en, this message translates to:
+  /// **'Curate works you made or added.'**
+  String get collectionCreatorLede;
+
+  /// No description provided for @collectionCoverAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a cover'**
+  String get collectionCoverAdd;
+
+  /// No description provided for @collectionNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get collectionNameLabel;
+
+  /// No description provided for @collectionAboutLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get collectionAboutLabel;
+
+  /// No description provided for @collectionWorksChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} chosen'**
+  String collectionWorksChosen(int count);
+
+  /// No description provided for @collectionWorksEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You have no works yet.'**
+  String get collectionWorksEmpty;
+
+  /// No description provided for @collectionWorksMakeOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Make a work'**
+  String get collectionWorksMakeOne;
+
+  /// No description provided for @collectionWorksSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to choose your works.'**
+  String get collectionWorksSignIn;
+
+  /// No description provided for @collectionWorksConnectWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your wallet to add works.'**
+  String get collectionWorksConnectWallet;
+
+  /// No description provided for @collectionWorksAtOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'A tap adds or removes a work right away.'**
+  String get collectionWorksAtOnce;
+
+  /// No description provided for @collectionSaveChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Save changes'**
+  String get collectionSaveChanges;
+
+  /// No description provided for @kubusNodeOperatorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Operator'**
+  String get kubusNodeOperatorTitle;
+
+  /// No description provided for @kubusNodeAboutHardware.
+  ///
+  /// In en, this message translates to:
+  /// **'Hardware'**
+  String get kubusNodeAboutHardware;
+
+  /// No description provided for @kubusNodeAboutComputeRewards.
+  ///
+  /// In en, this message translates to:
+  /// **'Computing rewards'**
+  String get kubusNodeAboutComputeRewards;
+
+  /// No description provided for @spatialLibraryWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Library'**
+  String get spatialLibraryWord;
+
+  /// No description provided for @analyticsFiguresTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Figures'**
+  String get analyticsFiguresTitle;
+
+  /// No description provided for @analyticsAllFigures.
+  ///
+  /// In en, this message translates to:
+  /// **'All figures'**
+  String get analyticsAllFigures;
+
+  /// No description provided for @analyticsPeriodShort24h.
+  ///
+  /// In en, this message translates to:
+  /// **'24 h'**
+  String get analyticsPeriodShort24h;
+
+  /// No description provided for @analyticsPeriodShort7d.
+  ///
+  /// In en, this message translates to:
+  /// **'7 d'**
+  String get analyticsPeriodShort7d;
+
+  /// No description provided for @analyticsPeriodShort30d.
+  ///
+  /// In en, this message translates to:
+  /// **'30 d'**
+  String get analyticsPeriodShort30d;
+
+  /// No description provided for @analyticsPeriodShort90d.
+  ///
+  /// In en, this message translates to:
+  /// **'90 d'**
+  String get analyticsPeriodShort90d;
+
+  /// No description provided for @analyticsPeriodShort1y.
+  ///
+  /// In en, this message translates to:
+  /// **'1 y'**
+  String get analyticsPeriodShort1y;
+
+  /// No description provided for @analyticsChangeOnPeriodBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'{change} on the period before'**
+  String analyticsChangeOnPeriodBefore(String change);
+
+  /// No description provided for @analyticsNothingInPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing yet in this period.'**
+  String get analyticsNothingInPeriod;
+
+  /// No description provided for @analyticsPeriodBeforeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'The period before'**
+  String get analyticsPeriodBeforeLabel;
+
+  /// No description provided for @analyticsChartReadout.
+  ///
+  /// In en, this message translates to:
+  /// **'{date}: {value}, before that {previous}'**
+  String analyticsChartReadout(String date, String value, String previous);
+
+  /// No description provided for @analyticsChartSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{metric}, {period}: {total} in total. The highest was {value} ({date}).'**
+  String analyticsChartSummary(
+      String metric, String period, String total, String value, String date);
+
+  /// No description provided for @analyticsFindingDaysTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{metric} on {active} of {total} days'**
+  String analyticsFindingDaysTitle(String metric, int active, int total);
+
+  /// No description provided for @analyticsFindingHoursTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{metric} in {active} of {total} hours'**
+  String analyticsFindingHoursTitle(String metric, int active, int total);
+
+  /// No description provided for @analyticsFindingWeeksTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{metric} in {active} of {total} weeks'**
+  String analyticsFindingWeeksTitle(String metric, int active, int total);
+
+  /// No description provided for @analyticsFindingRestBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{quiet, plural, =0{There was something in every one.} other{The others had none.}}'**
+  String analyticsFindingRestBody(int quiet);
+
+  /// No description provided for @analyticsFindingPeakDay.
+  ///
+  /// In en, this message translates to:
+  /// **'The busiest day had {value}'**
+  String analyticsFindingPeakDay(String value);
+
+  /// No description provided for @analyticsFindingPeakHour.
+  ///
+  /// In en, this message translates to:
+  /// **'The busiest hour had {value}'**
+  String analyticsFindingPeakHour(String value);
+
+  /// No description provided for @analyticsFindingPeakWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'The busiest week had {value}'**
+  String analyticsFindingPeakWeek(String value);
+
+  /// No description provided for @analyticsFindingPeakBody.
+  ///
+  /// In en, this message translates to:
+  /// **'That was {date}.'**
+  String analyticsFindingPeakBody(String date);
+
+  /// No description provided for @analyticsActiveDaysLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Days with something'**
+  String get analyticsActiveDaysLabel;
+
+  /// No description provided for @analyticsActiveHoursLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Hours with something'**
+  String get analyticsActiveHoursLabel;
+
+  /// No description provided for @analyticsActiveWeeksLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Weeks with something'**
+  String get analyticsActiveWeeksLabel;
+
+  /// No description provided for @analyticsComparisonAveragePerWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Average per week'**
+  String get analyticsComparisonAveragePerWeek;
+
+  /// No description provided for @analyticsBlockedOpenMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the map'**
+  String get analyticsBlockedOpenMap;
+
+  /// No description provided for @securityPageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Security'**
+  String get securityPageTitle;
+
+  /// No description provided for @securityGroupWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet'**
+  String get securityGroupWallet;
+
+  /// No description provided for @securityGroupAccountPasskeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Account passkeys'**
+  String get securityGroupAccountPasskeys;
+
+  /// No description provided for @securityGroupThisDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get securityGroupThisDevice;
+
+  /// No description provided for @securityLeadCannotSign.
+  ///
+  /// In en, this message translates to:
+  /// **'This device cannot sign for your wallet yet.'**
+  String get securityLeadCannotSign;
+
+  /// No description provided for @securityLeadPhraseNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your recovery phrase is not saved yet.'**
+  String get securityLeadPhraseNotSaved;
+
+  /// No description provided for @securityLeadSavePhrase.
+  ///
+  /// In en, this message translates to:
+  /// **'Save recovery phrase'**
+  String get securityLeadSavePhrase;
+
+  /// No description provided for @securityLeadNoBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Your wallet has no encrypted backup yet.'**
+  String get securityLeadNoBackup;
+
+  /// No description provided for @securityLeadMakeBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Make a backup'**
+  String get securityLeadMakeBackup;
+
+  /// No description provided for @securityLeadNoPin.
+  ///
+  /// In en, this message translates to:
+  /// **'This device has no PIN yet.'**
+  String get securityLeadNoPin;
+
+  /// No description provided for @securityLeadSetPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a PIN'**
+  String get securityLeadSetPin;
+
+  /// No description provided for @securityLeadNothingMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is missing.'**
+  String get securityLeadNothingMissing;
+
+  /// No description provided for @securityStateNotRead.
+  ///
+  /// In en, this message translates to:
+  /// **'This could not be read.'**
+  String get securityStateNotRead;
+
+  /// No description provided for @securityStateNoPasskey.
+  ///
+  /// In en, this message translates to:
+  /// **'None yet.'**
+  String get securityStateNoPasskey;
+
+  /// No description provided for @securityStateNotAvailableHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available here.'**
+  String get securityStateNotAvailableHere;
+
+  /// No description provided for @securityStatePinSet.
+  ///
+  /// In en, this message translates to:
+  /// **'A PIN is set.'**
+  String get securityStatePinSet;
+
+  /// No description provided for @securityStateNoPin.
+  ///
+  /// In en, this message translates to:
+  /// **'No PIN is set.'**
+  String get securityStateNoPin;
+
+  /// No description provided for @securityStateBiometricsOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Biometric unlock is on.'**
+  String get securityStateBiometricsOn;
+
+  /// No description provided for @securityStateAutoLockOff.
+  ///
+  /// In en, this message translates to:
+  /// **'The app does not lock by itself on this device.'**
+  String get securityStateAutoLockOff;
+
+  /// No description provided for @securityStateBiometricsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Biometric unlock is off.'**
+  String get securityStateBiometricsOff;
 }
 
 class _AppLocalizationsDelegate

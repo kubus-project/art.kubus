@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../l10n/app_localizations.dart';
-import '../../../utils/design_tokens.dart';
+import '../../../utils/kubus_family_tokens.dart';
 import '../../glass_components.dart';
 
 Future<void> showKubusMapAttributionDialog(BuildContext context) async {
@@ -11,38 +11,24 @@ Future<void> showKubusMapAttributionDialog(BuildContext context) async {
   await showKubusDialog<void>(
     context: context,
     builder: (dialogContext) {
-      final scheme = Theme.of(dialogContext).colorScheme;
+      final type = KubusFamilyType.of(dialogContext);
+      final colors = KubusFamilyColors.of(dialogContext);
 
+      // A ruled row per source.
       Widget item(String title, String subtitle) {
         return Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(
-            horizontal: KubusSpacing.sm,
-            vertical: KubusSpacing.sm,
-          ),
+          padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
           decoration: BoxDecoration(
-            color: scheme.primaryContainer.withValues(alpha: 0.50),
-            borderRadius: BorderRadius.circular(KubusRadius.sm),
-            border: Border.all(
-              color: scheme.outline.withValues(alpha: 0.25),
-            ),
+            border: Border(top: BorderSide(color: colors.offset, width: 2)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: KubusTypography.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 4),
+              Text(title, style: type.rowTitle),
               Text(
                 subtitle,
-                style: KubusTypography.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+                style: type.small.copyWith(color: colors.secondary),
               ),
             ],
           ),
@@ -56,11 +42,8 @@ Future<void> showKubusMapAttributionDialog(BuildContext context) async {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             item('MapLibre', 'Map rendering engine'),
-            const SizedBox(height: KubusSpacing.sm),
             item('OpenFreeMap', 'Basemap vector tiles and fonts'),
-            const SizedBox(height: KubusSpacing.sm),
             item('OpenMapTiles', 'Basemap tile schema'),
-            const SizedBox(height: KubusSpacing.sm),
             item('OpenStreetMap', 'Map data contributors'),
           ],
         ),

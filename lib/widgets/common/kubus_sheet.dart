@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../glass_components.dart';
+import 'kubus_family_brand.dart';
 import 'kubus_icon.dart';
 import 'kubus_whole_words.dart';
 
@@ -134,6 +135,7 @@ class KubusOptionRow extends StatelessWidget {
     required this.onTap,
     this.destructive = false,
     this.trailing,
+    this.subtitle,
   });
 
   final String label;
@@ -142,6 +144,9 @@ class KubusOptionRow extends StatelessWidget {
   final VoidCallback? onTap;
   final bool destructive;
   final Widget? trailing;
+
+  /// What the choice means, under its words.
+  final Widget? subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -153,7 +158,7 @@ class KubusOptionRow extends StatelessWidget {
         contentPadding: EdgeInsets.zero,
         minTileHeight: 48,
         shape: const RoundedRectangleBorder(),
-        title: Text(
+        title: KubusFamilyBrandText(
           label,
           style: KubusFamilyType.of(context).rowTitle.copyWith(
                 color: onTap == null
@@ -163,6 +168,7 @@ class KubusOptionRow extends StatelessWidget {
                         : colors.ink,
               ),
         ),
+        subtitle: subtitle,
         trailing: trailing,
         onTap: onTap,
       ),

@@ -28,6 +28,7 @@ import 'kubus_icon.dart';
 import 'kubus_pressable.dart';
 import 'marker_attribution_section.dart';
 import 'kubus_whole_words.dart';
+import 'kubus_stock_icon.dart';
 
 part 'kubus_marker_overlay_card_focus.dart';
 part 'kubus_marker_overlay_card_support.dart';

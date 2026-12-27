@@ -275,7 +275,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
                   : Theme.of(context).colorScheme.error.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(6),
             ),
-            child: Icon(
+            child: KubusStockIcon(
               isIncoming ? Icons.call_received : Icons.call_made,
               color: isIncoming
                   ? Theme.of(context).colorScheme.primary

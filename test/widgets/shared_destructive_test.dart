@@ -296,9 +296,6 @@ void main() {
       'screens/settings_screen_parts/settings_screen_p1.dart': [
         '.desktopSettingsDisconnectButton'
       ],
-      'screens/desktop/web3/desktop_marketplace_screen.dart': [
-        '.marketplaceRemoveFromSaleTitle'
-      ],
       'screens/web3/marketplace/marketplace.dart': [
         '.marketplaceRemoveFromSaleTitle'
       ],
@@ -307,7 +304,8 @@ void main() {
       ],
       'widgets/detail/gallery_presentation.dart': ['.galleryDiscard)'],
       'widgets/detail/artwork_engagement_sections.dart': ['.commonDelete)'],
-      'widgets/community/community_subject_picker.dart': ['.commonRemove)'],
+      // The subject picker's "Remove" is a plain link (w28, 27 December 2026):
+      // taking a subject off a draft destroys nothing.
     };
     final opening = RegExp(
         r'\b(?:TextButton|FilledButton|ElevatedButton|OutlinedButton|KubusButton|NodeButton|PopupMenuItem)(?:\.icon)?\(');

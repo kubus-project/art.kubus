@@ -239,7 +239,10 @@ void main() {
       expect(find.text('420 m'), findsOneWidget);
       expect(find.byType(MarkerAttributionSection), findsOneWidget);
       expect(find.textContaining('Klara Perusek'), findsWidgets);
-      expect(find.byType(DetailIdentityBlock), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('marker_info_detail_identity')),
+        findsOneWidget,
+      );
 
       // Credits are 15 px now, so the action can start below the fold.
       await tester.ensureVisible(find.text('Share'));

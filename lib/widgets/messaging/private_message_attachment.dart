@@ -9,6 +9,7 @@ import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
 import '../inline_loading.dart';
 import '../../widgets/kubus_snackbar.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// Both phone and desktop conversations use this authenticated delivery path.
 /// Bytes are not put in a URL, a public proxy, or a persistent application cache.
@@ -78,11 +79,11 @@ class _PrivateMessageAttachmentState extends State<PrivateMessageAttachment> {
                       image: _image!,
                       fit: BoxFit.contain,
                       errorBuilder: (_, __, ___) =>
-                          const Icon(Icons.broken_image))),
+                          const KubusStockIcon(Icons.broken_image))),
             Text(widget.filename, maxLines: 2, overflow: TextOverflow.ellipsis),
             const SizedBox(height: KubusSpacing.xs),
             TextButton.icon(
-              icon: const Icon(Icons.download),
+              icon: const KubusStockIcon(Icons.download),
               label: Text(l10n.messagesAttachmentDownloadButton),
               onPressed: () async {
                 // Reauthorize at the action, rather than sharing old preview

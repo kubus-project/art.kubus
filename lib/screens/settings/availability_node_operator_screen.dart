@@ -2,24 +2,34 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import '../../widgets/inline_loading.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../l10n/app_localizations.dart';
+import '../../models/kubus_node_models.dart';
 import '../../providers/availability_operator_provider.dart';
 import '../../providers/kubus_node_provider.dart';
-import '../../models/kubus_node_models.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/wallet_provider.dart';
-import '../../l10n/app_localizations.dart';
-import '../../utils/app_color_utils.dart';
-import '../../utils/design_tokens.dart';
-import '../../widgets/glass_components.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../utils/node_state_presentation.dart';
 import '../../widgets/common/kubus_family_brand.dart';
-import '../../widgets/kubus_snackbar.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_problem_line.dart';
+import '../../widgets/home/home_parts.dart';
+import '../../widgets/kubus_kit.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/node/node_ui.dart';
+import '../node/kubus_node_screen.dart' show showKubusNodeAbout;
+import '../settings/settings_check.dart';
 
-class AvailabilityNodeOperatorScreen extends StatelessWidget {
+/// The advanced, operator side of a Node: its standing, pairing and the access
+/// tokens a self-run Node signs in with.
+class AvailabilityNodeOperatorScreen extends StatelessWidget
+    implements KubusIslandAware {
   const AvailabilityNodeOperatorScreen({super.key});
 
   @override
@@ -43,6 +53,9 @@ class _AvailabilityNodeOperatorBodyState
   String? _loadedWallet;
   bool _initializedDefaultLabel = false;
 
+  /// The tokens and the node's standing could not be read.
+  bool _loadFailed = false;
+
   AppLocalizations get l10n => AppLocalizations.of(context)!;
 
   @override
@@ -65,13 +78,28 @@ class _AvailabilityNodeOperatorBodyState
     final wallet = _resolveWallet(listen: true);
     if (wallet.isNotEmpty && wallet != _loadedWallet) {
       _loadedWallet = wallet;
-      unawaited(
-        context
-            .read<AvailabilityOperatorProvider>()
-            .loadTokens(walletAddress: wallet)
-            .catchError((_) {}),
-      );
+      _loadFailed = false;
+      unawaited(_load(wallet));
     }
+  }
+
+  Future<void> _load(String wallet) async {
+    try {
+      await context
+          .read<AvailabilityOperatorProvider>()
+          .loadTokens(walletAddress: wallet);
+    } catch (_) {
+      if (mounted && wallet == _loadedWallet) {
+        setState(() => _loadFailed = true);
+      }
+    }
+  }
+
+  void _retry() {
+    final wallet = _resolveWallet();
+    if (wallet.isEmpty) return;
+    setState(() => _loadFailed = false);
+    unawaited(_load(wallet));
   }
 
   String _resolveWallet({bool listen = false}) {
@@ -143,18 +171,18 @@ class _AvailabilityNodeOperatorBodyState
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(l10n.availabilityNodeCreatedBody),
-                            const SizedBox(height: KubusSpacing.md),
+                            const SizedBox(height: KubusSpace.s13),
                             _CodeBlock(text: created.token),
-                            const SizedBox(height: KubusSpacing.md),
+                            const SizedBox(height: KubusSpace.s13),
                             Text(
                               l10n.availabilityNodeEnvSnippetLabel,
                               style:
-                                  Theme.of(dialogContext).textTheme.titleSmall,
+                                  KubusFamilyType.of(dialogContext).smallStrong,
                             ),
-                            const SizedBox(height: KubusSpacing.md),
+                            const SizedBox(height: KubusSpace.s13),
                             _CodeBlock(text: snippet),
                             if (copied) ...[
-                              const SizedBox(height: KubusSpacing.sm),
+                              const SizedBox(height: KubusSpace.s8),
                               // Said here: a notice would be behind the dialog.
                               Semantics(
                                 liveRegion: true,
@@ -167,17 +195,18 @@ class _AvailabilityNodeOperatorBodyState
                       ),
                     ),
                     actions: [
-                      TextButton.icon(
+                      TextButton(
                         onPressed: () async {
                           await Clipboard.setData(
                               ClipboardData(text: created.token));
                           if (!dialogContext.mounted) return;
                           setDialogState(() => copied = true);
                         },
-                        icon: const Icon(Icons.copy),
-                        label: Text(l10n.availabilityNodeCopyTokenButton),
+                        child: Text(l10n.availabilityNodeCopyTokenButton),
                       ),
-                      FilledButton.icon(
+                      KubusButton(
+                        form: true,
+                        label: l10n.availabilityNodeCopySnippetButton,
                         onPressed: () {
                           unawaited(_copyText(
                             snippet,
@@ -185,8 +214,6 @@ class _AvailabilityNodeOperatorBodyState
                           ));
                           Navigator.of(dialogContext).pop();
                         },
-                        icon: const Icon(Icons.content_paste),
-                        label: Text(l10n.availabilityNodeCopySnippetButton),
                       ),
                     ],
                   ));
@@ -255,9 +282,9 @@ class _AvailabilityNodeOperatorBodyState
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final localNode = context.watch<KubusNodeProvider>();
     final operator = context.watch<AvailabilityOperatorProvider>();
+    final wallet = _resolveWallet(listen: true);
     final sections = <String>[
       l10n.kubusNodeOverview,
       l10n.kubusNodeArchive,
@@ -266,151 +293,174 @@ class _AvailabilityNodeOperatorBodyState
       l10n.kubusNodeRewards,
       l10n.kubusNodeSecuritySetup,
     ];
+    final ink = KubusFamilyColors.of(context).ink;
 
-    return Scaffold(
-      appBar: AppBar(title: KubusFamilyBrandText(l10n.availabilityNodeTitle)),
-      body: ListView(
-        padding: EdgeInsets.symmetric(
-          horizontal: MediaQuery.sizeOf(context).width > 900
-              ? KubusSpacing.xxl
-              : KubusSpacing.lg,
-          vertical: KubusSpacing.lg,
-        ),
+    return KubusPage(
+      title: l10n.kubusNodeOperatorTitle,
+      place: KubusPlace.node,
+      onRefresh: localNode.isPaired ? localNode.refresh : null,
+      actions: Wrap(
         children: [
-          _InfoPanel(onPair: () => setState(() => _section = 5)),
-          const SizedBox(height: KubusSpacing.lg),
-          _LocalNodePanel(provider: localNode),
-          const SizedBox(height: KubusSpacing.md),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SegmentedButton<int>(
-              segments: [
-                for (var index = 0; index < sections.length; index++)
-                  ButtonSegment(value: index, label: Text(sections[index])),
-              ],
-              selected: {_section},
-              showSelectedIcon: false,
-              onSelectionChanged: (selection) =>
-                  setState(() => _section = selection.first),
+          if (localNode.isPaired)
+            IconButton(
+              tooltip: l10n.commonRefresh,
+              onPressed: localNode.refresh,
+              icon: KubusIcon(KubusGlyph.refresh, color: ink),
             ),
+          IconButton(
+            tooltip: l10n.kubusNodeAbout,
+            onPressed: () => showKubusNodeAbout(context),
+            icon: KubusIcon(KubusGlyph.info, color: ink),
           ),
-          const SizedBox(height: KubusSpacing.lg),
-          if (_section == 0) _NodeStatusPanel(status: operator.nodeStatus),
-          if (_section == 1)
-            _ArchivePanel(
-              local: localNode.snapshot,
-              network: operator.nodeStatus,
-            ),
-          if (_section == 2) _SpatialPanel(provider: localNode),
-          if (_section == 3) _ComputePanel(provider: localNode),
-          if (_section == 4) _RewardsPanel(status: operator.nodeStatus),
-          if (_section == 5) ...[
-            _PairingPanel(
-              controller: _pairingController,
-              provider: localNode,
-              onPair: _pairLocalNode,
-            ),
-            const SizedBox(height: KubusSpacing.lg),
-            ExpansionTile(
-              title: Text(l10n.kubusNodeAdvancedOperatorSetup),
-              subtitle: Text(l10n.kubusNodeAdvancedOperatorSetupBody),
-              childrenPadding: const EdgeInsets.only(top: KubusSpacing.sm),
-              children: [
-                GlassSurface(
-                  child: Padding(
-                    padding: const EdgeInsets.all(KubusSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(l10n.availabilityNodeCreateTitle,
-                            style: Theme.of(context).textTheme.titleLarge),
-                        const SizedBox(height: KubusSpacing.sm),
-                        TextField(
-                          controller: _labelController,
-                          decoration: InputDecoration(
-                              labelText: l10n.availabilityNodeLabel),
-                        ),
-                        const SizedBox(height: KubusSpacing.sm),
-                        DropdownButtonFormField<int>(
-                          initialValue: _expiresInDays,
-                          decoration: InputDecoration(
-                              labelText: l10n.availabilityNodeExpiry),
-                          items: const [30, 90, 180, 365]
-                              .map((days) => DropdownMenuItem<int>(
-                                    value: days,
-                                    child: Text(
-                                      l10n.availabilityNodeExpiryDaysOption(
-                                          days),
-                                    ),
-                                  ))
-                              .toList(growable: false),
-                          onChanged: operator.isLoading
-                              ? null
-                              : (value) => setState(
-                                    () => _expiresInDays = value ?? 90,
-                                  ),
-                        ),
-                        const SizedBox(height: KubusSpacing.md),
-                        FilledButton.icon(
-                          onPressed: operator.isLoading ? null : _createToken,
-                          icon: operator.isLoading
-                              ? const SizedBox.square(
-                                  dimension: 18,
-                                  child: InlineLoading(tileSize: 4),
-                                )
-                              : const Icon(Icons.vpn_key_outlined),
-                          label: Text(l10n.commonCreate),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.lg),
-                Text(l10n.availabilityNodeExistingTokensTitle,
-                    style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: KubusSpacing.sm),
-                if (operator.tokens.isEmpty)
-                  Text(
-                    l10n.availabilityNodeEmptyState,
-                    style: TextStyle(color: scheme.onSurfaceVariant),
-                  )
-                else
-                  ...operator.tokens.map(
-                    (token) => Card(
-                      child: ListTile(
-                        leading: Icon(
-                          token.status == 'active'
-                              ? Icons.check_circle_outline
-                              : Icons.block,
-                          color: token.status == 'active'
-                              ? AppColorUtils.greenAccent
-                              : scheme.error,
-                        ),
-                        title: Text(token.label.isEmpty
-                            ? token.tokenPrefix
-                            : token.label),
-                        subtitle: Text(
-                          _buildTokenSubtitle(token),
-                        ),
-                        trailing: token.status == 'active'
-                            ? IconButton(
-                                tooltip: l10n.commonDelete,
-                                onPressed: operator.isLoading
-                                    ? null
-                                    : () => unawaited(_revokeToken(token)),
-                                icon: const Icon(Icons.delete_outline),
-                              )
-                            : null,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
         ],
       ),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _LocalNodeStanding(provider: localNode),
+                  const SizedBox(height: KubusSpace.s13),
+                  Wrap(
+                    spacing: KubusSpace.s21,
+                    runSpacing: KubusSpace.s8,
+                    children: [
+                      HomeLink(
+                        l10n.kubusNodeDownloadAction,
+                        () => launchUrl(
+                            Uri.https('node.kubus.site', '/releases/'),
+                            mode: LaunchMode.externalApplication),
+                        start: true,
+                      ),
+                      HomeLink(
+                        l10n.kubusNodeInstallAction,
+                        () => launchUrl(
+                            Uri.https('node.kubus.site', '/install/'),
+                            mode: LaunchMode.externalApplication),
+                        start: true,
+                      ),
+                      HomeLink(
+                        l10n.kubusNodePairGuideAction,
+                        () => setState(() => _section = 5),
+                        start: true,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: KubusSpace.s34),
+                  HomeChoices(
+                    sections,
+                    _section,
+                    (index) => setState(() => _section = index),
+                    choiceKeyPrefix: 'node-section',
+                  ),
+                  const SizedBox(height: KubusSpace.s34),
+                  if (_section == 0)
+                    _NodeStatusSection(
+                      status: operator.nodeStatus,
+                      failed: _loadFailed,
+                      loading: operator.isLoading,
+                      noWallet: wallet.isEmpty,
+                      onRetry: _retry,
+                    ),
+                  if (_section == 1)
+                    _ArchiveSection(
+                      local: localNode.snapshot,
+                      network: operator.nodeStatus,
+                    ),
+                  if (_section == 2) _SpatialSection(provider: localNode),
+                  if (_section == 3) _ComputeSection(provider: localNode),
+                  if (_section == 4)
+                    _RewardsSection(status: operator.nodeStatus),
+                  if (_section == 5) ..._setup(localNode, operator),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
+
+  List<Widget> _setup(
+    KubusNodeProvider localNode,
+    AvailabilityOperatorProvider operator,
+  ) {
+    final type = KubusFamilyType.of(context);
+    return [
+      _PairingSection(
+        controller: _pairingController,
+        provider: localNode,
+        onPair: _pairLocalNode,
+      ),
+      const SizedBox(height: KubusSpace.s34),
+      NodeDisclosure(
+        title: l10n.kubusNodeAdvancedOperatorSetup,
+        children: [
+          Text(l10n.kubusNodeAdvancedOperatorSetupBody, style: type.body),
+          const SizedBox(height: KubusSpace.s21),
+          NodeHeading(l10n.availabilityNodeCreateTitle),
+          const SizedBox(height: KubusSpace.s13),
+          TextField(
+            controller: _labelController,
+            decoration: InputDecoration(labelText: l10n.availabilityNodeLabel),
+          ),
+          const SizedBox(height: KubusSpace.s13),
+          Text(l10n.availabilityNodeExpiry, style: type.smallStrong),
+          const SizedBox(height: KubusSpace.s8),
+          HomeChoices(
+            [
+              for (final days in _expiryChoices)
+                l10n.availabilityNodeExpiryDaysOption(days),
+            ],
+            _expiryChoices.indexOf(_expiresInDays),
+            (index) {
+              if (operator.isLoading) return;
+              setState(() => _expiresInDays = _expiryChoices[index]);
+            },
+            choiceKeyPrefix: 'node-expiry',
+          ),
+          const SizedBox(height: KubusSpace.s13),
+          NodeButton(
+            label: l10n.commonCreate,
+            solid: false,
+            busy: operator.isLoading,
+            onPressed: _createToken,
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          NodeHeading(l10n.availabilityNodeExistingTokensTitle),
+          const SizedBox(height: KubusSpace.s8),
+          if (_loadFailed)
+            KubusProblemLine(
+              l10n.commonDidNotLoad,
+              retryLabel: l10n.commonRetry,
+              onRetry: _retry,
+            )
+          else if (operator.tokens.isEmpty)
+            operator.isLoading
+                ? const _Loading()
+                : Text(l10n.availabilityNodeEmptyState, style: type.body)
+          else
+            for (final token in operator.tokens)
+              _TokenRow(
+                token: token,
+                detail: _buildTokenSubtitle(token),
+                onRevoke: token.status != 'active'
+                    ? null
+                    : operator.isLoading
+                        ? () {}
+                        : () => unawaited(_revokeToken(token)),
+                busy: operator.isLoading,
+              ),
+        ],
+      ),
+    ];
+  }
+
+  static const List<int> _expiryChoices = <int>[30, 90, 180, 365];
 
   String _formatDate(DateTime? date) {
     if (date == null) return '-';
@@ -428,81 +478,22 @@ class _AvailabilityNodeOperatorBodyState
         '${l10n.availabilityNodeLastUsedLabel}: ${_formatDate(token.lastUsedAt)}',
       );
     }
-    return parts.join(' - ');
+    return parts.join(' · ');
   }
 }
 
-class _InfoPanel extends StatelessWidget {
-  const _InfoPanel({required this.onPair});
-
-  final VoidCallback onPair;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return GlassSurface(
-      child: Padding(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            KubusFamilyBrandText(l10n.kubusNodeHeroTitle,
-                style: Theme.of(context).textTheme.headlineMedium),
-            const SizedBox(height: KubusSpacing.sm),
-            Text(l10n.kubusNodeHeroBody),
-            const SizedBox(height: KubusSpacing.sm),
-            Text(l10n.kubusNodeHardwareGuide),
-            const SizedBox(height: KubusSpacing.sm),
-            Text(l10n.kubusNodeComputeRewardGuide),
-            const SizedBox(height: KubusSpacing.md),
-            Wrap(
-              spacing: KubusSpacing.sm,
-              runSpacing: KubusSpacing.sm,
-              children: [
-                FilledButton(
-                  onPressed: () => launchUrl(
-                      Uri.https('node.kubus.site', '/releases/'),
-                      mode: LaunchMode.externalApplication),
-                  child: KubusFamilyBrandText(l10n.kubusNodeDownloadAction),
-                ),
-                OutlinedButton(
-                  onPressed: () => launchUrl(
-                      Uri.https('node.kubus.site', '/install/'),
-                      mode: LaunchMode.externalApplication),
-                  child: Text(l10n.kubusNodeInstallAction),
-                ),
-                TextButton(
-                    onPressed: onPair,
-                    child: Text(l10n.kubusNodePairGuideAction)),
-              ],
-            ),
-            const SizedBox(height: KubusSpacing.md),
-            Row(
-              children: [
-                Icon(Icons.shield_outlined,
-                    color: Theme.of(context).colorScheme.primary),
-                const SizedBox(width: KubusSpacing.sm),
-                Expanded(child: Text(l10n.kubusNodePrivacyBody)),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LocalNodePanel extends StatelessWidget {
-  const _LocalNodePanel({required this.provider});
+/// How the paired Node on this device stands.
+class _LocalNodeStanding extends StatelessWidget {
+  const _LocalNodeStanding({required this.provider});
   final KubusNodeProvider provider;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
     final snapshot = provider.snapshot;
     final paired = provider.isPaired;
     final online = provider.state == KubusNodeConnectionState.paired;
-    final scheme = Theme.of(context).colorScheme;
     final participation = snapshot?.participationState ?? 'UNCONFIGURED';
     final participationLabel = switch (participation) {
       'CONTRIBUTING' => l10n.kubusNodeParticipationContributing,
@@ -510,154 +501,206 @@ class _LocalNodePanel extends StatelessWidget {
       'LOCKED' => l10n.kubusNodeParticipationLocked,
       _ => online ? l10n.kubusNodeOnline : l10n.kubusNodeOffline,
     };
-    return GlassSurface(
-      child: Padding(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: (online ? AppColorUtils.greenAccent : scheme.outline)
-                    .withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-              ),
-              child: Icon(
-                Icons.dns_outlined,
-                color: online ? AppColorUtils.greenAccent : scheme.outline,
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        NodeStatusLabel(
+          label: snapshot?.info['label']?.toString() ??
+              (paired ? l10n.kubusNodeUnavailable : l10n.kubusNodeNotPaired),
+          severity: online ? NodeSeverity.good : NodeSeverity.neutral,
+        ),
+        Text(
+          online ? participationLabel : provider.error ?? participationLabel,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: type.small,
+        ),
+      ],
+    );
+  }
+}
+
+class _Loading extends StatelessWidget {
+  const _Loading();
+
+  @override
+  Widget build(BuildContext context) => const Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: InlineLoading(width: 40, height: 40),
+      );
+}
+
+/// A label and what was read for it, on one ruled line.
+class _Row extends StatelessWidget {
+  const _Row(this.label, this.value);
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    return MergeSemantics(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: KubusFamilyColors.of(context).offset),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: KubusSpace.s13,
+              children: [
+                KubusFamilyBrandText(label, style: type.body),
+                Text(value, style: type.smallStrong),
+              ],
             ),
-            const SizedBox(width: KubusSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    snapshot?.info['label']?.toString() ??
-                        (paired
-                            ? l10n.kubusNodeUnavailable
-                            : l10n.kubusNodeNotPaired),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  Text(
-                    online
-                        ? participationLabel
-                        : provider.error ?? participationLabel,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: scheme.onSurfaceVariant),
-                  ),
-                ],
-              ),
-            ),
-            if (paired)
-              IconButton(
-                tooltip: l10n.commonRefresh,
-                onPressed: provider.refresh,
-                icon: const Icon(Icons.refresh),
-              ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _ArchivePanel extends StatelessWidget {
-  const _ArchivePanel({required this.local, required this.network});
+/// A heading, what it means, its ruled lines and anything else.
+class _Section extends StatelessWidget {
+  const _Section({
+    required this.title,
+    required this.body,
+    this.rows = const [],
+    this.footer = const [],
+  });
+  final String title;
+  final String body;
+  final List<_Row> rows;
+  final List<Widget> footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NodeHeading(title),
+        const SizedBox(height: KubusSpace.s8),
+        KubusFamilyBrandText(body, style: type.body),
+        if (rows.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s13),
+          ...rows,
+        ],
+        if (footer.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s21),
+          ...footer,
+        ],
+      ],
+    );
+  }
+}
+
+/// A figure nobody read.
+const String _unread = '–';
+
+class _ArchiveSection extends StatelessWidget {
+  const _ArchiveSection({required this.local, required this.network});
   final KubusNodeSnapshot? local;
   final AvailabilityNodeStatusSnapshot? network;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return _SectionPanel(
+    final bytes = _asInt(local?.storage['publicReplicaBytes']);
+    final records = network?.publicCidsPinned ??
+        _asInt(local?.network['publicPinSetCount']);
+    return _Section(
       title: l10n.kubusNodeArchiveTitle,
       body: l10n.kubusNodeArchiveBody,
-      icon: Icons.inventory_2_outlined,
-      metrics: [
-        _MetricData(l10n.kubusNodeBytesStored,
-            _formatBytes(_asInt(local?.storage['publicReplicaBytes']))),
-        _MetricData(l10n.kubusNodeRecords,
-            '${network?.publicCidsPinned ?? _asInt(local?.network['publicPinSetCount'])}'),
-        _MetricData(
+      rows: [
+        _Row(l10n.kubusNodeBytesStored,
+            bytes == null ? _unread : _formatBytes(bytes)),
+        _Row(l10n.kubusNodeRecords, records?.toString() ?? _unread),
+        _Row(
           l10n.availabilityNodePublicCoverageLabel,
-          '${((network?.publicArchiveCoverage ?? 0) * 100).toStringAsFixed(1)}%',
+          network == null
+              ? _unread
+              : '${(network!.publicArchiveCoverage * 100).toStringAsFixed(1)}%',
         ),
-        _MetricData(
+        _Row(
           l10n.kubusNodeRetrievalHealth,
-          network?.status ?? local?.status['status']?.toString() ?? '—',
+          network?.status ?? local?.status['status']?.toString() ?? _unread,
         ),
       ],
     );
   }
 }
 
-class _SpatialPanel extends StatelessWidget {
-  const _SpatialPanel({required this.provider});
+class _SpatialSection extends StatelessWidget {
+  const _SpatialSection({required this.provider});
   final KubusNodeProvider provider;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final snapshot = provider.snapshot;
-    final available =
-        snapshot?.capabilityAvailable('spatial.reconstruction') == true;
-    final gpu = snapshot?.capabilityAvailable('compute.gpu') == true;
-    return _SectionPanel(
+    String availability(String capability) => snapshot == null
+        ? _unread
+        : snapshot.capabilityAvailable(capability)
+            ? l10n.kubusNodeAvailable
+            : l10n.kubusNodeUnavailable;
+    return _Section(
       title: l10n.kubusNodeSpatialTitle,
       body: l10n.kubusNodeSpatialBody,
-      icon: Icons.view_in_ar_outlined,
-      metrics: [
-        _MetricData(l10n.kubusNodeWorker,
-            available ? l10n.kubusNodeAvailable : l10n.kubusNodeUnavailable),
-        _MetricData(l10n.kubusNodeGpu,
-            gpu ? l10n.kubusNodeAvailable : l10n.kubusNodeUnavailable),
-        _MetricData(l10n.kubusNodeRunningJobs, '${snapshot?.runningJobs ?? 0}'),
-        _MetricData(l10n.kubusNodeLocalCaptures,
-            '${_asInt(snapshot?.status['captures'])}'),
+      rows: [
+        _Row(l10n.kubusNodeWorker, availability('spatial.reconstruction')),
+        _Row(l10n.kubusNodeGpu, availability('compute.gpu')),
+        _Row(l10n.kubusNodeRunningJobs,
+            snapshot?.runningJobs.toString() ?? _unread),
+        _Row(l10n.kubusNodeLocalCaptures,
+            _asInt(snapshot?.status['captures'])?.toString() ?? _unread),
       ],
-      footer: Text(l10n.kubusNodePrivacyBody),
+      footer: [
+        Text(l10n.kubusNodePrivacyBody,
+            style: KubusFamilyType.of(context).small),
+      ],
     );
   }
 }
 
-class _RewardsPanel extends StatelessWidget {
-  const _RewardsPanel({required this.status});
+class _RewardsSection extends StatelessWidget {
+  const _RewardsSection({required this.status});
   final AvailabilityNodeStatusSnapshot? status;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return _SectionPanel(
+    final type = KubusFamilyType.of(context);
+    return _Section(
       title: l10n.kubusNodeRewardsTitle,
       body: l10n.kubusNodeRewardsBody,
-      icon: Icons.verified_outlined,
-      metrics: [
-        _MetricData(l10n.kubusNodeArchiveContribution,
-            status?.archivePendingKub8.toStringAsFixed(2) ?? '—'),
-        _MetricData(l10n.kubusNodeComputeContribution,
-            status?.computePendingKub8.toStringAsFixed(2) ?? '—'),
-        _MetricData(l10n.kubusNodePendingTotal,
-            status?.pendingKub8.toStringAsFixed(2) ?? '—'),
+      rows: [
+        _Row(l10n.kubusNodeArchiveContribution,
+            status?.archivePendingKub8.toStringAsFixed(2) ?? _unread),
+        _Row(l10n.kubusNodeComputeContribution,
+            status?.computePendingKub8.toStringAsFixed(2) ?? _unread),
+        _Row(l10n.kubusNodePendingTotal,
+            status?.pendingKub8.toStringAsFixed(2) ?? _unread),
       ],
-      footer: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(l10n.kubusNodeVerifiedArchiveCopy),
-          const SizedBox(height: KubusSpacing.sm),
-          Text(l10n.kubusNodeVerifiedComputeCopy),
-          const SizedBox(height: KubusSpacing.sm),
-          Text(l10n.kubusNodeSettlementPending),
-        ],
-      ),
+      footer: [
+        Text(l10n.kubusNodeVerifiedArchiveCopy, style: type.small),
+        const SizedBox(height: KubusSpace.s8),
+        Text(l10n.kubusNodeVerifiedComputeCopy, style: type.small),
+        const SizedBox(height: KubusSpace.s8),
+        Text(l10n.kubusNodeSettlementPending, style: type.small),
+      ],
     );
   }
 }
 
-class _ComputePanel extends StatelessWidget {
-  const _ComputePanel({required this.provider});
+class _ComputeSection extends StatelessWidget {
+  const _ComputeSection({required this.provider});
 
   final KubusNodeProvider provider;
 
@@ -678,7 +721,9 @@ class _ComputePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
     final settings = provider.computeSettings;
+    final known = settings.isNotEmpty;
     final settingsAvailable = provider.computeSettingsAvailable;
     final enabled = settings['enabled'] == true;
     final paused = settings['paused'] == true;
@@ -686,68 +731,60 @@ class _ComputePanel extends StatelessWidget {
         int.tryParse((settings['maxConcurrency'] ?? 1).toString()) ?? 1;
     final concurrencyOptions = <int>{1, 2, 3, 4, 8, maxConcurrency}.toList()
       ..sort();
-    return _SectionPanel(
+    final snapshot = provider.snapshot;
+    return _Section(
       title: l10n.kubusNodeComputeTitle,
       body: l10n.kubusNodeComputeBody,
-      icon: Icons.memory_outlined,
-      metrics: [
-        _MetricData(
-          l10n.kubusNodeRunningJobs,
-          '${provider.snapshot?.runningJobs ?? 0}',
-        ),
-        _MetricData(
-          l10n.kubusNodeRemoteJobsCompleted,
-          '${provider.snapshot?.status['remoteJobsCompleted'] ?? 0}',
-        ),
+      rows: [
+        _Row(l10n.kubusNodeRunningJobs,
+            snapshot?.runningJobs.toString() ?? _unread),
+        _Row(l10n.kubusNodeRemoteJobsCompleted,
+            '${snapshot?.status['remoteJobsCompleted'] ?? _unread}'),
       ],
-      footer: Column(
-        children: [
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            value: enabled,
-            onChanged: settingsAvailable
-                ? (value) => unawaited(_update(context, {'enabled': value}))
-                : null,
-            title: KubusFamilyBrandText(l10n.kubusNodeOfferGpu),
-            subtitle: KubusFamilyBrandText(l10n.kubusNodeOfferGpuBody),
+      footer: [
+        SettingsCheck(
+          title: l10n.kubusNodeOfferGpu,
+          help: l10n.kubusNodeOfferGpuBody,
+          value: known ? enabled : null,
+          onChanged: settingsAvailable
+              ? (value) => unawaited(_update(context, {'enabled': value}))
+              : null,
+        ),
+        SettingsCheck(
+          title: l10n.kubusNodePauseRemoteJobs,
+          value: known ? paused : null,
+          onChanged: settingsAvailable && enabled
+              ? (value) => unawaited(_update(context, {'paused': value}))
+              : null,
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        Text(l10n.kubusNodeMaxRemoteJobs, style: type.smallStrong),
+        const SizedBox(height: KubusSpace.s8),
+        if (!known)
+          Text(_unread, style: type.body)
+        else
+          Wrap(
+            spacing: KubusSpace.s8,
+            runSpacing: KubusSpace.s8,
+            children: [
+              for (final value in concurrencyOptions)
+                NodeChoice(
+                  label: '$value',
+                  selected: value == maxConcurrency,
+                  onTap: settingsAvailable && enabled && value != maxConcurrency
+                      ? () =>
+                          unawaited(_update(context, {'maxConcurrency': value}))
+                      : null,
+                ),
+            ],
           ),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            value: paused,
-            onChanged: settingsAvailable && enabled
-                ? (value) => unawaited(_update(context, {'paused': value}))
-                : null,
-            title: Text(l10n.kubusNodePauseRemoteJobs),
-          ),
-          DropdownButtonFormField<int>(
-            initialValue: maxConcurrency,
-            decoration: InputDecoration(
-              labelText: l10n.kubusNodeMaxRemoteJobs,
-            ),
-            items: concurrencyOptions
-                .map((value) => DropdownMenuItem(
-                      value: value,
-                      child: Text('$value'),
-                    ))
-                .toList(growable: false),
-            onChanged: settingsAvailable && enabled
-                ? (value) {
-                    if (value != null) {
-                      unawaited(
-                        _update(context, {'maxConcurrency': value}),
-                      );
-                    }
-                  }
-                : null,
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
 
-class _PairingPanel extends StatelessWidget {
-  const _PairingPanel({
+class _PairingSection extends StatelessWidget {
+  const _PairingSection({
     required this.controller,
     required this.provider,
     required this.onPair,
@@ -759,100 +796,94 @@ class _PairingPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return _SectionPanel(
+    return _Section(
       title: l10n.kubusNodePairTitle,
       body: l10n.kubusNodePairBody,
-      icon: Icons.phonelink_lock_outlined,
-      footer: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: controller,
-            minLines: 2,
-            maxLines: 5,
-            autocorrect: false,
-            decoration: InputDecoration(
-              labelText: l10n.kubusNodePairingPayload,
-              hintText: '{"sessionId":"…","secret":"…","node":{…}}',
-            ),
+      footer: [
+        TextField(
+          controller: controller,
+          minLines: 2,
+          maxLines: 5,
+          autocorrect: false,
+          decoration: InputDecoration(
+            labelText: l10n.kubusNodePairingPayload,
+            hintText: '{"sessionId":"…","secret":"…","node":{…}}',
           ),
-          const SizedBox(height: KubusSpacing.sm),
-          FilledButton.icon(
-            onPressed: provider.state == KubusNodeConnectionState.connecting
-                ? null
-                : onPair,
-            icon: const Icon(Icons.link),
-            label: Text(l10n.kubusNodePairAction),
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        NodeButton(
+          label: l10n.kubusNodePairAction,
+          wide: true,
+          onPressed: provider.state == KubusNodeConnectionState.connecting
+              ? null
+              : onPair,
+        ),
+        if (provider.isPaired)
+          NodeButton(
+            label: l10n.kubusNodeUnpairAction,
+            solid: false,
+            destructive: true,
+            onPressed: provider.unpair,
           ),
-          if (provider.isPaired)
-            TextButton(
-              style: kubusDestructiveStyle(context, filled: false),
-              onPressed: provider.unpair,
-              child: Text(l10n.kubusNodeUnpairAction),
+      ],
+    );
+  }
+}
+
+/// One access token: what it is called, its prefix and dates, never the token.
+class _TokenRow extends StatelessWidget {
+  const _TokenRow({
+    required this.token,
+    required this.detail,
+    required this.onRevoke,
+    required this.busy,
+  });
+
+  final AvailabilityOperatorTokenRecord token;
+  final String detail;
+
+  /// Null for a token that is no longer active.
+  final VoidCallback? onRevoke;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: KubusFamilyColors.of(context).offset),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            NodeStatusLabel(
+              label: token.label.isEmpty ? token.tokenPrefix : token.label,
+              severity: token.status == 'active'
+                  ? NodeSeverity.good
+                  : NodeSeverity.neutral,
             ),
-        ],
+            Text(detail, style: KubusFamilyType.of(context).small),
+            if (onRevoke != null)
+              NodeButton(
+                label: l10n.commonDelete,
+                solid: false,
+                destructive: true,
+                onPressed: busy ? null : onRevoke,
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _MetricData {
-  const _MetricData(this.label, this.value);
-  final String label;
-  final String value;
-}
+/// Null when the node did not say.
+int? _asInt(Object? value) => int.tryParse('${value ?? ''}');
 
-class _SectionPanel extends StatelessWidget {
-  const _SectionPanel({
-    required this.title,
-    required this.body,
-    required this.icon,
-    this.metrics = const [],
-    this.footer,
-  });
-  final String title;
-  final String body;
-  final IconData icon;
-  final List<_MetricData> metrics;
-  final Widget? footer;
-
-  @override
-  Widget build(BuildContext context) => GlassSurface(
-        child: Padding(
-          padding: const EdgeInsets.all(KubusSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, color: Theme.of(context).colorScheme.primary),
-              const SizedBox(height: KubusSpacing.sm),
-              Text(title, style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: KubusSpacing.xs),
-              Text(body,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  )),
-              if (metrics.isNotEmpty) ...[
-                const SizedBox(height: KubusSpacing.md),
-                Wrap(
-                  spacing: KubusSpacing.sm,
-                  runSpacing: KubusSpacing.sm,
-                  children: [
-                    for (final metric in metrics)
-                      _MetricChip(label: metric.label, value: metric.value),
-                  ],
-                ),
-              ],
-              if (footer != null) ...[
-                const SizedBox(height: KubusSpacing.md),
-                footer!,
-              ],
-            ],
-          ),
-        ),
-      );
-}
-
-int _asInt(Object? value) => int.tryParse('${value ?? 0}') ?? 0;
 String _formatBytes(int bytes) {
   if (bytes < 1024) return '$bytes B';
   if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KiB';
@@ -862,148 +893,82 @@ String _formatBytes(int bytes) {
   return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GiB';
 }
 
-class _NodeStatusPanel extends StatelessWidget {
-  const _NodeStatusPanel({required this.status});
+class _NodeStatusSection extends StatelessWidget {
+  const _NodeStatusSection({
+    required this.status,
+    required this.failed,
+    required this.loading,
+    required this.noWallet,
+    required this.onRetry,
+  });
 
   final AvailabilityNodeStatusSnapshot? status;
+  final bool failed;
+  final bool loading;
+
+  /// No account to read the standing of.
+  final bool noWallet;
+  final VoidCallback onRetry;
+
+  static const String _guiUrl = 'http://my.node.kubus.site:8787/gui';
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final coverage = ((status?.publicArchiveCoverage ?? 0) * 100)
-        .clamp(0, 100)
-        .toStringAsFixed(1);
-    return GlassSurface(
-      child: Padding(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.availabilityNodeStatusTitle,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                if (status != null)
-                  Chip(
-                    label: Text(status!.status),
-                    side: BorderSide(color: scheme.outlineVariant),
-                    backgroundColor: scheme.surfaceContainerHighest,
-                  ),
-              ],
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-            if (status == null) ...[
-              Text(
-                l10n.availabilityNodeNoNodeTitle,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: KubusSpacing.xs),
-              Text(
-                l10n.availabilityNodeRunNodeCta,
-                style: TextStyle(color: scheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: KubusSpacing.sm),
-              OutlinedButton.icon(
-                onPressed: () => Clipboard.setData(
-                  const ClipboardData(
-                      text: 'http://my.node.kubus.site:8787/gui'),
-                ),
-                icon: const Icon(Icons.copy),
-                label: Text(l10n.availabilityNodeCopyGuiUrlButton),
-              ),
-            ] else ...[
-              Wrap(
-                spacing: KubusSpacing.sm,
-                runSpacing: KubusSpacing.sm,
-                children: [
-                  _MetricChip(
-                    label: l10n.availabilityNodeUptimeTodayLabel,
-                    value: '${status!.uptimeTodayHours.toStringAsFixed(1)} h',
-                  ),
-                  _MetricChip(
-                    label: l10n.availabilityNodePublicCoverageLabel,
-                    value: '$coverage%',
-                  ),
-                  _MetricChip(
-                    label: l10n.availabilityNodeContributionScoreLabel,
-                    value:
-                        status!.estimatedContributionScore.toStringAsFixed(0),
-                  ),
-                  _MetricChip(
-                    label: l10n.availabilityNodePendingKub8Label,
-                    value: status!.pendingKub8.toStringAsFixed(2),
-                  ),
-                ],
-              ),
-              const SizedBox(height: KubusSpacing.md),
-              Text(
-                l10n.availabilityNodeFormulaExplanation,
-                style: TextStyle(color: scheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: KubusSpacing.md),
-              Text(
-                '${l10n.availabilityNodePublicCidsPinnedLabel}: ${status!.publicCidsPinned}/${status!.publicCidsTracked} - '
-                '${l10n.availabilityNodeRewardableCidsPinnedLabel}: ${status!.rewardableCidsPinned}/${status!.rewardableCidsTracked}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: KubusSpacing.sm),
-              Row(
-                children: [
-                  Expanded(
-                    child: SelectableText(
-                      'http://my.node.kubus.site:8787/gui',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l10n.availabilityNodeCopyGuiUrlButton,
-                    onPressed: () => Clipboard.setData(
-                      const ClipboardData(
-                          text: 'http://my.node.kubus.site:8787/gui'),
-                    ),
-                    icon: const Icon(Icons.copy),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
+    final type = KubusFamilyType.of(context);
+    final current = status;
+    final copy = HomeLink(
+      l10n.availabilityNodeCopyGuiUrlButton,
+      () => Clipboard.setData(const ClipboardData(text: _guiUrl)),
+      start: true,
     );
-  }
-}
-
-class _MetricChip extends StatelessWidget {
-  const _MetricChip({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      constraints: const BoxConstraints(minWidth: 150),
-      padding: const EdgeInsets.all(KubusSpacing.sm),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.labelSmall),
-          const SizedBox(height: 4),
-          Text(value, style: Theme.of(context).textTheme.titleMedium),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NodeHeading(l10n.availabilityNodeStatusTitle),
+        const SizedBox(height: KubusSpace.s8),
+        if (failed)
+          KubusProblemLine(
+            l10n.commonDidNotLoad,
+            retryLabel: l10n.commonRetry,
+            onRetry: onRetry,
+          ),
+        if (current == null) ...[
+          if (noWallet)
+            Text(l10n.availabilityNodeConnectWalletToast, style: type.body)
+          else if (loading)
+            const _Loading()
+          else if (!failed) ...[
+            Text(l10n.availabilityNodeNoNodeTitle, style: type.rowTitle),
+            Text(l10n.availabilityNodeRunNodeCta, style: type.body),
+          ],
+          const SizedBox(height: KubusSpace.s8),
+          Align(alignment: AlignmentDirectional.centerStart, child: copy),
+        ] else ...[
+          NodeStatusLabel(
+              label: current.status, severity: NodeSeverity.neutral),
+          const SizedBox(height: KubusSpace.s8),
+          _Row(l10n.availabilityNodeUptimeTodayLabel,
+              '${current.uptimeTodayHours.toStringAsFixed(1)} h'),
+          _Row(
+            l10n.availabilityNodePublicCoverageLabel,
+            '${(current.publicArchiveCoverage * 100).clamp(0, 100).toStringAsFixed(1)}%',
+          ),
+          _Row(l10n.availabilityNodeContributionScoreLabel,
+              current.estimatedContributionScore.toStringAsFixed(0)),
+          _Row(l10n.availabilityNodePendingKub8Label,
+              current.pendingKub8.toStringAsFixed(2)),
+          _Row(l10n.availabilityNodePublicCidsPinnedLabel,
+              '${current.publicCidsPinned}/${current.publicCidsTracked}'),
+          _Row(l10n.availabilityNodeRewardableCidsPinnedLabel,
+              '${current.rewardableCidsPinned}/${current.rewardableCidsTracked}'),
+          const SizedBox(height: KubusSpace.s21),
+          Text(l10n.availabilityNodeFormulaExplanation, style: type.small),
+          const SizedBox(height: KubusSpace.s13),
+          SelectableText(_guiUrl, style: type.machine),
+          Align(alignment: AlignmentDirectional.centerStart, child: copy),
         ],
-      ),
+      ],
     );
   }
 }
@@ -1014,19 +979,17 @@ class _CodeBlock extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(KubusSpacing.sm),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-      ),
-      child: SelectableText(
-        text,
-        style: const TextStyle(fontFamily: 'monospace'),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ColoredBox(
+        color: KubusFamilyColors.of(context).offset,
+        child: Padding(
+          padding: const EdgeInsets.all(KubusSpace.s13),
+          child: SizedBox(
+            width: double.infinity,
+            child: SelectableText(
+              text,
+              style: KubusFamilyType.of(context).machine,
+            ),
+          ),
+        ),
+      );
 }

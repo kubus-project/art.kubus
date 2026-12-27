@@ -69,6 +69,15 @@ DesktopHomeOpening _opening({
       week: week,
     );
 
+/// A start the home shows under "This week" at any hour: soon, or, in the last
+/// hours of a Sunday, an hour ago and still on.
+DateTime _thisWeek(DateTime now) {
+  final soon = now.add(const Duration(hours: 2));
+  return soon.weekday < now.weekday
+      ? now.subtract(const Duration(hours: 1))
+      : soon;
+}
+
 void main() {
   test('the opening work states its own year and kind, not the upload', () {
     final l10n = lookupAppLocalizations(const Locale('en'));
@@ -117,7 +126,7 @@ void main() {
     final event = KubusEvent(
       id: 'week-event',
       title: 'Walk the tide line',
-      startsAt: now.add(const Duration(hours: 2)),
+      startsAt: _thisWeek(now),
       status: 'published',
       city: 'Ljubljana',
     );
@@ -416,7 +425,7 @@ void main() {
             KubusEvent(
               id: 'scaled-week-event',
               title: 'A very long event title that can wrap at double scale',
-              startsAt: now.add(const Duration(hours: 2)),
+              startsAt: _thisWeek(now),
               status: 'published',
             )
           ]),

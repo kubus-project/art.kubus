@@ -8,6 +8,7 @@ import '../../../widgets/common/kubus_icon.dart';
 import '../desktop_shell.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/kubus_flat_link.dart';
+import '../../../widgets/common/kubus_stock_icon.dart';
 
 /// Desktop-optimized Web3 feature onboarding
 class DesktopWeb3OnboardingScreen extends StatefulWidget {
@@ -128,7 +129,7 @@ class _DesktopWeb3OnboardingScreenState
           elevation: 0,
           scrolledUnderElevation: 0,
           leading: IconButton(
-            icon: Icon(
+            icon: KubusStockIcon(
               Icons.arrow_back,
               color: Theme.of(context).colorScheme.onSurface,
             ),

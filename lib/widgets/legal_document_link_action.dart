@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../config/config.dart';
 import '../l10n/app_localizations.dart';
 import 'kubus_snackbar.dart';
+import 'common/kubus_stock_icon.dart';
 
 /// The canonical published legal documents. Each page carries the English and
 /// Slovenian text, so both locales link to the same URL. `takedownNotice` is
@@ -55,7 +56,7 @@ class LegalDocumentLinkAction extends StatelessWidget {
     };
     return TextButton.icon(
       onPressed: () => openLegalDocument(context, document),
-      icon: const Icon(Icons.open_in_new, size: 18),
+      icon: const KubusStockIcon(Icons.open_in_new, size: 18),
       label: Text(label),
     );
   }

@@ -405,11 +405,14 @@ void main() {
     await _frames(tester);
     await tester.tap(find.text(l10n.verificationInstitutionClaimAction).first);
     await _frames(tester);
-    await tester.enterText(find.byType(TextFormField).first, 'Curator');
-    await tester.enterText(find.byType(TextFormField).at(1),
+    await tester.enterText(
+        find.byKey(const ValueKey('institution-claim-title')), 'Curator');
+    await tester.enterText(
+        find.byKey(const ValueKey('institution-claim-message')),
         'I run the programme of this gallery.');
     final send = find.text(l10n.institutionClaimSubmit);
     await tester.ensureVisible(send);
+    await tester.pump();
     await tester.tap(send);
     await _frames(tester);
     expect(verification.reads, 1, reason: 'the list is being read again');

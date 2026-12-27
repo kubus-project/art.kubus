@@ -5,6 +5,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
 import '../../utils/artwork_media_resolver.dart';
+import 'kubus_stock_icon.dart';
 
 /// Attribution block rendered below a description: artwork artist, photo
 /// author/licence, and data source.
@@ -199,7 +200,8 @@ class MarkerAttributionSection extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: Icon(icon, size: 16, color: scheme.onSurfaceVariant),
+                child: KubusStockIcon(icon,
+                    size: 16, color: scheme.onSurfaceVariant),
               ),
               const SizedBox(width: KubusSpace.s8),
               Expanded(

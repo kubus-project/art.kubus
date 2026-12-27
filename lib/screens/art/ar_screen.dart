@@ -84,6 +84,7 @@ import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../desktop/desktop_shell_scope.dart';
 import 'ar_blocked_page.dart';
+import '../../widgets/common/kubus_stock_icon.dart';
 
 /// AR Screen with seamless Android and iOS support
 /// On web, redirects to download app screen
@@ -2838,7 +2839,7 @@ class _ARScreenState extends State<ARScreen>
       selected: selected,
       contentPadding: EdgeInsets.zero,
       trailing: selected
-          ? Icon(
+          ? KubusStockIcon(
               Icons.check_rounded,
               color: Theme.of(context).colorScheme.primary,
             )
@@ -3429,7 +3430,7 @@ class _ARScreenState extends State<ARScreen>
         content: Row(
           children: [
             KubusIcon(
-              KubusGlyph.like,
+              KubusGlyph.heart(liked),
               color: liked ? scheme.primary : scheme.onSurface,
             ),
             const SizedBox(width: 8),
@@ -3488,7 +3489,7 @@ class _ARScreenState extends State<ARScreen>
         content: Row(
           children: [
             KubusIcon(
-              KubusGlyph.save,
+              KubusGlyph.bookmark(isSaved),
               color: isSaved ? scheme.primary : scheme.onSurface,
             ),
             const SizedBox(width: 8),

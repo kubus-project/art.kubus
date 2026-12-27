@@ -7,6 +7,7 @@ import '../glass_components.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../map/kubus_map_chrome.dart';
 import '../map/kubus_map_glass_surface.dart';
+import 'kubus_stock_icon.dart';
 
 /// Reusable glass chip used for filter/sort selections.
 class KubusGlassChip extends StatelessWidget {
@@ -94,7 +95,7 @@ class KubusGlassChip extends StatelessWidget {
         mainAxisAlignment:
             fullWidth ? MainAxisAlignment.center : MainAxisAlignment.start,
         children: [
-          Icon(
+          KubusStockIcon(
             icon,
             size: KubusHeaderMetrics.actionIcon - KubusSpacing.xxs,
             color: active ? accent : scheme.onSurface.withValues(alpha: 0.65),

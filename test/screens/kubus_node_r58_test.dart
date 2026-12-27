@@ -116,7 +116,9 @@ void main() {
 
     await tester.tap(find.byTooltip('About the node'));
     await tester.pump(const Duration(milliseconds: 400));
-    final paragraphs = AppConfig.web3Enabled ? 5 : 4;
+    // With the hardware and compute-reward facts the operator page used to
+    // open with.
+    final paragraphs = AppConfig.web3Enabled ? 7 : 5;
     for (var i = 0; i < paragraphs; i++) {
       expect(find.byKey(ValueKey<String>('node_about_$i')), findsOneWidget);
     }

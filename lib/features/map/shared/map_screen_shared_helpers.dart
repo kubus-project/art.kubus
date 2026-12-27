@@ -36,6 +36,7 @@ import 'marker_overlay_card_metrics.dart';
 import '../map_layers_manager.dart';
 import '../controller/kubus_map_controller.dart';
 import '../../../screens/map_core/map_ui_state_coordinator.dart';
+import '../../../widgets/common/kubus_stock_icon.dart';
 
 /// Shared helper utilities used by both MapScreen (mobile) and DesktopMapScreen.
 ///
@@ -719,7 +720,7 @@ class KubusMapMarkerHelpers {
           end: Alignment.bottomRight,
         ),
       ),
-      child: Icon(icon, color: scheme.onPrimary, size: 42),
+      child: KubusStockIcon(icon, color: scheme.onPrimary, size: 42),
     );
   }
 }

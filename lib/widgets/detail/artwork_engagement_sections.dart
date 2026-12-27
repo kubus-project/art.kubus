@@ -1,4 +1,3 @@
-import 'package:art_kubus/widgets/kubus_button.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -20,11 +19,12 @@ import '../collaboration_panel.dart';
 import '../glass_components.dart';
 import '../inline_loading.dart';
 import '../kubus_snackbar.dart';
-import 'detail_shell_components.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_account_watch.dart';
 import '../creator/flat/creator_fields.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_square_button.dart';
 
 enum ArtworkCommentsLayoutMode { fill, compact }
 
@@ -86,35 +86,39 @@ class _ArtworkCollaboratorsExpandableCardState
         .read<ProfileProvider>()
         .isCurrentAccount(widget.artwork.walletAddress);
 
-    return DetailCard(
-      padding: const EdgeInsets.fromLTRB(
-        DetailSpacing.lg,
-        DetailSpacing.md,
-        DetailSpacing.lg,
-        DetailSpacing.md,
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    // A ruled section on the panel's ground, not a card.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.offset, width: 2)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(DetailRadius.sm),
-            onTap: () {
-              setState(() {
-                _expanded = !_expanded;
-              });
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: DetailSpacing.xs),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.collectionSettingsCollaboration,
-                      style: DetailTypography.sectionTitle(context),
+          Semantics(
+            button: true,
+            expanded: _expanded,
+            child: InkWell(
+              onTap: () {
+                setState(() {
+                  _expanded = !_expanded;
+                });
+              },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: KubusSpace.s55),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.collectionSettingsCollaboration,
+                        style: type.subheading,
+                      ),
                     ),
-                  ),
-                  Icon(_expanded ? Icons.expand_less : Icons.expand_more),
-                ],
+                    KubusIcon(KubusGlyph.chevron,
+                        quarterTurns: _expanded ? 2 : 0),
+                  ],
+                ),
               ),
             ),
           ),
@@ -124,11 +128,12 @@ class _ArtworkCollaboratorsExpandableCardState
                 ? CrossFadeState.showFirst
                 : CrossFadeState.showSecond,
             firstChild: Padding(
-              padding: const EdgeInsets.only(top: DetailSpacing.sm),
+              padding: const EdgeInsets.only(bottom: KubusSpace.s13),
               child: CollaborationPanel(
                 entityType: 'artworks',
                 entityId: widget.artwork.id,
                 myRole: isOwner ? 'owner' : null,
+                embedded: true,
               ),
             ),
             secondChild: const SizedBox.shrink(),
@@ -346,7 +351,8 @@ class _ArtworkCommentsExpandableCardState
                       _expanded = !_expanded;
                     });
                   },
-                  icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+                  icon: KubusIcon(KubusGlyph.chevron,
+                      quarterTurns: _expanded ? 2 : 0),
                 ),
                 if (widget.onClose != null)
                   IconButton(
@@ -354,14 +360,14 @@ class _ArtworkCommentsExpandableCardState
                     visualDensity: VisualDensity.compact,
                     tooltip: l10n.commonClose,
                     onPressed: widget.onClose,
-                    icon: const Icon(Icons.chevron_right),
+                    icon: const KubusIcon(KubusGlyph.chevron, quarterTurns: 3),
                   ),
                 IconButton(
                   iconSize: 20,
                   visualDensity: VisualDensity.compact,
                   tooltip: l10n.commonRefresh,
                   onPressed: () => _ensureCommentsLoaded(force: true),
-                  icon: const Icon(Icons.refresh),
+                  icon: const KubusIcon(KubusGlyph.refresh),
                 ),
               ],
             ),
@@ -781,6 +787,7 @@ class _ArtworkCommentsExpandableCardState
                     if (canModify)
                       PopupMenuButton<String>(
                         tooltip: l10n.commonMore,
+                        icon: const KubusIcon(KubusGlyph.more),
                         onSelected: (value) async {
                           if (value == 'edit') {
                             await promptEdit();
@@ -819,10 +826,8 @@ class _ArtworkCommentsExpandableCardState
                   children: [
                     IconButton(
                       onPressed: () => _toggleCommentLike(provider, comment.id),
-                      icon: Icon(
-                        comment.isLikedByCurrentUser
-                            ? Icons.favorite
-                            : Icons.favorite_border,
+                      icon: KubusIcon(
+                        KubusGlyph.heart(comment.isLikedByCurrentUser),
                         size: 16,
                         color: comment.isLikedByCurrentUser
                             ? colors.active
@@ -888,7 +893,7 @@ class _ArtworkCommentsExpandableCardState
                     });
                     _commentController.clear();
                   },
-                  icon: const Icon(Icons.close),
+                  icon: const KubusIcon(KubusGlyph.close),
                 ),
               ],
             ),
@@ -913,11 +918,11 @@ class _ArtworkCommentsExpandableCardState
               ),
             ),
             const SizedBox(width: KubusSpace.s13),
-            KubusIconActionButton(
-              tooltip: l10n.commonSend,
+            KubusSquareButton(
+              label: l10n.commonSend,
+              icon: KubusGlyph.send,
               onPressed: () => _submitComment(provider, widget.isSignedIn),
               isLoading: isSubmitting,
-              icon: Icons.send_rounded,
             ),
           ],
         ),

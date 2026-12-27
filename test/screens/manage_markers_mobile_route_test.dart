@@ -26,6 +26,7 @@ import 'package:art_kubus/widgets/creator/flat/creator_frame.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_list_row.dart';
 import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/map/marker_model.dart';
@@ -1654,7 +1655,7 @@ void main() {
     final l10n =
         AppLocalizations.of(tester.element(find.byType(Navigator).first))!;
 
-    expect(find.byType(HomeMessage), findsOneWidget);
+    expect(find.byType(KubusProblemLine), findsOneWidget);
     expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
     expect(find.text(l10n.commonRetry), findsOneWidget);
     expect(find.text(l10n.manageMarkersEmptyTitle), findsNothing);

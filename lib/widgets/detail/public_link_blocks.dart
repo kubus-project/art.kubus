@@ -10,6 +10,7 @@ import '../../utils/institution_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import 'detail_shell_sections.dart';
 import 'detail_shell_tokens.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// Most rows one link block shows (contract 3.2).
 const int kPublicLinkBlockLimit = 6;
@@ -331,7 +332,7 @@ class _PublicLinkRow extends StatelessWidget {
                     ],
                   ),
                 ),
-                Icon(
+                KubusStockIcon(
                   Icons.chevron_right_rounded,
                   color: scheme.onSurface.withValues(alpha: 0.6),
                 ),

@@ -5,6 +5,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/profile_handle.dart';
 import '../artist_badge.dart';
 import '../institution_badge.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// How much vertical/typographic weight the identity should carry.
 ///
@@ -118,7 +119,7 @@ class ProfileIdentityBlock extends StatelessWidget {
         Semantics(
           label: AppLocalizations.of(context)!.peopleVerifiedLabel,
           child: ExcludeSemantics(
-            child: Icon(
+            child: KubusStockIcon(
               Icons.verified,
               color: scheme.primary,
               size: KubusHeaderMetrics.actionIcon,

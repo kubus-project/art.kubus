@@ -8,6 +8,7 @@ import 'package:art_kubus/models/map_marker_subject.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/utils/map_marker_subject_loader.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/map/panels/kubus_create_marker_panel.dart';
 import 'package:art_kubus/widgets/map/panels/marker_composer.dart';
@@ -166,7 +167,7 @@ Future<void> _submit(WidgetTester tester) async {
 Finder get _toggle => find.text(_l10n.artworkAuthoredBySelfLabel);
 
 bool _checked(WidgetTester tester) =>
-    tester.widget<Checkbox>(find.byType(Checkbox)).value ?? false;
+    tester.widget<KubusCheckSquare>(find.byType(KubusCheckSquare)).value;
 
 bool _artistReadOnly(WidgetTester tester) => tester
     .widget<TextField>(

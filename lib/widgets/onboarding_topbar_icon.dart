@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'common/kubus_stock_icon.dart';
 
 class OnboardingTopbarIcon extends StatefulWidget {
   const OnboardingTopbarIcon({
@@ -82,7 +83,7 @@ class _OnboardingTopbarIconState extends State<OnboardingTopbarIcon> {
                       color: null,
                       borderRadius: BorderRadius.circular(18),
                     ),
-                    child: Icon(
+                    child: KubusStockIcon(
                       widget.icon,
                       color: iconColor,
                       size: widget.size,

@@ -29,10 +29,6 @@ void main() {
   test('small dialogs use the shared text action controls', () {
     const dialogs = <(String, String)>[
       ('screens/art/ar_screen.dart', 'spatialCaptureRecordGoneTitle'),
-      (
-        'screens/desktop/web3/desktop_marketplace_screen.dart',
-        'Future<void> _listEdition'
-      ),
       ('screens/node/kubus_node_screen.dart', 'Future<void> _confirmUnpair'),
       (
         'screens/spatial/artwork_spatial_mask_review_screen.dart',

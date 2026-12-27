@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/common/kubus_stock_icon.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
@@ -101,7 +102,7 @@ void main() {
 
     // It brings no space of its own above or below: the caller sets it.
     expect(
-        tester.getTopLeft(find.byType(Icon)).dy -
+        tester.getTopLeft(find.byType(KubusStockIcon)).dy -
             tester.getTopLeft(find.byType(EmptyStateCard)).dy,
         0);
 
@@ -109,7 +110,7 @@ void main() {
       child: EmptyStateCard(title: 'No records', description: 'None yet.'),
     )));
     expect(decorations().where((d) => d.border != null), isEmpty);
-    expect(find.byType(Icon), findsNothing);
+    expect(find.byType(KubusStockIcon), findsNothing);
     semantics.dispose();
   });
 

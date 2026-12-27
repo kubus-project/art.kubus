@@ -6,6 +6,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import '../common/kubus_cached_image.dart';
 import 'detail_shell_tokens.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// A standard section container with header and content.
 class DetailSection extends StatelessWidget {
@@ -156,7 +157,7 @@ class _CollapsibleSectionState extends State<_CollapsibleSection>
                 ],
                 RotationTransition(
                   turns: _iconTurns,
-                  child: Icon(
+                  child: KubusStockIcon(
                     Icons.expand_more,
                     color: scheme.onSurface.withValues(alpha: 0.6),
                   ),
@@ -432,7 +433,7 @@ class DetailStatCard extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 24, color: effectiveIconColor),
+          KubusStockIcon(icon, size: 24, color: effectiveIconColor),
           const SizedBox(height: KubusSpacing.sm),
           Text(
             value,
@@ -508,7 +509,7 @@ class DetailBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 14, color: fgColor),
+            KubusStockIcon(icon, size: 14, color: fgColor),
             const SizedBox(width: 4),
           ],
           Text(
@@ -633,7 +634,7 @@ class DetailArtworkCard extends StatelessWidget {
                 trailing!,
               ] else ...[
                 const SizedBox(width: KubusSpacing.xs),
-                Icon(
+                KubusStockIcon(
                   Icons.chevron_right,
                   size: 20,
                   color: scheme.onSurface.withValues(alpha: 0.4),
@@ -648,7 +649,7 @@ class DetailArtworkCard extends StatelessWidget {
 
   Widget _buildPlaceholder(BuildContext context, Color accentColor) {
     return Center(
-      child: Icon(
+      child: KubusStockIcon(
         Icons.image_outlined,
         size: 24,
         color: accentColor.withValues(alpha: 0.5),

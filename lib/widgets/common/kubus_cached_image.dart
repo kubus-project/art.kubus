@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/media_failure_registry.dart';
 import '../../utils/media_url_resolver.dart';
+import 'kubus_stock_icon.dart';
 
 typedef KubusImageErrorBuilder = Widget Function(
     BuildContext context, Object error, StackTrace? stackTrace);
@@ -279,7 +280,7 @@ class KubusCachedImage extends StatefulWidget {
     return ColoredBox(
       color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
       child: Center(
-        child: Icon(
+        child: KubusStockIcon(
           icon ?? this.icon,
           size: iconSize,
           color: scheme.onSurfaceVariant,

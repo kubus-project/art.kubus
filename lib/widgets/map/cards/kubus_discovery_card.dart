@@ -6,6 +6,7 @@ import '../../../utils/kubus_family_tokens.dart';
 import '../../common/kubus_pressable.dart';
 import '../discovery/kubus_discovery_path_card.dart';
 import '../kubus_map_chrome.dart';
+import '../../common/kubus_stock_icon.dart';
 
 @immutable
 class KubusDiscoveryToggleConfig {
@@ -158,7 +159,7 @@ class _DiscoveryToggle extends StatelessWidget {
               config.value ? colors.active : colors.offset),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(config.value ? Icons.check : config.icon,
+          KubusStockIcon(config.value ? Icons.check : config.icon,
               size: 20, color: color),
           const SizedBox(width: KubusSpace.s8),
           Text(config.label,
