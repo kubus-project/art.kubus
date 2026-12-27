@@ -501,6 +501,7 @@ class RecordOpening extends StatefulWidget {
     this.description,
     this.facts = const <Widget>[],
     this.phoneFacts,
+    this.phoneBareFacts,
     this.headTools = const <Widget>[],
     this.desktopTopContent,
     this.desktopBottomContent,
@@ -550,6 +551,11 @@ class RecordOpening extends StatefulWidget {
   final Widget? description;
   final List<Widget> facts;
   final List<Widget>? phoneFacts;
+
+  /// Set on a page whose [phoneTextBesideSquare] only repeats what follows:
+  /// on a phone without a photograph the name then comes right under the
+  /// square, and these facts replace that text.
+  final List<Widget>? phoneBareFacts;
   final List<Widget> headTools;
   final Widget? desktopTopContent;
   final Widget? desktopBottomContent;
@@ -788,9 +794,14 @@ class _RecordOpeningState extends State<RecordOpening> {
     );
   }
 
+  List<Widget> get _phoneFacts =>
+      (_hasOpeningArt ? null : widget.phoneBareFacts) ??
+      widget.phoneFacts ??
+      widget.facts;
+
   Widget _lowerHeader(BuildContext context, {bool phone = false}) {
     final type = KubusFamilyType.of(context);
-    final facts = phone ? widget.phoneFacts ?? widget.facts : widget.facts;
+    final facts = phone ? _phoneFacts : widget.facts;
     if (widget.description == null && facts.isEmpty && !_failed) {
       return const SizedBox.shrink();
     }
@@ -827,7 +838,7 @@ class _RecordOpeningState extends State<RecordOpening> {
       children: [
         _topHeader(context, desktop: false),
         if (widget.description != null ||
-            (widget.phoneFacts ?? widget.facts).isNotEmpty ||
+            _phoneFacts.isNotEmpty ||
             _failed) ...[
           const SizedBox(height: KubusSpace.s21),
           _lowerHeader(context, phone: true),
@@ -951,7 +962,8 @@ class _RecordOpeningState extends State<RecordOpening> {
     final gutter = math.min(21.0, width / 2).toDouble();
     final largeSide = math.max(0, width - 2 * gutter).toDouble();
     final largeTop = 103.0;
-    final hasPhoneText = widget.phoneTextBesideSquare != null;
+    final hasPhoneText = widget.phoneTextBesideSquare != null &&
+        (hasPicture || widget.phoneBareFacts == null);
     final mainSquareBottom = hasPicture
         ? math
             .max(geometry.pictureBottom,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import 'detail_shell_tokens.dart';
 import '../common/kubus_family_brand.dart';
+import '../common/kubus_flat_link.dart';
 
 /// Editorial body text for detail screens that clamps long descriptions and
 /// lets the reader expand them in place.
@@ -46,7 +47,6 @@ class _ExpandableDetailTextState extends State<ExpandableDetailText> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final style = widget.style ?? DetailTypography.body(context);
 
     return LayoutBuilder(
@@ -86,32 +86,21 @@ class _ExpandableDetailTextState extends State<ExpandableDetailText> {
                 alignment: Alignment.topCenter,
                 child: body,
               ),
-            const SizedBox(height: DetailSpacing.sm),
             Align(
               alignment: switch (widget.alignment) {
                 CrossAxisAlignment.center => Alignment.center,
                 CrossAxisAlignment.end => Alignment.centerRight,
                 _ => Alignment.centerLeft,
               },
-              child: TextButton.icon(
-                onPressed: _toggle,
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: DetailSpacing.sm,
-                    vertical: DetailSpacing.sm,
-                  ),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: scheme.primary,
-                ),
-                icon: Icon(
-                  _expanded ? Icons.expand_less : Icons.expand_more,
-                  size: 18,
-                ),
-                label: Text(
-                  _expanded ? l10n.detailShowLess : l10n.detailShowMore,
-                  style: DetailTypography.button(context).copyWith(
-                    color: scheme.primary,
+              // Merged, so the control itself says whether the text is open.
+              child: MergeSemantics(
+                child: Semantics(
+                  expanded: _expanded,
+                  child: KubusFlatLink(
+                    onPressed: _toggle,
+                    label:
+                        _expanded ? l10n.detailShowLess : l10n.detailShowMore,
+                    padding: EdgeInsets.zero,
                   ),
                 ),
               ),

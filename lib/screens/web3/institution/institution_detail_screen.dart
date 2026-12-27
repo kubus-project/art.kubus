@@ -1130,6 +1130,10 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
           ? const <Widget>[]
           : <Widget>[RecordFactTable(facts: visitorFacts)],
       phoneFacts: [if (phoneVisitorFactTable != null) phoneVisitorFactTable],
+      phoneBareFacts: [
+        if (visitorFacts.isNotEmpty) RecordFactTable(facts: visitorFacts),
+        if (phoneMap != null) phoneMap,
+      ],
       phoneTextBesideSquare: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,

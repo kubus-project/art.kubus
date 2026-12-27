@@ -296,6 +296,41 @@ void main() {
     });
   }
 
+  testWidgets(
+      'a phone page without a photograph names itself right under its square',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Material(
+          child: SingleChildScrollView(
+            child: RecordOpening(
+              square: SizedBox.expand(),
+              kindLine: Text('Museum'),
+              name: 'National Gallery',
+              description: Text('Founded in 1918.'),
+              facts: [Text('10 to 18')],
+              phoneFacts: [Text('Free')],
+              phoneBareFacts: [Text('10 to 18'), Text('Open on map')],
+              phoneTextBesideSquare: Text('Beside the square'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final square = tester
+        .getRect(find.byKey(const ValueKey<String>('record-opening-square')));
+    expect(find.text('Beside the square'), findsNothing);
+    expect(find.text('Free'), findsNothing);
+    expect(tester.getRect(find.text('Museum')).top - square.bottom,
+        lessThanOrEqualTo(34));
+    expect(tester.getRect(find.text('10 to 18')).top,
+        greaterThan(tester.getRect(find.text('Founded in 1918.')).bottom));
+    expect(find.text('Open on map'), findsOneWidget);
+  });
+
   testWidgets('the phone shows facts of its own without a description',
       (tester) async {
     tester.view.physicalSize = const Size(390, 1200);

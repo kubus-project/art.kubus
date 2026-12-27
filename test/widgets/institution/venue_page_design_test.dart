@@ -296,16 +296,18 @@ void main() {
       expect(await _pump(tester, size: Size(width, 5000)), isEmpty);
       final hours = tester.getRect(find.text('Tue-Sun 10:00-18:00'));
       final facts = tester.getRect(find.text('Step-free entrance.'));
+      final label = tester.getRect(find.text('Opening hours'));
+      expect(label.left, closeTo(x, .01));
+      expect(hours.left, closeTo(x + 106.21, .01));
       if (width < 760) {
-        // On the phone the hours stand under the square, with no label.
-        expect(find.text('Opening hours'), findsNothing);
-        expect(hours.left, closeTo(x, .01));
-        expect(hours.top,
-            greaterThan(tester.getRect(find.byKey(_drawing)).bottom));
-      } else {
-        final label = tester.getRect(find.text('Opening hours'));
-        expect(label.left, closeTo(x, .01));
-        expect(hours.left, closeTo(x + 106.21, .01));
+        // R77: without a photograph the name comes right under the square, and
+        // the address is said once.
+        final name = tester.getRect(find.byKey(_name));
+        expect(name.top - tester.getRect(find.byKey(_drawing)).bottom,
+            lessThan(60));
+        expect(hours.top, greaterThan(name.bottom));
+        expect(find.text(tester.widget<Text>(find.byKey(_address)).data!),
+            findsOneWidget);
       }
       final official = tester.getRect(find.byKey(_official));
       final booking = tester.getRect(find.byKey(_booking));
