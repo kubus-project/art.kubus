@@ -6,6 +6,7 @@ import '../community/community_post_media.dart';
 import '../models/artwork.dart';
 import '../models/institution.dart';
 import '../utils/artwork_media_resolver.dart';
+import '../utils/programme_schedule.dart';
 import '../utils/search_suggestions.dart';
 import '../utils/wallet_utils.dart';
 import '../widgets/search/kubus_search_config.dart';
@@ -235,6 +236,13 @@ class SearchService {
   /// when all are over.
   static List<Event> _nextOfEach(Iterable<Event> events) {
     final now = DateTime.now();
+    bool isOver(Event event) {
+      final schedule = event.schedule;
+      return schedule == null
+          ? !event.endDate.isAfter(now)
+          : ProgrammeScheduleProjection.eventHasEnded(schedule, now: now);
+    }
+
     final kept = <(String, String), Event>{};
     for (final event in events) {
       final key = (
@@ -247,8 +255,8 @@ class SearchService {
           if (held.startKnown != event.startKnown) {
             return held.startKnown ? held : event;
           }
-          final heldIsOver = !held.endDate.isAfter(now);
-          if (heldIsOver != !event.endDate.isAfter(now)) {
+          final heldIsOver = isOver(held);
+          if (heldIsOver != isOver(event)) {
             return heldIsOver ? event : held;
           }
           return event.startDate.isBefore(held.startDate) == heldIsOver
@@ -284,7 +292,10 @@ class SearchService {
               'type': event.type.name,
               'location': event.location,
               if (event.startKnown)
-                'startsAt': event.startDate.toIso8601String(),
+                'startsAt': event.schedule?.startsAtRaw ??
+                    event.startDate.toIso8601String(),
+              if (event.schedule?.timeZone != null)
+                'timeZone': event.schedule!.timeZone,
               'subjectType': 'event',
               'subjectId': event.id,
               if (event.heroImageRef != null) 'imageUrl': event.heroImageRef,

@@ -20,6 +20,7 @@ class InstitutionProvider extends ChangeNotifier {
       <String, Future<Institution?>>{};
   bool _isLoading = false;
   bool _initialized = false;
+  Future<void>? _firstLoad;
 
   // Private to the live account. Never persist venue subscriptions with
   // public institution records, nor apply them to linked profile counts.
@@ -106,6 +107,7 @@ class InstitutionProvider extends ChangeNotifier {
   /// hold the previous account's records when this runs.
   Future<void> _reloadPublicLists(int epoch) async {
     await _tryLoadFromBackendAndPersist(epoch);
+    if (epoch == _accountEpoch) notifyListeners();
   }
 
   // Getters
@@ -175,11 +177,15 @@ class InstitutionProvider extends ChangeNotifier {
     return institution;
   }
 
+  /// The first load, started now when nothing has started it yet.
+  Future<void> ensureLoaded() => _firstLoad ?? initialize();
+
   // Institution methods
   Future<void> initialize({bool seedMockIfEmpty = false}) async {
     if (_initialized) return;
     _initialized = true;
-    await _loadData(seedMockIfEmpty: seedMockIfEmpty, tryBackend: true);
+    await (_firstLoad =
+        _loadData(seedMockIfEmpty: seedMockIfEmpty, tryBackend: true));
   }
 
   Future<void> _loadData(

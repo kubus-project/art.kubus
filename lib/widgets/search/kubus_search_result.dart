@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../models/event.dart' show EventScheduleTime;
 import '../../models/profile_identity_data.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/kubus_date_format.dart';
@@ -40,10 +41,11 @@ class KubusSearchResult {
 
   /// An event's day and place: "Jan 30, 2027 · Klimt-Villa".
   String eventDetailText(AppLocalizations l10n) {
-    final start = DateTime.tryParse((data['startsAt'] ?? '').toString());
+    final start = EventScheduleTime.wall(data['startsAt'],
+        timeZone: data['timeZone']?.toString());
     return <String>[
       if (start != null)
-        KubusDateFormat.range(start.toLocal(), null, locale: l10n.localeName)!,
+        KubusDateFormat.range(start, null, locale: l10n.localeName)!,
       if ((detail ?? '').trim().isNotEmpty) detail!.trim(),
     ].join(' · ');
   }

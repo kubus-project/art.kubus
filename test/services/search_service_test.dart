@@ -101,6 +101,50 @@ void main() {
     expect(results.last.eventDetailText(l10n), 'Villa');
   });
 
+  test('an event is dated by its own schedule, also from the saved copy',
+      () async {
+    await initializeDateFormatting('en');
+    final today = DateTime.now();
+    String day(int offset) => DateTime(today.year, today.month, today.day)
+        .add(Duration(days: offset, hours: 12))
+        .toIso8601String()
+        .split('T')
+        .first;
+    Event event(String id, String title, String startsAt, {String? zone}) =>
+        Event.fromBackendJson({
+          'id': id,
+          'title': title,
+          'locationName': 'Villa',
+          'startsAt': startsAt,
+          if (zone != null) 'timeZone': zone,
+        });
+    final events = [
+      event('tokyo', 'Tour abroad', '2027-05-01T16:00:00Z', zone: 'Asia/Tokyo'),
+      event('today', 'Tour', day(0)),
+      event('next-week', 'Tour', day(7)),
+    ];
+    for (final held in [
+      events,
+      [for (final e in events) Event.fromJson(e.toJson())],
+    ]) {
+      final results = await SearchService(
+        backendApi: _FakeBackendApiService(const []),
+      ).fetchResults(
+        snapshot: SearchContextSnapshot(events: held),
+        query: 'tour',
+        config: const KubusSearchConfig(scope: KubusSearchScope.map),
+      );
+      // A day without an hour is over with that day, not at three in the night.
+      expect(results.map((r) => r.id), unorderedEquals(['tokyo', 'today']));
+      // Four in the afternoon in Greenwich is the next day in Tokyo.
+      expect(
+          results
+              .firstWhere((r) => r.id == 'tokyo')
+              .eventDetailText(AppLocalizationsEn()),
+          'May 2, 2027 · Villa');
+    }
+  });
+
   test('search propagates request failure and accepts an empty success',
       () async {
     SharedPreferences.setMockInitialValues({});

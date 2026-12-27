@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -79,6 +80,7 @@ class KubusSearchController extends ChangeNotifier {
   // The query the shown results (or failure) answer, and what to ask with.
   String? _answered;
   SearchContextSnapshot? _snapshot;
+  InstitutionProvider? _programme;
 
   KubusSearchState _state = const KubusSearchState(
     query: '',
@@ -155,6 +157,53 @@ class KubusSearchController extends ChangeNotifier {
       events: events,
       screenRecords: screenRecords,
     );
+  }
+
+  /// Places and events are not read at start for a guest: the first search
+  /// asks for them, and is not held up by them.
+  void _readProgramme(BuildContext context) {
+    final kinds = config.effectiveKinds;
+    if (_programme != null ||
+        !context.mounted ||
+        !(kinds.contains(KubusSearchResultKind.event) ||
+            kinds.contains(KubusSearchResultKind.institution))) {
+      return;
+    }
+    try {
+      final programme = _programme = context.read<InstitutionProvider>();
+      programme.addListener(_askForNewProgramme);
+      unawaited(programme.ensureLoaded());
+    } on ProviderNotFoundException {
+      return;
+    }
+  }
+
+  /// Asks the open query once more when places or events came in after it was
+  /// asked. A read still under way delivers its own answer first.
+  void _askForNewProgramme() {
+    final programme = _programme;
+    final asked = _snapshot;
+    final context = _latestContext;
+    final query = _state.query.trim();
+    if (_disposed ||
+        programme == null ||
+        programme.isLoading ||
+        asked == null ||
+        context == null ||
+        !context.mounted ||
+        _state.isFetching ||
+        !(config.scope == KubusSearchScope.home || _state.isOverlayVisible) ||
+        query.length < config.minChars) {
+      return;
+    }
+    if (listEquals([for (final e in asked.events) e.id],
+            [for (final e in programme.events) e.id]) &&
+        listEquals([for (final i in asked.institutions) i.id],
+            [for (final i in programme.institutions) i.id])) {
+      return;
+    }
+    final snapshot = _snapshot = _captureSnapshot(context);
+    unawaited(_fetchResults(snapshot, query, token: ++_requestToken));
   }
 
   /// Width of the search field currently anchoring the results panel, so the
@@ -260,6 +309,7 @@ class KubusSearchController extends ChangeNotifier {
     final myToken = ++_requestToken;
     _debounce = Timer(config.debounceDuration, () {
       unawaited(_fetchResults(snapshot, trimmed, token: myToken));
+      _readProgramme(context);
     });
   }
 
@@ -329,8 +379,9 @@ class KubusSearchController extends ChangeNotifier {
     _debounce?.cancel();
     // The failure answered nothing: dismissed now, focus asks once more.
     _answered = null;
-    unawaited(_fetchResults(_captureSnapshot(context), _state.query.trim(),
-        token: ++_requestToken));
+    final snapshot = _snapshot = _captureSnapshot(context);
+    unawaited(
+        _fetchResults(snapshot, _state.query.trim(), token: ++_requestToken));
   }
 
   Future<void> _fetchResults(
@@ -371,6 +422,7 @@ class KubusSearchController extends ChangeNotifier {
         ),
       );
     }
+    _askForNewProgramme();
   }
 
   void _handleAccountIdentityChanged() {
@@ -411,6 +463,7 @@ class KubusSearchController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _programme?.removeListener(_askForNewProgramme);
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
     AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
     _debounce?.cancel();

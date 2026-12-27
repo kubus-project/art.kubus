@@ -306,11 +306,15 @@ void main() {
       await AccountIdentity.notifyChanged();
       expect(provider.events, isEmpty, reason: 'nothing of the old list left');
 
+      // Screens already open are told when the list is there again.
+      final shown = <String>[];
+      provider
+          .addListener(() => shown.addAll(provider.events.map((e) => e.id)));
       reloadGate.complete();
-      for (var i = 0; i < 400 && provider.events.isEmpty; i++) {
+      for (var i = 0; i < 400 && shown.isEmpty; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
-      expect(provider.events.single.id, 'event-2');
+      expect(shown, ['event-2']);
     });
   });
 
