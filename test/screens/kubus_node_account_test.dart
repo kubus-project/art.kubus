@@ -16,7 +16,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/kubus_node_service.dart';
 import 'package:art_kubus/services/node/kubus_node_transport.dart';
 import 'package:art_kubus/services/node/node_identity_proof.dart';
-import 'package:art_kubus/widgets/kubus_button.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/node/node_installation_pairing.dart';
 import 'package:art_kubus/widgets/node/node_ui.dart';
 import 'package:cryptography/cryptography.dart';
@@ -622,8 +622,11 @@ void main() {
       await _settle(tester);
       _signIn('account-b');
       await _settle(tester);
-      await tester
-          .tap(find.widgetWithText(KubusButton, l10n.kubusNodeUnpairAction));
+      // The page's own "Forget paired node" stands behind the dialog.
+      await tester.tap(find.descendant(
+          of: find.byType(KubusAlertDialog),
+          matching:
+              find.widgetWithText(TextButton, l10n.kubusNodeUnpairAction)));
       await _settle(tester);
       expect(node.unpaired, 0);
     });

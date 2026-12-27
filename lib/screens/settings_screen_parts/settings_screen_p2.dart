@@ -1,6 +1,72 @@
 part of '../settings_screen.dart';
 
 extension _SettingsScreenStatePart2 on _SettingsScreenState {
+  void _showSessionLifetimeDialog(AccountSecurityProvider provider) {
+    if (_sessionControlsBusy || !provider.hasSessionControls) return;
+    final generation = _generation;
+    final l10n = AppLocalizations.of(context)!;
+    final sessions = provider.model?.sessions;
+    final current = sessions?.lifetime;
+    // While Standard is on its way, it is the person's choice; 1 day takes it
+    // back.
+    final waiting = sessions?.standardIsPending ?? false;
+    final chosen = waiting ? AccountSessionLifetime.standard : current;
+    final selected = _accountDialog<AccountSessionLifetime>(
+      context: context,
+      builder: (dialogContext) => SettingsChoice<AccountSessionLifetime>(
+        title: l10n.securityHubSignInLengthTitle,
+        selected: chosen,
+        onSelect: (value) => Navigator.of(dialogContext).pop(value),
+        options: [
+          SettingsChoiceOption(
+            AccountSessionLifetime.standard,
+            l10n.securityHubSignInLengthStandard,
+            [
+              l10n.securityHubSignInLengthStandardHint,
+              if (current == AccountSessionLifetime.oneDay)
+                l10n.securityHubSignInLengthStandardChangeHint,
+            ].join('\n'),
+          ),
+          SettingsChoiceOption(
+            AccountSessionLifetime.oneDay,
+            l10n.securityHubSignInLength1Day,
+            l10n.securityHubSignInLength1DayHint,
+          ),
+        ],
+      ),
+    );
+    unawaited(selected.then((value) async {
+      if (!mounted ||
+          generation != _generation ||
+          value == null ||
+          value == chosen) {
+        return;
+      }
+      // Taking Standard back changes nothing on any device: no question.
+      if (value == AccountSessionLifetime.oneDay && !waiting) {
+        final agreed = await showSettingsConfirmation<bool>(
+          context,
+          (dialogContext) => SettingsConfirmation(
+            title: l10n.securityHubSignInLengthShortenTitle,
+            body: l10n.securityHubSignInLengthShortenConfirm,
+            icon: KubusGlyph.time,
+            confirm: l10n.commonContinue,
+            onConfirm: () => Navigator.of(dialogContext).pop(true),
+          ),
+        );
+        if (!mounted || generation != _generation || agreed != true) return;
+      }
+      _applyState(() => _sessionControlsBusy = true);
+      try {
+        await provider.setSessionLifetime(value);
+      } finally {
+        if (mounted && generation == _generation) {
+          _applyState(() => _sessionControlsBusy = false);
+        }
+      }
+    }));
+  }
+
   Future<void> _showBackupDialog() async {
     final l10n = AppLocalizations.of(context)!;
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
@@ -47,21 +113,8 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
     final generation = _generation;
     final l10n = AppLocalizations.of(context)!;
 
-    final options = <Map<String, dynamic>>[
-      {'label': 'Immediately', 'display': l10n.settingsAutoLockImmediately},
-      {'label': '10 seconds', 'display': l10n.settingsAutoLock10Seconds},
-      {'label': '30 seconds', 'display': l10n.settingsAutoLock30Seconds},
-      {'label': '1 minute', 'display': l10n.settingsAutoLock1Minute},
-      {'label': '5 minutes', 'display': l10n.settingsAutoLock5Minutes},
-      {'label': '15 minutes', 'display': l10n.settingsAutoLock15Minutes},
-      {'label': '30 minutes', 'display': l10n.settingsAutoLock30Minutes},
-      {'label': '1 hour', 'display': l10n.settingsAutoLock1Hour},
-      {'label': '3 hours', 'display': l10n.settingsAutoLock3Hours},
-      {'label': '6 hours', 'display': l10n.settingsAutoLock6Hours},
-      {'label': '12 hours', 'display': l10n.settingsAutoLock12Hours},
-      {'label': '1 day', 'display': l10n.settingsAutoLock1Day},
-      {'label': 'Never', 'display': l10n.settingsAutoLockNever},
-    ];
+    final options = _autoLockTimes(l10n);
+    var saving = false;
 
     // Said in the dialog: a notice would be behind it.
     String? failure;
@@ -69,105 +122,105 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
     _accountDialog(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => KubusAlertDialog(
-          shape: const RoundedRectangleBorder(),
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          title: Text(
-            l10n.settingsAutoLockTimerDialogTitle,
-            style: KubusTypography.inter(
-              color: Theme.of(context).colorScheme.onSurface,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ...options.map((opt) {
-                final label = opt['label'] as String;
-                final displayLabel = opt['display'] as String;
-                final isSelected = _autoLockTime == label;
-                final tile = ListTile(
-                  title: Text(
-                    displayLabel,
-                    style: KubusTypography.inter(
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  trailing: isSelected
-                      ? KubusIcon(KubusGlyph.check, color: colors.active)
-                      : null,
-                  onTap: () async {
-                    final navigator = Navigator.of(context);
-                    final messenger = ScaffoldMessenger.of(context);
-                    final gate = context.read<SecurityGateProvider>();
-                    void say(String message) {
-                      if (kubusRouteIsOpen(context)) {
-                        setDialogState(() => failure = message);
-                        _bringIntoView(failureKey);
-                        return;
-                      }
-                      messenger.showKubusSnackBar(
-                        SnackBar(content: Text(message)),
-                        tone: KubusSnackBarTone.error,
-                      );
-                    }
-
-                    setDialogState(() => failure = null);
-                    final nextSeconds = SettingsService.autoLockSecondsForLabel(
-                      label,
-                    );
-                    if (nextSeconds == null) return;
-                    final stored = await SettingsService.loadSettings();
-                    // Lengthening the lock or switching it off needs verification;
-                    // shortening it does not.
-                    if (SettingsService.isAutoLockLoosening(
-                          stored.autoLockSeconds,
-                          nextSeconds,
-                        ) &&
-                        !await gate.requireSensitiveActionVerification()) {
-                      say(l10n.securityHubAuthenticationFailed);
-                      return;
-                    }
-                    if (!mounted || !_stillCurrent(generation)) return;
-                    final readBack = await SettingsService.updateStoredSettings(
-                      (current) => current.copyWith(
-                        autoLockTime: label,
-                        autoLockSeconds: nextSeconds,
-                      ),
-                    );
-                    await gate.reloadSettings();
-                    if (!mounted || !_stillCurrent(generation)) return;
-                    if (readBack.autoLockSeconds != nextSeconds) {
-                      say(l10n.securityHubActionFailed);
-                      return;
-                    }
-                    _applyState(() {
-                      _autoLockTime = label;
-                    });
-                    if (!context.mounted ||
-                        ModalRoute.of(context)?.isCurrent != true) {
-                      return;
-                    }
-                    navigator.pop();
-                    messenger.showKubusSnackBar(
-                      SnackBar(
-                        content: Text(
-                          l10n.settingsAutoLockSetToToast(displayLabel),
-                        ),
-                      ),
-                    );
-                  },
+        builder: (context, setDialogState) => SettingsChoice<String>(
+          problem: failure == null
+              ? null
+              : CreatorProblem(failure!, key: failureKey),
+          title: l10n.settingsAutoLockTimerDialogTitle,
+          selected: _autoLockTime,
+          options: [
+            for (final option in options.entries)
+              SettingsChoiceOption(option.key, option.value),
+          ],
+          onSelect: (label) async {
+            if (saving) return;
+            saving = true;
+            try {
+              final displayLabel = options[label]!;
+              final navigator = Navigator.of(context);
+              final messenger = ScaffoldMessenger.of(context);
+              final gate = context.read<SecurityGateProvider>();
+              void say(String message) {
+                if (kubusRouteIsOpen(context)) {
+                  setDialogState(() => failure = message);
+                  _bringIntoView(failureKey);
+                  return;
+                }
+                messenger.showKubusSnackBar(
+                  SnackBar(content: Text(message)),
+                  tone: KubusSnackBarTone.error,
                 );
-                return tile;
-              }),
-              if (failure != null) const SizedBox(height: KubusSpace.s13),
-              if (failure != null) CreatorProblem(failure!, key: failureKey),
-            ],
-          ),
+              }
+
+              setDialogState(() => failure = null);
+              final nextSeconds = SettingsService.autoLockSecondsForLabel(
+                label,
+              );
+              if (nextSeconds == null) return;
+              final stored = await SettingsService.loadSettings();
+              // Lengthening the lock or switching it off needs verification;
+              // shortening it does not.
+              if (SettingsService.isAutoLockLoosening(
+                    stored.autoLockSeconds,
+                    nextSeconds,
+                  ) &&
+                  !await gate.requireSensitiveActionVerification()) {
+                say(l10n.securityHubAuthenticationFailed);
+                return;
+              }
+              if (!mounted || !_stillCurrent(generation)) return;
+              final readBack = await SettingsService.updateStoredSettings(
+                (current) => current.copyWith(
+                  autoLockTime: label,
+                  autoLockSeconds: nextSeconds,
+                ),
+              );
+              await gate.reloadSettings();
+              if (!mounted || !_stillCurrent(generation)) return;
+              if (readBack.autoLockSeconds != nextSeconds) {
+                say(l10n.securityHubActionFailed);
+                return;
+              }
+              _applyState(() {
+                _autoLockTime = label;
+              });
+              if (!context.mounted ||
+                  ModalRoute.of(context)?.isCurrent != true) {
+                return;
+              }
+              navigator.pop();
+              messenger.showKubusSnackBar(
+                SnackBar(
+                  content: Text(
+                    l10n.settingsAutoLockSetToToast(displayLabel),
+                  ),
+                ),
+              );
+            } finally {
+              saving = false;
+            }
+          },
         ),
       ),
     );
   }
+
+  /// The stored names of the auto-lock times and how they are shown.
+  Map<String, String> _autoLockTimes(AppLocalizations l10n) => {
+        'Immediately': l10n.settingsAutoLockImmediately,
+        '10 seconds': l10n.settingsAutoLock10Seconds,
+        '30 seconds': l10n.settingsAutoLock30Seconds,
+        '1 minute': l10n.settingsAutoLock1Minute,
+        '5 minutes': l10n.settingsAutoLock5Minutes,
+        '15 minutes': l10n.settingsAutoLock15Minutes,
+        '30 minutes': l10n.settingsAutoLock30Minutes,
+        '1 hour': l10n.settingsAutoLock1Hour,
+        '3 hours': l10n.settingsAutoLock3Hours,
+        '6 hours': l10n.settingsAutoLock6Hours,
+        '12 hours': l10n.settingsAutoLock12Hours,
+        '1 day': l10n.settingsAutoLock1Day,
+        'Never': l10n.settingsAutoLockNever,
+      };
 
   Future<void> _toggleBiometric(bool value) async {
     final generation = _generation;

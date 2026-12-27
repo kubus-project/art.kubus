@@ -67,7 +67,7 @@ void main() {
       emailSignIn
           ? <String, Object>{
               PreferenceKeys.secureAccountStatusCacheV1:
-                  '{"hasEmail":true,"hasPassword":true,"email":"settings@example.test","emailVerified":true,"emailAuthEnabled":true}',
+                  '{"accountId":"settings-hierarchy-profile","hasEmail":true,"hasPassword":true,"email":"settings@example.test","emailVerified":true,"emailAuthEnabled":true}',
             }
           : <String, Object>{},
     );
@@ -128,7 +128,7 @@ void main() {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(
           PreferenceKeys.secureAccountStatusCacheV1,
-          '{"hasEmail":true,"hasPassword":true,"email":"settings@example.test","emailVerified":true,"emailAuthEnabled":true}',
+          '{"accountId":"settings-hierarchy-profile","hasEmail":true,"hasPassword":true,"email":"settings@example.test","emailVerified":true,"emailAuthEnabled":true}',
         );
       }
     }

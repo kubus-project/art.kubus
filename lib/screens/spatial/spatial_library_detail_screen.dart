@@ -479,13 +479,13 @@ class _SpatialLibraryDetailScreenState
               title: Text(l10n.spatialEditAssociationTitle),
               content: Text(l10n.spatialEditAssociationProcessedWarning),
               actions: <Widget>[
-                KubusOutlineButton(
+                TextButton(
                   onPressed: () => Navigator.of(dialogContext).pop(false),
-                  label: l10n.commonCancel,
+                  child: Text(l10n.commonCancel),
                 ),
-                KubusButton(
+                TextButton(
                   onPressed: () => Navigator.of(dialogContext).pop(true),
-                  label: l10n.spatialEditAssociationConfirm,
+                  child: Text(l10n.spatialEditAssociationConfirm),
                 ),
               ],
             ),
@@ -581,13 +581,13 @@ class _SpatialLibraryDetailScreenState
                 title: KubusFamilyBrandText(l10n.spatialRemotePrivacyTitle),
                 content: Text(l10n.spatialRemotePrivacyBody),
                 actions: <Widget>[
-                  KubusOutlineButton(
+                  TextButton(
                     onPressed: () => Navigator.of(dialogContext).pop(false),
-                    label: l10n.commonCancel,
+                    child: Text(l10n.commonCancel),
                   ),
-                  KubusButton(
+                  TextButton(
                     onPressed: () => Navigator.of(dialogContext).pop(true),
-                    label: l10n.spatialRemotePrivacyConfirm,
+                    child: Text(l10n.spatialRemotePrivacyConfirm),
                   ),
                 ],
               ),
@@ -653,14 +653,17 @@ class _SpatialLibraryDetailScreenState
             title: Text(action),
             content: Text(warning),
             actions: <Widget>[
-              KubusOutlineButton(
+              TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(false),
-                label: l10n.commonCancel,
+                child: Text(l10n.commonCancel),
               ),
-              KubusButton(
+              TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor:
+                      KubusColorRoles.of(dialogContext).destructive,
+                ),
                 onPressed: () => Navigator.of(dialogContext).pop(true),
-                label: action,
-                variant: KubusButtonVariant.destructive,
+                child: Text(action),
               ),
             ],
           ),

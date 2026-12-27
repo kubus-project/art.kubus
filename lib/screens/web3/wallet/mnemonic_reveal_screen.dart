@@ -1,17 +1,18 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
-import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/app_loading.dart';
-import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
+import 'package:art_kubus/widgets/navigation/kubus_page.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../../../services/secret_clipboard.dart';
 import 'package:provider/provider.dart';
 
 import '../../../providers/security_gate_provider.dart';
 import '../../../providers/wallet_provider.dart';
-import '../../../widgets/navigation/kubus_island.dart';
 
 /// Full-screen recovery phrase reveal used from wallet settings/security.
 ///
@@ -29,31 +30,32 @@ class MnemonicRevealScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(
-        // Hosted in the desktop shell's own stack (onShellExit set): Back pops
-        // that stack instead of an outer route.
-        automaticallyImplyLeading: onShellExit == null,
-        leading: onShellExit == null || KubusIslandScope.railHasBackOf(context)
-            ? null
-            : IconButton(
-                icon: const Icon(Icons.arrow_back),
-                tooltip: l10n.commonBack,
-                onPressed: () => onShellExit!(false),
+    return KubusPage(
+      title: l10n.mnemonicRevealPageTitle,
+      place: KubusPlace.home,
+      island: false,
+      onBack: () => onShellExit != null
+          ? onShellExit!(false)
+          : Navigator.of(context).maybePop(),
+      slivers: <Widget>[
+        SliverToBoxAdapter(
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: MnemonicRevealContent(
+                embedded: true,
+                onCompleted: () => onShellExit != null
+                    ? onShellExit!(true)
+                    : Navigator.of(context).maybePop(true),
+                onClose: () => onShellExit != null
+                    ? onShellExit!(false)
+                    : Navigator.of(context).maybePop(),
               ),
-        title: Text(l10n.mnemonicRevealTitle),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: MnemonicRevealContent(
-          onCompleted: () => onShellExit != null
-              ? onShellExit!(true)
-              : Navigator.of(context).maybePop(true),
-          onClose: () => onShellExit != null
-              ? onShellExit!(false)
-              : Navigator.of(context).maybePop(),
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -117,7 +119,7 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
     final gate = Provider.of<SecurityGateProvider>(context, listen: false);
     final wallet = Provider.of<WalletProvider>(context, listen: false);
 
-    final settled = await gate.requireSensitiveActionVerification();
+    final settled = await _verified(gate);
     if (!mounted) return;
     if (!settled) {
       setState(() {
@@ -127,7 +129,7 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
       return;
     }
 
-    final mnemonic = await wallet.readCachedMnemonic();
+    final mnemonic = await wallet.readCachedMnemonic().catchError((_) => null);
     if (!mounted) return;
     if (mnemonic != null) {
       setState(() {
@@ -150,38 +152,52 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await Clipboard.setData(ClipboardData(text: mnemonic));
+      if (_masked && !await _verifyReveal()) return;
+      if (!mounted) return;
+      await copySecret(mnemonic, expireOnWeb: true);
       if (!mounted) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.mnemonicRevealCopiedToast)),
       );
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       messenger.showKubusSnackBar(
         SnackBar(
-          content: Text(l10n.mnemonicRevealCopyUnavailableToast),
+          content: Text(error is SecretNotCopied
+              ? l10n.twoStepClipboardUnavailable
+              : l10n.mnemonicRevealCopyUnavailableToast),
         ),
         tone: KubusSnackBarTone.error,
       );
     }
   }
 
-  Future<void> _revealMnemonic() async {
+  Future<bool> _verified(SecurityGateProvider gate) async {
+    try {
+      return await gate.requireSensitiveActionVerification();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _verifyReveal() async {
     final gate = Provider.of<SecurityGateProvider>(context, listen: false);
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
 
-    final settled = await gate.requireSensitiveActionVerification();
-    if (!mounted) return;
+    final settled = await _verified(gate);
+    if (!mounted) return false;
     if (!settled) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.lockAuthenticationFailedToast)),
         tone: KubusSnackBarTone.error,
       );
-      return;
     }
+    return settled;
+  }
 
-    setState(() => _masked = false);
+  Future<void> _revealMnemonic() async {
+    if (await _verifyReveal() && mounted) setState(() => _masked = false);
   }
 
   Future<void> _markBackupComplete() async {
@@ -212,58 +228,44 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final roles = KubusColorRoles.of(context);
+    final type = KubusFamilyType.of(context);
     final words = _mnemonic?.split(RegExp(r'\s+')) ?? <String>[];
 
     if (_isLoading) {
       return widget.embedded
           ? const Padding(
-              padding: EdgeInsets.all(KubusSpacing.lg),
+              padding: EdgeInsets.all(KubusSpace.s21),
               child: Center(child: AppLoading()),
             )
           : const AppLoading();
     }
 
-    // Responsive, non-clipping word grid. Each word lives in a chip with a
-    // stable minimum height and vertically centred number/word so neither the
-    // masked dots nor the revealed words are ever truncated. We size columns by
-    // the available width (2 on comfortable dialog/desktop widths, 1 when
-    // narrow) using a Wrap instead of a fixed-aspect GridView so tall words
-    // expand the row rather than clipping it.
-    const double wordChipSpacing = KubusSpacing.sm;
-    const double wordChipMinHeight = 46;
-    const double twoColumnBreakpoint = 360;
+    // Keep every word in the same plain numbered grid: two columns on a phone,
+    // three on desktop. Wrap lets a translated or scaled word grow vertically.
+    const double wordGap = KubusSpace.s13;
+    const double rowGap = KubusSpace.s8;
+    const double wordMinHeight = 44;
 
-    Widget buildWordChip(int index, double width) {
+    Widget buildWord(int index, double width) {
       return SizedBox(
         width: width,
-        child: FrostedContainer(
-          padding: const EdgeInsets.symmetric(
-            horizontal: KubusSpacing.sm + KubusSpacing.xs,
-            vertical: KubusSpacing.xs,
-          ),
-          backgroundColor: scheme.primary.withValues(alpha: 0.10),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: wordChipMinHeight),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Text(
-                  '${index + 1}. ',
-                  style: KubusTypography.textTheme.bodyMedium,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: wordMinHeight),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text('${index + 1}.', style: type.smallStrong),
+              const SizedBox(width: KubusSpace.s8),
+              Expanded(
+                child: Text(
+                  // Masked state shows fixed-width dots; revealed words wrap
+                  // (never ellipsised) so the full phrase is always readable.
+                  _masked ? '•••••' : words[index],
+                  softWrap: true,
+                  style: type.control,
                 ),
-                Expanded(
-                  child: Text(
-                    // Masked state shows fixed-width dots; revealed words wrap
-                    // (never ellipsised) so the full phrase is always readable.
-                    _masked ? '•••••' : words[index],
-                    softWrap: true,
-                    style: KubusTypography.textTheme.bodyMedium,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       );
@@ -274,104 +276,64 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
         final maxWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.of(context).size.width;
-        final columns = maxWidth >= twoColumnBreakpoint ? 2 : 1;
-        final itemWidth = columns == 1
-            ? maxWidth
-            : (maxWidth - wordChipSpacing * (columns - 1)) / columns;
-        return Wrap(
-          spacing: wordChipSpacing,
-          runSpacing: wordChipSpacing,
-          children: <Widget>[
-            for (var index = 0; index < words.length; index++)
-              buildWordChip(index, itemWidth),
-          ],
+        // Two columns on a phone, three where the form has a desktop width.
+        final columns = maxWidth >= 480 ? 3 : 2;
+        final itemWidth =
+            ((maxWidth - wordGap * (columns - 1)) / columns).floorToDouble();
+        // Shown words are read out; hidden ones are nowhere.
+        return ExcludeSemantics(
+          excluding: _masked,
+          child: Wrap(
+            spacing: wordGap,
+            runSpacing: rowGap,
+            children: <Widget>[
+              for (var index = 0; index < words.length; index++)
+                buildWord(index, itemWidth),
+            ],
+          ),
         );
       },
     );
 
-    final warningHeader = FrostedContainer(
-      backgroundColor: scheme.primary.withValues(alpha: 0.12),
-      child: Row(
-        children: [
-          Icon(
-            Icons.shield_outlined,
-            size: KubusSizes.sidebarActionIcon,
-            color: scheme.primary,
-          ),
-          const SizedBox(width: KubusSpacing.sm),
-          Expanded(
-            child: Text(
-              l10n.mnemonicRevealPrivacyWarning,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-        ],
-      ),
-    );
-
-    final cardChildren = <Widget>[
-      warningHeader,
-      const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
-      // Embedded (onboarding dialog) is already inside a SingleChildScrollView,
-      // so the grid shrink-wraps. Full-screen gets its own scroll view inside
-      // the expanded card so long phrases never clip.
-      widget.embedded
-          ? wordGrid
-          : Expanded(child: SingleChildScrollView(child: wordGrid)),
-    ];
-
-    final phraseCard = LiquidGlassCard(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: widget.embedded ? MainAxisSize.min : MainAxisSize.max,
-        children: cardChildren,
-      ),
-    );
-
-    // Wrap (not Row) so the three actions reflow onto a second line on narrow /
-    // mobile widths instead of overflowing horizontally.
+    // Keep the Show, copy, close and confirmation controls in place. The
+    // confirmation remains disabled until the words have been shown.
     final actionsRow = Wrap(
-      spacing: KubusSpacing.sm + KubusSpacing.xs,
-      runSpacing: KubusSpacing.sm,
+      spacing: KubusSpace.s13,
+      runSpacing: KubusSpace.s8,
       children: [
-        KubusButton(
+        KubusFlatLink(
           onPressed: _revealMnemonic,
           label: l10n.mnemonicRevealShowButton,
-          icon: Icons.visibility,
-          backgroundColor: scheme.primary,
-          foregroundColor: scheme.onPrimary,
         ),
-        KubusOutlineButton(
+        KubusFlatLink(
           onPressed: _copyToClipboard,
           label: l10n.commonCopy,
-          icon: Icons.copy,
         ),
-        KubusOutlineButton(
+        KubusFlatLink(
           onPressed: _handleClose,
           label: l10n.commonClose,
         ),
       ],
     );
 
-    final confirmButton = KubusButton(
-      onPressed: _masked ? null : _markBackupComplete,
-      label: l10n.walletBackupConfirmAction,
-      icon: Icons.verified_user_outlined,
-      backgroundColor: scheme.primary,
-      foregroundColor: scheme.onPrimary,
-      isFullWidth: true,
-    );
-
     final loadedColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: widget.embedded ? MainAxisSize.min : MainAxisSize.max,
       children: [
-        widget.embedded ? phraseCard : Expanded(child: phraseCard),
-        const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
+        Text(l10n.mnemonicRevealPrivacyWarning, style: type.body),
+        const SizedBox(height: KubusSpace.s21),
         actionsRow,
-        const SizedBox(height: KubusSpacing.sm),
-        confirmButton,
+        const SizedBox(height: KubusSpace.s21),
+        widget.embedded
+            ? wordGrid
+            : Expanded(child: SingleChildScrollView(child: wordGrid)),
+        const SizedBox(height: KubusSpace.s21),
+        KubusButton(
+          onPressed: _masked ? null : _markBackupComplete,
+          label: l10n.walletBackupConfirmAction,
+          isFullWidth: true,
+          form: true,
+        ),
       ],
     );
 
@@ -379,49 +341,23 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        FrostedContainer(
-          child: Row(
-            children: [
-              Icon(
-                Icons.info_outline,
-                size: KubusSizes.sidebarActionIcon,
-                color: roles.warningAction,
-              ),
-              const SizedBox(width: KubusSpacing.sm),
-              Expanded(
-                child: Text(
-                  l10n.mnemonicRevealBiometricUnavailable,
-                  style: KubusTypography.textTheme.bodyMedium,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
+        Text(l10n.mnemonicRevealBiometricUnavailable, style: type.body),
+        const SizedBox(height: KubusSpace.s13),
         if (_error != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-            child: Text(
-              _error!,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: scheme.error),
-            ),
+            padding: const EdgeInsets.only(bottom: KubusSpace.s13),
+            child: KubusProblemLine(_error!),
           ),
         KubusButton(
           onPressed: _unlockAndLoadMnemonic,
           label: l10n.commonUnlock,
-          icon: Icons.lock_open,
-          backgroundColor: scheme.primary,
-          foregroundColor: scheme.onPrimary,
           isFullWidth: true,
+          form: true,
         ),
-        const SizedBox(height: KubusSpacing.sm),
-        KubusOutlineButton(
+        const SizedBox(height: KubusSpace.s8),
+        KubusFlatLink(
           onPressed: _handleClose,
           label: l10n.commonCancel,
-          isFullWidth: true,
         ),
       ],
     );

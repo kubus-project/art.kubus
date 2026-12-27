@@ -64,11 +64,15 @@ class HomeLink extends StatelessWidget {
       this.icon,
       this.start = false,
       this.destructive = false,
+      this.fullWidth = false,
+      this.minimumHeight = 44,
       this.semanticLabel});
   final KubusGlyph? icon;
 
   /// A link whose action removes something.
   final bool destructive;
+  final bool fullWidth;
+  final double minimumHeight;
   final String label;
   final VoidCallback press;
   final bool ink;
@@ -90,7 +94,7 @@ class HomeLink extends StatelessWidget {
         // With an icon the target is 44 px wide with the icon and its gap, so
         // a short word is not pushed away from its icon.
         constraints: BoxConstraints(
-            minHeight: 44,
+            minHeight: minimumHeight,
             minWidth: icon == null ? 44 : 44 - 20 - KubusSpace.s8),
         child: Align(
             widthFactor: 1,
@@ -121,16 +125,19 @@ class HomeLink extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
               child: child));
     }
+    if (fullWidth) child = SizedBox(width: double.infinity, child: child);
     return KubusPressable(
         label: semanticLabel ?? label, onPressed: press, child: child);
   }
 }
 
 class HomeMessage extends StatelessWidget {
-  const HomeMessage(this.text, {super.key, this.retry, this.action});
+  const HomeMessage(this.text,
+      {super.key, this.retry, this.action, this.retryInk});
   final String text;
   final VoidCallback? retry;
   final HomeLink? action;
+  final bool? retryInk;
   @override
   Widget build(BuildContext context) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -140,8 +147,29 @@ class HomeMessage extends StatelessWidget {
             if (action != null) action!,
             if (retry != null)
               HomeLink(AppLocalizations.of(context)!.commonRetry, retry!,
-                  ink: true),
+                  ink: retryInk ?? HomeRetryStyle.retryInkOf(context),
+                  start: true),
           ]);
+}
+
+/// A desktop home lead owns the page's ink action. Failed reads elsewhere
+/// keep their Retry controls as text links while phone Home stays unchanged.
+class HomeRetryStyle extends InheritedWidget {
+  const HomeRetryStyle({
+    super.key,
+    required this.retryInk,
+    required super.child,
+  });
+
+  final bool retryInk;
+
+  static bool retryInkOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HomeRetryStyle>()?.retryInk ??
+      true;
+
+  @override
+  bool updateShouldNotify(HomeRetryStyle oldWidget) =>
+      retryInk != oldWidget.retryInk;
 }
 
 /// Keep the 44 px action box within the heading and the air above it.
@@ -353,9 +381,14 @@ class HomeEntry {
 }
 
 class HomeRow extends StatelessWidget {
-  const HomeRow(this.entry,
-      {super.key, this.arrow = false, this.height = 56, this.inset = false})
-      : programme = null;
+  const HomeRow(
+    this.entry, {
+    super.key,
+    this.arrow = false,
+    this.height = 56,
+    this.inset = false,
+    this.trailingControl,
+  }) : programme = null;
 
   /// The entry keeps its complete spoken date. The visual date sits beside
   /// the title, leaving the full column below it for the venue and time.
@@ -365,12 +398,14 @@ class HomeRow extends StatelessWidget {
     required this.programme,
     this.arrow = false,
     this.height = 76,
+    this.trailingControl,
   }) : inset = false;
 
   final ({String caption, String day, String? year, String detail})? programme;
   final HomeEntry entry;
   final bool arrow;
   final double height;
+  final Widget? trailingControl;
 
   /// Keeps the room of a leading drawing when there is none. Without it the
   /// words start on the line of the heading above.
@@ -390,7 +425,7 @@ class HomeRow extends StatelessWidget {
           return KubusPressable(
             key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
             label: entry.label,
-            onPressed: entry.press,
+            onPressed: entry.inert ? null : entry.press,
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: height),
               child: Row(
@@ -455,6 +490,16 @@ class HomeRow extends StatelessWidget {
                   else if (arrow)
                     const KubusIcon(KubusGlyph.chevron,
                         size: 16, quarterTurns: 3),
+                  if (trailingControl != null) ...[
+                    const SizedBox(width: KubusSpace.s13),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: rowBox.maxWidth * .4,
+                        minHeight: 44,
+                      ),
+                      child: trailingControl!,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -468,7 +513,7 @@ class HomeRow extends StatelessWidget {
         return KubusPressable(
             key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
             label: entry.label,
-            onPressed: entry.press,
+            onPressed: entry.inert ? null : entry.press,
             // The frame reaches out past words that stand on the edge.
             focusGap: flush ? KubusSpace.s13 : KubusPressable.defaultFocusGap,
             child: ConstrainedBox(
@@ -500,7 +545,17 @@ class HomeRow extends StatelessWidget {
                     const SizedBox(width: KubusSpace.s13),
                     const KubusIcon(KubusGlyph.chevron,
                         size: 16, quarterTurns: 3)
-                  ]
+                  ],
+                  if (trailingControl != null) ...[
+                    const SizedBox(width: KubusSpace.s13),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: rowBox.maxWidth * .4,
+                        minHeight: 44,
+                      ),
+                      child: trailingControl!,
+                    ),
+                  ],
                 ])));
       });
 }

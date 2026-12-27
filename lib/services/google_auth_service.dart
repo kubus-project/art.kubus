@@ -142,7 +142,7 @@ class GoogleAuthService {
       _initialized = true;
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('GoogleAuthService: Failed to initialize: $e');
+        debugPrint('GoogleAuthService: Failed to initialize: ${e.runtimeType}');
       }
       rethrow;
     }
@@ -215,12 +215,13 @@ class GoogleAuthService {
         throw Exception(_configurationExceptionMessage(e));
       }
       if (kDebugMode) {
-        debugPrint('GoogleAuthService: sign-in cancelled or unavailable: $e');
+        debugPrint(
+            'GoogleAuthService: sign-in cancelled or unavailable: ${e.runtimeType}');
       }
       return null;
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('GoogleAuthService: sign-in failed: $e');
+        debugPrint('GoogleAuthService: sign-in failed: ${e.runtimeType}');
       }
       return null;
     }
@@ -233,11 +234,7 @@ class GoogleAuthService {
   }
 
   String _configurationExceptionMessage(GoogleSignInException exception) {
-    final description = (exception.description ?? '').trim();
-    if (description.isEmpty) {
-      return 'Google sign-in configuration error: ${exception.code.name}.';
-    }
-    return 'Google sign-in configuration error: $description';
+    return 'Google sign-in configuration error: ${exception.code.name}.';
   }
 
   /// Sign out the current user.
@@ -252,7 +249,7 @@ class GoogleAuthService {
       await GoogleSignIn.instance.signOut();
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('GoogleAuthService.signOut: $e');
+        debugPrint('GoogleAuthService.signOut: ${e.runtimeType}');
       }
     }
   }
@@ -269,7 +266,7 @@ class GoogleAuthService {
       await GoogleSignIn.instance.disconnect();
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('GoogleAuthService.disconnect: $e');
+        debugPrint('GoogleAuthService.disconnect: ${e.runtimeType}');
       }
     }
   }

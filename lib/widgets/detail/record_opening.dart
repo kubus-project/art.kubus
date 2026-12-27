@@ -481,7 +481,11 @@ class RecordOpening extends StatefulWidget {
   const RecordOpening({
     super.key,
     this.picture,
+    this.initialAspectRatio = 16 / 9,
+    this.keepsShape = false,
+    this.pictureFallback,
     this.square,
+    this.showBareSquare = true,
     this.squareCaption = false,
     this.pictureFrame,
     this.beside,
@@ -498,6 +502,10 @@ class RecordOpening extends StatefulWidget {
     this.facts = const <Widget>[],
     this.phoneFacts,
     this.headTools = const <Widget>[],
+    this.desktopTopContent,
+    this.desktopBottomContent,
+    this.balanceDesktopColumn = true,
+    this.desktopFloorInset = 0,
     this.phoneHeadTools,
     this.phoneTextBesideSquare,
     this.pictureCaption,
@@ -506,9 +514,19 @@ class RecordOpening extends StatefulWidget {
   });
 
   final RecordOpeningPicture? picture;
+  final double initialAspectRatio;
+
+  /// The frame stays [initialAspectRatio] whatever the file's own shape.
+  final bool keepsShape;
+
+  /// Drawn in the picture's frame when its address is absent or fails.
+  final Widget? pictureFallback;
 
   /// Null only on an artwork without a place.
   final Widget? square;
+
+  /// A desktop word post has no hanging square when it has no picture.
+  final bool showBareSquare;
 
   /// The artwork's square carries its own words under it, so only its width
   /// is set.
@@ -533,6 +551,10 @@ class RecordOpening extends StatefulWidget {
   final List<Widget> facts;
   final List<Widget>? phoneFacts;
   final List<Widget> headTools;
+  final Widget? desktopTopContent;
+  final Widget? desktopBottomContent;
+  final bool balanceDesktopColumn;
+  final double desktopFloorInset;
   final List<Widget>? phoneHeadTools;
   final Widget? phoneTextBesideSquare;
   final Widget? pictureCaption;
@@ -547,17 +569,23 @@ class RecordOpening extends StatefulWidget {
 }
 
 class _RecordOpeningState extends State<RecordOpening> {
-  static const double _initialRatio = 16 / 9;
-  double _ratio = _initialRatio;
+  double _ratio = 16 / 9;
   bool _failed = false;
   int _attempt = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _ratio = widget.initialAspectRatio;
+  }
 
   @override
   void didUpdateWidget(covariant RecordOpening oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.picture?.url != widget.picture?.url ||
+        oldWidget.initialAspectRatio != widget.initialAspectRatio ||
         !mapEquals(oldWidget.picture?.headers, widget.picture?.headers)) {
-      _ratio = _initialRatio;
+      _ratio = widget.initialAspectRatio;
       _failed = false;
       _attempt = 0;
       WidgetsBinding.instance.addPostFrameCallback((_) => _tellPage());
@@ -570,6 +598,7 @@ class _RecordOpeningState extends State<RecordOpening> {
   }
 
   void _reportSize(Size size) {
+    if (widget.keepsShape) return;
     if (!mounted || _failed || size.width <= 0 || size.height <= 0) return;
     final ratio = size.width / size.height;
     if (!ratio.isFinite || (_ratio - ratio).abs() < .001) return;
@@ -588,7 +617,7 @@ class _RecordOpeningState extends State<RecordOpening> {
   void _retryPicture() {
     setState(() {
       _failed = false;
-      _ratio = _initialRatio;
+      _ratio = widget.initialAspectRatio;
       _attempt++;
     });
     _tellPage();
@@ -602,6 +631,8 @@ class _RecordOpeningState extends State<RecordOpening> {
       widget.picture != null &&
       widget.picture!.url.trim().isNotEmpty &&
       !_failed;
+
+  bool get _hasOpeningArt => _hasPicture || widget.pictureFallback != null;
 
   RecordOpeningGeometry _geometry(double width) =>
       width >= RecordOpeningGeometry.desktopFrom
@@ -670,6 +701,18 @@ class _RecordOpeningState extends State<RecordOpening> {
     return KeyedSubtree(
       key: const ValueKey<String>('record-opening-picture'),
       child: image,
+    );
+  }
+
+  Widget _openingPicture(BuildContext context, RecordOpeningGeometry geometry) {
+    if (_hasPicture) return _picture(context, geometry);
+    return KeyedSubtree(
+      key: const ValueKey<String>('record-opening-picture'),
+      child: Semantics(
+        image: true,
+        label: widget.picture?.semanticLabel ?? widget.name,
+        child: widget.pictureFallback!,
+      ),
     );
   }
 
@@ -795,8 +838,8 @@ class _RecordOpeningState extends State<RecordOpening> {
 
   Widget _desktop(BuildContext context, RecordOpeningGeometry geometry) {
     final scale = geometry.squareSize / 254;
-    final hasPicture = _hasPicture;
-    final floor = geometry.floorHeight;
+    final hasPicture = _hasOpeningArt;
+    final floor = geometry.floorHeight + widget.desktopFloorInset * scale;
     // Without a photograph the square takes the large place, but never the
     // side column's room.
     final emptySide = math
@@ -823,9 +866,11 @@ class _RecordOpeningState extends State<RecordOpening> {
                   91 * scale,
                   head == null ? 0 : 34 * scale + 48 + KubusSpace.s8,
                 ),
+                balance: widget.balanceDesktopColumn,
                 children: [
-                  _topHeader(context, desktop: true),
-                  _lowerHeader(context),
+                  widget.desktopTopContent ??
+                      _topHeader(context, desktop: true),
+                  widget.desktopBottomContent ?? _lowerHeader(context),
                 ],
               ),
             ),
@@ -835,9 +880,9 @@ class _RecordOpeningState extends State<RecordOpening> {
                 top: 0,
                 width: geometry.pictureWidth,
                 height: geometry.pictureHeight,
-                child: _picture(context, geometry),
+                child: _openingPicture(context, geometry),
               ),
-            if (hasPicture)
+            if (hasPicture && widget.square != null)
               Positioned(
                 left: geometry.squareLeft,
                 top: geometry.squareTop,
@@ -853,7 +898,7 @@ class _RecordOpeningState extends State<RecordOpening> {
                   ),
                 ),
               ),
-            if (!hasPicture)
+            if (!hasPicture && widget.showBareSquare)
               Positioned(
                 left: geometry.contentLeft,
                 top: floor - 34 * scale - emptySide,
@@ -902,7 +947,7 @@ class _RecordOpeningState extends State<RecordOpening> {
 
   Widget _phone(
       BuildContext context, double width, RecordOpeningGeometry geometry) {
-    final hasPicture = _hasPicture;
+    final hasPicture = _hasOpeningArt;
     final gutter = math.min(21.0, width / 2).toDouble();
     final largeSide = math.max(0, width - 2 * gutter).toDouble();
     final largeTop = 103.0;
@@ -961,7 +1006,7 @@ class _RecordOpeningState extends State<RecordOpening> {
                 top: 0,
                 width: geometry.pictureWidth,
                 height: geometry.pictureHeight,
-                child: _picture(context, geometry),
+                child: _openingPicture(context, geometry),
               ),
             if (hasPicture)
               Positioned(
@@ -1050,22 +1095,24 @@ class _OpeningColumn extends MultiChildRenderObjectWidget {
   const _OpeningColumn({
     required this.floor,
     required this.top,
+    this.balance = true,
     required super.children,
   });
 
   final double floor;
   final double top;
+  final bool balance;
 
   @override
   _RenderOpeningColumn createRenderObject(BuildContext context) =>
-      _RenderOpeningColumn(floor, top);
+      _RenderOpeningColumn(floor, top, balance);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderOpeningColumn renderObject,
   ) =>
-      renderObject.update(floor, top);
+      renderObject.update(floor, top, balance);
 }
 
 class _OpeningColumnParentData extends ContainerBoxParentData<RenderBox> {}
@@ -1074,17 +1121,19 @@ class _RenderOpeningColumn extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _OpeningColumnParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _OpeningColumnParentData> {
-  _RenderOpeningColumn(this._floor, this._top);
+  _RenderOpeningColumn(this._floor, this._top, this._balance);
 
   double _floor;
   double _top;
+  bool _balance;
 
   static const double _minGap = KubusSpace.s34;
 
-  void update(double floor, double top) {
-    if (floor == _floor && top == _top) return;
+  void update(double floor, double top, bool balance) {
+    if (floor == _floor && top == _top && balance == _balance) return;
     _floor = floor;
     _top = top;
+    _balance = balance;
     markNeedsLayout();
   }
 
@@ -1106,7 +1155,7 @@ class _RenderOpeningColumn extends RenderBox
     var wordsTop = _floor - words.size.height;
     if (free < _minGap) {
       wordsTop = headTop + head.size.height + _minGap;
-    } else if (free > 120) {
+    } else if (_balance && free > 120) {
       headTop += (free - 89) / 2;
     }
     (head.parentData! as _OpeningColumnParentData).offset = Offset(0, headTop);

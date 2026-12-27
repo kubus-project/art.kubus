@@ -10,6 +10,7 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_marketplace_screen.dart';
 import 'package:art_kubus/screens/web3/marketplace/marketplace.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -323,5 +324,16 @@ void main() {
     for (final collectible in owned) {
       expect(find.text('Token #${collectible.tokenId}'), findsOneWidget);
     }
+    // The dialog closes by a plain text action. The edition rows above it are
+    // the body of the page and keep their buttons.
+    final close = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.widgetWithText(TextButton, 'Close'));
+    expect(close, findsOneWidget);
+    expect(find.widgetWithText(KubusButton, 'Close'), findsNothing);
+    await tester.ensureVisible(close);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
   });
 }

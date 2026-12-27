@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/config.dart';
@@ -5,6 +8,7 @@ import '../providers/chat_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../utils/wallet_utils.dart';
+import 'auth/two_factor_required.dart';
 import 'backend_api_service.dart';
 import 'wallet_session_sync_dependencies.dart';
 
@@ -50,10 +54,14 @@ class AccountWalletLinkResult {
     required this.walletAddress,
     required this.profilePayload,
     required this.bindPayload,
+    required this.committedEpoch,
+    required this.attemptNumber,
   });
 
   /// The server account id (`users.id`) proven to own [walletAddress].
   final String userId;
+  final int committedEpoch;
+  final int attemptNumber;
 
   /// The wallet now linked to [userId].
   final String walletAddress;
@@ -118,6 +126,25 @@ class AccountWalletLinkService {
       _signWalletChallengeOverride;
 
   static const Duration _bindTimeout = Duration(seconds: 10);
+  // The widget may recreate this service between taps. Keep no credential.
+  static int _nextAttempt = 0;
+  static final _needsCheck =
+      <String, ({int number, String wallet, bool accepted, bool open})>{};
+
+  static String? walletToCheck(String userId) =>
+      _needsCheck[userId.trim()]?.wallet;
+
+  /// Onboarding acknowledges the verified result only after saving progress.
+  /// A dismissed or failed handoff leaves the same read-only retry available.
+  static void settle(AccountWalletLinkResult result) {
+    if (_needsCheck[result.userId]?.number == result.attemptNumber) {
+      _needsCheck.remove(result.userId);
+    }
+  }
+
+  @visibleForTesting
+  static void forgetChecksForTesting() => _needsCheck.clear();
+
   static const Duration _verifyTimeout = Duration(seconds: 8);
 
   /// External wallets need user approval to sign the ownership challenge, so
@@ -140,6 +167,7 @@ class AccountWalletLinkService {
     required String originalAuthToken,
     String? originalRefreshToken,
     WalletSessionSyncProvidersPayload? providers,
+    bool deferSettlement = false,
   }) async {
     if (!AppConfig.web3Enabled) {
       throw const AccountWalletLinkStateException(
@@ -157,6 +185,7 @@ class AccountWalletLinkService {
         providers: providers,
         linkGeneration: generation,
       );
+      if (!deferSettlement) settle(result);
       if (generation != null) {
         walletProvider?.completeAccountWalletLink(generation);
       }
@@ -208,11 +237,23 @@ class AccountWalletLinkService {
     final walletProvider = providers?.walletProvider;
     // The link belongs to one account session generation. Every token commit
     // advances the epoch, so it is re-captured after each commit this link makes.
+    final attempt = AuthAttempt.active;
     var sessionEpoch = _backendApi.authSessionEpoch;
     bool isCurrent() {
+      if (attempt?.current == false) return false;
       if (sessionEpoch != _backendApi.authSessionEpoch) return false;
       if (linkGeneration == null || walletProvider == null) return true;
       return walletProvider.isAccountWalletLinkAttemptCurrent(linkGeneration);
+    }
+
+    // Only a renewal in this account and family preserves the attempt.
+    // Once the preference lease begins its epoch must stay exact.
+    void acceptRenewal() {
+      if (attempt?.current == true &&
+          _backendApi.browserSessionBearerActive &&
+          _backendApi.authAccountKey == normalizedUserId) {
+        sessionEpoch = _backendApi.authSessionEpoch;
+      }
     }
 
     void ensureCurrent() {
@@ -231,23 +272,133 @@ class AccountWalletLinkService {
       );
     }
 
+    final pending = _needsCheck[normalizedUserId];
+    final number = pending?.number ?? ++_nextAttempt;
+    bool ownsRecord() => _needsCheck[normalizedUserId]?.number == number;
+    void accept() {
+      if (ownsRecord()) {
+        _needsCheck[normalizedUserId] = (
+          number: number,
+          wallet: normalizedWallet,
+          accepted: true,
+          open: false
+        );
+      }
+    }
+
+    // The wait for the answer ends before the request does. While it is still
+    // open, a profile without a wallet proves nothing.
+    void onWire(bool open) {
+      final record = _needsCheck[normalizedUserId];
+      if (record?.number != number || record!.accepted) return;
+      _needsCheck[normalizedUserId] =
+          (number: number, wallet: record.wallet, accepted: false, open: open);
+    }
+
+    if (pending != null &&
+        (_backendApi.authAccountKey != normalizedUserId ||
+            !WalletUtils.equals(pending.wallet, normalizedWallet))) {
+      throw unverifiedBindOutcome(null);
+    }
+
     // Force the original Google/email account token back before binding. A
     // wallet create/import/connect must never decide which account binds.
+    ensureCurrent();
     try {
       // The epoch this commit ran under, not a later read of the live epoch: a
       // sign-out that lands before this resumes must not be adopted as current.
-      sessionEpoch = await _backendApi.setAuthToken(normalizedToken,
-          expectedEpoch: sessionEpoch);
+      if (pending == null && _backendApi.getAuthToken() != normalizedToken) {
+        sessionEpoch = await _backendApi.setAuthToken(normalizedToken,
+            expectedEpoch: sessionEpoch);
+      }
     } on StateError {
       ensureCurrent();
       rethrow;
     }
+    ensureCurrent();
     final refreshToken = (originalRefreshToken ?? '').trim();
-    if (refreshToken.isNotEmpty) {
+    if (pending == null && refreshToken.isNotEmpty) {
       await _backendApi.setRefreshToken(refreshToken,
           forAccessToken: normalizedToken);
       ensureCurrent();
     }
+
+    Future<Map<String, dynamic>> readProfile() =>
+        (_fetchMyProfileOverride ?? _backendApi.getMyProfile)()
+            .timeout(_verifyTimeout);
+
+    Future<AccountWalletLinkResult> verify(Map<String, dynamic> bind) async {
+      final wasOpen = _needsCheck[normalizedUserId]?.open ?? false;
+      final response = await readProfile();
+      acceptRenewal();
+      if (!isCurrent() || !ownsRecord()) throw unverifiedBindOutcome(null);
+      final profile = response['data'] is Map
+          ? Map<String, dynamic>.from(response['data'] as Map)
+          : response;
+      final id = profile['userId'] ?? profile['user_id'];
+      if (response['success'] == false ||
+          id != normalizedUserId ||
+          !(profile.containsKey('walletAddress') ||
+              profile.containsKey('wallet_address'))) {
+        throw unverifiedBindOutcome(null);
+      }
+      final raw = profile['walletAddress'] ?? profile['wallet_address'];
+      final wallet = raw is String ? raw.trim() : '';
+      // Only a confirmed absence after a timeout permits a new deliberate
+      // bind. An accepted bind may still be catching up on the read side.
+      if (wallet.isEmpty &&
+          (raw == null || raw is String) &&
+          !wasOpen &&
+          pending?.accepted == false &&
+          _needsCheck[normalizedUserId]?.accepted == false) {
+        _needsCheck.remove(normalizedUserId);
+      }
+      final different = !WalletUtils.equals(wallet, normalizedWallet);
+      if (different &&
+          (_backendApi.authAccountKey != normalizedUserId ||
+              !WalletUtils.looksLikeWallet(wallet) ||
+              WalletUtils.isAccountUuid(wallet) ||
+              wallet.toLowerCase().startsWith('linked_auth:'))) {
+        throw unverifiedBindOutcome(null);
+      }
+      // The profile can prove the link before the POST has answered. From
+      // here on a retry can only reconcile. Never advance on a stale bearer.
+      accept();
+      if (_backendApi.browserSessionBearerActive) {
+        if (!await _backendApi.renewBrowserSessionAfterWalletLink() ||
+            attempt?.current == false ||
+            !ownsRecord() ||
+            _backendApi.authAccountKey != normalizedUserId ||
+            !WalletUtils.equals(
+                _backendApi.getCurrentAuthWalletAddress(), wallet)) {
+          throw unverifiedBindOutcome(null);
+        }
+        sessionEpoch = _backendApi.authSessionEpoch;
+        ensureCurrent();
+      }
+      await AuthAttempt.announce(() => _commitVerifiedLink(
+            walletAddress: wallet,
+            userId: normalizedUserId,
+            expectedSessionEpoch: sessionEpoch,
+            isCurrent: isCurrent,
+            walletProvider: walletProvider,
+            profileProvider: providers?.profileProvider,
+            chatProvider: providers?.chatProvider,
+            readOnly: different,
+          ));
+      ensureCurrent();
+      if (!ownsRecord()) throw unverifiedBindOutcome(null);
+      return AccountWalletLinkResult(
+        attemptNumber: number,
+        userId: normalizedUserId,
+        walletAddress: wallet,
+        profilePayload: profile,
+        bindPayload: bind,
+        committedEpoch: sessionEpoch,
+      );
+    }
+
+    if (pending != null) return verify(const {});
 
     // Prove wallet ownership before binding. The backend requires a signed
     // challenge from non-wallet-signed sessions; without it every bind from a
@@ -261,14 +412,22 @@ class AccountWalletLinkService {
                 : _signChallengeWithActiveSigner(
                     walletProvider,
                     normalizedWallet,
+                    () {
+                      acceptRenewal();
+                      ensureCurrent();
+                    },
                   ))
             .timeout(_challengeSignTimeout);
       } catch (_) {
         ensureCurrent();
-        await _restoreOriginalToken(normalizedToken, refreshToken,
-            expectedEpoch: sessionEpoch);
+        if (!_backendApi.browserSessionBearerActive &&
+            _backendApi.getAuthToken() != normalizedToken) {
+          await _restoreOriginalToken(normalizedToken, refreshToken,
+              expectedEpoch: sessionEpoch);
+        }
         rethrow;
       }
+      acceptRenewal();
       ensureCurrent();
     }
 
@@ -276,23 +435,48 @@ class AccountWalletLinkService {
     // server may already have linked the wallet, so the copy below asks the user
     // to check status and no retry happens here.
     Map<String, dynamic> bindPayload;
+    // Dispatch is the only place a record is born. A late observer may
+    // upgrade this number, never resurrect it or touch its successor.
+    if (_needsCheck.containsKey(normalizedUserId)) {
+      throw unverifiedBindOutcome(null);
+    }
+    _needsCheck[normalizedUserId] = (
+      number: number,
+      wallet: normalizedWallet,
+      accepted: false,
+      open: false
+    );
     try {
       bindPayload = await (_bindWalletOverride != null
-              ? _bindWalletOverride(
-                  normalizedWallet,
-                  signature: walletProofSignature,
-                )
-              : _backendApi.bindAuthenticatedWallet(
-                  normalizedWallet,
-                  signature: walletProofSignature,
-                ))
-          .timeout(_bindTimeout);
+          ? _bindWalletOverride(normalizedWallet,
+                  signature: walletProofSignature)
+              .timeout(_bindTimeout)
+          : _backendApi.bindAuthenticatedWallet(
+              normalizedWallet,
+              signature: walletProofSignature,
+              timeout: _bindTimeout,
+              onWire: onWire,
+              onAccepted: (account) {
+                if (account != normalizedUserId) {
+                  throw unverifiedBindOutcome(null);
+                }
+                accept();
+              },
+            ));
     } catch (error) {
-      if (isCurrent()) {
+      if (!ownsRecord() || _needsCheck[normalizedUserId]?.accepted == true) {
+        throw unverifiedBindOutcome(error.runtimeType.toString());
+      }
+      if (error is! TimeoutException) _needsCheck.remove(normalizedUserId);
+      if (isCurrent() &&
+          !_backendApi.browserSessionBearerActive &&
+          _backendApi.getAuthToken() != normalizedToken) {
         await _restoreOriginalToken(normalizedToken, refreshToken,
             expectedEpoch: sessionEpoch);
       }
-      throw unverifiedBindOutcome('$error');
+      // Refused before anything was linked: the caller asks for a new sign-in.
+      if (isRecentSignInRequired(error)) rethrow;
+      throw unverifiedBindOutcome(error.runtimeType.toString());
     }
 
     final payload =
@@ -304,6 +488,7 @@ class AccountWalletLinkService {
     // accepted as that commit. Otherwise the epoch must be unchanged.
     final committedByTransport =
         returnedToken.isNotEmpty && returnedToken == _backendApi.getAuthToken();
+    acceptRenewal();
     if (!committedByTransport) {
       if (!isCurrent()) throw unverifiedBindOutcome(null);
       if (returnedToken.isNotEmpty) {
@@ -328,85 +513,20 @@ class AccountWalletLinkService {
       sessionEpoch = _backendApi.authSessionEpoch;
     }
 
-    Map<String, dynamic> profileResponse;
+    if (!isCurrent() || !ownsRecord()) throw unverifiedBindOutcome(null);
+    accept();
     try {
-      profileResponse = await (_fetchMyProfileOverride != null
-              ? _fetchMyProfileOverride()
-              : _backendApi.getMyProfile())
-          .timeout(_verifyTimeout);
+      return await verify(bindPayload);
+    } on AccountWalletLinkSupersededException {
+      rethrow;
     } catch (error) {
-      if (isCurrent()) {
+      if (isCurrent() && _backendApi.authAccountKey != normalizedUserId) {
+        if (ownsRecord()) _needsCheck.remove(normalizedUserId);
         await _restoreOriginalToken(normalizedToken, refreshToken,
             expectedEpoch: sessionEpoch);
       }
-      throw AccountWalletLinkVerificationException(
-        'We could not confirm whether the wallet was linked. Check your '
-        'account wallet status before trying again. Verification error: $error',
-      );
+      throw unverifiedBindOutcome(error.runtimeType.toString());
     }
-    // A stale profile answers for another account. The bind was already sent,
-    // so this is the unverified outcome, not a silent supersede.
-    if (!isCurrent()) throw unverifiedBindOutcome(null);
-
-    if (profileResponse['success'] == false) {
-      await _restoreOriginalToken(normalizedToken, refreshToken,
-          expectedEpoch: sessionEpoch);
-      throw AccountWalletLinkVerificationException(
-        'Could not verify the wallet link with your account '
-        '(${profileResponse['status'] ?? profileResponse['error'] ?? 'unknown error'}). '
-        'Check your account wallet status before trying again.',
-      );
-    }
-
-    final profilePayload = profileResponse['data'] is Map
-        ? Map<String, dynamic>.from(profileResponse['data'] as Map)
-        : Map<String, dynamic>.from(profileResponse);
-    final verifiedUserId =
-        (profilePayload['userId'] ?? profilePayload['user_id'] ?? '')
-            .toString()
-            .trim();
-    final verifiedWallet = (profilePayload['walletAddress'] ??
-            profilePayload['wallet_address'] ??
-            '')
-        .toString()
-        .trim();
-
-    if (verifiedUserId.isEmpty || verifiedUserId != normalizedUserId) {
-      await _restoreOriginalToken(normalizedToken, refreshToken,
-          expectedEpoch: sessionEpoch);
-      throw AccountWalletLinkVerificationException(
-        'Your profile did not confirm that this wallet is linked to the '
-        'signed-in account. The bind request may have reached the server. '
-        'Check your account wallet status before trying again.',
-      );
-    }
-    if (!WalletUtils.equals(verifiedWallet, normalizedWallet)) {
-      await _restoreOriginalToken(normalizedToken, refreshToken,
-          expectedEpoch: sessionEpoch);
-      throw AccountWalletLinkVerificationException(
-        'Your profile has not confirmed the newly linked wallet yet. The '
-        'bind request may have reached the server. Check your account wallet '
-        'status before trying again.',
-      );
-    }
-
-    // Verified: the originating account owns the wallet. Commit local state.
-    await _commitVerifiedLink(
-      walletAddress: normalizedWallet,
-      userId: verifiedUserId,
-      expectedSessionEpoch: sessionEpoch,
-      isCurrent: isCurrent,
-      walletProvider: walletProvider,
-      profileProvider: providers?.profileProvider,
-      chatProvider: providers?.chatProvider,
-    );
-
-    return AccountWalletLinkResult(
-      userId: verifiedUserId,
-      walletAddress: normalizedWallet,
-      profilePayload: profilePayload,
-      bindPayload: bindPayload,
-    );
   }
 
   /// Default ownership proof: fetch a wallet challenge (unauthenticated) and
@@ -414,6 +534,7 @@ class AccountWalletLinkService {
   Future<String> _signChallengeWithActiveSigner(
     WalletProvider? walletProvider,
     String walletAddress,
+    void Function() ensureCurrent,
   ) async {
     if (walletProvider == null ||
         !walletProvider.canTransact ||
@@ -428,6 +549,7 @@ class AccountWalletLinkService {
     }
     final challenge =
         await _backendApi.requestWalletAuthChallenge(walletAddress);
+    ensureCurrent();
     return walletProvider.signMessage(challenge.message);
   }
 
@@ -435,7 +557,7 @@ class AccountWalletLinkService {
       {required int expectedEpoch}) async {
     if (_backendApi.authSessionEpoch != expectedEpoch) return;
     try {
-      await _backendApi.persistAuthTokensFromResponse({
+      await _backendApi.persistAuthTokensFromResponseCommitted({
         'token': token,
         if (refreshToken.isNotEmpty) 'refreshToken': refreshToken,
       }, sessionEpoch: expectedEpoch);
@@ -459,6 +581,7 @@ class AccountWalletLinkService {
     WalletProvider? walletProvider,
     ProfileProvider? profileProvider,
     ChatProvider? chatProvider,
+    required bool readOnly,
   }) async {
     void ensureCurrent() {
       if (!isCurrent()) throw const AccountWalletLinkSupersededException();
@@ -510,7 +633,7 @@ class AccountWalletLinkService {
             rethrow;
           } catch (error) {
             AppConfig.debugPrint(
-                'AccountWalletLinkService: prefs commit failed: $error');
+                'AccountWalletLinkService: prefs commit failed (${error.runtimeType})');
           }
 
           ensureCurrent();
@@ -519,12 +642,19 @@ class AccountWalletLinkService {
             // and never touches the account token (see the provider contract).
             await _runNonFatal(
               'wallet identity commit',
-              () => walletProvider.commitVerifiedAccountLinkedWalletIdentity(
-                walletAddress,
-                persist: false,
-                shouldCommit: isCurrent,
-                updatePreferredWallet: false,
-              ),
+              () => readOnly
+                  ? walletProvider.setReadOnlyWalletIdentity(
+                      walletAddress,
+                      persist: false,
+                      loadData: false,
+                      sessionStillValid: isCurrent,
+                    )
+                  : walletProvider.commitVerifiedAccountLinkedWalletIdentity(
+                      walletAddress,
+                      persist: false,
+                      shouldCommit: isCurrent,
+                      updatePreferredWallet: false,
+                    ),
             );
             ensureCurrent();
           }
@@ -576,7 +706,7 @@ class AccountWalletLinkService {
         await prefs.remove(key);
       } catch (error) {
         AppConfig.debugPrint(
-            'AccountWalletLinkService: prefs rollback failed: $error');
+            'AccountWalletLinkService: prefs rollback failed (${error.runtimeType})');
       }
     }
   }
@@ -588,7 +718,8 @@ class AccountWalletLinkService {
     try {
       await action();
     } catch (e) {
-      AppConfig.debugPrint('AccountWalletLinkService: $label failed: $e');
+      AppConfig.debugPrint(
+          'AccountWalletLinkService: $label failed (${e.runtimeType})');
     }
   }
 }

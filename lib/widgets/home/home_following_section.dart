@@ -314,7 +314,8 @@ class _HomeFollowingGuestChapter extends StatelessWidget {
       l10n.homeBoardFollow,
       HomeMessage(
         l10n.homeFollowGuest,
-        action: HomeLink(l10n.homeExploreCommunity, onOpenCommunity, ink: true),
+        action: HomeLink(l10n.homeExploreCommunity, onOpenCommunity,
+            ink: !KubusGrid.of(context).isDesktop),
       ),
     );
   }

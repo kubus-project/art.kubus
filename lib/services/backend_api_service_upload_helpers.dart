@@ -402,7 +402,7 @@ Future<Map<String, dynamic>> _backendApiUploadAvatarToProfileImpl(
 }) async {
   service._debugLogThrottled(
     'uploadAvatarToProfile:start',
-    'BackendApiService.uploadAvatarToProfile: starting upload (fileName=$fileName, fileType=$fileType, bytes=${fileBytes.length})',
+    'BackendApiService.uploadAvatarToProfile: starting upload',
   );
 
   // Preparing and retrying take time: the picture stays this account's.
@@ -511,7 +511,7 @@ Future<Map<String, dynamic>> _backendApiUploadAvatarToProfileImpl(
             _backendApiResolveUploadedUrl(data);
         service._debugLogThrottled(
           'uploadAvatarToProfile:done',
-          'BackendApiService.uploadAvatarToProfile: upload complete (uploadedUrl=${uploadedUrl ?? 'null'})',
+          'BackendApiService.uploadAvatarToProfile: upload complete',
         );
         return <String, dynamic>{
           'raw': body,

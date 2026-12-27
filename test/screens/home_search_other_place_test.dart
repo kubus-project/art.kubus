@@ -23,6 +23,7 @@ import 'package:art_kubus/widgets/home/home_search.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:flutter/foundation.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -96,7 +97,11 @@ Future<void> _withSearch(WidgetTester t, double width,
   FlutterError.onError = prior;
   try {
     await _advance(t);
-    t.widget<HomeHeader>(find.byType(HomeHeader)).search();
+    if (width < KubusGrid.desktopFrom) {
+      t.widget<HomeHeader>(find.byType(HomeHeader)).search();
+    } else {
+      await t.tap(find.byKey(const Key('desktop-home-search-field')));
+    }
     await _advance(t);
     await t.enterText(find.byType(TextField).last, 'Cuk');
     await _advance(t);

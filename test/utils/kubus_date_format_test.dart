@@ -28,6 +28,12 @@ void main() {
       final sameDay = DateTime.utc(2026, 12, 20, 22);
       final end = DateTime.utc(2026, 12, 22, 10);
       final date = DateFormat.yMMMd(l10n.localeName);
+      final dateAndTime = DateFormat.yMMMd(l10n.localeName).add_jm();
+
+      expect(
+        KubusDateFormat.dateTime(start, locale: l10n.localeName),
+        dateAndTime.format(start.toLocal()),
+      );
 
       expect(
         KubusDateFormat.range(start, sameDay, locale: l10n.localeName),

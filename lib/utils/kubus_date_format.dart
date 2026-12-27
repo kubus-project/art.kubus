@@ -47,6 +47,9 @@ class KubusDateFormat {
     return DateFormat('d MMMM y', locale).format(date);
   }
 
+  static String dateTime(DateTime date, {required String locale}) =>
+      DateFormat.yMMMd(locale).add_jm().format(date.toLocal());
+
   static String relative(
     AppLocalizations l10n,
     DateTime timestamp, {

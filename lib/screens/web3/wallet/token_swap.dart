@@ -6,24 +6,30 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
 import '../../../config/config.dart';
-import '../../../config/api_keys.dart';
+import '../../../utils/wallet_transfer.dart';
+import '../../../services/account_identity.dart';
+import '../../../services/solana_wallet_service.dart'
+    show SolanaPaymentArrived, SolanaSubmissionUnknown;
 import '../../../models/swap_quote.dart';
 import '../../../models/wallet.dart';
 import '../../../providers/wallet_provider.dart';
-import '../../../services/external_wallet_signer_service.dart';
 import '../../../utils/wallet_presentation_state.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
-import '../../../widgets/glass_components.dart';
-import '../../../widgets/kubus_action_sidebar.dart';
-import '../../../widgets/wallet/kubus_wallet_shell.dart';
-import '../../../widgets/wallet_transaction_card.dart';
 import '../../../widgets/wallet_custody_status_panel.dart';
+import '../../../widgets/wallet_transaction_card.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 import 'package:art_kubus/utils/wallet_action_guard.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../../widgets/common/kubus_flat_link.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
+import '../../../widgets/common/kubus_sheet.dart';
+import '../../../widgets/kubus_button.dart';
+import '../../../widgets/navigation/kubus_page.dart';
+import '../../../widgets/navigation/kubus_place.dart';
 
 class TokenSwap extends StatefulWidget {
   const TokenSwap({super.key});
@@ -37,11 +43,30 @@ class _TokenSwapState extends State<TokenSwap> {
   final TextEditingController _toController = TextEditingController();
   final FocusNode _fromFocusNode = FocusNode();
 
-  String? _fromTokenSymbol;
-  String? _toTokenSymbol;
-  bool _tokensInitialized = false;
+  String? _fromMint;
+  String? _toMint;
+  int _revision = 0;
+  String? _quotedWallet;
+
+  String? _label(String? mint) {
+    final wallet = context.read<WalletProvider>();
+    return wallet.transactionToken(mint)?.transferLabel(wallet.transferTokens);
+  }
+
+  String? get _fromTokenSymbol => _label(_fromMint);
+  String? get _toTokenSymbol => _label(_toMint);
 
   bool _isSubmitting = false;
+  (String?, String, String)? _unknownFor;
+
+  /// Set while the page says that the earlier equal payment had arrived.
+  Future<void> Function()? _acknowledgeArrived;
+  (String, BigInt, String)? _arrivedPayment;
+  (String?, String, String) _payer(WalletProvider wallet) => (
+        wallet.currentWalletAddress,
+        wallet.currentSolanaNetwork,
+        AccountIdentity.accountKey,
+      );
   bool _isFetchingQuote = false;
   SwapQuote? _quote;
   String? _amountError;
@@ -49,9 +74,14 @@ class _TokenSwapState extends State<TokenSwap> {
   double _slippagePercent = 0.5; // default 0.5%
   Timer? _quoteDebounce;
 
+  void _accountChanged() {
+    if (mounted && _unknownFor != null) setState(() => _unknownFor = null);
+  }
+
   @override
   void initState() {
     super.initState();
+    AccountIdentity.addListener(_accountChanged);
     if (AppConfig.isFeatureEnabled('tokenSwap')) {
       _fromController.addListener(_onAmountChanged);
     }
@@ -66,6 +96,7 @@ class _TokenSwapState extends State<TokenSwap> {
 
   @override
   void dispose() {
+    AccountIdentity.removeListener(_accountChanged);
     _quoteDebounce?.cancel();
     _fromController.dispose();
     _toController.dispose();
@@ -74,8 +105,7 @@ class _TokenSwapState extends State<TokenSwap> {
   }
 
   List<Token> _availableTokens(WalletProvider provider) {
-    final list =
-        provider.tokens.where((token) => token.type != TokenType.nft).toList();
+    final list = provider.transferTokens;
     list.sort((a, b) => b.balance.compareTo(a.balance));
     return list;
   }
@@ -90,13 +120,22 @@ class _TokenSwapState extends State<TokenSwap> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+        canPop: !_isSubmitting,
+        child: AbsorbPointer(
+          absorbing: _isSubmitting,
+          child: ExcludeFocus(
+              excluding: _isSubmitting, child: _buildPage(context)),
+        ),
+      );
+
+  Widget _buildPage(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
     final swapEnabled = AppConfig.isFeatureEnabled('tokenSwap');
     final swapColor = KubusColorRoles.of(context).positiveAction;
     if (!swapEnabled) {
-      return _buildDisabledState(theme, swapColor, l10n);
+      return _buildDisabledState(l10n);
     }
     final walletProvider = context.watch<WalletProvider>();
     final authority = walletProvider.authority;
@@ -114,97 +153,70 @@ class _TokenSwapState extends State<TokenSwap> {
     }
     final tokens = _availableTokens(walletProvider);
     final hasTokens = tokens.isNotEmpty;
-    final canFlip = tokens.length > 1;
 
-    if (!_tokensInitialized && tokens.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        setState(() {
-          _fromTokenSymbol = tokens.first.symbol;
-          _toTokenSymbol =
-              tokens.length > 1 ? tokens[1].symbol : tokens.first.symbol;
-          _tokensInitialized = true;
-        });
-      });
+    if (_fromMint == null && hasTokens) {
+      _fromMint = tokens.first.contractAddress;
+      _toMint = tokens.length > 1 ? tokens[1].contractAddress : _fromMint;
     }
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: Text(
-          l10n.walletSwapTitle,
-          style: KubusTypography.inter(
-            fontSize: KubusHeaderMetrics.screenTitle,
-            fontWeight: FontWeight.bold,
-            color: theme.colorScheme.onSurface,
+    if (!hasTokens && _fromMint == null) {
+      return _buildEmptyState(l10n);
+    }
+    return KubusPage(
+      title: _pageWord(l10n.walletSwapTitle),
+      place: KubusPlace.wallet,
+      onBack: () => Navigator.of(context).pop(),
+      slivers: <Widget>[
+        SliverConstrainedCrossAxis(
+          maxExtent: 640,
+          sliver: SliverMainAxisGroup(
+            slivers: <Widget>[
+              SliverToBoxAdapter(
+                child: _buildSwapCard(walletProvider, tokens),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: KubusSpace.s21),
+                  child: _buildQuoteDetails(),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: KubusSpace.s21),
+                  child: _buildSlippageSelector(),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: KubusSpace.s8),
+                  child: Text(
+                    '${l10n.walletNetworkLabel}: ${walletProvider.currentSolanaNetwork}',
+                    style: KubusFamilyType.of(context).small,
+                  ),
+                ),
+              ),
+              if (_unknownFor == _payer(walletProvider))
+                SliverToBoxAdapter(
+                  child: KubusProblemLine(_acknowledgeArrived != null
+                      ? l10n.walletEarlierPaymentArrived
+                      : l10n.walletSubmissionUnknown),
+                ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: KubusSpace.s21),
+                  child: _buildSwapButton(walletProvider),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: KubusSpace.s34),
+                  child: _buildSwapSidebar(walletProvider),
+                ),
+              ),
+            ],
           ),
         ),
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: theme.colorScheme.onSurface),
-          onPressed: () => Navigator.pop(context),
-        ),
-        actions: [
-          IconButton(
-            tooltip: l10n.walletSwapSwitchTokensTooltip,
-            icon: Icon(Icons.swap_vert, color: theme.colorScheme.onSurface),
-            onPressed: canFlip ? _swapDirection : null,
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: hasTokens
-            ? LayoutBuilder(
-                builder: (context, constraints) {
-                  final isWide = constraints.maxWidth >= 1100;
-                  return KubusWalletResponsiveShell(
-                    wideBreakpoint: 1100,
-                    mainChildren: <Widget>[
-                      _buildSwapOverviewCard(theme, walletProvider),
-                      const SizedBox(height: KubusSpacing.lg),
-                      KubusWalletSectionCard(
-                        child: _buildSwapCard(
-                            theme, swapColor, walletProvider, tokens),
-                      ),
-                      if (!isWide) ...<Widget>[
-                        const SizedBox(height: KubusSpacing.lg),
-                        KubusWalletSectionCard(
-                          child: _buildQuoteDetails(theme, swapColor),
-                        ),
-                      ],
-                      const SizedBox(height: KubusSpacing.lg),
-                      KubusWalletSectionCard(
-                        child: _buildSlippageSelector(theme, swapColor),
-                      ),
-                      const SizedBox(height: KubusSpacing.lg),
-                      KubusWalletSectionCard(
-                        child:
-                            _buildSwapButton(theme, swapColor, walletProvider),
-                      ),
-                      if (!isWide) ...<Widget>[
-                        const SizedBox(height: KubusSpacing.lg),
-                        KubusWalletSectionCard(
-                          title: l10n.walletSwapRecentPairsTitle,
-                          subtitle: l10n.walletSwapRecentPairsSubtitle,
-                          child: _buildRecentSwaps(
-                            theme,
-                            walletProvider,
-                            embedded: true,
-                          ),
-                        ),
-                      ],
-                    ],
-                    sideChildren: <Widget>[
-                      _buildSwapSidebar(theme, swapColor, walletProvider),
-                    ],
-                  );
-                },
-              )
-            : _buildEmptyState(theme, swapColor, l10n),
-      ),
+      ],
     );
   }
 
@@ -253,313 +265,197 @@ class _TokenSwapState extends State<TokenSwap> {
               l10n.walletActionRecoveryNeededToast,
           };
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: Text(
-          l10n.walletSwapTitle,
-          style: KubusTypography.inter(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: theme.colorScheme.onSurface,
+    return KubusPage(
+      title: _pageWord(l10n.walletSwapTitle),
+      place: KubusPlace.wallet,
+      onBack: () => Navigator.of(context).pop(),
+      slivers: <Widget>[
+        SliverConstrainedCrossAxis(
+          maxExtent: 640,
+          sliver: SliverMainAxisGroup(
+            slivers: <Widget>[
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: KubusFamilyType.of(context).section),
+                    const SizedBox(height: KubusSpace.s13),
+                    Text(body, style: KubusFamilyType.of(context).body),
+                    const SizedBox(height: KubusSpace.s21),
+                    WalletCustodyStatusPanel(
+                      authority: authority,
+                      hasOtherInkAction: true,
+                      compact: true,
+                      onRestoreSigner:
+                          canRestore ? _handleReadOnlyReconnect : null,
+                      onConnectExternalWallet: authority.hasWalletIdentity
+                          ? () => WalletActionGuard.ensureSignerAccess(
+                                context: context,
+                                profileProvider:
+                                    context.read<ProfileProvider>(),
+                                walletProvider: context.read<WalletProvider>(),
+                              )
+                          : null,
+                    ),
+                    const SizedBox(height: KubusSpace.s21),
+                    KubusButton(
+                      form: true,
+                      isFullWidth: true,
+                      label: canRestore
+                          ? l10n.commonReconnect
+                          : !isSignedIn &&
+                                  authority.state ==
+                                      WalletAuthorityState.noWallet
+                              ? l10n.commonContinue
+                              : l10n.walletSecurityConnectExternalAction,
+                      onPressed: () {
+                        if (canRestore) {
+                          _handleReadOnlyReconnect();
+                          return;
+                        }
+                        WalletActionGuard.ensureSignerAccess(
+                          context: context,
+                          profileProvider: context.read<ProfileProvider>(),
+                          walletProvider: context.read<WalletProvider>(),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: theme.colorScheme.onSurface),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(KubusSpacing.xl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.lock_clock, size: 64, color: swapColor),
-                const SizedBox(height: KubusSpacing.lg),
-                Text(
-                  title,
-                  style: KubusTypography.inter(
-                    fontSize: KubusHeaderMetrics.screenTitle,
-                    fontWeight: FontWeight.w700,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.md),
-                Text(
-                  body,
-                  textAlign: TextAlign.center,
-                  style: KubusTypography.inter(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.lg),
-                WalletCustodyStatusPanel(
-                  authority: authority,
-                  compact: true,
-                  onRestoreSigner: canRestore ? _handleReadOnlyReconnect : null,
-                  onConnectExternalWallet: authority.hasWalletIdentity
-                      ? () => WalletActionGuard.ensureSignerAccess(
-                            context: context,
-                            profileProvider: context.read<ProfileProvider>(),
-                            walletProvider: context.read<WalletProvider>(),
-                          )
-                      : null,
-                ),
-                const SizedBox(height: KubusSpacing.lg),
-                ElevatedButton(
-                  onPressed: () {
-                    if (canRestore) {
-                      _handleReadOnlyReconnect();
-                      return;
-                    }
-                    WalletActionGuard.ensureSignerAccess(
-                      context: context,
-                      profileProvider: context.read<ProfileProvider>(),
-                      walletProvider: context.read<WalletProvider>(),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: swapColor,
-                    foregroundColor: theme.colorScheme.onPrimary,
-                  ),
-                  child: Text(
-                    canRestore
-                        ? l10n.commonReconnect
-                        : !isSignedIn &&
-                                authority.state == WalletAuthorityState.noWallet
-                            ? l10n.commonContinue
-                            : l10n.walletSecurityConnectExternalAction,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      ],
     );
   }
 
-  Widget _buildDisabledState(
-    ThemeData theme,
-    Color swapColor,
-    AppLocalizations l10n,
-  ) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: Text(
-          l10n.walletSwapTitle,
-          style: KubusTypography.inter(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: theme.colorScheme.onSurface,
-          ),
-        ),
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: theme.colorScheme.onSurface),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(KubusSpacing.xl),
+  Widget _buildDisabledState(AppLocalizations l10n) {
+    final type = KubusFamilyType.of(context);
+    return KubusPage(
+      title: _pageWord(l10n.walletSwapTitle),
+      place: KubusPlace.wallet,
+      onBack: () => Navigator.pop(context),
+      slivers: <Widget>[
+        SliverConstrainedCrossAxis(
+          maxExtent: 640,
+          sliver: SliverToBoxAdapter(
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.swap_horiz, size: 64, color: swapColor),
-                const SizedBox(height: KubusSpacing.lg),
                 Text(
                   l10n.walletSwapTemporarilyDisabledTitle,
-                  textAlign: TextAlign.center,
-                  style: KubusTypography.inter(
-                    fontSize: KubusHeaderMetrics.screenTitle,
-                    fontWeight: FontWeight.w700,
-                    color: theme.colorScheme.onSurface,
-                  ),
+                  style: type.section,
                 ),
-                const SizedBox(height: KubusSpacing.md),
+                const SizedBox(height: KubusSpace.s13),
                 Text(
                   l10n.walletSwapTemporarilyDisabledDescription,
-                  textAlign: TextAlign.center,
-                  style: KubusTypography.inter(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                  ),
+                  style: type.body,
                 ),
-                const SizedBox(height: KubusSpacing.lg),
-                TextButton(
+                const SizedBox(height: KubusSpace.s21),
+                KubusFlatLink(
                   onPressed: () => Navigator.pop(context),
-                  child: Text(l10n.commonBack),
+                  label: l10n.commonBack,
                 ),
               ],
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 
   Widget _buildEmptyState(
-    ThemeData theme,
-    Color swapColor,
     AppLocalizations l10n,
   ) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(KubusSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.account_balance_wallet_outlined,
-                size: 64, color: swapColor),
-            const SizedBox(height: KubusSpacing.lg),
-            Text(
-              l10n.walletSwapNoTokensTitle,
-              style: KubusTypography.inter(
-                fontSize: KubusHeaderMetrics.screenTitle,
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: KubusSpacing.md),
-            Text(
-              l10n.walletSwapNoTokensDescription,
-              textAlign: TextAlign.center,
-              style: KubusTypography.inter(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSwapOverviewCard(
-    ThemeData theme,
-    WalletProvider walletProvider,
-  ) {
-    final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
-    final routeLabel = _quote == null
-        ? l10n.walletSwapEnterAmountTitle
-        : l10n.walletSwapSubmitLabel(
-            _fromTokenSymbol ?? '',
-            _toTokenSymbol ?? '',
-          );
-    final secondary = _quote == null
-        ? l10n.walletSwapEnterAmountDescription
-        : l10n.walletSwapEstimatedOutputLabel;
-
-    return LiquidGlassCard(
-      padding: const EdgeInsets.all(KubusSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            l10n.walletSwapTitle,
-            style: KubusTextStyles.screenTitle.copyWith(
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          Text(
-            l10n.walletSwapSearchingRouteLabel,
-            style: KubusTextStyles.screenSubtitle.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.72),
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.md),
-          Wrap(
-            spacing: KubusSpacing.sm,
-            runSpacing: KubusSpacing.sm,
-            children: <Widget>[
-              _SwapOverviewPill(
-                label: routeLabel,
-                value: secondary,
-              ),
-              _SwapOverviewPill(
-                label: l10n.walletSwapSlippageToleranceLabel,
-                value: '${_slippagePercent.toStringAsFixed(2)}%',
-              ),
-              KubusWalletMetaPill(
-                label: walletProvider.currentSolanaNetwork,
-                icon: Icons.lan_outlined,
-                tintColor: roles.statBlue,
-              ),
-              if (_quote != null)
-                _SwapOverviewPill(
-                  label: l10n.walletSwapEstimatedOutputLabel,
-                  value:
-                      '${_formatAmount(_quote!.outputAmount)} ${_toTokenSymbol ?? ''}',
+    return KubusPage(
+      title: _pageWord(l10n.walletSwapTitle),
+      place: KubusPlace.wallet,
+      onBack: () => Navigator.of(context).pop(),
+      slivers: <Widget>[
+        SliverConstrainedCrossAxis(
+          maxExtent: 640,
+          sliver: SliverMainAxisGroup(
+            slivers: <Widget>[
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      l10n.walletSwapNoTokensTitle,
+                      style: KubusFamilyType.of(context).section,
+                    ),
+                    const SizedBox(height: KubusSpace.s8),
+                    Text(
+                      l10n.walletSwapNoTokensDescription,
+                      style: KubusFamilyType.of(context).body,
+                    ),
+                  ],
                 ),
+              ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _buildSwapSidebar(
-    ThemeData theme,
-    Color swapColor,
-    WalletProvider walletProvider,
-  ) {
+  String _pageWord(String localizedTitle) {
+    final words = localizedTitle.trim().split(RegExp(r'\s+'));
+    final word = Localizations.localeOf(context).languageCode == 'en'
+        ? words.last
+        : words.first;
+    return '${word[0].toUpperCase()}${word.substring(1)}';
+  }
+
+  Widget _buildSwapSidebar(WalletProvider walletProvider) {
     final l10n = AppLocalizations.of(context)!;
     final recentPairs = _recentSwapPairs(walletProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        KubusWalletSectionCard(
-          title: l10n.walletSwapQuoteSidebarTitle,
-          subtitle: l10n.walletSwapQuoteSidebarSubtitle,
-          child: _buildQuoteDetails(theme, swapColor),
+        Text(
+          l10n.walletSwapRecentPairsTitle,
+          style: KubusFamilyType.of(context).section,
         ),
-        const SizedBox(height: KubusSpacing.lg),
-        KubusWalletSectionCard(
-          title: l10n.walletSwapRecentPairsTitle,
-          subtitle: l10n.walletSwapRecentPairsSubtitle,
-          child: recentPairs.isEmpty
-              ? Text(
-                  l10n.walletSwapNoHistoryDescription,
-                  style: KubusTextStyles.detailBody.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.68),
-                  ),
-                )
-              : Column(
-                  children: recentPairs
-                      .map(
-                        (pair) => KubusActionSidebarTile(
-                          title: '${pair.fromToken} -> ${pair.toToken}',
-                          subtitle: l10n.walletSwapRecentPairSubtitle(
-                            pair.amount,
-                            _formatSidebarDate(pair.timestamp),
-                          ),
-                          icon: Icons.swap_horiz_rounded,
-                          semantic: KubusActionSemantic.view,
-                          onTap: () => _applyRecentPair(pair),
-                        ),
-                      )
-                      .toList(),
+        const SizedBox(height: KubusSpace.s8),
+        if (recentPairs.isEmpty)
+          Text(
+            l10n.walletSwapNoHistoryDescription,
+            style: KubusFamilyType.of(context).body,
+          )
+        else
+          for (final pair in recentPairs)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                KubusOptionRow(
+                  label: '${pair.fromToken} → ${pair.toToken}',
+                  onTap: () => _applyRecentPair(pair),
                 ),
-        ),
-        const SizedBox(height: KubusSpacing.lg),
-        KubusWalletSectionCard(
-          title: l10n.walletSecurityStatusTitle,
-          subtitle: l10n.walletSwapSecuritySubtitle,
-          child: WalletCustodyStatusPanel(
+                Text(
+                  l10n.walletSwapRecentPairSubtitle(
+                    pair.amount,
+                    _formatSidebarDate(pair.timestamp),
+                  ),
+                  style: KubusFamilyType.of(context).small,
+                ),
+              ],
+            ),
+        for (final transaction in walletProvider
+            .getTransactionsByType(TransactionType.swap)
+            .take(4)) ...<Widget>[
+          const SizedBox(height: KubusSpace.s13),
+          WalletTransactionCard(transaction: transaction, compact: true),
+        ],
+        // The wallet's own page says all of this; here only when signing is
+        // missing.
+        if (!walletProvider.canTransact) ...<Widget>[
+          const SizedBox(height: KubusSpace.s34),
+          WalletCustodyStatusPanel(
             authority: walletProvider.authority,
+            hasOtherInkAction: true,
             compact: true,
             onRestoreSigner:
                 walletProvider.authority.canRestoreFromEncryptedBackup
@@ -573,554 +469,292 @@ class _TokenSwapState extends State<TokenSwap> {
                     )
                 : null,
           ),
-        ),
+        ],
       ],
     );
   }
 
-  Widget _buildSwapCard(
-    ThemeData theme,
-    Color swapColor,
-    WalletProvider walletProvider,
-    List<Token> tokens,
-  ) {
+  Widget _buildSwapCard(WalletProvider walletProvider, List<Token> tokens) {
     final l10n = AppLocalizations.of(context)!;
-    final fromToken = _fromTokenSymbol == null
-        ? null
-        : walletProvider.getTokenBySymbol(_fromTokenSymbol!);
-    final toToken = _toTokenSymbol == null
-        ? null
-        : walletProvider.getTokenBySymbol(_toTokenSymbol!);
-
-    return LiquidGlassCard(
-      padding: const EdgeInsets.all(KubusSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l10n.walletSwapQuotePreviewTitle,
-            style: KubusTextStyles.sectionTitle.copyWith(
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          Text(
-            l10n.walletSwapSearchingRouteLabel,
-            style: KubusTextStyles.sectionSubtitle.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.68),
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.lg),
-          _buildTokenInput(
-            label: l10n.walletSwapYouPayLabel,
-            isFrom: true,
-            theme: theme,
-            swapColor: swapColor,
-            walletProvider: walletProvider,
-            tokens: tokens,
-          ),
-          const SizedBox(height: KubusSpacing.md),
-          Center(
-            child: InkWell(
-              onTap: tokens.length > 1 ? _swapDirection : null,
-              borderRadius: BorderRadius.circular(KubusRadius.xl),
-              child: Container(
-                padding: const EdgeInsets.all(KubusSpacing.sm),
-                decoration: BoxDecoration(
-                  color: swapColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(KubusRadius.xl),
-                  border: Border.all(
-                    color: swapColor.withValues(alpha: 0.24),
-                  ),
-                ),
-                child: Icon(
-                  Icons.swap_vert_rounded,
-                  color: tokens.length > 1
-                      ? swapColor
-                      : theme.colorScheme.onSurface.withValues(alpha: 0.32),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.md),
-          _buildTokenInput(
-            label: l10n.walletSwapYouReceiveLabel,
-            isFrom: false,
-            theme: theme,
-            swapColor: swapColor,
-            walletProvider: walletProvider,
-            tokens: tokens,
-          ),
-          const SizedBox(height: KubusSpacing.lg),
-          Wrap(
-            spacing: KubusSpacing.sm,
-            runSpacing: KubusSpacing.sm,
-            children: <Widget>[
-              if (fromToken != null)
-                KubusWalletMetaPill(
-                  label: l10n.walletSwapBalanceLabel(
-                    walletProvider
-                        .getTokenBalance(fromToken.symbol)
-                        .toStringAsFixed(4),
-                  ),
-                  icon: Icons.arrow_upward_rounded,
-                  tintColor: swapColor,
-                ),
-              if (toToken != null)
-                KubusWalletMetaPill(
-                  label: '${toToken.symbol} ${toToken.formattedValue}',
-                  icon: Icons.arrow_downward_rounded,
-                  tintColor: KubusColorRoles.of(context).statBlue,
-                ),
-              KubusWalletMetaPill(
-                label: l10n.walletSwapSlippageToleranceLabel,
-                icon: Icons.tune_rounded,
-                tintColor: KubusColorRoles.of(context).statAmber,
-              ),
-            ],
-          ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _buildTokenInput(
+          label: l10n.walletSwapYouPayLabel,
+          isFrom: true,
+          walletProvider: walletProvider,
+          tokens: tokens,
+        ),
+        KubusFlatLink(
+          label: l10n.walletSwapSwitchTokensTooltip,
+          icon: Icons.swap_vert,
+          onPressed: tokens.length > 1 ? _swapDirection : null,
+          padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        _buildTokenInput(
+          label: l10n.walletSwapYouReceiveLabel,
+          isFrom: false,
+          walletProvider: walletProvider,
+          tokens: tokens,
+        ),
+      ],
     );
   }
 
   Widget _buildTokenInput({
     required String label,
     required bool isFrom,
-    required ThemeData theme,
-    required Color swapColor,
     required WalletProvider walletProvider,
     required List<Token> tokens,
   }) {
     final l10n = AppLocalizations.of(context)!;
-    final symbol = isFrom ? _fromTokenSymbol : _toTokenSymbol;
+    final token = walletProvider.transactionToken(isFrom ? _fromMint : _toMint);
+    final symbol = token?.transferLabel(tokens);
     final controller = isFrom ? _fromController : _toController;
-    final balance = symbol != null
-        ? walletProvider.getTokenBalance(symbol).toStringAsFixed(6)
-        : '0';
-    final token =
-        symbol != null ? walletProvider.getTokenBySymbol(symbol) : null;
+    final balance = token?.balanceText ?? '–';
 
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      decoration: BoxDecoration(
-        color:
-            theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(KubusRadius.lg),
-        border: Border.all(
-            color: theme.colorScheme.outline.withValues(alpha: 0.16)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                label,
-                style: KubusTypography.inter(
-                  fontSize: 14,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+    final family = KubusFamilyType.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: <Widget>[
+            Text(label, style: family.smallStrong),
+            if (isFrom)
+              KubusFlatLink(
+                label: l10n.walletSwapMaxAction,
+                onPressed: token == null ? null : () => _fillMax(token),
+                padding: EdgeInsets.zero,
+                alignment: AlignmentDirectional.centerEnd,
+              ),
+          ],
+        ),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: TextField(
+                focusNode: isFrom ? _fromFocusNode : null,
+                controller: controller,
+                enabled: !_isSubmitting,
+                readOnly: !isFrom,
+                showCursor: isFrom,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                style:
+                    family.numeralLarge.copyWith(fontWeight: FontWeight.w300),
+                decoration: InputDecoration(
+                  hintText: l10n.walletSwapAmountPlaceholder,
+                  hintStyle: family.numeralLarge.copyWith(
+                    color: KubusFamilyColors.of(context).secondary,
+                    fontWeight: FontWeight.w300,
+                  ),
+                  border: InputBorder.none,
                 ),
               ),
-              if (isFrom)
-                TextButton(
-                  onPressed: token == null ? null : () => _fillMax(token),
-                  child: Text(l10n.walletSwapMaxAction),
-                ),
-            ],
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: TextField(
-                  focusNode: isFrom ? _fromFocusNode : null,
-                  controller: controller,
-                  readOnly: !isFrom,
-                  showCursor: isFrom,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  style: KubusTypography.inter(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: l10n.walletSwapAmountPlaceholder,
-                    hintStyle: KubusTypography.inter(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
-                    ),
-                    border: InputBorder.none,
-                  ),
-                ),
-              ),
-              const SizedBox(width: KubusSpacing.md),
-              GestureDetector(
-                onTap: () => _selectToken(isFrom: isFrom, tokens: tokens),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: swapColor.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(999),
-                    border:
-                        Border.all(color: swapColor.withValues(alpha: 0.24)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _TokenAvatar(
-                          symbol: symbol, token: token, swapColor: swapColor),
-                      const SizedBox(width: 8),
-                      Text(
-                        symbol ?? l10n.walletSwapSelectTokenAction,
-                        style: KubusTypography.inter(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(Icons.keyboard_arrow_down,
-                          color: theme.colorScheme.onSurface),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                l10n.walletSwapBalanceLabel(balance),
-                style: KubusTypography.inter(
-                  fontSize: 13,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                ),
-              ),
-              if (token?.value != null)
-                Text(
-                  token!.formattedValue,
-                  style: KubusTypography.inter(
-                    fontSize: 13,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildQuoteDetails(ThemeData theme, Color swapColor) {
-    final l10n = AppLocalizations.of(context)!;
-    if (_amountError != null) {
-      return _infoCard(
-        theme,
-        swapColor,
-        icon: Icons.info_outline,
-        iconColor: theme.colorScheme.error,
-        title: l10n.walletSwapInvalidAmountTitle,
-        subtitle: _amountError!,
-      );
-    }
-    if (_quoteError != null) {
-      return _infoCard(
-        theme,
-        swapColor,
-        icon: Icons.error_outline,
-        iconColor: theme.colorScheme.error,
-        title: l10n.walletSwapRouteUnavailableTitle,
-        subtitle: _quoteError!,
-      );
-    }
-    if (_isFetchingQuote) {
-      return Container(
-        padding: const EdgeInsets.symmetric(vertical: 20),
-        decoration: _infoDecoration(theme),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 22,
-              height: 22,
-              child: InlineLoading(tileSize: 4, color: swapColor),
             ),
-            const SizedBox(width: 12),
-            Text(
-              l10n.walletSwapSearchingRouteLabel,
-              style: KubusTypography.inter(color: theme.colorScheme.onSurface),
+            const SizedBox(width: KubusSpace.s8),
+            // One width for both pickers keeps the two fields equal.
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: KubusSpace.s89),
+              child: KubusFlatLink(
+                label: symbol ?? l10n.walletSwapSelectTokenAction,
+                icon: Icons.expand_more,
+                onPressed: () => _selectToken(isFrom: isFrom, tokens: tokens),
+                padding: EdgeInsets.zero,
+                alignment: AlignmentDirectional.centerEnd,
+              ),
             ),
           ],
         ),
+        Text(
+          l10n.walletSwapBalanceLabel(balance),
+          style: family.small,
+        ),
+        const SizedBox(height: KubusSpace.s21),
+      ],
+    );
+  }
+
+  Widget _buildQuoteDetails() {
+    final l10n = AppLocalizations.of(context)!;
+    if (_fromTokenSymbol == null || _toTokenSymbol == null) {
+      return KubusProblemLine(l10n.walletTokenMissing);
+    }
+    if (_amountError != null) {
+      return KubusProblemLine(_amountError!);
+    }
+    if (_quoteError != null) {
+      return KubusProblemLine(_quoteError!);
+    }
+    if (_isFetchingQuote) {
+      return Row(
+        children: <Widget>[
+          const InlineLoading(tileSize: 4),
+          const SizedBox(width: KubusSpace.s13),
+          Text(
+            l10n.walletSwapSearchingRouteLabel,
+            style: KubusFamilyType.of(context).body,
+          ),
+        ],
       );
     }
     if (_quote == null) {
-      return _infoCard(
-        theme,
-        swapColor,
-        icon: Icons.route,
-        title: l10n.walletSwapEnterAmountTitle,
-        subtitle: l10n.walletSwapEnterAmountDescription,
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            l10n.walletSwapEnterAmountTitle,
+            style: KubusFamilyType.of(context).section,
+          ),
+          const SizedBox(height: KubusSpace.s8),
+          Text(
+            l10n.walletSwapEnterAmountDescription,
+            style: KubusFamilyType.of(context).body,
+          ),
+        ],
       );
     }
 
-    final minReceived = _formatAmount(_quote!.minOutputAmount);
-    final output = _formatAmount(_quote!.outputAmount);
+    final minReceived = _quote!.minimumText;
+    final output = _quote!.outputText;
     final priceImpact = (_quote!.priceImpactPct * 100).toStringAsFixed(2);
-    final slippage = _quote!.slippagePercent.toStringAsFixed(2);
-    final protocolFeePct =
-        ((ApiKeys.kubusTeamFeePct + ApiKeys.kubusTreasuryFeePct) * 100)
-            .toStringAsFixed(2);
+    final protocolFeePct = _formatAmount(_quote!.platformFeeBps / 100);
+    final rate = _quote!.inputAmount <= 0
+        ? 0.0
+        : _quote!.outputAmount / _quote!.inputAmount;
 
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.lg),
-      decoration: _infoDecoration(theme),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.swap_horiz, color: swapColor),
-              const SizedBox(width: 10),
-              Text(
-                l10n.walletSwapQuotePreviewTitle,
-                style: KubusTypography.inter(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _quoteMetric(theme, l10n.walletSwapEstimatedOutputLabel,
-              '$output ${_toTokenSymbol ?? ''}'),
-          const SizedBox(height: 8),
-          _quoteMetric(theme, l10n.walletSwapMinReceivedLabel,
-              '$minReceived ${_toTokenSymbol ?? ''}'),
-          const SizedBox(height: 8),
-          _quoteMetric(theme, l10n.walletSwapPriceImpactLabel, '$priceImpact%'),
-          const SizedBox(height: 8),
-          _quoteMetric(theme, l10n.walletSwapSlippageLabel, '$slippage%'),
-          const SizedBox(height: 8),
-          _quoteMetric(
-            theme,
-            l10n.walletSwapProtocolFeeLabel,
-            l10n.walletSwapProtocolFeeValue(protocolFeePct),
-          ),
-          if (_quote!.routePlan.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _quote!.routePlan.map((step) {
-                final label = step['label']?.toString() ??
-                    l10n.walletSwapRouteFallbackLabel;
-                return Chip(
-                  label:
-                      Text(label, style: KubusTypography.inter(fontSize: 12)),
-                  backgroundColor:
-                      theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
-                );
-              }).toList(),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _infoCard(
-    ThemeData theme,
-    Color accent, {
-    required IconData icon,
-    Color? iconColor,
-    required String title,
-    required String subtitle,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.lg),
-      decoration: _infoDecoration(theme),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: iconColor ?? accent),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: KubusTypography.inter(
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: KubusTypography.inter(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  BoxDecoration _infoDecoration(ThemeData theme) {
-    return BoxDecoration(
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.14),
-      borderRadius: BorderRadius.circular(18),
-      border:
-          Border.all(color: theme.colorScheme.outline.withValues(alpha: 0.14)),
-    );
-  }
-
-  Widget _quoteMetric(ThemeData theme, String label, String value) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
         Text(
-          label,
-          style: KubusTypography.inter(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
+          l10n.walletSwapQuotePreviewTitle,
+          style: KubusFamilyType.of(context).section,
         ),
+        const SizedBox(height: KubusSpace.s8),
         Text(
-          value,
-          style: KubusTypography.inter(
-            fontWeight: FontWeight.w600,
-            color: theme.colorScheme.onSurface,
+          '1 ${_fromTokenSymbol ?? ''} = ${_formatAmount(rate)} '
+          '${_toTokenSymbol ?? ''}',
+          style: KubusFamilyType.of(context).smallStrong,
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        _quoteMetric(
+          l10n.walletSwapEstimatedOutputLabel,
+          '$output ${_toTokenSymbol ?? ''}',
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        _quoteMetric(
+          l10n.walletSwapMinReceivedLabel,
+          '$minReceived ${_toTokenSymbol ?? ''}',
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        _quoteMetric(l10n.walletSwapPriceImpactLabel, '$priceImpact%'),
+        const SizedBox(height: KubusSpace.s8),
+        _quoteMetric(
+          l10n.walletSwapProtocolFeeLabel,
+          l10n.walletSwapProtocolFeeValue(protocolFeePct),
+        ),
+        if (_quote!.routePlan.isNotEmpty) ...<Widget>[
+          const SizedBox(height: KubusSpace.s13),
+          Text(
+            _quote!.routePlan.map((step) {
+              return step['label']?.toString() ??
+                  l10n.walletSwapRouteFallbackLabel;
+            }).join(' · '),
+            style: KubusFamilyType.of(context).small,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _quoteMetric(String label, String value) {
+    final family = KubusFamilyType.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: Text(label, style: family.small)),
+        const SizedBox(width: KubusSpace.s13),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: family.smallStrong,
           ),
         ),
       ],
     );
   }
 
-  Widget _buildSlippageSelector(ThemeData theme, Color swapColor) {
+  Widget _buildSlippageSelector() {
     final l10n = AppLocalizations.of(context)!;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: _infoDecoration(theme),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
+    final family = KubusFamilyType.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
                 l10n.walletSwapSlippageToleranceLabel,
-                style: KubusTypography.inter(
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface),
+                style: family.small,
               ),
-              Text('${_slippagePercent.toStringAsFixed(2)}%',
-                  style: KubusTypography.inter(color: swapColor)),
-            ],
-          ),
-          Slider(
+            ),
+            const SizedBox(width: KubusSpace.s13),
+            Text(
+              '${_slippagePercent.toStringAsFixed(2)}%',
+              textAlign: TextAlign.end,
+              style: family.smallStrong,
+            ),
+          ],
+        ),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(padding: EdgeInsets.zero),
+          child: Slider(
             value: _slippagePercent,
             min: 0.1,
             max: 3.0,
             divisions: 29,
-            activeColor: swapColor,
+            activeColor: KubusFamilyColors.of(context).ink,
+            inactiveColor: KubusFamilyColors.of(context).secondary,
             label: '${_slippagePercent.toStringAsFixed(2)}%',
             onChanged: (value) {
               setState(() => _slippagePercent = value);
               _requestQuote();
             },
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _buildSwapButton(
-      ThemeData theme, Color swapColor, WalletProvider walletProvider) {
+  Widget _buildSwapButton(WalletProvider walletProvider) {
     final l10n = AppLocalizations.of(context)!;
     final isDisabled = _isSubmitting ||
         _fromTokenSymbol == null ||
         _toTokenSymbol == null ||
-        _fromTokenSymbol == _toTokenSymbol ||
+        _fromMint == _toMint ||
+        walletProvider.currentWalletAddress != _quotedWallet ||
         _quote == null;
 
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton(
-        onPressed: isDisabled ? null : () => _handleSwap(walletProvider),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: swapColor,
-          foregroundColor: theme.colorScheme.onPrimary,
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-        child: _isSubmitting
-            ? SizedBox(
-                width: 20,
-                height: 20,
-                child: InlineLoading(
-                    tileSize: 4, color: theme.colorScheme.onPrimary),
-              )
-            : Text(
-                _quote == null
-                    ? l10n.walletSwapEnterAmountCta
-                    : l10n.walletSwapSubmitLabel(
-                        _fromTokenSymbol ?? '',
-                        _toTokenSymbol ?? '',
-                      ),
-                style: KubusTypography.inter(fontWeight: FontWeight.w600),
-              ),
-      ),
-    );
-  }
-
-  Widget _buildRecentSwaps(
-    ThemeData theme,
-    WalletProvider walletProvider, {
-    bool embedded = false,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    final swaps = walletProvider.getTransactionsByType(TransactionType.swap);
-    if (swaps.isEmpty) {
-      return _infoCard(
-        theme,
-        theme.colorScheme.primary,
-        icon: Icons.history,
-        title: l10n.walletSwapNoHistoryTitle,
-        subtitle: l10n.walletSwapNoHistoryDescription,
-      );
-    }
-
-    final items = swaps.take(4).toList();
-    return ListView.separated(
-      shrinkWrap: embedded,
-      physics: embedded ? const NeverScrollableScrollPhysics() : null,
-      itemCount: items.length,
-      separatorBuilder: (_, __) => const SizedBox(height: KubusSpacing.md),
-      itemBuilder: (context, index) {
-        final tx = items[index];
-        return WalletTransactionCard(
-          transaction: tx,
-          compact: true,
-        );
-      },
+    return KubusButton(
+      key: const Key('wallet_swap_submit'),
+      form: true,
+      isFullWidth: true,
+      isLoading: _isSubmitting,
+      onPressed: isDisabled ? null : () => _handleSwap(walletProvider),
+      label: _quote == null
+          ? l10n.walletSwapEnterAmountCta
+          : l10n.walletSwapSubmitLabel(
+              _fromTokenSymbol ?? '',
+              _toTokenSymbol ?? '',
+            ),
     );
   }
 
   List<_RecentSwapPair> _recentSwapPairs(WalletProvider walletProvider) {
+    if (!walletProvider.holdingsAreCurrent) return const [];
     final swaps = List<WalletTransaction>.from(
       walletProvider.getTransactionsByType(TransactionType.swap),
     )..sort((a, b) => b.timestamp.compareTo(a.timestamp));
@@ -1132,15 +766,28 @@ class _TokenSwapState extends State<TokenSwap> {
       if (toToken.isEmpty) {
         continue;
       }
-      final key = '${swap.token}::$toToken';
+      final fromMint = swap.assetKind == WalletTransactionAssetKind.native
+          ? 'native'
+          : swap.tokenMint;
+      final output = swap.assetChanges
+          .where((change) =>
+              !change.isFee &&
+              change.direction == WalletTransactionDirection.incoming)
+          .firstOrNull;
+      final toMint = output?.assetKind == WalletTransactionAssetKind.native
+          ? 'native'
+          : output?.mint;
+      final key = '${fromMint ?? swap.token}::${toMint ?? toToken}';
       if (!seen.add(key)) {
         continue;
       }
       pairs.add(
         _RecentSwapPair(
-          fromToken: swap.token,
-          toToken: toToken,
-          amount: _formatAmount(swap.amount),
+          fromMint: fromMint,
+          toMint: toMint,
+          fromToken: _label(fromMint) ?? swap.token,
+          toToken: _label(toMint) ?? toToken,
+          amount: swap.activityAmount,
           timestamp: swap.timestamp,
         ),
       );
@@ -1156,9 +803,10 @@ class _TokenSwapState extends State<TokenSwap> {
     if (!AppConfig.isFeatureEnabled('tokenSwap')) {
       return;
     }
+    if (_isSubmitting) return;
     setState(() {
-      _fromTokenSymbol = pair.fromToken;
-      _toTokenSymbol = pair.toToken;
+      _fromMint = pair.fromMint ?? '';
+      _toMint = pair.toMint ?? '';
     });
     _requestQuote();
   }
@@ -1172,29 +820,33 @@ class _TokenSwapState extends State<TokenSwap> {
     if (!AppConfig.isFeatureEnabled('tokenSwap')) {
       return;
     }
-    _quoteDebounce?.cancel();
-    _quote = null;
-    _quoteError = null;
-    final value = _fromController.text.trim();
-    if (value.isEmpty) {
-      setState(() {
-        _amountError = null;
-        _toController.text = '';
-      });
-      return;
-    }
-
+    if (_isSubmitting) return;
+    setState(_invalidateQuote);
+    if (_fromController.text.trim().isEmpty) return;
     _quoteDebounce = Timer(const Duration(milliseconds: 350), _requestQuote);
   }
 
+  void _invalidateQuote() {
+    _revision++;
+    _quoteDebounce?.cancel();
+    _quote = null;
+    _isFetchingQuote = false;
+    _quoteError = null;
+    _amountError = null;
+    _toController.clear();
+  }
+
   Future<void> _requestQuote() async {
-    if (!AppConfig.isFeatureEnabled('tokenSwap')) {
+    if (_isSubmitting || !AppConfig.isFeatureEnabled('tokenSwap')) {
       return;
     }
     final l10n = AppLocalizations.of(context)!;
     final walletProvider = context.read<WalletProvider>();
+    setState(_invalidateQuote);
+    final revision = _revision;
+    final owner = walletProvider.currentWalletAddress;
     final amount = double.tryParse(_fromController.text.trim());
-    if (amount == null || amount <= 0) {
+    if (amount == null || !amount.isFinite || amount <= 0) {
       setState(() {
         _amountError = l10n.walletSwapPositiveAmountError;
         _quote = null;
@@ -1203,12 +855,20 @@ class _TokenSwapState extends State<TokenSwap> {
       return;
     }
 
-    if (_fromTokenSymbol == null || _toTokenSymbol == null) {
-      setState(() => _amountError = l10n.walletSwapSelectTokensError);
+    final from = walletProvider.transactionToken(_fromMint);
+    final to = walletProvider.transactionToken(_toMint);
+    if (from == null || to == null) {
+      setState(() => _amountError = l10n.walletTokenMissing);
       return;
     }
-
-    if (_fromTokenSymbol == _toTokenSymbol) {
+    final units = from.enteredUnits(_fromController.text);
+    if (units == null || !units.isValidInt || units > from.balanceUnits) {
+      setState(() => _amountError = units == null || !units.isValidInt
+          ? l10n.walletAmountPrecision
+          : l10n.sendTokenInsufficientBalanceError);
+      return;
+    }
+    if (from.routeMint == to.routeMint) {
       setState(() => _amountError = l10n.walletSwapDifferentTokensError);
       return;
     }
@@ -1221,107 +881,139 @@ class _TokenSwapState extends State<TokenSwap> {
 
     try {
       final quote = await walletProvider.previewSwapQuote(
-        fromToken: _fromTokenSymbol!,
-        toToken: _toTokenSymbol!,
+        fromToken: from.contractAddress,
+        toToken: to.contractAddress,
         amount: amount,
         slippagePercent: _slippagePercent,
       );
-      if (quote == null) {
-        setState(() {
-          _quote = null;
-          _quoteError = walletProvider.lastError ??
-              'Wallet is unavailable in this build.';
-        });
+      if (!mounted ||
+          revision != _revision ||
+          owner != walletProvider.currentWalletAddress) {
+        return;
+      }
+      if (quote == null ||
+          !quote.matchesTrade(
+              from, to, units.toInt(), (_slippagePercent * 100).round())) {
+        setState(() => _quoteError = l10n.walletSwapRouteUnavailableTitle);
         return;
       }
 
       setState(() {
         _quote = quote;
-        _toController.text = _formatAmount(quote.outputAmount);
+        _quotedWallet = owner;
+        _toController.text = quote.outputText;
       });
     } catch (e) {
-      setState(() {
-        _quote = null;
-        _quoteError = e.toString().replaceFirst('Exception: ', '');
-      });
+      if (!mounted || revision != _revision) return;
+      setState(() => _quoteError = e is MissingWalletToken
+          ? l10n.walletTokenMissing
+          : l10n.walletSwapRouteUnavailableTitle);
     } finally {
-      if (mounted) {
+      if (mounted && revision == _revision) {
         setState(() => _isFetchingQuote = false);
       }
     }
   }
 
   Future<void> _handleSwap(WalletProvider walletProvider) async {
-    if (!AppConfig.isFeatureEnabled('tokenSwap')) {
-      return;
-    }
+    if (_isSubmitting || !AppConfig.isFeatureEnabled('tokenSwap')) return;
     final l10n = AppLocalizations.of(context)!;
-    final amount = double.tryParse(_fromController.text.trim()) ?? 0;
-    if (amount <= 0) {
-      setState(() => _amountError = l10n.walletSwapPositiveAmountDetailedError);
+    final from = walletProvider.transactionToken(_fromMint);
+    final to = walletProvider.transactionToken(_toMint);
+    final quote = _quote;
+    final owner = walletProvider.currentWalletAddress;
+    final payer = _payer(walletProvider);
+    bool current() => payer == _payer(walletProvider);
+    final units = from?.enteredUnits(_fromController.text);
+    if (from == null ||
+        to == null ||
+        owner == null ||
+        owner != _quotedWallet ||
+        units == null ||
+        units > from.balanceUnits ||
+        quote == null ||
+        !quote.matchesTrade(
+            from, to, units.toInt(), (_slippagePercent * 100).round())) {
+      await _requestQuote();
       return;
     }
-    if (_fromTokenSymbol == null ||
-        _toTokenSymbol == null ||
-        _fromTokenSymbol == _toTokenSymbol) {
-      setState(() => _amountError = l10n.walletSwapDifferentTokensError);
-      return;
-    }
-
-    setState(() => _isSubmitting = true);
+    final amountText = from.displayUnits(units);
+    final fromLabel = '$amountText ${_fromTokenSymbol!}';
+    final toLabel = '≈${quote.outputText} ${_toTokenSymbol!}';
+    var submitted = false;
+    final payment = (from.contractAddress, units, to.contractAddress);
+    // Only the very payment the page spoke of is sent again on purpose.
+    final acknowledge = _unknownFor == payer && _arrivedPayment == payment
+        ? _acknowledgeArrived
+        : null;
+    _acknowledgeArrived = null;
+    setState(() {
+      _isSubmitting = true;
+      _unknownFor = null;
+    });
+    FocusScope.of(context).unfocus();
     try {
-      final result = await walletProvider.swapTokens(
-        fromToken: _fromTokenSymbol!,
-        toToken: _toTokenSymbol!,
-        fromAmount: amount,
-        toAmount: _quote?.outputAmount ?? amount,
-        slippage: _slippagePercent / 100,
-        quote: _quote,
-      );
-      if (result == null) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(
-            content: Text(
-              walletProvider.lastError ??
-                  'Wallet is unavailable in this build.',
-            ),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
-        return;
-      }
-
+      await acknowledge?.call();
       if (!mounted) return;
+      final result = await walletProvider.swapTokens(
+        fromToken: from.contractAddress,
+        toToken: to.contractAddress,
+        fromAmount: double.parse(amountText),
+        toAmount: quote.outputAmount,
+        slippage: _slippagePercent / 100,
+        quote: quote,
+      );
+      if (result == null) throw const MissingWalletToken();
+      if (!mounted || !current()) return;
+      submitted = true;
+      final partial = result.feeFailed;
+      final receipt = l10n.walletSwapSubmittedToastWithSignature(
+        fromLabel,
+        toLabel,
+        result.primarySignature,
+      );
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
-          content: Text(
-            l10n.walletSwapSubmittedToastWithSignature(
-              _fromTokenSymbol!,
-              _toTokenSymbol!,
-              result.primarySignature,
-            ),
-          ),
-          backgroundColor: Theme.of(context).colorScheme.tertiary,
-        ),
+            content: Text([
+          if (partial) l10n.walletFeeIncomplete,
+          receipt,
+          l10n.walletAddressSemantic(owner),
+        ].join('\n'))),
+        tone: partial ? KubusSnackBarTone.warning : KubusSnackBarTone.success,
+        persist: partial,
       );
       Navigator.pop(context, true);
     } catch (e) {
-      if (!mounted) return;
+      if (!current()) return;
+      if (!submitted &&
+          (e is SolanaSubmissionUnknown || e is SolanaPaymentArrived)) {
+        walletProvider.refreshAfterSubmission().ignore();
+        if (!mounted) return;
+        _fromController.clear();
+        _invalidateQuote();
+        _unknownFor = payer;
+        _acknowledgeArrived = e is SolanaPaymentArrived ? e.acknowledge : null;
+        _arrivedPayment = payment;
+        return;
+      }
+      if (!mounted || submitted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
           content: Text(
-            l10n.walletSwapFailedToast(
-              e is ExternalWalletNetworkMismatchException
-                  ? l10n.walletTransactionStatusFailed
-                  : e.toString().replaceFirst('Exception: ', ''),
-            ),
+            e is MissingWalletToken
+                ? l10n.walletTokenMissing
+                : l10n
+                    .walletSwapFailedToast(l10n.walletTransactionStatusFailed),
           ),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
     } finally {
-      if (mounted) {
+      if (mounted && !submitted) {
+        if (!current()) {
+          _fromController.clear();
+          _invalidateQuote();
+        }
         setState(() => _isSubmitting = false);
       }
     }
@@ -1332,8 +1024,8 @@ class _TokenSwapState extends State<TokenSwap> {
     if (!AppConfig.isFeatureEnabled('tokenSwap')) {
       return;
     }
-    final currentSymbol = isFrom ? _fromTokenSymbol : _toTokenSymbol;
-    final otherSymbol = isFrom ? _toTokenSymbol : _fromTokenSymbol;
+    final currentMint = isFrom ? _fromMint : _toMint;
+    final otherMint = isFrom ? _toMint : _fromMint;
 
     final selected = await showAccountModalBottomSheet<String>(
       context: context,
@@ -1355,9 +1047,8 @@ class _TokenSwapState extends State<TokenSwap> {
               itemCount: tokens.length,
               itemBuilder: (context, index) {
                 final token = tokens[index];
-                final isDisabled = isFrom
-                    ? (token.balance <= 0 || token.symbol == otherSymbol)
-                    : token.symbol == otherSymbol;
+                final isDisabled = (isFrom && token.balance <= 0) ||
+                    token.contractAddress == otherMint;
                 return ListTile(
                   enabled: !isDisabled,
                   title: Text(token.name,
@@ -1365,14 +1056,14 @@ class _TokenSwapState extends State<TokenSwap> {
                           KubusTypography.inter(fontWeight: FontWeight.w600)),
                   subtitle: Text(AppLocalizations.of(context)!
                       .walletSwapTokenOptionSubtitle(
-                    token.symbol,
-                    token.balance.toStringAsFixed(4),
+                    token.transferLabel(tokens),
+                    token.balanceText,
                   )),
-                  trailing: token.symbol == currentSymbol
+                  trailing: token.contractAddress == currentMint
                       ? Icon(Icons.check,
                           color: Theme.of(context).colorScheme.primary)
                       : null,
-                  onTap: () => Navigator.pop(context, token.symbol),
+                  onTap: () => Navigator.pop(context, token.contractAddress),
                 );
               },
             );
@@ -1381,15 +1072,15 @@ class _TokenSwapState extends State<TokenSwap> {
       },
     );
 
-    if (selected == null) return;
+    if (!mounted || _isSubmitting || selected == null) return;
 
     setState(() {
       if (isFrom) {
-        _fromTokenSymbol = selected;
+        _fromMint = selected;
         _fromController.selection =
             TextSelection.collapsed(offset: _fromController.text.length);
       } else {
-        _toTokenSymbol = selected;
+        _toMint = selected;
       }
     });
     _requestQuote();
@@ -1400,9 +1091,9 @@ class _TokenSwapState extends State<TokenSwap> {
       return;
     }
     setState(() {
-      final temp = _fromTokenSymbol;
-      _fromTokenSymbol = _toTokenSymbol;
-      _toTokenSymbol = temp;
+      final temp = _fromMint;
+      _fromMint = _toMint;
+      _toMint = temp;
     });
     _requestQuote();
   }
@@ -1412,115 +1103,31 @@ class _TokenSwapState extends State<TokenSwap> {
       return;
     }
     final balance = token.balance;
-    if (balance <= 0) return;
-    _fromController.text = _formatAmount(balance);
+    if (_isSubmitting || balance <= 0 || token.balanceText == '–') return;
+    _fromController.text = token.balanceText;
     _fromController.selection =
         TextSelection.collapsed(offset: _fromController.text.length);
     _requestQuote();
   }
 
-  String _formatAmount(double value) {
-    final formatted =
-        value >= 1 ? value.toStringAsFixed(6) : value.toStringAsFixed(8);
-    final trimmed = formatted
-        .replaceFirst(RegExp(r'0+$'), '')
-        .replaceFirst(RegExp(r'\.$'), '');
-    return trimmed.isEmpty ? '0' : trimmed;
-  }
+  String _formatAmount(double value) =>
+      value.toString().replaceFirst(RegExp(r'\.0$'), '');
 }
 
 class _RecentSwapPair {
   const _RecentSwapPair({
+    required this.fromMint,
+    required this.toMint,
     required this.fromToken,
     required this.toToken,
     required this.amount,
     required this.timestamp,
   });
 
+  final String? fromMint;
+  final String? toMint;
   final String fromToken;
   final String toToken;
   final String amount;
   final DateTime timestamp;
-}
-
-class _TokenAvatar extends StatelessWidget {
-  const _TokenAvatar(
-      {required this.symbol, required this.token, required this.swapColor});
-
-  final String? symbol;
-  final Token? token;
-  final Color swapColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      width: 28,
-      height: 28,
-      decoration: BoxDecoration(
-        color: token != null
-            ? swapColor.withValues(alpha: 0.2)
-            : theme.colorScheme.primaryContainer,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Center(
-        child: Text(
-          (symbol ?? '?').substring(0, 1),
-          style: KubusTypography.inter(
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
-            color: theme.colorScheme.onSurface,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SwapOverviewPill extends StatelessWidget {
-  const _SwapOverviewPill({
-    required this.label,
-    required this.value,
-  });
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: KubusSpacing.md,
-        vertical: KubusSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.26),
-        borderRadius: BorderRadius.circular(KubusRadius.xl),
-        border: Border.all(
-          color: scheme.outline.withValues(alpha: 0.16),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Text(
-            label,
-            style: KubusTextStyles.compactBadge.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.64),
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          Text(
-            value,
-            style: KubusTextStyles.detailLabel.copyWith(
-              color: scheme.onSurface,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

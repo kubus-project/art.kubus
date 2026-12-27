@@ -47,6 +47,27 @@ void _expectWholeWords(WidgetTester tester, String title) {
 }
 
 void main() {
+  testWidgets('a question keeps its button lines on a dense desktop browser',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(visualDensity: VisualDensity.compact),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+            body: SettingsConfirmation(
+                title: 'Delete your account?',
+                body: 'body',
+                confirm: 'Continue',
+                onConfirm: () {}))));
+    final button = find.widgetWithText(TextButton, 'Continue');
+    expect(tester.getSize(button).height, 48);
+    final face = tester.widget<Material>(
+        find.descendant(of: button, matching: find.byType(Material)).first);
+    final side = (face.shape! as OutlinedBorder).side;
+    expect(side.width, 2);
+    expect(side.color, isNot(face.color));
+  });
+
   testWidgets('the title of a family dialog names it for a screen reader',
       (tester) async {
     final semantics = tester.ensureSemantics();

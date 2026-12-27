@@ -15,6 +15,7 @@ import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
 import 'package:art_kubus/utils/activity_navigation.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -167,7 +168,11 @@ void main() {
       await pumpShell(tester, Size(width, 900));
       final back = find.byTooltip('Back');
       Future<void> open() async {
-        tester.widget<HomeHeader>(find.byType(HomeHeader)).search();
+        if (width >= KubusGrid.desktopFrom) {
+          await tester.tap(find.byKey(const Key('desktop-home-search-field')));
+        } else {
+          tester.widget<HomeHeader>(find.byType(HomeHeader)).search();
+        }
         await settle(tester);
         expect(find.byType(HomeSearch), findsOneWidget);
         expect(back, findsOneWidget);

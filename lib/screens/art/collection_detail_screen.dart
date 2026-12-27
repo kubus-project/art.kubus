@@ -13,6 +13,7 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../services/contextual_auth_gate.dart';
+import '../../utils/creator_display_format.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/artwork_authorship.dart';
@@ -22,6 +23,12 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_square_title.dart';
+import '../../widgets/common/artwork_wall.dart';
+import '../../widgets/common/programme_place_row.dart' show GapAboveIfAny;
+import '../../widgets/detail/record_columns.dart';
+import '../../widgets/detail/record_opening.dart';
+import '../../widgets/kubus_button.dart';
 import '../../widgets/creator/creator_kit.dart';
 import '../../widgets/common/subject_options_sheet.dart';
 import '../../widgets/collaboration_panel.dart';
@@ -275,16 +282,18 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     final back = KubusIslandScope.railHasBackOf(context) ? null : onBack;
     final backBeside = grid.isDesktop;
 
-    Widget frame(List<Widget> children) {
+    Widget frame(List<Widget> children, {bool desktopAtTop = false}) {
       final media = MediaQuery.of(context);
       final list = ListView(
         padding: EdgeInsets.only(
           top: media.padding.top +
-              (back != null && !backBeside
-                  ? KubusSpace.s34
-                  : grid.isDesktop
-                      ? KubusFamilySquare.top
-                      : KubusSpace.s21),
+              (desktopAtTop
+                  ? 0
+                  : back != null && !backBeside
+                      ? KubusSpace.s34
+                      : grid.isDesktop
+                          ? KubusFamilySquare.top
+                          : KubusSpace.s21),
           bottom: media.padding.bottom + KubusSpace.s89,
         ),
         children: [
@@ -341,9 +350,11 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       type: ShareEntityType.collection,
       entityId: collection.id,
       signalReady: true,
-      child: frame(_record(context, collection,
-          failed: (error ?? '').isNotEmpty && !loading,
-          reading: loading || !_answered)),
+      child: frame(
+          _record(context, collection,
+              failed: (error ?? '').isNotEmpty && !loading,
+              reading: loading || !_answered),
+          desktopAtTop: grid.isDesktop),
     );
   }
 
@@ -363,6 +374,19 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
         ? collection.name
         : l10n.userProfileCollectionFallbackTitle;
     final description = (collection.description ?? '').trim();
+
+    if (grid.isDesktop) {
+      return _desktopRecord(
+        context,
+        collection,
+        name: name,
+        description: description,
+        saved: saved,
+        canEdit: canEdit,
+        failed: failed,
+        reading: reading,
+      );
+    }
 
     Widget action(KubusGlyph glyph, String tooltip, VoidCallback press,
             {Color? color}) =>
@@ -448,17 +472,15 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           ],
         )),
       ],
-      // "No artworks yet" only after the works were read, or for a count of
-      // none. A failed read leaves the block to the line above.
-      if (collection.artworks.isNotEmpty ||
-          collection.artworkCount == 0 ||
-          !failed) ...[
+      // "No artworks yet" only after the works were read. A failed read leaves
+      // the block to the line above.
+      if (collection.artworks.isNotEmpty || !failed) ...[
         const SizedBox(height: KubusSpace.s55),
         HomeChapter(
           l10n.exhibitionCreatorWorksStep,
           collection.artworks.isNotEmpty
               ? _works(context, collection.artworks)
-              : collection.artworkCount != 0 && reading
+              : reading
                   ? const KubusSearchLoading()
                   : Text(l10n.collectionDetailNoArtworksYet, style: type.body),
           falls: true,
@@ -467,8 +489,272 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     ];
   }
 
+  List<Widget> _desktopRecord(
+    BuildContext context,
+    CollectionRecord collection, {
+    required String name,
+    required String description,
+    required bool saved,
+    required bool canEdit,
+    required bool failed,
+    required bool reading,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final profile = context.watch<ProfileProvider>();
+    final localOwner = profile.isCurrentAccount(collection.walletAddress);
+    final ownName =
+        localOwner ? profile.currentUser?.displayName.trim() ?? '' : '';
+    final makerName = ownName.isNotEmpty
+        ? ownName
+        : CreatorDisplayFormat.compactWalletForDisplay(
+            collection.walletAddress);
+    // A record opened from its public preview may carry no count: none is a
+    // number only once the collection itself has answered.
+    final countKnown = collection.artworkCount > 0 || (!reading && !failed);
+    final coverUrl =
+        MediaUrlResolver.resolveDisplayUrl(collection.thumbnailUrl) ??
+            MediaUrlResolver.firstDisplayUrl(
+              collection.artworks
+                  .take(1)
+                  .expand((work) => <String?>[work.imageUrl, work.imageCid])
+                  .toList(growable: false),
+              maxWidth: MediaUrlResolver.cardMaxWidth,
+            );
+
+    return [
+      RecordColumns(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final geometry = RecordOpeningGeometry.desktop(
+              width: constraints.maxWidth,
+              aspectRatio: 899 / 599,
+              artwork: false,
+            );
+            final scale = geometry.squareSize / 254;
+            final columns = RecordColumns.maybeOf(context)!;
+            final localizedCount = l10n.homeBoardWorks(collection.artworkCount);
+            final worksBody = collection.artworks.isNotEmpty
+                ? ArtworkWall(
+                    key: const ValueKey<String>('collection-artwork-wall'),
+                    maxColumns: 3,
+                    tileRatio: 4 / 5,
+                    pageSize: collection.artworks.length,
+                    step: KubusSpace.s34,
+                    items: [
+                      for (final work in collection.artworks)
+                        ArtworkWallItem(
+                          id: work.id,
+                          title: work.title.isNotEmpty
+                              ? work.title
+                              : l10n.commonUntitled,
+                          imageUrl: MediaUrlResolver.firstDisplayUrl(
+                            <String?>[work.imageUrl, work.imageCid],
+                            maxWidth: MediaUrlResolver.cardMaxWidth,
+                          ),
+                          onOpen: work.id.trim().isEmpty
+                              ? null
+                              : () => openArtwork(
+                                    context,
+                                    work.id,
+                                    source: 'collection_detail',
+                                  ),
+                          below: CollectionArtworkCredit(artwork: work),
+                        ),
+                    ],
+                  )
+                : reading
+                    ? const KubusSearchLoading()
+                    : Text(
+                        l10n.collectionDetailNoArtworksYet,
+                        style: type.body,
+                      );
+
+            Widget saveAction() {
+              final label = saved ? l10n.commonSavedToast : l10n.commonSave;
+              // The column stretches its children; the button keeps the
+              // drawing's width.
+              return Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SizedBox(
+                  width: 234 * scale,
+                  child: Tooltip(
+                    message: label,
+                    child: Semantics(
+                      toggled: saved,
+                      child: RecordOpeningActionPair(
+                        firstLabel: label,
+                        first: KubusButton(
+                          key: const ValueKey<String>('collection-save-action'),
+                          onPressed: () =>
+                              unawaited(_toggleCollectionSaved(collection)),
+                          label: label,
+                          glyph: KubusGlyph.save,
+                          isFullWidth: true,
+                          form: true,
+                          horizontalPadding: KubusSpace.s8,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            final headTools = <Widget>[
+              HomeSquare(
+                KubusGlyph.share,
+                l10n.commonShare,
+                () => _shareCollection(collection, name),
+              ),
+              if (canEdit)
+                CreatorSubjectActionsButton(
+                  title: name,
+                  subtitle: l10n.collectionSettingsTitle,
+                  tooltip: l10n.commonMore,
+                  actions: [
+                    SubjectOptionsAction(
+                      id: 'edit',
+                      icon: Icons.edit_outlined,
+                      label: l10n.commonEdit,
+                      onSelected: () => _openEditor(collection),
+                    ),
+                    SubjectOptionsAction(
+                      id: 'delete',
+                      icon: Icons.delete_outline,
+                      label: l10n.commonDelete,
+                      isDestructive: true,
+                      onSelected: () => _deleteCollection(collection),
+                    ),
+                  ],
+                ),
+            ];
+
+            final maker = makerName.isEmpty || collection.walletAddress.isEmpty
+                ? null
+                : HomeLink(
+                    makerName,
+                    () => unawaited(
+                      UserProfileNavigation.open(
+                        context,
+                        userId: collection.walletAddress,
+                      ),
+                    ),
+                    start: true,
+                  );
+            // The opening takes the height its side column needs.
+            final opening = RecordOpening(
+              key: ValueKey<String>('collection-opening-${collection.id}'),
+              picture: RecordOpeningPicture(
+                url: coverUrl ?? '',
+                semanticLabel: name,
+              ),
+              initialAspectRatio: 899 / 599,
+              keepsShape: true,
+              pictureFallback: ArtworkWallDrawing(recordId: collection.id),
+              square: countKnown
+                  ? _CollectionWorkCountSquare(
+                      count: collection.artworkCount,
+                      label: localizedCount,
+                      scale: scale,
+                    )
+                  : null,
+              kindLine: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ColoredBox(
+                    color: colors.active,
+                    child: SizedBox.square(dimension: 13 * scale),
+                  ),
+                  SizedBox(width: KubusSpace.s8 * scale),
+                  Flexible(
+                    child: Text(
+                      l10n.commonCollection,
+                      style: type.smallStrong,
+                    ),
+                  ),
+                ],
+              ),
+              name: name,
+              lineUnderName: maker,
+              actions: [saveAction()],
+              // A failed read is said in the side column, never over the
+              // picture.
+              description: description.isEmpty && !failed
+                  ? null
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (description.isNotEmpty)
+                          KubusFamilyBrandText(description, style: type.lede),
+                        if (failed)
+                          HomeMessage(
+                            l10n.commonDidNotLoad,
+                            action: HomeLink(l10n.commonRetry, _reload,
+                                start: true),
+                          ),
+                      ],
+                    ),
+              headTools: headTools,
+              balanceDesktopColumn: false,
+              desktopFloorInset: 5,
+            );
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                opening,
+                if (AppConfig.isFeatureEnabled('collabInvites')) ...[
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: geometry.contentLeft,
+                      end: geometry.endMargin,
+                    ),
+                    // No room is kept where the panel has nothing to show.
+                    child: GapAboveIfAny(
+                      gap: KubusSpace.s34 * scale,
+                      child: CollaborationPanel(
+                        entityType: 'collections',
+                        entityId: collection.id,
+                      ),
+                    ),
+                  ),
+                ],
+                // The wall starts 55 under the picture; the opening ends 5
+                // under it.
+                SizedBox(height: (KubusSpace.s34 + 2 * KubusSpace.s8) * scale),
+                if (collection.artworks.isNotEmpty || !failed)
+                  Padding(
+                    padding:
+                        EdgeInsetsDirectional.only(start: columns.wordLeft),
+                    child: RecordChapter(
+                      head: KubusSquareTitle(
+                        title: l10n.exhibitionCreatorWorksStep,
+                        headingLevel: 2,
+                        slant: KubusSlant.falling,
+                        square: 13,
+                        contentGap: 0,
+                      ),
+                      body: Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          end: geometry.endMargin,
+                        ),
+                        child: worksBody,
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    ];
+  }
+
   /// The works in the record's order, on the family's stair of pictures.
-  // TODO(lead): swap for the shared ArtworkWall (R42) when it is in the base.
+  // The phone keeps its existing whole-row presentation.
   Widget _works(BuildContext context, List<CollectionArtworkRecord> works) {
     final l10n = AppLocalizations.of(context)!;
     return HomeNear(
@@ -492,6 +778,63 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       all: true,
       falls: true,
       below: (index) => CollectionArtworkCredit(artwork: works[index]),
+    );
+  }
+}
+
+class _CollectionWorkCountSquare extends StatelessWidget {
+  const _CollectionWorkCountSquare({
+    required this.count,
+    required this.label,
+    required this.scale,
+  });
+
+  final int count;
+  final String label;
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final word = label.replaceFirst(RegExp(r'^\S+\s*'), '').trim();
+    return Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: KubusSpace.s21 * scale),
+        // Large text shrinks the pair into the square, on its left edge.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  count.toString(),
+                  maxLines: 1,
+                  style: type.numeralLarge.copyWith(
+                    fontSize: 144 * scale,
+                    fontWeight: FontWeight.w200,
+                    height: 1,
+                  ),
+                ),
+              ),
+              SizedBox(height: KubusSpace.s8 * scale),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  word,
+                  maxLines: 1,
+                  style: type.lede.copyWith(fontSize: 21 * scale),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

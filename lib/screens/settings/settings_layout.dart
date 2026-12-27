@@ -47,7 +47,10 @@ extension _SettingsLayout on _SettingsScreenState {
               key: key,
               onPressed: action,
               style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 48),
+                  // A short word keeps its left edge instead of standing in
+                  // the middle of the target.
+                  minimumSize: const Size(48, 48),
+                  alignment: solid ? null : Alignment.centerLeft,
                   padding: EdgeInsets.symmetric(horizontal: solid ? 21 : 0),
                   shape: const RoundedRectangleBorder(),
                   backgroundColor: solid ? colors.ink : null,
@@ -82,58 +85,107 @@ extension _SettingsLayout on _SettingsScreenState {
               child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
                   child: child)));
+
+  /// An ordinary row under another one: its words on the same edge, and the
+  /// chevron where every row has it.
+  Widget _linkRow(String title, VoidCallback? tap, {required Key key}) =>
+      _target(
+          Row(children: [
+            Expanded(child: Text(title, style: _rowStyle)),
+            const SizedBox(width: 13),
+            KubusIcon(KubusGlyph.chevron,
+                size: 16, quarterTurns: 3, color: colors.secondary)
+          ]),
+          tap,
+          key: key);
   Widget _row(_Entry item, VoidCallback? tap,
-      {bool? selected, bool inset = false}) {
+      {bool? selected, bool inset = false, List<String> notes = const []}) {
     final active = selected == true;
+    // A row that explains itself keeps its icon and arrow at its first line.
+    const explained = {
+      'secure',
+      'password',
+      'privacy',
+      'autoLock',
+      'accountSessionLifetime',
+      'activityHistory',
+      'twoStep'
+    };
+    final lines = [
+      if ((item.help ?? '').isNotEmpty && explained.contains(item.id))
+        item.help!,
+      ...notes
+    ];
+    final firstLine = MediaQuery.textScalerOf(context).scale(17) * 1.5;
+    Widget atFirstLine(double size, Widget glyph) => lines.isEmpty
+        ? glyph
+        : Padding(
+            padding: EdgeInsets.only(top: math.max(0, (firstLine - size) / 2)),
+            child: glyph);
     final ink = active ? colors.ground : colors.ink;
     final sub = active ? ink : colors.secondary;
     return ColoredBox(
         color: active ? colors.ink : Colors.transparent,
         child: _target(
             Padding(
-                padding: EdgeInsets.symmetric(horizontal: inset ? 13 : 0),
-                child: Row(children: [
-                  KubusIcon(item.icon,
-                      size: 20,
-                      color: item.id == 'delete'
-                          ? KubusColorRoles.of(context).destructive
-                          : ink),
-                  const SizedBox(width: 13),
-                  Expanded(child: LayoutBuilder(builder: (context, box) {
-                    final name = KubusFamilyBrandText(item.title,
-                        style:
-                            (active ? _bold : _rowStyle).copyWith(color: ink));
-                    if (item.id == 'privacy' && item.help != null) {
-                      return _column([
-                        name,
-                        Text(item.help!, style: type.small.copyWith(color: sub))
-                      ]);
-                    }
-                    if (item.value == null) return name;
-                    final value = Text(item.value!,
-                        style: type.small.copyWith(color: sub));
-                    if (box.maxWidth < 230 ||
-                        MediaQuery.textScalerOf(context).scale(17) > 21) {
-                      return _column([name, value]);
-                    }
-                    return Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Expanded(child: name),
-                          const SizedBox(width: 13),
-                          ConstrainedBox(
-                              constraints:
-                                  BoxConstraints(maxWidth: box.maxWidth * .46),
-                              child: value)
-                        ]);
-                  })),
-                  if (tap != null) ...[
-                    const SizedBox(width: 13),
-                    KubusIcon(KubusGlyph.chevron,
-                        size: 16, quarterTurns: 3, color: sub)
-                  ]
-                ])),
+                padding: EdgeInsets.symmetric(
+                    horizontal: inset ? 13 : 0,
+                    vertical: lines.isEmpty ? 0 : 8),
+                child: Row(
+                    crossAxisAlignment: lines.isEmpty
+                        ? CrossAxisAlignment.center
+                        : CrossAxisAlignment.start,
+                    children: [
+                      atFirstLine(
+                          20,
+                          KubusIcon(item.icon,
+                              size: 20,
+                              color: item.id == 'delete'
+                                  ? KubusColorRoles.of(context).destructive
+                                  : ink)),
+                      const SizedBox(width: 13),
+                      Expanded(child: LayoutBuilder(builder: (context, box) {
+                        final name = KubusFamilyBrandText(item.title,
+                            style: (active ? _bold : _rowStyle)
+                                .copyWith(color: ink));
+                        Widget explain(Widget first) => lines.isEmpty
+                            ? first
+                            : _column([
+                                first,
+                                for (final line in lines)
+                                  Text(line,
+                                      style: type.small.copyWith(color: sub))
+                              ]);
+                        if (item.value == null ||
+                            item.id == 'privacy' && lines.isNotEmpty) {
+                          return explain(name);
+                        }
+                        final value = Text(item.value!,
+                            style: type.small.copyWith(color: sub));
+                        if (box.maxWidth < 230 ||
+                            MediaQuery.textScalerOf(context).scale(17) > 21) {
+                          return explain(_column([name, value]));
+                        }
+                        return explain(Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Expanded(child: name),
+                              const SizedBox(width: 13),
+                              ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                      maxWidth: box.maxWidth * .46),
+                                  child: value)
+                            ]));
+                      })),
+                      if (tap != null) ...[
+                        const SizedBox(width: 13),
+                        atFirstLine(
+                            16,
+                            KubusIcon(KubusGlyph.chevron,
+                                size: 16, quarterTurns: 3, color: sub))
+                      ]
+                    ])),
             tap,
             key: item.key ?? ValueKey('settings_row_${item.id}'),
             selected: selected));
@@ -247,6 +299,29 @@ extension _SettingsLayout on _SettingsScreenState {
         groups
             .where((g) => g != you && g.items.any((e) => e.id == _selected))
             .firstOrNull;
+  }
+
+  /// The account security answer is read again each time a page that shows it
+  /// comes up.
+  void _noteSecurityPage(List<_Entry> groups, bool wide) {
+    final shown = wide
+        ? groups
+            .where((g) =>
+                g.id == _selected || g.items.any((e) => e.id == _selected))
+            .firstOrNull
+        : _openPage(groups);
+    final page = shown?.id == 'security'
+        ? 'security'
+        : _selected == 'privacy' || shown?.id == 'privacy'
+            ? 'privacy'
+            : null;
+    if (page == _securityReadFor) return;
+    _securityReadFor = page;
+    if (page == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(context.read<AccountSecurityProvider?>()?.reread());
+    });
   }
 
   /// A page over the list is one step: Back returns to the list, whichever
@@ -378,6 +453,7 @@ extension _SettingsLayout on _SettingsScreenState {
             final guest = !context.watch<ProfileProvider>().isSignedIn;
             // After a resize the step follows what is on screen.
             final open = !wide && _openPage(groups) != null;
+            _noteSecurityPage(groups, wide);
             if (open != (_history != null)) {
               WidgetsBinding.instance
                   .addPostFrameCallback((_) => _keepStep(open));
@@ -692,7 +768,9 @@ extension _SettingsLayout on _SettingsScreenState {
       ],
       for (final item in page.items) ...[
         if (item.group != null) ...[
-          const SizedBox(height: 34),
+          // On the phone the person above already ends with this distance.
+          if (wide || page.body != null || item != page.items.first)
+            const SizedBox(height: 34),
           _heading(item.group!)
         ] else if (item != page.items.first)
           SizedBox(height: item.id == 'achievements' ? 34 : 8),

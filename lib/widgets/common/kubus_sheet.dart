@@ -133,6 +133,7 @@ class KubusOptionRow extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.destructive = false,
+    this.trailing,
   });
 
   final String label;
@@ -140,6 +141,7 @@ class KubusOptionRow extends StatelessWidget {
   /// Null while the choice cannot be made.
   final VoidCallback? onTap;
   final bool destructive;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -161,6 +163,7 @@ class KubusOptionRow extends StatelessWidget {
                         : colors.ink,
               ),
         ),
+        trailing: trailing,
         onTap: onTap,
       ),
     );

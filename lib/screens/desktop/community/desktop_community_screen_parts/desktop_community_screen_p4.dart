@@ -158,56 +158,53 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
 
   void _showAddTagDialog(CommunityHubProvider hub) {
     final controller = TextEditingController();
-    showKubusDialog(
+    showKubusSheet<void>(
       context: context,
-      builder: (context) {
-        final l10n = AppLocalizations.of(context)!;
-        return KubusAlertDialog(
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(KubusRadius.lg),
+      title: AppLocalizations.of(context)!.desktopCommunityAddTagDialogTitle,
+      builder: (sheetContext) {
+        final l10n = AppLocalizations.of(sheetContext)!;
+        void addTag() {
+          final value = controller.text.trim();
+          if (value.isEmpty) return;
+          hub.addTag(value);
+          _applyState(() {});
+          Navigator.of(sheetContext).pop();
+        }
+
+        return KubusDisposedWithSheet(
+          onDispose: controller.dispose,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: controller,
+                autofocus: true,
+                decoration: InputDecoration(
+                  hintText: l10n.desktopCommunityAddTagDialogHint,
+                  prefixText: '# ',
+                ),
+                style: KubusFamilyType.of(sheetContext).body,
+                onSubmitted: (_) => addTag(),
+              ),
+              const SizedBox(height: KubusSpace.s21),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: KubusSpace.s13,
+                runSpacing: KubusSpace.s8,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    child: Text(l10n.commonCancel),
+                  ),
+                  TextButton(
+                    onPressed: addTag,
+                    child: Text(l10n.commonAdd),
+                  ),
+                ],
+              ),
+            ],
           ),
-          title: Text(
-            l10n.desktopCommunityAddTagDialogTitle,
-            style: KubusTextStyles.sectionTitle.copyWith(
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            decoration: InputDecoration(
-              hintText: l10n.desktopCommunityAddTagDialogHint,
-              prefixText: '# ',
-            ),
-            style: KubusTypography.inter(
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-            cursorColor: Theme.of(context).colorScheme.onSurface,
-            onSubmitted: (value) {
-              if (value.trim().isNotEmpty) {
-                hub.addTag(value.trim());
-                Navigator.pop(context);
-                _applyState(() {});
-              }
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(l10n.commonCancel),
-            ),
-            TextButton(
-              onPressed: () {
-                if (controller.text.trim().isNotEmpty) {
-                  hub.addTag(controller.text.trim());
-                  Navigator.pop(context);
-                  _applyState(() {});
-                }
-              },
-              child: Text(l10n.commonAdd),
-            ),
-          ],
         );
       },
     );

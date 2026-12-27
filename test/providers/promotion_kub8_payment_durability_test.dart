@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -44,6 +45,66 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService().setAuthTokenForTesting(null);
+  });
+
+  // A dropped RPC reply formerly returned to Submit and signed again.
+  test('unknown KUB8 promotion stays check-only across restart', () async {
+    final api = BackendApiService()
+      ..setHttpClient(MockClient((_) async => http.Response('{}', 500)));
+    var calls = 0;
+    Future<Kub8PaymentOutcome> pay(PromotionProvider provider) =>
+        provider.payPromotionWithKub8(
+          submission: _submission(),
+          walletAddress: 'fake-wallet',
+          signer: (
+              {required String mintAddress,
+              required String destinationOwner,
+              required BigInt rawAmount,
+              required int decimals}) async {
+            calls++;
+            throw const SolanaSubmissionUnknown(
+                signature: 'fake-signed', lastValidBlockHeight: 100);
+          },
+        );
+    final provider = PromotionProvider(api: api);
+    expect((await pay(provider)).needsVerificationRetry, isTrue);
+    expect(provider.pendingKub8Signature, 'fake-signed');
+    final restarted = PromotionProvider(api: api);
+    await restarted.restorePendingKub8Payment();
+    expect(restarted.pendingKub8Signature, 'fake-signed');
+    expect(restarted.pendingKub8For('other', 'devnet'), isNull);
+    expect(restarted.pendingKub8For('fake-wallet', 'other'), isNull);
+    expect(restarted.pendingKub8For('fake-wallet', 'devnet')?.signature,
+        'fake-signed');
+    expect((await pay(restarted)).needsVerificationRetry, isTrue);
+    expect(calls, 1);
+  });
+
+  // A process exit inside HTTP used to leave no promotion request to check.
+  test('promotion can reopen while the signed request is unanswered', () async {
+    final service = SolanaWalletService();
+    final payer = PromotionProvider();
+    String? restored;
+    await http.runWithClient(() async {
+      final result = await payer.payPromotionWithKub8(
+        submission: _submission(),
+        walletAddress: 'fake-wallet',
+        signer: (
+                {required String mintAddress,
+                required String destinationOwner,
+                required BigInt rawAmount,
+                required int decimals}) =>
+            service.submitSignedTransactionBase64(
+                base64Encode([1, ...List.filled(63, 0), 1]),
+                lastValidBlockHeight: 90),
+      );
+      expect(result.needsVerificationRetry, isTrue);
+    },
+        () => MockClient((_) async {
+              restored = await PromotionProvider().restorePendingKub8Payment();
+              throw http.ClientException('lost');
+            }));
+    expect(restored, 'req-1');
   });
 
   test('the submitted signature is durable before verification is attempted',

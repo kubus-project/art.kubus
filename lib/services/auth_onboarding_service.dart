@@ -115,6 +115,7 @@ class AuthOnboardingService {
   /// verification link. Missing server evidence is a no-op, so a returning
   /// account is never sent through the new-account journey by guesswork.
   static Future<bool> markRegistrationJourneyIfNew({
+    bool Function()? isCurrent,
     required SharedPreferences prefs,
     required Map<String, dynamic> payload,
     String? walletAddress,
@@ -126,10 +127,11 @@ class AuthOnboardingService {
       userId: userId,
     );
     await OnboardingStateService.markFullIntroductionPending(
+      isCurrent: isCurrent,
       prefs: prefs,
       scopeKey: scopeKey,
     );
-    return true;
+    return isCurrent?.call() != false;
   }
 
   static IntroductionApprovalStatus _approvalStatusForPersona(

@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
+import 'package:kubus_web3_runtime/bs58.dart' as bs58;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kubus_web3_runtime/bip39.dart' as bip39;
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:kubus_web3_runtime/solana.dart';
@@ -565,18 +568,22 @@ class SolanaWalletService {
     return signedTx.encode();
   }
 
-  Future<String> signAndSendTransactionBase64(String transactionBase64) async {
+  Future<String> signAndSendTransactionBase64(String transactionBase64,
+      {int? lastValidBlockHeight}) async {
     if (!hasActiveKeyPair) {
       throw Exception('No active keypair set for transaction signing');
     }
 
     final signedTransactionBase64 =
         await signTransactionBase64(transactionBase64);
-    return _sendEncodedTransactionWithDiagnostics(signedTransactionBase64);
+    return submitSignedTransactionBase64(signedTransactionBase64,
+        lastValidBlockHeight: lastValidBlockHeight);
   }
 
-  Future<String> submitSignedTransactionBase64(String transactionBase64) {
-    return _sendEncodedTransactionWithDiagnostics(transactionBase64);
+  Future<String> submitSignedTransactionBase64(String transactionBase64,
+      {int? lastValidBlockHeight}) {
+    return _sendEncodedTransactionWithDiagnostics(transactionBase64,
+        lastValidBlockHeight: lastValidBlockHeight);
   }
 
   // Get balance for a public key
@@ -868,13 +875,12 @@ class SolanaWalletService {
   // Transfer native SOL between accounts
   Future<SubmittedSolanaTransactionRecord> transferSol({
     required String toAddress,
-    required double amount,
+    required int lamports,
   }) async {
     if (!hasActiveKeyPair) {
       throw Exception('No active keypair set for signing');
     }
     try {
-      final lamports = (amount * 1000000000).floor();
       final ix = SystemInstruction.transfer(
         fundingAccount: Ed25519HDPublicKey.fromBase58(_activeKeyPair!.address),
         recipientAccount: Ed25519HDPublicKey.fromBase58(toAddress),
@@ -887,12 +893,32 @@ class SolanaWalletService {
     }
   }
 
+  // All SOL send legs are single-signature system transfers of this shape.
+  Future<int> solTransferNetworkFee(String address) async {
+    final payer = Ed25519HDPublicKey.fromBase58(address);
+    final latest = await _rpcClient.getLatestBlockhash();
+    final message = Message(instructions: [
+      SystemInstruction.transfer(
+        fundingAccount: payer,
+        recipientAccount:
+            Ed25519HDPublicKey.fromBase58(ApiKeys.kubusTeamWallet),
+        lamports: 1,
+      ),
+    ]).compile(recentBlockhash: latest.value.blockhash, feePayer: payer);
+    final response = await _makeRpcCall('getFeeForMessage', [
+      base64Encode(message.toByteArray().toList()),
+      {'commitment': 'confirmed'},
+    ]);
+    final fee = response['result']?['value'];
+    if (fee is! int || fee < 0) throw StateError('Network fee unavailable');
+    return fee;
+  }
+
   Future<UnsignedSolanaTransactionRecord> buildTransferSolTransactionBase64({
     required String fromAddress,
     required String toAddress,
-    required double amount,
+    required int lamports,
   }) async {
-    final lamports = (amount * _lamportsPerSol).floor();
     final ix = SystemInstruction.transfer(
       fundingAccount: Ed25519HDPublicKey.fromBase58(fromAddress),
       recipientAccount: Ed25519HDPublicKey.fromBase58(toAddress),
@@ -1020,7 +1046,8 @@ class SolanaWalletService {
       userPublicKey: _activeKeyPair!.address,
       inputMint: ApiKeys.wrappedSolMintAddress,
       outputMint: mint,
-      inputAmountRaw: (solAmount * 1000000000).round(),
+      inputAmountRaw:
+          TokenAmounts.checkedInt(TokenAmounts.fromDouble(solAmount, 9)),
       slippageBps: slippageBps,
       wrapAndUnwrapSol: true,
       quote: quote,
@@ -1030,6 +1057,7 @@ class SolanaWalletService {
     );
     final signature = await signAndSendTransactionBase64(
       unsigned.transactionBase64,
+      lastValidBlockHeight: unsigned.lastValidBlockHeight,
     );
     return SubmittedSolanaTransactionRecord(
       signature: signature,
@@ -1057,7 +1085,8 @@ class SolanaWalletService {
       userPublicKey: _activeKeyPair!.address,
       inputMint: fromMint,
       outputMint: toMint,
-      inputAmountRaw: (amount * pow(10, decimals)).round(),
+      inputAmountRaw:
+          TokenAmounts.checkedInt(TokenAmounts.fromDouble(amount, decimals)),
       slippageBps: slippageBps,
       wrapAndUnwrapSol: false,
       quote: quote,
@@ -1067,6 +1096,7 @@ class SolanaWalletService {
     );
     final signature = await signAndSendTransactionBase64(
       unsigned.transactionBase64,
+      lastValidBlockHeight: unsigned.lastValidBlockHeight,
     );
     return SubmittedSolanaTransactionRecord(
       signature: signature,
@@ -1397,6 +1427,7 @@ class SolanaWalletService {
     required int decimals,
     String? sourceTokenAccount,
   }) async {
+    TokenAmounts.checkedInt(rawAmount);
     if (rawAmount <= BigInt.zero) {
       throw const SolanaWalletSendException(
         'Token amount must be greater than zero.',
@@ -1670,70 +1701,243 @@ class SolanaWalletService {
     );
   }
 
+  // Bind the primary submission to its caller even across nested local and
+  // external signer awaits. Fee transfers run outside this scope.
+  static final _beforeBroadcast = Object();
+  static final _inFlightPayments = <String>{};
+  static final _onSigned = Object();
+
+  static Future<String> trackSignedPayment(
+    Future<String> Function() submit,
+    Future<void> Function(String) save,
+  ) =>
+      runZoned(submit, zoneValues: {_onSigned: save});
+
+  Future<SubmittedSolanaTransactionRecord> guardPayment({
+    required String sender,
+    required String recipient,
+    required String mint,
+    required BigInt units,
+    required bool Function() stillCurrent,
+    required Future<SubmittedSolanaTransactionRecord> Function() submit,
+    bool tellArrived = true,
+  }) async {
+    final network = currentNetwork;
+    final identity = jsonEncode([network, sender, recipient, mint, '$units']);
+    final key =
+        'pending_payment_${crypto.sha256.convert(utf8.encode(identity))}';
+    if (!_inFlightPayments.add(key)) throw const SolanaSubmissionUnknown();
+    try {
+      final SharedPreferences prefs;
+      final String? saved;
+      try {
+        prefs = await SharedPreferences.getInstance();
+        saved = prefs.getString(key);
+      } catch (_) {
+        throw const SolanaSubmissionUnknown();
+      }
+      if (saved != null) {
+        final bool arrived;
+        var pending = const SolanaSubmissionUnknown();
+        try {
+          final data = jsonDecode(saved);
+          pending = SolanaSubmissionUnknown(
+            signature: data['signature'] as String?,
+            lastValidBlockHeight: data['height'] as int?,
+          );
+          if (currentNetwork != network) throw pending;
+          final outcome = await _paymentOutcome(pending, network)
+              .timeout(const Duration(seconds: 10));
+          if (outcome == null || currentNetwork != network) throw pending;
+          arrived = outcome;
+        } catch (_) {
+          throw pending;
+        }
+        // Whoever sends again because the answer was lost must not pay twice.
+        // The record stays until the page that said so is used once more.
+        if (arrived && tellArrived) {
+          throw SolanaPaymentArrived(() async {
+            if (prefs.getString(key) == saved) await prefs.remove(key);
+          });
+        }
+        await prefs.remove(key);
+      }
+
+      void checkOwner() {
+        if (!stillCurrent() || currentNetwork != network) {
+          throw StateError('Payment wallet changed.');
+        }
+      }
+
+      var recorded = false;
+      Future<void> remember(SolanaSubmissionUnknown pending) async {
+        if (!await prefs.setString(
+            key,
+            jsonEncode({
+              'signature': pending.signature,
+              'height': pending.lastValidBlockHeight,
+            }))) {
+          throw StateError('Could not retain payment status.');
+        }
+        recorded = true;
+      }
+
+      Future<void> beforeSend(SolanaSubmissionUnknown pending) async {
+        checkOwner();
+        if (pending.signature == null) {
+          throw StateError('Missing signed transaction identifier.');
+        }
+        await remember(pending);
+        checkOwner();
+      }
+
+      checkOwner();
+      var uncertain = false;
+      try {
+        return await runZoned(submit,
+            zoneValues: {_beforeBroadcast: beforeSend});
+      } on SolanaSubmissionUnknown catch (pending) {
+        uncertain = true;
+        if (!recorded) await remember(pending);
+        rethrow;
+      } finally {
+        if (recorded && !uncertain) {
+          // A cleanup error cannot turn a known transfer into a failed one.
+          try {
+            await prefs.remove(key);
+          } catch (_) {}
+        }
+      }
+    } finally {
+      _inFlightPayments.remove(key);
+    }
+  }
+
+  /// True when the payment arrived, false when it was refused or expired, null
+  /// while that is not known.
+  Future<bool?> _paymentOutcome(
+      SolanaSubmissionUnknown pending, String network) async {
+    final signature = pending.signature;
+    if (signature == null || signature.isEmpty) return null;
+    // Read finalized height first. Absence in an older view cannot prove expiry.
+    final epoch = await _makeRpcCall('getEpochInfo', [
+      {'commitment': 'finalized'},
+    ]);
+    if (epoch['id'] != 1 || currentNetwork != network) return null;
+    final response = await _makeRpcCall('getSignatureStatuses', [
+      [signature],
+      {'searchTransactionHistory': true},
+    ]);
+    if (response['id'] != 1) return null;
+    final result = response['result'];
+    final values = result['value'];
+    if (values is! List || values.length != 1) return null;
+    final status = values.single;
+    if (status != null) {
+      if (status is! Map ||
+          status['confirmationStatus'] != 'finalized' ||
+          !status.containsKey('err')) {
+        return null;
+      }
+      return status['err'] == null;
+    }
+    final last = pending.lastValidBlockHeight;
+    final height = epoch['result']['blockHeight'];
+    final slot = epoch['result']['absoluteSlot'];
+    final observed = result['context']['slot'];
+    final expired = last != null &&
+        last > 0 &&
+        height is int &&
+        height > last &&
+        slot is int &&
+        slot >= height &&
+        observed is int &&
+        observed >= slot;
+    return expired ? false : null;
+  }
+
   Future<String> _sendEncodedTransactionWithDiagnostics(
-    String transactionBase64,
-  ) async {
+    String transactionBase64, {
+    int? lastValidBlockHeight,
+  }) async {
+    // Both legacy and v0 wire transactions start with the short signature
+    // count and the fee payer's 64 bytes. A packet holds fewer than 128.
+    String? id;
+    try {
+      final wire = base64Decode(transactionBase64);
+      if (wire.length >= 65 && wire.first > 0 && wire.first < 128) {
+        final bytes = Uint8List.sublistView(wire, 1, 65);
+        if (bytes.any((b) => b != 0)) id = bs58.base58.encode(bytes);
+      }
+    } on FormatException {
+      // Unparseable data cannot be dispatched as a guarded payment.
+    }
+    final unknown = SolanaSubmissionUnknown(
+        signature: id, lastValidBlockHeight: lastValidBlockHeight);
+    final beforeSend = Zone.current[_beforeBroadcast] as Future<void> Function(
+        SolanaSubmissionUnknown)?;
+    final save = Zone.current[_onSigned] as Future<void> Function(String)?;
+    if (save != null && id != null) await save(id);
+    if (beforeSend != null) await beforeSend(unknown);
     http.Response response;
     try {
-      response = await http.post(
-        Uri.parse(_currentRpcUrl),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'jsonrpc': '2.0',
-          'id': 1,
-          'method': 'sendTransaction',
-          'params': [
-            transactionBase64,
-            {
-              'encoding': 'base64',
-              'skipPreflight': false,
-              'preflightCommitment': 'confirmed',
-            },
-          ],
-        }),
-      );
-    } catch (e) {
-      throw SolanaWalletSendException(
-        'Transaction submission failed before reaching the RPC endpoint.',
-        cause: e,
-      );
+      response = await http
+          .post(
+            Uri.parse(_currentRpcUrl),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'jsonrpc': '2.0',
+              'id': 1,
+              'method': 'sendTransaction',
+              'params': [
+                transactionBase64,
+                {
+                  'encoding': 'base64',
+                  'skipPreflight': false,
+                  'preflightCommitment': 'confirmed',
+                },
+              ],
+            }),
+          )
+          .timeout(const Duration(seconds: 30));
+    } catch (_) {
+      // The node may have accepted the signed bytes before the connection died.
+      throw unknown;
     }
 
-    if (response.statusCode != 200) {
-      final responseBody = _summarizeRpcBody(response.body);
-      throw SolanaWalletSendException(
-        responseBody.isEmpty
-            ? 'Transaction submission failed: HTTP ${response.statusCode}.'
-            : 'Transaction submission failed: HTTP ${response.statusCode}. $responseBody',
-        rpcData: {
-          'statusCode': response.statusCode,
-          'body': response.body,
-        },
-      );
-    }
-
-    late final Map<String, dynamic> data;
     try {
-      data = jsonDecode(response.body) as Map<String, dynamic>;
-    } catch (e) {
-      throw SolanaWalletSendException(
-        'Transaction submission failed: invalid RPC response.',
-        cause: e,
-        rpcData: {'body': response.body},
-      );
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (data['id'] != 1) throw unknown;
+      final error = data['error'];
+      if (error is Map &&
+          const {
+            -32700,
+            -32600,
+            -32601,
+            -32602,
+            -32002,
+            -32003,
+            -32005,
+            -32013,
+            -32015,
+            -32016
+          }.contains(error['code'])) {
+        throw _buildRpcSendException(Map<String, dynamic>.from(error));
+      }
+      final signature = data['result'];
+      if (response.statusCode == 200 &&
+          error == null &&
+          signature is String &&
+          signature.trim().isNotEmpty &&
+          (id == null || signature.trim() == id)) {
+        return signature.trim();
+      }
+    } on SolanaWalletSendException {
+      rethrow;
+    } catch (_) {
+      throw unknown;
     }
-    final error = data['error'];
-    if (error is Map) {
-      throw _buildRpcSendException(Map<String, dynamic>.from(error));
-    }
-
-    final signature = data['result']?.toString().trim() ?? '';
-    if (signature.isEmpty) {
-      throw const SolanaWalletSendException(
-        'Transaction submission failed: missing RPC signature.',
-      );
-    }
-    return signature;
+    throw unknown;
   }
 
   SolanaWalletSendException _buildRpcSendException(
@@ -1817,13 +2021,6 @@ class SolanaWalletService {
       return trimmed.substring('Exception:'.length).trim();
     }
     return trimmed;
-  }
-
-  String _summarizeRpcBody(String body) {
-    final normalized = body.replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (normalized.isEmpty) return '';
-    if (normalized.length <= 180) return normalized;
-    return '${normalized.substring(0, 177)}...';
   }
 
   BigInt _parseRawTokenAmount(String rawAmount) {
@@ -1922,7 +2119,8 @@ class SolanaWalletService {
       message,
       signers,
     );
-    final sig = await _sendEncodedTransactionWithDiagnostics(signedTx.encode());
+    final sig = await _sendEncodedTransactionWithDiagnostics(signedTx.encode(),
+        lastValidBlockHeight: latest.value.lastValidBlockHeight);
     return SubmittedSolanaTransactionRecord(
       signature: sig,
       lastValidBlockHeight: latest.value.lastValidBlockHeight,
@@ -2036,7 +2234,7 @@ class SolanaWalletService {
         destination: toAta,
         owner: fromPub,
         // Exact integer base units. Never a float multiplied by a power of ten.
-        amount: rawAmount.toInt(),
+        amount: TokenAmounts.checkedInt(rawAmount),
         decimals: decimals,
       ),
     );
@@ -2062,12 +2260,8 @@ class SolanaWalletService {
       _ => 0,
     };
     final rawRoutePlatformFeeAmount = (route['platformFee'] as Map?)?['amount'];
-    final routePlatformFeeAmountRaw = switch (rawRoutePlatformFeeAmount) {
-      int value => value,
-      num value => value.toInt(),
-      String value => int.tryParse(value) ?? 0,
-      _ => 0,
-    };
+    final routePlatformFeeAmountRaw =
+        TokenAmounts.rpcUnits(rawRoutePlatformFeeAmount);
     if (platformFeeBps > 0 && routePlatformFeeBps != platformFeeBps) {
       throw const SolanaWalletSendException(
         'Swap quote is missing the required platform fee metadata. Refresh the quote and try again.',
@@ -2656,21 +2850,28 @@ class SolanaWalletService {
     );
     final mints = <String>{...preToken.keys, ...postToken.keys};
     for (final mint in mints) {
-      final preAmount = preToken[mint]?.amount ?? 0.0;
-      final postAmount = postToken[mint]?.amount ?? 0.0;
-      final delta = postAmount - preAmount;
-      if (delta.abs() < 0.000000001) continue;
+      final before = preToken[mint];
+      final after = postToken[mint];
+      final decimals = after?.decimals ?? before?.decimals;
+      final preRaw = before == null ? BigInt.zero : before.raw;
+      final postRaw = after == null ? BigInt.zero : after.raw;
+      final delta = preRaw != null &&
+              postRaw != null &&
+              decimals != null &&
+              decimals >= 0 &&
+              decimals <= 18
+          ? TokenAmounts.toDisplayDouble(postRaw - preRaw, decimals)
+          : (after?.amount ?? 0.0) - (before?.amount ?? 0.0);
+      if (delta == 0) continue;
       final tokenInfo = await _getTokenInfo(
         mint,
-        decimalsHint: postToken[mint]?.decimals ?? preToken[mint]?.decimals,
+        decimalsHint: decimals,
       );
       changes.add(
         WalletTransactionAssetChange(
           symbol: (tokenInfo['symbol'] ?? _fallbackSymbol(mint)).toString(),
           mint: mint,
-          decimals: (tokenInfo['decimals'] as num?)?.toInt() ??
-              postToken[mint]?.decimals ??
-              preToken[mint]?.decimals,
+          decimals: decimals ?? (tokenInfo['decimals'] as num?)?.toInt(),
           assetKind: WalletTransactionAssetKind.spl,
           amount: delta,
           direction: delta > 0
@@ -2690,13 +2891,12 @@ class SolanaWalletService {
           nativeIndex < preBalances.length ? preBalances[nativeIndex] : 0;
       final postLamports =
           nativeIndex < postBalances.length ? postBalances[nativeIndex] : 0;
-      final nativeDelta =
-          (postLamports.toDouble() - preLamports.toDouble()) / _lamportsPerSol;
-      var adjustedNativeDelta = nativeDelta;
-      if (adjustedNativeDelta < 0 && feeAmount > 0) {
-        adjustedNativeDelta += feeAmount;
-      }
-      if (adjustedNativeDelta.abs() >= 0.000000001) {
+      final delta = BigInt.from(postLamports) - BigInt.from(preLamports);
+      final adjusted = delta.isNegative && feeAmount > 0
+          ? delta + BigInt.from(meta['fee'] as num)
+          : delta;
+      if (adjusted != BigInt.zero) {
+        final adjustedNativeDelta = adjusted.toDouble() / _lamportsPerSol;
         changes.add(
           WalletTransactionAssetChange(
             symbol: 'SOL',
@@ -2750,7 +2950,12 @@ class SolanaWalletService {
           (uiTokenAmount is Map ? uiTokenAmount['decimals'] as num? : null)
               ?.toInt();
       final existing = aggregated[mint];
+      final raw = uiTokenAmount is Map
+          ? BigInt.tryParse(uiTokenAmount['amount']?.toString() ?? '')
+          : null;
+      final previous = existing == null ? BigInt.zero : existing.raw;
       aggregated[mint] = _OwnedTokenBalanceRecord(
+        raw: previous != null && raw != null ? previous + raw : null,
         amount: (existing?.amount ?? 0) + amount,
         decimals: decimals ?? existing?.decimals,
       );
@@ -3270,6 +3475,23 @@ class FeeSplitterProgramInstructionRecord {
   final int totalPlatformFeeAmountRaw;
 }
 
+/// The same payment was sent before without an answer, and it did arrive.
+class SolanaPaymentArrived extends SolanaWalletSendException {
+  const SolanaPaymentArrived(this.acknowledge)
+      : super('The earlier transaction arrived.');
+
+  /// Called once the person has been told and sends the same again on purpose.
+  final Future<void> Function() acknowledge;
+}
+
+class SolanaSubmissionUnknown extends SolanaWalletSendException {
+  const SolanaSubmissionUnknown({this.signature, this.lastValidBlockHeight})
+      : super('Transaction outcome unknown.');
+
+  final String? signature;
+  final int? lastValidBlockHeight;
+}
+
 class SolanaWalletSendException implements Exception {
   const SolanaWalletSendException(
     this.message, {
@@ -3361,10 +3583,12 @@ class _SignatureStatusRecord {
 class _OwnedTokenBalanceRecord {
   const _OwnedTokenBalanceRecord({
     required this.amount,
+    required this.raw,
     this.decimals,
   });
 
   final double amount;
+  final BigInt? raw;
   final int? decimals;
 }
 

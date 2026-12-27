@@ -1,5 +1,4 @@
 import 'package:art_kubus/widgets/glass_components.dart';
-import 'package:art_kubus/widgets/kubus_button.dart';
 import 'dart:async';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -398,9 +397,9 @@ class HomeQuickActionExecutor {
           title: Text(title),
           content: Text(message),
           actions: [
-            KubusButton(
+            TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              label: l10n.commonGotIt,
+              child: Text(l10n.commonGotIt),
             ),
           ],
         );

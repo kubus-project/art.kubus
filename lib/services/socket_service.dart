@@ -252,7 +252,7 @@ class SocketService {
 
       // Fail fast on connection errors.
       _socket!.on('connect_error', (err) {
-        _log('connect_error: $err');
+        _log('connect_error');
         if (AccountInactiveSignal.isSocketError(err)) {
           _handleAccountInactive();
           return;
@@ -265,7 +265,7 @@ class SocketService {
 
       // Event-time rejection: the server emits `auth:error` and disconnects.
       _socket!.on('auth:error', (data) {
-        _log('auth:error: $data');
+        _log('auth:error');
         if (AccountInactiveSignal.isSocketError(data)) _handleAccountInactive();
       });
     }

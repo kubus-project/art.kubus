@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'device_identity_service.dart';
 import '../config/api_keys.dart';
 import '../config/config.dart';
 import '../providers/notification_provider.dart';
@@ -360,12 +361,16 @@ class SettingsService {
     ProfileProvider? profileProvider,
     SavedItemsProvider? savedItemsProvider,
     bool preserveWallet = false,
+    bool endBrowserSession = true,
   }) async {
     // First, and synchronous: nothing below may fail before the map's memory of
     // this account (camera, filters, search, selection) is gone.
     KubusMapSessionMemory.clearAll();
     // Web: revoke the browser session (cookie) alongside the local clear.
-    final browserSessionEnded = backendApi.endBrowserSessionForLogout();
+    // Not when the cookie is another session's (see the API's flag).
+    final browserSessionEnded = endBrowserSession
+        ? backendApi.endBrowserSessionForLogout()
+        : Future<bool>.value(true);
     await backendApi.clearAuth();
     final browserSessionRevoked = await browserSessionEnded.timeout(
       const Duration(seconds: 5),
@@ -478,6 +483,7 @@ class SettingsService {
           prefs.getBool(PreferenceKeys.browserSessionPendingLogoutV1) == true;
       for (final key in prefs.getKeys()) {
         if (preservedWalletKeys.contains(key) ||
+            key == PreferenceKeys.browserSessionAdoptionStartedV1 ||
             (keepBrowserLogout &&
                 key == PreferenceKeys.browserSessionPendingLogoutV1)) {
           continue;
@@ -491,13 +497,22 @@ class SettingsService {
             await walletProvider.cachedMnemonicMayRemain();
     final keepBrowserLogout =
         prefs.getBool(PreferenceKeys.browserSessionPendingLogoutV1) == true;
-    await prefs.clear();
     if (keepPurge) {
       await prefs.setBool(WalletProvider.pendingMnemonicPurgeKey, true);
     }
-    if (keepBrowserLogout) {
-      await prefs.setBool(PreferenceKeys.browserSessionPendingLogoutV1, true);
+    // Other tabs read this store meanwhile, so what stays is never taken away,
+    // not even for a moment. Without the adoption mark another tab takes a
+    // cookie whose sign-out never reached the server for a session from before
+    // the update.
+    final kept = <String>{
+      PreferenceKeys.browserSessionAdoptionStartedV1,
+      if (keepPurge) WalletProvider.pendingMnemonicPurgeKey,
+      if (keepBrowserLogout) PreferenceKeys.browserSessionPendingLogoutV1,
+    };
+    for (final key in prefs.getKeys()) {
+      if (!kept.contains(key)) await prefs.remove(key);
     }
+    await DeviceIdentityService.instance.forget();
   }
 
   static bool _isStorePreservedWalletPreference(String key) {

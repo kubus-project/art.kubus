@@ -307,24 +307,25 @@ class _ArtworkCommentsExpandableCardState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     final provider = context.watch<ArtworkProvider>();
     final comments = provider.getComments(widget.artwork.id);
     final isLoading = _commentsQueued ||
         provider.isLoading('load_comments_${widget.artwork.id}');
     final loadError = provider.commentLoadError(widget.artwork.id);
 
-    return DetailCard(
-      padding: EdgeInsets.zero,
-      borderRadius: DetailRadius.lg,
+    return ColoredBox(
+      key: const ValueKey<String>('map-comments-ground'),
+      color: colors.ground,
       child: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              DetailSpacing.lg,
-              DetailSpacing.lg,
-              DetailSpacing.lg,
-              DetailSpacing.md,
+              KubusSpace.s21,
+              KubusSpace.s21,
+              KubusSpace.s21,
+              KubusSpace.s13,
             ),
             child: Row(
               children: [
@@ -333,7 +334,7 @@ class _ArtworkCommentsExpandableCardState
                     widget.artwork.reportedCommentsCount == null
                         ? l10n.commonComments
                         : '${l10n.commonComments} (${widget.artwork.commentsCount})',
-                    style: DetailTypography.sectionTitle(context),
+                    style: type.subheading,
                   ),
                 ),
                 IconButton(
@@ -366,10 +367,7 @@ class _ArtworkCommentsExpandableCardState
             ),
           ),
           if (_expanded) ...[
-            Divider(
-              height: 1,
-              color: scheme.outlineVariant.withValues(alpha: 0.3),
-            ),
+            const SizedBox(height: KubusSpace.s8),
             if (widget.layoutMode == ArtworkCommentsLayoutMode.fill)
               Expanded(
                 child: _buildCommentsBody(
@@ -381,10 +379,10 @@ class _ArtworkCommentsExpandableCardState
             else
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  DetailSpacing.lg,
-                  DetailSpacing.md,
-                  DetailSpacing.lg,
-                  DetailSpacing.lg,
+                  KubusSpace.s21,
+                  KubusSpace.s13,
+                  KubusSpace.s21,
+                  KubusSpace.s21,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -397,22 +395,19 @@ class _ArtworkCommentsExpandableCardState
                         loadError: loadError,
                       ),
                     ),
-                    const SizedBox(height: DetailSpacing.md),
+                    const SizedBox(height: KubusSpace.s13),
                     _buildCommentComposer(provider),
                   ],
                 ),
               ),
             if (widget.layoutMode == ArtworkCommentsLayoutMode.fill) ...[
-              Divider(
-                height: 1,
-                color: scheme.outlineVariant.withValues(alpha: 0.3),
-              ),
+              const SizedBox(height: KubusSpace.s8),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  DetailSpacing.lg,
-                  DetailSpacing.sm,
-                  DetailSpacing.lg,
-                  DetailSpacing.lg,
+                  KubusSpace.s21,
+                  KubusSpace.s8,
+                  KubusSpace.s21,
+                  KubusSpace.s21,
                 ),
                 child: _buildCommentComposer(provider),
               ),
@@ -459,24 +454,20 @@ class _ArtworkCommentsExpandableCardState
 
   Widget _buildCommentsEmpty() {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             l10n.postDetailNoCommentsTitle,
-            style: KubusTextStyles.sectionTitle.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.8),
-            ),
+            style: type.subheading,
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: KubusSpace.s13),
           Text(
             l10n.postDetailNoCommentsDescription,
-            style: KubusTextStyles.sectionSubtitle.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.65),
-            ),
+            style: type.body,
             textAlign: TextAlign.center,
           ),
         ],
@@ -486,25 +477,23 @@ class _ArtworkCommentsExpandableCardState
 
   Widget _buildCommentsError(String message, {required VoidCallback onRetry}) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(KubusSpacing.md),
+        padding: const EdgeInsets.all(KubusSpace.s13),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               message,
-              style: KubusTextStyles.sectionSubtitle.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.8),
-              ),
+              style: type.body.copyWith(color: colors.ink),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
-            OutlinedButton.icon(
+            const SizedBox(height: KubusSpace.s13),
+            TextButton(
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
-              label: Text(l10n.commonRetry),
+              child: Text(l10n.commonRetry),
             ),
           ],
         ),
@@ -519,7 +508,7 @@ class _ArtworkCommentsExpandableCardState
   }) {
     final widgets = <Widget>[
       _buildCommentTile(comment: comment, provider: provider, depth: depth),
-      const SizedBox(height: DetailSpacing.md),
+      const SizedBox(height: KubusSpace.s13),
     ];
 
     for (final reply in comment.replies) {
@@ -541,6 +530,8 @@ class _ArtworkCommentsExpandableCardState
     required int depth,
   }) {
     final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     final scheme = Theme.of(context).colorScheme;
     final canModify =
         context.read<ProfileProvider>().isCurrentAccount(comment.userId);
@@ -754,159 +745,124 @@ class _ArtworkCommentsExpandableCardState
 
     final isReply = depth > 0;
     return Padding(
-      padding: EdgeInsets.only(left: depth * 48.0),
-      child: Container(
-        padding: const EdgeInsets.all(KubusSpacing.sm + KubusSpacing.xs),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(KubusRadius.md),
-          border: Border.all(color: scheme.outline.withValues(alpha: 0.12)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            KubusIdentityAvatar(
-              avatarUrl: comment.userAvatarUrl,
-              wallet: comment.userId,
-              radius: isReply ? 14 : 18,
-            ),
-            const SizedBox(width: KubusSpacing.sm + KubusSpacing.xs),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          comment.userName,
-                          style: KubusTextStyles.actionTileTitle.copyWith(
-                            fontSize: KubusHeaderMetrics.sectionSubtitle,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: KubusSpacing.sm),
-                      Text(
-                        comment.timeAgo,
-                        style: KubusTextStyles.navMetaLabel.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.6),
-                        ),
-                      ),
-                      if (comment.isEdited) ...[
-                        const SizedBox(width: 8),
-                        Text(
-                          l10n.commonEditedTag,
-                          style: KubusTextStyles.compactBadge.copyWith(
-                            color: scheme.onSurface.withValues(alpha: 0.6),
-                          ),
-                        ),
-                      ],
-                      if (canModify)
-                        PopupMenuButton<String>(
-                          tooltip: l10n.commonMore,
-                          onSelected: (value) async {
-                            if (value == 'edit') {
-                              await promptEdit();
-                            } else if (value == 'delete') {
-                              await promptDelete();
-                            }
-                          },
-                          itemBuilder: (context) => [
-                            PopupMenuItem(
-                              value: 'edit',
-                              child: Text(l10n.commonEdit),
-                            ),
-                            PopupMenuItem(
-                              value: 'delete',
-                              child: Text(
-                                l10n.commonDelete,
-                                style: TextStyle(
-                                  color:
-                                      KubusColorRoles.of(context).destructive,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: (comment.isEdited && comment.originalContent != null)
-                        ? showHistory
-                        : null,
-                    child: Text(
-                      comment.content,
-                      style: KubusTextStyles.detailBody.copyWith(
-                        fontSize: KubusHeaderMetrics.sectionSubtitle,
-                        height: 1.35,
+      padding: EdgeInsets.only(
+        left: depth * KubusSpace.s34,
+        top: KubusSpace.s8,
+        bottom: KubusSpace.s8,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          KubusIdentityAvatar(
+            avatarUrl: comment.userAvatarUrl,
+            wallet: comment.userId,
+            radius: isReply ? 14 : 18,
+          ),
+          const SizedBox(width: KubusSpace.s13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        comment.userName,
+                        style: type.rowTitle,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      IconButton(
-                        onPressed: () =>
-                            _toggleCommentLike(provider, comment.id),
-                        icon: Icon(
-                          comment.isLikedByCurrentUser
-                              ? Icons.favorite
-                              : Icons.favorite_border,
-                          size: 16,
-                          color: comment.isLikedByCurrentUser
-                              ? scheme.error
-                              : scheme.onSurface.withValues(alpha: 0.8),
-                        ),
-                        tooltip: l10n.commonLikes,
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      if (comment.likesCount > 0)
-                        Text(
-                          comment.likesCount.toString(),
-                          style: KubusTextStyles.navMetaLabel.copyWith(
-                            color: scheme.onSurface.withValues(alpha: 0.7),
-                          ),
-                        ),
-                      const SizedBox(width: 12),
-                      TextButton(
-                        onPressed: () {
-                          setState(() {
-                            _replyToCommentId = comment.id;
-                            _replyToAuthorName = comment.userName;
-                          });
-                          _commentController.text = '@${comment.userName} ';
-                          _commentController.selection =
-                              TextSelection.fromPosition(
-                            TextPosition(
-                              offset: _commentController.text.length,
-                            ),
-                          );
-                          FocusScope.of(
-                            context,
-                          ).requestFocus(_commentFocusNode);
-                        },
-                        child: Text(
-                          l10n.commonReply,
-                          style: KubusTextStyles.navMetaLabel,
-                        ),
-                      ),
+                    const SizedBox(width: KubusSpace.s8),
+                    Text(comment.timeAgo, style: type.small),
+                    if (comment.isEdited) ...[
+                      const SizedBox(width: KubusSpace.s8),
+                      Text(l10n.commonEditedTag, style: type.small),
                     ],
-                  ),
-                ],
-              ),
+                    if (canModify)
+                      PopupMenuButton<String>(
+                        tooltip: l10n.commonMore,
+                        onSelected: (value) async {
+                          if (value == 'edit') {
+                            await promptEdit();
+                          } else if (value == 'delete') {
+                            await promptDelete();
+                          }
+                        },
+                        itemBuilder: (context) => [
+                          PopupMenuItem(
+                            value: 'edit',
+                            child: Text(l10n.commonEdit),
+                          ),
+                          PopupMenuItem(
+                            value: 'delete',
+                            child: Text(
+                              l10n.commonDelete,
+                              style: TextStyle(
+                                color: KubusColorRoles.of(context).destructive,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+                const SizedBox(height: KubusSpace.s8),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: (comment.isEdited && comment.originalContent != null)
+                      ? showHistory
+                      : null,
+                  child: Text(comment.content, style: type.body),
+                ),
+                const SizedBox(height: KubusSpace.s8),
+                Row(
+                  children: [
+                    IconButton(
+                      onPressed: () => _toggleCommentLike(provider, comment.id),
+                      icon: Icon(
+                        comment.isLikedByCurrentUser
+                            ? Icons.favorite
+                            : Icons.favorite_border,
+                        size: 16,
+                        color: comment.isLikedByCurrentUser
+                            ? colors.active
+                            : colors.secondary,
+                      ),
+                      tooltip: l10n.commonLikes,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    if (comment.likesCount > 0)
+                      Text(comment.likesCount.toString(), style: type.small),
+                    const SizedBox(width: KubusSpace.s13),
+                    TextButton(
+                      onPressed: () {
+                        setState(() {
+                          _replyToCommentId = comment.id;
+                          _replyToAuthorName = comment.userName;
+                        });
+                        _commentController.text = '@${comment.userName} ';
+                        _commentController.selection =
+                            TextSelection.fromPosition(
+                          TextPosition(offset: _commentController.text.length),
+                        );
+                        FocusScope.of(context).requestFocus(_commentFocusNode);
+                      },
+                      child: Text(l10n.commonReply, style: type.link),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildCommentComposer(ArtworkProvider provider) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     final isSubmitting = provider.isLoading('comment_${widget.artwork.id}');
 
     return Column(
@@ -914,15 +870,13 @@ class _ArtworkCommentsExpandableCardState
       children: [
         if (_replyToAuthorName != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8.0),
+            padding: const EdgeInsets.only(bottom: KubusSpace.s8),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
                     l10n.postDetailReplyingToLabel(_replyToAuthorName!),
-                    style: KubusTextStyles.sectionSubtitle.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.7),
-                    ),
+                    style: type.body.copyWith(color: colors.secondary),
                   ),
                 ),
                 IconButton(
@@ -947,19 +901,18 @@ class _ArtworkCommentsExpandableCardState
                 focusNode: _commentFocusNode,
                 minLines: 1,
                 maxLines: 4,
+                style: type.body,
                 decoration: InputDecoration(
                   hintText: l10n.artworkCommentAddHint,
-                  filled: true,
-                  fillColor: scheme.surfaceContainerHighest.withValues(
-                    alpha: 0.35,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(KubusRadius.md),
+                  hintStyle: type.body.copyWith(color: colors.secondary),
+                  filled: false,
+                  border: const OutlineInputBorder(
+                    borderRadius: BorderRadius.zero,
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: KubusSpacing.sm + KubusSpacing.xs),
+            const SizedBox(width: KubusSpace.s13),
             KubusIconActionButton(
               tooltip: l10n.commonSend,
               onPressed: () => _submitComment(provider, widget.isSignedIn),

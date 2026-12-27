@@ -60,6 +60,20 @@ void _installBackendMock(
   BackendApiService().setHttpClient(MockClient(handler));
 }
 
+Future<String> _registrationDiagnostics(Future<void> Function() submit) async {
+  final messages = <String>[];
+  final previous = debugPrint;
+  debugPrint = (String? message, {int? wrapWidth}) {
+    if (message != null) messages.add(message);
+  };
+  try {
+    await submit();
+    return messages.join();
+  } finally {
+    debugPrint = previous;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -144,9 +158,13 @@ void main() {
 
     final submitLabel = find.text('Continue with email');
     expect(submitLabel, findsWidgets);
-    await tester.tap(submitLabel.last);
-    await tester.pump();
-    await tester.pumpAndSettle(const Duration(seconds: 1));
+    final diagnostics = await _registrationDiagnostics(() async {
+      await tester.tap(submitLabel.last);
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+    expect(diagnostics, isNot(contains('duplicate@example.com')));
+    expect(diagnostics, isNot(contains('Pass1234A')));
 
     expect(
       find.text('An account with this email already exists. Sign in instead.'),
@@ -157,6 +175,47 @@ void main() {
     expect(returnedPassword.obscureText, isTrue);
     expect(verificationTriggered, isFalse);
     expect(find.textContaining('Working'), findsNothing);
+  });
+
+  testWidgets('an existing account asks to sign in first, not a bare failure',
+      (tester) async {
+    _installBackendMock((request) async => http.Response(
+        jsonEncode(<String, dynamic>{
+          'success': false,
+          'errorCode': 'REAUTH_REQUIRED',
+        }),
+        401,
+        headers: <String, String>{'content-type': 'application/json'}));
+    var verificationTriggered = false;
+    await tester.pumpWidget(_buildTestApp(
+      AuthMethodsPanel(
+        embedded: true,
+        onVerificationRequired: (_) => verificationTriggered = true,
+      ),
+      walletProvider: await _createSignerBackedWalletProvider(),
+    ));
+    await tester.pumpAndSettle();
+    final expandEmail = find.text('Continue with email');
+    if (expandEmail.evaluate().isNotEmpty) {
+      await tester.tap(expandEmail.first);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    for (final (label, value) in [
+      ('Email', 'existing@example.com'),
+      ('Password', 'Pass1234A'),
+      ('Confirm password', 'Pass1234A'),
+    ]) {
+      await tester.enterText(find.widgetWithText(TextField, label), value);
+    }
+    await tester.tap(find.text('Continue with email').last);
+    await tester.pump();
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    final l =
+        AppLocalizations.of(tester.element(find.byType(AuthMethodsPanel)))!;
+    expect(find.text(l.authSignInFirstForEmail), findsOneWidget);
+    expect(find.text(l.authRegistrationFailed), findsNothing);
+    expect(verificationTriggered, isFalse);
   });
 
   testWidgets(
@@ -483,10 +542,14 @@ void main() {
             .obscureText,
         isFalse);
 
-    await tester.ensureVisible(find.text('Continue with email').last);
-    await tester.tap(find.text('Continue with email').last);
-    await tester.pump();
-    await tester.pumpAndSettle(const Duration(seconds: 1));
+    final diagnostics = await _registrationDiagnostics(() async {
+      await tester.ensureVisible(find.text('Continue with email').last);
+      await tester.tap(find.text('Continue with email').last);
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+    expect(diagnostics, isNot(contains('verification@example.com')));
+    expect(diagnostics, isNot(contains('Pass1234A')));
 
     expect(verificationTriggered, isTrue);
     expect(tester.widget<TextField>(password).controller?.text, 'Pass1234A');

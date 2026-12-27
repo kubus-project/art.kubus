@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_sheet.dart';
@@ -34,6 +36,20 @@ Widget _opener(void Function(BuildContext) open) => Scaffold(
     );
 
 void main() {
+  test('desktop Add tag uses a sheet-owned controller', () {
+    final source = File(
+      'lib/screens/desktop/community/desktop_community_screen_parts/desktop_community_screen_p4.dart',
+    ).readAsStringSync().replaceAll('\r\n', '\n');
+    final start = source.indexOf('void _showAddTagDialog');
+    final end = source.indexOf('Future<void> _showTagSearch', start);
+    expect(start, isNot(-1));
+    expect(end, greaterThan(start));
+    final addTag = source.substring(start, end);
+    expect(addTag, contains('showKubusSheet<void>'));
+    expect(addTag, contains('KubusDisposedWithSheet('));
+    expect(addTag, contains('onDispose: controller.dispose'));
+  });
+
   testWidgets('the sheet is flat ground, square, with a 42 x 5 handle',
       (tester) async {
     _view(tester, const Size(390, 844));
@@ -97,6 +113,30 @@ void main() {
     expect(box.width, 532);
     expect(box.center, const Offset(720, 450));
     expect(find.byKey(_sheet), findsNothing);
+  });
+
+  testWidgets('sheet owned resources are disposed after the sheet leaves',
+      (tester) async {
+    _view(tester, const Size(390, 600));
+    var disposed = false;
+    await tester.pumpWidget(_app(_opener((context) => showKubusSheet<void>(
+          context: context,
+          title: 'Add tag',
+          builder: (sheetContext) => KubusDisposedWithSheet(
+            onDispose: () => disposed = true,
+            child: TextButton(
+              onPressed: () => Navigator.of(sheetContext).pop(),
+              child: const Text('Close sheet'),
+            ),
+          ),
+        ))));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(disposed, isFalse);
+
+    await tester.tap(find.text('Close sheet'));
+    await tester.pumpAndSettle();
+    expect(disposed, isTrue);
   });
 
   testWidgets('a page state stands at 21, without icon or box, one ink action',

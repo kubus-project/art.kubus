@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
+import 'package:latlong2/latlong.dart';
 
 /// The one vocabulary the map uses for "how far in are we".
 ///
@@ -86,6 +87,38 @@ abstract final class MapSpatialFraming {
         (disc * disc + disc * math.sqrt(disc * disc + 4 * f * f)) / (2 * f);
     final zoom = math.log(math.pi * surfaceDiameter / 512.0) / math.ln2;
     return zoom.clamp(_globeMinZoomFloor, _globeMinZoomCeiling).toDouble();
+  }
+
+  /// The camera centre that puts [target] [below] logical pixels under the
+  /// middle of the screen (over it when negative).
+  ///
+  /// On a pitched map a step on the ground looks shorter the farther away it
+  /// is, so a shift read off the screen falls short. This solves the
+  /// perspective for the ground distance instead.
+  static LatLng cameraCenterFor(
+    LatLng target, {
+    required double below,
+    required double viewportHeight,
+    required double zoom,
+    required double bearing,
+    required double pitch,
+  }) {
+    final distance = _cameraDistanceInViewportHeights * viewportHeight;
+    final tilt = pitch * math.pi / 180;
+    final depth = distance * math.cos(tilt) + below * math.sin(tilt);
+    if (!depth.isFinite || depth <= 1) return target;
+    final ground = below * distance / depth;
+    final turn = bearing * math.pi / 180;
+    final world = 512.0 * math.pow(2, zoom);
+    final latitude = target.latitude * math.pi / 180;
+    final x = target.longitude / 360 + ground * math.sin(turn) / world;
+    final y = math.log(math.tan(math.pi / 4 + latitude / 2)) +
+        2 * math.pi * ground * math.cos(turn) / world;
+    return LatLng(
+      ((2 * math.atan(math.exp(y)) - math.pi / 2) * 180 / math.pi)
+          .clamp(-85.0, 85.0),
+      ((x * 360 + 180) % 360) - 180,
+    );
   }
 
   /// Diameter (logical px) of the visible globe disc at equator-zoom [zoom].

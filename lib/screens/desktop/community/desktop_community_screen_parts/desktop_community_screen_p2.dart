@@ -590,7 +590,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
                             KubusColorRoles.of(context),
                           ),
                           controller: _groupSearchController,
-                          hintText: l10n.desktopCommunityGroupsSearchHint,
+                          hintText: l10n.communityGroupsSearchHint,
                           onChanged: (value) {
                             _applyState(() {});
                             _groupSearchDebounce?.cancel();

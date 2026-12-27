@@ -29,24 +29,7 @@ class MarkerModel {
   }
 
   static const _variants = {'institution', 'artsCentre', 'painting', 'mosaic'};
-  static final _spaces = RegExp(r'[^a-z0-9]+');
-  static String _normal(String value) => value
-      .toLowerCase()
-      .replaceAll(RegExp(r'[\u0300-\u036f]'), '')
-      .replaceAll('š', 's')
-      .replaceAll('č', 'c')
-      .replaceAll('ž', 'z')
-      .replaceAll(_spaces, ' ')
-      .trim();
-
-  static String? _medium(Iterable<String> values) {
-    final hits = values
-        .map((value) => markerWorkKinds[_normal(value)])
-        .whereType<String>()
-        .toSet();
-    if (hits.isEmpty) return null;
-    return hits.length == 1 ? hits.single : '';
-  }
+  static String _normal(String value) => ArtMarker.normalWorkWord(value);
 
   static String _kind(ArtMarker marker) {
     final meta = marker.metadata;
@@ -74,26 +57,7 @@ class MarkerModel {
         marker.type != ArtMarkerType.streetArt) {
       return marker.type.name;
     }
-    final source = meta?['sourceCategory'] ?? meta?['source_category'];
-    final medium = _medium([marker.subjectCategory ?? '']) ??
-        _medium([if (source is String) source]) ??
-        _medium([marker.category]) ??
-        _medium(marker.tags);
-    if (medium == null &&
-        source is String &&
-        const {'street art', 'streetart'}.contains(_normal(source))) {
-      return ArtMarkerType.streetArt.name;
-    }
-    if (medium == null &&
-        [
-          marker.subjectCategory,
-          if (source is String) source,
-          marker.category,
-          ...marker.tags,
-        ].any(ArtMarker.isGenericPublicArt)) {
-      return ArtMarkerType.artwork.name;
-    }
-    return medium == null || medium.isEmpty ? marker.type.name : medium;
+    return marker.workKind;
   }
 
   static MarkerModel forMarker(ArtMarker marker) {
@@ -102,11 +66,8 @@ class MarkerModel {
     final kind = correction == null || correction == 'public_art'
         ? _kind(marker)
         : correction;
-    final family = switch (correction) {
-      'mural' => 'streetArt',
-      'sculpture' || 'painting' => 'artwork',
-      _ => kind == 'artwork' || kind == 'streetArt' ? kind : marker.type.name,
-    };
+    // The colour family is the one every other visual layer uses.
+    final family = marker.displayType.name;
     final stem = kind != family &&
             (marker.type == ArtMarkerType.artwork ||
                 marker.type == ArtMarkerType.streetArt)
@@ -133,13 +94,18 @@ class MarkerModel {
         marker.type != ArtMarkerType.streetArt) {
       return marker;
     }
-    if (_medium([marker.subjectCategory ?? '']) != null) return marker;
-    if (_medium([category]) != null) return marker.copyWith(category: category);
+    if (ArtMarker.workMediumOf([marker.subjectCategory ?? '']) != null) {
+      return marker;
+    }
+    if (ArtMarker.workMediumOf([category]) != null) {
+      return marker.copyWith(category: category);
+    }
     if (ArtMarker.isGenericPublicArt(category) &&
-        _medium([marker.category]) == null) {
+        ArtMarker.workMediumOf([marker.category]) == null) {
       return marker.copyWith(category: category, tags: tags);
     }
-    if (_medium([marker.category]) != null || _medium(tags) == null) {
+    if (ArtMarker.workMediumOf([marker.category]) != null ||
+        ArtMarker.workMediumOf(tags) == null) {
       return marker;
     }
     return marker.copyWith(tags: tags);

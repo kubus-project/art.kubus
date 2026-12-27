@@ -412,6 +412,7 @@ extension _SettingsCatalog on _SettingsScreenState {
                     WalletCustodyStatusPanel(
                         authority: wallet.authority,
                         compact: true,
+                        hasOtherInkAction: true,
                         onRestoreSigner:
                             wallet.authority.canRestoreFromEncryptedBackup
                                 ? () => _handleReadOnlyWalletReconnect(wallet)

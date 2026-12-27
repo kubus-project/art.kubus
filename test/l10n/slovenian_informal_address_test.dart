@@ -122,6 +122,24 @@ List<String> _formalPluralAddressWords(String text) {
 }
 
 void main() {
+  test('account-session Slovene labels do not use slash-gender forms',
+      () async {
+    final arb = jsonDecode(await File('lib/l10n/app_sl.arb').readAsString())
+        as Map<String, dynamic>;
+    expect(arb['walletSessionAccountSignedIn'], 'Prijava je aktivna');
+    expect(arb['walletSecuritySignInMethodUnknown'], 'Prijava je aktivna');
+    expect(arb['walletSetupSignedInAs'], 'Račun: {name}');
+  });
+
+  test('unknown short numbers use a dash in both app languages', () async {
+    final en = jsonDecode(await File('lib/l10n/app_en.arb').readAsString())
+        as Map<String, dynamic>;
+    final sl = jsonDecode(await File('lib/l10n/app_sl.arb').readAsString())
+        as Map<String, dynamic>;
+    expect(en['commonNotAvailableShort'], '–');
+    expect(sl['commonNotAvailableShort'], '–');
+  });
+
   test('Settings privacy and password subtitles describe their actual action',
       () {
     final en = AppLocalizationsEn();
@@ -192,6 +210,76 @@ void main() {
     ]) {
       expect(_hasFormalPluralAddress(sample), isFalse, reason: sample);
     }
+  });
+
+  test('map prompts are full sentences for each marker subject kind', () async {
+    final en = jsonDecode(await File('lib/l10n/app_en.arb').readAsString())
+        as Map<String, dynamic>;
+    final sl = jsonDecode(await File('lib/l10n/app_sl.arb').readAsString())
+        as Map<String, dynamic>;
+    const copy = <String, (String, String)>{
+      'manageMarkersPickArtworkSentence': (
+        'Choose an artwork.',
+        'Izberi umetnino.'
+      ),
+      'manageMarkersPickStreetArtSentence': (
+        'Choose a street artwork.',
+        'Izberi ulično umetnino.'
+      ),
+      'manageMarkersPickExhibitionSentence': (
+        'Choose an exhibition.',
+        'Izberi razstavo.'
+      ),
+      'manageMarkersPickInstitutionSentence': (
+        'Choose an institution.',
+        'Izberi institucijo.'
+      ),
+      'manageMarkersPickEventSentence': ('Choose an event.', 'Izberi dogodek.'),
+      'manageMarkersPickGroupSentence': ('Choose a group.', 'Izberi skupino.'),
+      'manageMarkersPickMiscSentence': (
+        'Choose another place.',
+        'Izberi drugo lokacijo.'
+      ),
+    };
+    for (final entry in copy.entries) {
+      expect(en[entry.key], entry.value.$1, reason: entry.key);
+      expect(sl[entry.key], entry.value.$2, reason: entry.key);
+      expect(_hasFormalPluralAddress(entry.value.$2), isFalse,
+          reason: entry.key);
+    }
+  });
+
+  test('location failures tell people how to continue in both languages',
+      () async {
+    final en = jsonDecode(await File('lib/l10n/app_en.arb').readAsString())
+        as Map<String, dynamic>;
+    final sl = jsonDecode(await File('lib/l10n/app_sl.arb').readAsString())
+        as Map<String, dynamic>;
+    // The map can search for a place; the post composer cannot.
+    const copy = <String, (String, String)>{
+      'mapLocationUnavailableToast': (
+        'Unable to determine your location. Turn on location or search for a place.',
+        'Lokacije ni mogoče določiti. Vklopi lokacijo ali poišči kraj.',
+      ),
+      'communityLocationUnableToDetermineToast': (
+        'Unable to determine your location. Turn on location and try again.',
+        'Lokacije ni mogoče določiti. Vklopi lokacijo in poskusi znova.',
+      ),
+    };
+    for (final entry in copy.entries) {
+      expect(en[entry.key], entry.value.$1, reason: entry.key);
+      expect(sl[entry.key], entry.value.$2, reason: entry.key);
+    }
+  });
+
+  test('the full profile posts empty state is one sentence in both languages',
+      () async {
+    final en = jsonDecode(await File('lib/l10n/app_en.arb').readAsString())
+        as Map<String, dynamic>;
+    final sl = jsonDecode(await File('lib/l10n/app_sl.arb').readAsString())
+        as Map<String, dynamic>;
+    expect(en['profilePostsEmptySentence'], 'No posts yet.');
+    expect(sl['profilePostsEmptySentence'], 'Objav še ni.');
   });
 
   test(

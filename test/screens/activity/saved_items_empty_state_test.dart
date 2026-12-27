@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
+import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
-import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,12 +30,9 @@ void main() {
       );
 
       expect(errors, isEmpty);
-      // D: the word, one sentence on the reading column and one action.
-      expect(find.byType(HomeMessage), findsOneWidget);
-      expect(
-          find.text(
-              'Save artworks, institutions and other items to find them here later.'),
-          findsOneWidget);
+      // One shared empty state: the word, one sentence and one action.
+      expect(find.byType(KubusEmptyState), findsOneWidget);
+      expect(find.textContaining('Nothing saved yet.'), findsOneWidget);
       expect(
           tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle)).title,
           'Saved');
@@ -85,17 +82,16 @@ void main() {
       ],
     );
 
-    expect(find.byType(HomeMessage), findsNothing);
+    expect(find.byType(KubusEmptyState), findsNothing);
     expect(
-      find.text(
-          'Save artworks, institutions and other items to find them here later.'),
+      find.textContaining('Nothing saved yet.'),
       findsNothing,
     );
 
     provider.completeRead();
     await tester.pump();
 
-    expect(find.byType(HomeMessage), findsOneWidget);
+    expect(find.byType(KubusEmptyState), findsOneWidget);
     provider.dispose();
   });
 

@@ -9,6 +9,7 @@ import 'glass_components.dart';
 import 'inline_loading.dart';
 import 'support/support_parts.dart';
 import 'common/kubus_flat_link.dart';
+import 'security/recent_sign_in_sheet.dart';
 
 enum _ExportChoice { contactSupport }
 
@@ -44,6 +45,7 @@ class _AccountDataExportDialog extends StatefulWidget {
 }
 
 class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
+  AuthAttempt? _attempt;
   final _account = BackendApiService().authAccountKey;
   bool get _changed =>
       BackendApiService().hasPendingAccountSwitch ||
@@ -56,6 +58,7 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
 
   @override
   void dispose() {
+    _attempt?.cancel();
     AccountIdentity.removeListener(_identityChanged);
     super.dispose();
   }
@@ -87,8 +90,20 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
       _busy = true;
       _outcome = null;
     });
-    final outcome = await widget.service.run(shareOrigin: origin);
-    if (!mounted || _changed) return;
+    final route = ModalRoute.of(context)!;
+    bool open() => mounted && route.isActive && !_changed;
+    final attempt = _attempt = AuthAttempt(accountHeld: open);
+    Future<AccountDataExportOutcome> download() =>
+        widget.service.run(shareOrigin: origin);
+    AccountDataExportOutcome? outcome = await attempt.run(download);
+    if (!mounted || !open()) return;
+    if (outcome == AccountDataExportOutcome.signInTooOld) {
+      final confirmed = await showRecentSignInSheet(context, attempt: attempt);
+      if (!mounted || !open()) return;
+      // Left without signing in: nothing failed, the button is ready again.
+      outcome = confirmed ? await attempt.retry(download) : null;
+      if (!mounted || !open()) return;
+    }
     setState(() {
       _busy = false;
       _outcome = outcome;
@@ -103,9 +118,14 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
       case AccountDataExportOutcome.saved:
         return l10n.settingsExportReady;
       case AccountDataExportOutcome.signInRequired:
+      case AccountDataExportOutcome.signInTooOld:
         return l10n.settingsExportSignInRequired;
       case AccountDataExportOutcome.tooManyRequests:
         return l10n.settingsExportTooManyRequests;
+      case AccountDataExportOutcome.tooLarge:
+        return l10n.settingsExportTooLarge;
+      case AccountDataExportOutcome.dropped:
+        return null;
       case AccountDataExportOutcome.failed:
         return l10n.settingsExportFailed;
     }
@@ -117,6 +137,8 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
     final scheme = Theme.of(context).colorScheme;
     final status = _statusText(l10n);
     final saved = _outcome == AccountDataExportOutcome.saved;
+    // Too large to prepare: the same download cannot work a second time.
+    final tooLarge = _outcome == AccountDataExportOutcome.tooLarge;
 
     return KubusAlertDialog(
       shape: const RoundedRectangleBorder(),
@@ -161,7 +183,7 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
             ]
           : [
               KubusFlatLink(
-                label: l10n.commonCancel,
+                label: tooLarge ? l10n.commonClose : l10n.commonCancel,
                 onPressed: _busy ? null : () => Navigator.of(context).pop(),
               ),
               KubusFlatLink(
@@ -171,13 +193,14 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
                     : () =>
                         Navigator.of(context).pop(_ExportChoice.contactSupport),
               ),
-              ElevatedButton(
-                key: _downloadKey,
-                style: supportInkStyle(context)
-                    .copyWith(elevation: const WidgetStatePropertyAll(0)),
-                onPressed: _busy ? null : _download,
-                child: Text(l10n.settingsExportDownloadButton),
-              ),
+              if (!tooLarge)
+                ElevatedButton(
+                  key: _downloadKey,
+                  style: supportInkStyle(context)
+                      .copyWith(elevation: const WidgetStatePropertyAll(0)),
+                  onPressed: _busy ? null : _download,
+                  child: Text(l10n.settingsExportDownloadButton),
+                ),
             ],
     );
   }

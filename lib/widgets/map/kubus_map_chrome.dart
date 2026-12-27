@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../../utils/app_animations.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_map_tokens.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_pressable.dart';
 
 /// Geometry shared by the compact map control rail and its Nearby sheet.
 /// [viewportHeight] is the actual Stack extent; [reservedBottom] is shared by
@@ -333,11 +336,10 @@ class KubusMapAttributionControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (compact) return _square(context);
     final theme = Theme.of(context);
     final roles = KubusColorRoles.of(context);
     final radius = BorderRadius.circular(KubusRadius.surface);
-    final compactContentExtent =
-        (minHeight - 2 * KubusSizes.hairline).clamp(0.0, minHeight).toDouble();
     final creditStyle = KubusTypography.textTheme.labelSmall?.copyWith(
       color: roles.foreground,
       fontSize: 12,
@@ -346,11 +348,11 @@ class KubusMapAttributionControl extends StatelessWidget {
     );
 
     return Tooltip(
-      message: compact ? '$semanticsLabel: $credit' : semanticsLabel,
+      message: semanticsLabel,
       excludeFromSemantics: true,
       child: Semantics(
         button: true,
-        label: compact ? '$semanticsLabel: $credit' : semanticsLabel,
+        label: semanticsLabel,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: buildKubusMapChromeSurface(
@@ -363,51 +365,63 @@ class KubusMapAttributionControl extends StatelessWidget {
                 onTap: onPressed,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    minHeight: compact ? compactContentExtent : minHeight,
+                    minHeight: minHeight,
                   ),
-                  child: compact
-                      ? SizedBox.square(
-                          // The surrounding one-pixel rule is included in
-                          // the requested hit target, not added outside it.
-                          dimension: compactContentExtent,
-                          child: Icon(
-                            Icons.info_outline,
-                            size: 20,
-                            color: roles.foreground,
-                          ),
-                        )
-                      : Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: KubusSpacing.sm + KubusSpacing.xs,
-                            vertical: KubusSpacing.xs,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                // Two lines at most, so a narrow map keeps the whole
-                                // credit visible instead of truncating it.
-                                child: Text(
-                                  credit,
-                                  maxLines: 2,
-                                  style: creditStyle ??
-                                      theme.textTheme.labelSmall?.copyWith(
-                                        color: roles.foreground,
-                                      ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: KubusSpacing.sm + KubusSpacing.xs,
+                      vertical: KubusSpacing.xs,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          // Two lines at most, so a narrow map keeps the whole
+                          // credit visible instead of truncating it.
+                          child: Text(
+                            credit,
+                            maxLines: 2,
+                            style: creditStyle ??
+                                theme.textTheme.labelSmall?.copyWith(
+                                  color: roles.foreground,
                                 ),
-                              ),
-                              const SizedBox(
-                                  width: KubusSpacing.xs + KubusSpacing.xxs),
-                              Icon(
-                                Icons.info_outline,
-                                size: 18,
-                                color: roles.foreground,
-                              ),
-                            ],
                           ),
                         ),
+                        const SizedBox(
+                            width: KubusSpacing.xs + KubusSpacing.xxs),
+                        Icon(
+                          Icons.info_outline,
+                          size: 18,
+                          color: roles.foreground,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The small square on a map picture: flat paper with the family's drawing.
+  Widget _square(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    final label = '$semanticsLabel: $credit';
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: KubusPressable(
+        label: label,
+        onPressed: onPressed,
+        child: ColoredBox(
+          color: colors.ground,
+          child: SizedBox.square(
+            dimension: minHeight,
+            child: Center(
+              child: KubusIcon(KubusGlyph.info, color: colors.ink),
             ),
           ),
         ),

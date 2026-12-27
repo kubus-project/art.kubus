@@ -168,9 +168,11 @@ void main() {
         priorStoredAccountScopeKey: accountB,
       );
       expect(
-        await OnboardingStateService.claimGuestDraftsForAccount(
+        await OnboardingStateService.adoptRegistrationDraft(
           prefs: prefs,
           accountKey: accountB,
+          signedInEmail: 'owner-b@example.test',
+          isCurrent: () => true,
         ),
         isFalse,
       );
@@ -183,6 +185,41 @@ void main() {
     } finally {
       AccountIdentity.resetForTesting();
     }
+  });
+
+  test('new registration retires only its predecessor and expired drafts',
+      () async {
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.utc(2026, 12, 26);
+    Future<String> create(DateTime started) async {
+      final key = OnboardingStateService.registrationKey(now: started);
+      await OnboardingStateService.saveRegistrationDraft(prefs, key, {
+        OnboardingStateService.verificationEmailDraftKey:
+            'fixture@example.test',
+        OnboardingStateService.pendingAccountCreationForVerificationKey: true,
+        OnboardingStateService.profileDraftKey: '{"username":"private"}',
+      });
+      return key;
+    }
+
+    final expired = await create(now.subtract(const Duration(days: 7)));
+    final otherTab = await create(now);
+    final previous = await create(now);
+    await OnboardingStateService.pruneRegistrationDrafts(prefs,
+        previous: previous, now: now);
+    expect(prefs.containsKey(expired), isFalse);
+    expect(prefs.containsKey(previous), isFalse);
+    expect(prefs.containsKey(otherTab), isTrue);
+    expect(
+        await OnboardingStateService.adoptRegistrationDraft(
+            prefs: prefs,
+            accountKey: 'wrong',
+            signedInEmail: 'other@example.test',
+            attemptKey: otherTab,
+            isCurrent: () => true,
+            now: now),
+        isFalse);
+    expect(prefs.containsKey('onboarding_profile_draft_v3.wrong'), isFalse);
   });
 
   test('an interrupted introduction offer is claimed once for its account',

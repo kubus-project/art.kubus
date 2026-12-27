@@ -246,6 +246,17 @@ class Artwork {
   final DateTime? updatedAt;
   DateTime? get mediaVersionDate =>
       updatedAt ?? (hasCreatedAt ? createdAt : null);
+
+  /// The year of the work, only where the record states one; [createdAt] is
+  /// the day the record was added.
+  String? get recordedYear {
+    for (final key in const ['year', 'creationYear', 'creation_year']) {
+      final value = metadata?[key]?.toString().trim() ?? '';
+      if (RegExp(r'^\d{4}$').hasMatch(value)) return value;
+    }
+    return null;
+  }
+
   final DateTime? discoveredAt;
   final String? discoveryUserId;
 

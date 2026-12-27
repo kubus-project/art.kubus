@@ -37,6 +37,7 @@ import '../../models/profile_identity_data.dart';
 import '../../widgets/home/home_panels.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/home/home_promotion_rail.dart';
+import '../../widgets/home/desktop_home_opening.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../home_updates_screen.dart';
 
@@ -301,19 +302,74 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => HomeScreen(
+  Widget build(BuildContext context) {
+    final artworkProvider = context.watch<ArtworkProvider>();
+    final communityProvider = context.watch<CommunityHubProvider>();
+    final leadCandidates = _desktopLeadCandidates(
+      artworkProvider,
+      communityProvider.artFeedPosts,
+    );
+    return HomeScreen(
       desktop: HomeDesktopActions(
-          panels: _panels,
-          onMetric: _handleHomeActivityCardTap,
-          onActivity: _openFullActivity,
-          onNotifications: () => openHomeUpdates(context),
-          onRefresh: () {
-            _refreshPlatformStats();
-            _refreshTrendingArtFeed();
-            _refreshTopCreators();
-          },
-          onRail: _openHomeRailItem,
-          onSearch: _onSearch));
+        panels: _panels,
+        onMetric: _handleHomeActivityCardTap,
+        onActivity: _openFullActivity,
+        onNotifications: () => openHomeUpdates(context),
+        onRefresh: () {
+          _refreshPlatformStats();
+          _refreshTrendingArtFeed();
+          _refreshTopCreators();
+        },
+        onRail: _openHomeRailItem,
+        onSearch: _onSearch,
+        leadCandidates: leadCandidates,
+        leadLoading: artworkProvider.isLoading('load_artworks') ||
+            communityProvider.artFeedLoading,
+        leadFailed: artworkProvider.artworksReadFailed ||
+            communityProvider.artFeedError != null,
+        onRetryLead: _refreshTrendingArtFeed,
+      ),
+    );
+  }
+
+  List<HomeDesktopLead> _desktopLeadCandidates(
+    ArtworkProvider artworkProvider,
+    List<CommunityPost> communityPosts,
+  ) {
+    final l = AppLocalizations.of(context)!;
+    final byId = <String, Artwork>{
+      for (final artwork in artworkProvider.artworks) artwork.id: artwork,
+    };
+    return [
+      for (final entry in _getTrendingEntries(artworkProvider, communityPosts))
+        if (entry.artworkId?.isNotEmpty == true)
+          HomeDesktopLead.ofWork(
+            l,
+            byId[entry.artworkId!],
+            id: entry.artworkId!,
+            title: entry.title,
+            place: _homeLeadPlace(byId[entry.artworkId!]),
+            maker: entry.subtitle,
+            imageUrl: entry.imageUrl,
+            onOpen: () => openArtwork(
+              context,
+              entry.artworkId!,
+              source: 'desktop_home_trending',
+            ),
+          ),
+    ];
+  }
+
+  String? _homeLeadPlace(Artwork? artwork) {
+    final metadata = artwork?.metadata;
+    if (metadata == null) return null;
+    for (final key in const <String>['town', 'city', 'locationName']) {
+      final value = metadata[key]?.toString().trim();
+      if (value != null && value.isNotEmpty) return value;
+    }
+    return null;
+  }
+
   void _onSearch(KubusSearchResult result) {
     if (result.position != null) {
       final communityProvider = context.read<CommunityHubProvider>();

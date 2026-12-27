@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/services/auth_session_coordinator.dart';
+import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/browser_session/browser_session_api.dart';
@@ -45,6 +47,115 @@ String expiredSessionJwt(String id,
               'exp': 1000,
               'nonce': id,
             }))).replaceAll('=', '')}.synthetic';
+
+/// Holds just the selected hint, leaving credential IO functional.
+class HeldSignInPreference extends InMemorySharedPreferencesStore {
+  HeldSignInPreference(this.name) : super.empty();
+  final String name;
+  bool started = false;
+  final release = Completer<void>();
+
+  void install() => SharedPreferencesStorePlatform.instance = this;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key == 'flutter.$name') {
+      started = true;
+      await release.future;
+    }
+    return super.setValue(valueType, key, value);
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    if ((name.startsWith('onboarding_persona_draft_v3.') &&
+            key == 'flutter.$name') ||
+        (key == 'flutter.secure_account_email' &&
+            (name == 'remove' || name == 'failed remove'))) {
+      started = true;
+      await release.future;
+    }
+    return super.remove(key);
+  }
+}
+
+class _RejectAdoption extends InMemorySharedPreferencesStore {
+  _RejectAdoption() : super.empty();
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key == 'flutter.browser_session_adopted_v1' && value == true) {
+      return false;
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
+
+class _StalledStore extends AuthCredentialStore {
+  _StalledStore(this.step) : super(web: true);
+  final String step;
+  bool held = false;
+  Future<T> hold<T>() {
+    held = true;
+    return Completer<T>().future;
+  }
+
+  @override
+  Future<String?> readClosureReceipt() =>
+      step == 'receipt' ? hold<String?>() : super.readClosureReceipt();
+
+  @override
+  Future<bool> saveSession(String access, String? refresh) {
+    if (step == 'save') return hold<bool>();
+    if (step.startsWith('failed')) return Future.value(false);
+    return super.saveSession(access, refresh);
+  }
+
+  @override
+  Future<CredentialCleanupResult> clear() => step == 'failed cleanup'
+      ? hold<CredentialCleanupResult>()
+      : super.clear();
+}
+
+class _StalledMarker extends FlakyIntentStore {
+  _StalledMarker(this.step);
+  final String step;
+  bool held = false;
+  int writes = 0;
+  int clears = 0;
+
+  @override
+  Future<bool> writePendingLogout({bool sharedMarkerWritten = false}) {
+    writes++;
+    if (step == 'write' || (step == 'failed write' && writes == 2)) {
+      held = true;
+      return Completer<bool>().future;
+    }
+    return super.writePendingLogout(sharedMarkerWritten: sharedMarkerWritten);
+  }
+
+  @override
+  Future<bool> clear() {
+    clears++;
+    if (step == 'clear' || (step == 'failed clear' && clears == 2)) {
+      held = true;
+      return Completer<bool>().future;
+    }
+    return super.clear();
+  }
+}
+
+class _HeldStore extends AuthCredentialStore {
+  _HeldStore() : super(web: true);
+  final started = Completer<void>();
+  final result = Completer<bool>();
+
+  @override
+  Future<bool> saveSession(String access, String? refresh) {
+    started.complete();
+    return result.future;
+  }
+}
 
 /// Scripted browser-session API: every outcome is set by the test.
 class ScriptedSessionApi implements BrowserSessionApi {
@@ -244,6 +355,478 @@ void main() {
   }
 
   group('email login on web', () {
+    test('only an explicit invalid family settles a refused logout', () async {
+      session.logoutScript = () => BrowserSessionResult.failure(
+          BrowserSessionOutcome.invalid,
+          statusCode: 401);
+      expect(await api.endBrowserSessionForLogout(), isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(_sharedLogoutKey), isTrue);
+      session.logoutScript = () => BrowserSessionResult.failure(
+          BrowserSessionOutcome.invalid,
+          statusCode: 401,
+          errorCode: 'BROWSER_SESSION_INVALID');
+      expect(await api.endBrowserSessionForLogout(), isTrue);
+      expect(prefs.containsKey(_sharedLogoutKey), isFalse);
+    });
+
+    test('a disabled logout cannot leave a marker against a new cookie',
+        () async {
+      session.logoutScript = () => const BrowserSessionResult.unavailable();
+      expect(await api.endBrowserSessionForLogout(), isFalse);
+      session.logoutScript = () => BrowserSessionResult.failure(
+          BrowserSessionOutcome.disabled,
+          statusCode: 404);
+      serveEmailLogin(jwt('acct-1'));
+      await api.loginWithEmail(
+          email: 'b@example.invalid', password: 'synthetic-password');
+      expect(session.issueCalls, 0);
+      expect(api.browserSessionBearerActive, isFalse);
+      expect((await SharedPreferences.getInstance()).getBool(_sharedLogoutKey),
+          isTrue);
+    });
+
+    test('a legacy cookie migrates once and missing adoption denies restore',
+        () async {
+      var restores = 0;
+      final lock = InProcessBrowserSessionLock();
+      final legacy = HttpBrowserSessionApi(
+        endpointUri: (path) => Uri.parse('https://example.invalid/$path'),
+        client: MockClient((request) async {
+          if (request.url.path == '/restore') restores++;
+          return http.Response(
+              jsonEncode({
+                'data': {'token': sessionJwt('legacy')}
+              }),
+              200);
+        }),
+      );
+      api.debugSetBrowserSessionForTesting(
+          BrowserSessionController(api: legacy, lock: lock),
+          isWeb: () => true);
+      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      expect(api.getAuthToken(), sessionJwt('legacy'));
+      final prefs = await SharedPreferences.getInstance();
+      await pumpEventQueue();
+      await prefs.reload();
+      const key = 'browser_session_adopted_v1';
+      expect(prefs.getBool(key), isTrue);
+      await prefs.remove(key);
+      final other = BackendApiService.forBrowserTabTest()
+        ..resetCredentialStoreForTesting(store: AuthCredentialStore(web: true))
+        ..debugSetBrowserSessionForTesting(
+            BrowserSessionController(api: legacy, lock: lock),
+            isWeb: () => true);
+      expect(await other.restoreBrowserSessionForStart(), isFalse);
+      expect(other.hasAuthSession, isFalse);
+      expect(restores, 1);
+    });
+
+    for (final (name, status, again) in [
+      ('busy', 503, true),
+      ('too many', 429, true),
+      ('refused', 401, false),
+      ('lost', null, false),
+    ]) {
+      test('the one restore of an old session after an answer: $name',
+          () async {
+        var restores = 0;
+        final lock = InProcessBrowserSessionLock();
+        final legacy = HttpBrowserSessionApi(
+          endpointUri: (path) => Uri.parse('https://example.invalid/$path'),
+          client: MockClient((request) async {
+            if (++restores == 1) {
+              if (status == null) throw http.ClientException('lost');
+              return http.Response('{}', status);
+            }
+            return http.Response(
+                jsonEncode({
+                  'data': {'token': sessionJwt('legacy')}
+                }),
+                200);
+          }),
+        );
+        api.debugSetBrowserSessionForTesting(
+            BrowserSessionController(api: legacy, lock: lock),
+            isWeb: () => true);
+        expect(await api.restoreBrowserSessionForStart(), isFalse);
+        await pumpEventQueue();
+        final next = BackendApiService.forBrowserTabTest()
+          ..resetCredentialStoreForTesting(
+              store: AuthCredentialStore(web: true))
+          ..debugSetBrowserSessionForTesting(
+              BrowserSessionController(api: legacy, lock: lock),
+              isWeb: () => true);
+        expect(await next.restoreBrowserSessionForStart(), again);
+        expect(restores, again ? 2 : 1);
+      });
+    }
+
+    for (final (wait, signedOut) in [
+      ('request', false),
+      ('start', false),
+      ('start', true),
+    ]) {
+      test(
+          'a busy answer after the $wait wait gives the restore back, '
+          'unless a sign-out came first ($signedOut)', () async {
+        final held = Completer<http.Response>();
+        var restores = 0;
+        final lock = InProcessBrowserSessionLock();
+        final legacy = HttpBrowserSessionApi(
+          endpointUri: (path) => Uri.parse('https://example.invalid/$path'),
+          client: MockClient((request) async {
+            if (++restores == 1) return held.future;
+            return http.Response(
+                jsonEncode({
+                  'data': {'token': sessionJwt('legacy')}
+                }),
+                200);
+          }),
+        );
+        api.debugSetBrowserSessionForTesting(
+            BrowserSessionController(api: legacy, lock: lock),
+            isWeb: () => true);
+        const short = Duration(milliseconds: 20);
+        if (wait == 'request') {
+          api.debugSetBrowserSessionWaitsForTesting(restore: short);
+          expect(await api.restoreBrowserSessionForStart(), isFalse);
+        } else {
+          expect(await api.restoreBrowserSessionForStart(waitLimit: short),
+              isFalse);
+        }
+        if (signedOut) await api.clearAuth();
+        held.complete(http.Response('{}', 503));
+        await pumpEventQueue();
+        final next = BackendApiService.forBrowserTabTest()
+          ..resetCredentialStoreForTesting(
+              store: AuthCredentialStore(web: true))
+          ..debugSetBrowserSessionForTesting(
+              BrowserSessionController(api: legacy, lock: lock),
+              isWeb: () => true);
+        expect(await next.restoreBrowserSessionForStart(), !signedOut);
+      });
+    }
+
+    for (final reject in [false, true]) {
+      test('another tab needs a durable adoption (write refused $reject)',
+          () async {
+        if (reject) SharedPreferencesStorePlatform.instance = _RejectAdoption();
+        final lock = InProcessBrowserSessionLock();
+        final other = BackendApiService.forBrowserTabTest();
+        final calls = <String>[];
+        final httpApi = HttpBrowserSessionApi(
+          endpointUri: (path) => Uri.parse('https://example.invalid/$path'),
+          client: MockClient((request) async {
+            calls.add(request.url.path);
+            return http.Response(
+                jsonEncode({
+                  'success': true,
+                  'data': {'token': sessionJwt('issued')}
+                }),
+                request.url.path == '/issue' ? 201 : 200);
+          }),
+        );
+        for (final tab in [api, other]) {
+          tab.resetCredentialStoreForTesting(
+              store: AuthCredentialStore(web: true));
+          tab.debugSetBrowserSessionForTesting(
+              BrowserSessionController(api: httpApi, lock: lock),
+              isWeb: () => true);
+        }
+        serveEmailLogin(jwt('acct-1'));
+        await api.loginWithEmail(
+            email: 'a@example.invalid', password: 'synthetic-password');
+        expect(api.getAuthToken(), sessionJwt('issued'));
+        expect(await other.restoreBrowserSessionForStart(), !reject);
+        expect(calls, ['/logout', '/issue', if (!reject) '/restore']);
+        expect(other.hasAuthSession, !reject);
+      });
+    }
+
+    for (final failure in ['owed', 'unreadable', 'write refused']) {
+      final unreadable = failure == 'unreadable';
+      test('queued startup refuses abandoned issue ($failure)', () async {
+        final lock = InProcessBrowserSessionLock();
+        final shared = FlakyIntentStore();
+        final store = _HeldStore();
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('browser_session_adoption_started_v1', true);
+        await prefs.setBool('browser_session_adopted_v1', true);
+        var logouts = 0;
+        var restores = 0;
+        var issues = 0;
+        final httpApi = HttpBrowserSessionApi(
+          endpointUri: (path) => Uri.parse('https://example.invalid/$path'),
+          client: MockClient((request) async {
+            if (request.url.path == '/logout') {
+              if (++logouts == 1) return http.Response('{}', 200);
+              shared.readsFail = unreadable;
+              return http.Response('{}', 503);
+            }
+            if (request.url.path == '/restore') restores++;
+            if (request.url.path == '/issue') issues++;
+            return http.Response(
+                jsonEncode({
+                  'success': true,
+                  'data': {'token': sessionJwt('abandoned')}
+                }),
+                request.url.path == '/issue' ? 201 : 200);
+          }),
+        );
+        api.resetCredentialStoreForTesting(store: store);
+        final other = BackendApiService.forBrowserTabTest();
+        other.resetCredentialStoreForTesting(
+            store: AuthCredentialStore(web: true));
+        for (final tab in [api, other]) {
+          tab.debugSetBrowserSessionForTesting(
+              BrowserSessionController(api: httpApi, lock: lock),
+              isWeb: () => true);
+          tab.debugSetBrowserSessionLogoutIntentStoresForTesting(
+              primary: shared, fallback: FlakyIntentStore());
+        }
+        serveEmailLogin(jwt('login'));
+        final failed = api
+            .loginWithEmail(
+                email: 'a@example.invalid', password: 'made-up-password')
+            .then<Object?>((_) => null, onError: (Object error) => error);
+        await store.started.future;
+        expect(issues, 1);
+        expect(await shared.readPendingLogout(), isFalse);
+        final queued = other.restoreBrowserSessionForStart();
+        await pumpEventQueue();
+        expect(restores, 0);
+        shared.writesFail = failure == 'write refused';
+        store.result.complete(false);
+        expect(await failed, isNotNull);
+        expect(await queued, isFalse);
+        shared.readsFail = false;
+        expect(await shared.readPendingLogout(), !shared.writesFail);
+        await prefs.reload();
+        expect(prefs.getBool('browser_session_adopted_v1'), isFalse);
+        expect(logouts, 2);
+        expect(restores, 0);
+        expect(other.hasAuthSession, isFalse);
+      });
+    }
+
+    test('a queued logout rechecks the shared marker inside the cookie lock',
+        () async {
+      final lock = InProcessBrowserSessionLock();
+      api.debugSetBrowserSessionForTesting(
+          BrowserSessionController(api: session, lock: lock),
+          isWeb: () => true);
+      final shared = FlakyIntentStore();
+      api.debugSetBrowserSessionLogoutIntentStoresForTesting(
+          primary: shared, fallback: FlakyIntentStore());
+      await shared.writePendingLogout();
+      final otherTab = Completer<void>();
+      final held = lock.run(() => otherTab.future);
+      final start = api.restoreBrowserSessionForStart();
+      await pumpEventQueue();
+      // Another tab confirmed the old revocation and issued its own cookie.
+      await shared.clear();
+      otherTab.complete();
+      await held;
+      expect(await start, isFalse);
+      expect(session.logoutCalls, 0);
+      expect(session.restoreCalls, 0);
+    });
+
+    test('a late marker write cannot land against a replacement cookie',
+        () async {
+      final gate = Completer<void>();
+      final shared = FlakyIntentStore();
+      final tab = FlakyIntentStore();
+      api.debugSetBrowserSessionLogoutIntentStoresForTesting(
+          primary: GatedWriteIntentStore(shared, gate: gate, freeWrites: 0),
+          fallback: tab);
+      api.debugSetBrowserSessionWaitsForTesting(
+          operation: const Duration(milliseconds: 50));
+      serveEmailLogin(jwt('acct-1'));
+      Future<void> login() async {
+        await api.loginWithEmail(
+            email: 'b@example.invalid', password: 'synthetic-password');
+      }
+
+      await expectLater(login(), throwsStateError);
+      api.debugSetBrowserSessionLogoutIntentStoresForTesting(
+          primary: shared, fallback: tab);
+      await expectLater(login(), throwsStateError);
+      expect(session.issueCalls, 0);
+      gate.complete();
+      await pumpEventQueue();
+      await login();
+      expect(session.issueCalls, 1);
+      expect(await shared.readPendingLogout(), isFalse);
+    });
+
+    test('a stalled sign-in cannot erase a previous device logout', () async {
+      final marker = _StalledMarker('failed write');
+      final tab = FlakyIntentStore();
+      api.debugSetBrowserSessionLogoutIntentStoresForTesting(
+          primary: marker, fallback: tab);
+      api.debugSetBrowserSessionWaitsForTesting(
+          operation: const Duration(milliseconds: 50));
+      session.logoutScript = () => const BrowserSessionResult.unavailable();
+      expect(await api.endBrowserSessionForLogout(), isFalse);
+      serveEmailLogin(jwt('acct-1'));
+      Future<void> login() async {
+        await api.loginWithEmail(
+            email: 'b@example.invalid', password: 'synthetic-password');
+      }
+
+      await expectLater(login(), throwsStateError);
+      expect(marker.held, isTrue);
+      expect(await marker.readPendingLogout(), isTrue);
+      expect(await tab.readDependsOnSharedMarker(), isTrue);
+      expect(session.issueCalls, 0);
+      api.debugSimulateTabReloadForTesting();
+      session.logoutScript = () => BrowserSessionResult.success({});
+      expect(await api.restoreBrowserSessionForStart(), isFalse);
+      expect(session.logoutCalls, 2);
+      expect(session.restoreCalls, 0);
+      expect(await marker.readPendingLogout(), isFalse);
+      await login();
+      final before = session.logoutCalls;
+      api.debugSimulateTabReloadForTesting();
+      api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      expect(session.restoreCalls, 1);
+      expect(session.logoutCalls, before);
+    });
+
+    for (final step in [
+      'receipt',
+      'save',
+      'failed cleanup',
+      'remove',
+      'failed remove',
+      'write',
+      'clear',
+      'failed write',
+      'failed clear',
+      'sign_in_device_id_v1',
+      'auth_onboarding_completed',
+      'auth_last_sign_in_method_v1',
+      'secure_account_email',
+      'secure_account_email_verified_v1',
+      'secure_account_status_cache_v1',
+      'secure_account_status_cache_ts_v1',
+    ]) {
+      testWidgets('a stalled $step settles and frees the cookie lock',
+          (tester) async {
+        final preference = HeldSignInPreference(step)..install();
+        final store = _StalledStore(step);
+        final marker = _StalledMarker(step);
+        final lock = InProcessBrowserSessionLock();
+        final second = BrowserSessionController(api: session, lock: lock);
+        api.resetCredentialStoreForTesting(store: store);
+        api.debugSetBrowserSessionForTesting(
+            BrowserSessionController(api: session, lock: lock),
+            isWeb: () => true);
+        api.debugSetBrowserSessionLogoutIntentStoresForTesting(
+            primary: marker, fallback: FlakyIntentStore());
+        api.debugSetBrowserSessionWaitsForTesting(
+            operation: const Duration(seconds: 1));
+        final token = sessionJwt('issued');
+        session.issueScript = () => BrowserSessionResult.success({
+              'data': {
+                'token': token,
+                'user': {'id': 'acct-1', 'email': 'a@example.invalid'},
+              }
+            });
+        serveEmailLogin(jwt('acct-1'));
+        bool? signedIn;
+        unawaited(api
+            .loginWithEmail(
+                email: 'a@example.invalid', password: 'made-up-password')
+            .then<void>((_) {
+          signedIn = true;
+        }, onError: (Object _) {
+          signedIn = false;
+        }));
+        await tester.pump();
+        for (var i = 0; i < 16; i++) {
+          await tester.pump(const Duration(seconds: 1));
+        }
+        expect(preference.started || marker.held || store.held, isTrue);
+        expect(signedIn, isNotNull);
+        if (step.startsWith('failed') ||
+            const {'receipt', 'save', 'write', 'clear'}.contains(step)) {
+          expect(signedIn, isFalse);
+        } else {
+          expect(signedIn, isTrue);
+        }
+        expect(api.getAuthToken(), signedIn == true ? token : isNull);
+        if (signedIn == false && session.issueCalls > 0) {
+          expect(session.logoutCalls, 2);
+        }
+        var renewed = false;
+        unawaited(second.restore().then<void>((r) => renewed = r.isSuccess));
+        await tester.pump();
+        expect(renewed, isTrue);
+      });
+    }
+
+    for (final timeout in [false, true]) {
+      test(
+          'uncommitted first issue is revoked across reload (timeout $timeout)',
+          () async {
+        final store = _HeldStore();
+        api.resetCredentialStoreForTesting(store: store);
+        final marker = FlakyIntentStore();
+        api.debugSetBrowserSessionLogoutIntentStoresForTesting(
+            primary: marker, fallback: FlakyIntentStore());
+        serveEmailLogin(jwt('login'));
+        final failed = expectLater(
+            api.loginWithEmail(
+                email: 'a@example.invalid', password: 'made-up-password'),
+            throwsA(anything));
+        await store.started.future;
+        session.logoutScript = () => const BrowserSessionResult.unavailable();
+        if (!timeout) store.result.complete(false);
+        await failed;
+        await pumpEventQueue();
+        expect(session.issueCalls, 1);
+        expect(session.logoutCalls, 2);
+        expect(await marker.readPendingLogout(), isTrue);
+        api.debugSimulateTabReloadForTesting();
+        session.logoutScript =
+            () => BrowserSessionResult.success({'success': true});
+        expect(await api.restoreBrowserSessionForStart(), isFalse);
+        expect(session.restoreCalls, 0);
+        expect(await marker.readPendingLogout(), isFalse);
+        expect(api.getAuthToken(), isNull);
+      });
+    }
+
+    test(
+        'cancel before adoption revokes, cancel after adoption keeps the cookie',
+        () async {
+      final store = _HeldStore();
+      api.resetCredentialStoreForTesting(store: store);
+      serveEmailLogin(jwt('login'));
+      Future<Map<String, dynamic>> login() => api.loginWithEmail(
+          email: 'a@example.invalid', password: 'made-up-password');
+      final first = AuthAttempt();
+      final cancelled = expectLater(first.run(login), throwsA(anything));
+      await store.started.future;
+      first.cancel();
+      store.result.complete(true);
+      await cancelled;
+      await pumpEventQueue();
+      expect(api.getAuthToken(), isNull);
+      expect(session.logoutCalls, 2);
+      api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+      final second = AuthAttempt();
+      await second.run(login);
+      second.cancel();
+      await pumpEventQueue();
+      expect(api.getAuthToken(), jwt('session'));
+      expect(session.logoutCalls, 3);
+    });
+
     test('issues a session and keeps only the session-bound bearer', () async {
       serveEmailLogin(jwt('login'));
 
@@ -374,6 +957,40 @@ void main() {
       expect(api.getAuthToken(), isNull);
     });
 
+    test(
+        'a session ended elsewhere asks to sign in, also when the check ends it',
+        () async {
+      session.restoreScript = () => BrowserSessionResult.success({
+            'success': true,
+            'data': {
+              'token': sessionJwt('restored'),
+              'user': {'id': 'acct-1'}
+            },
+          });
+      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      expect(api.browserSessionBearerActive, isTrue);
+      api.setHttpClient(MockClient((request) async => http.Response(
+          '{"success":false,"error":"Invalid or expired token",'
+          '"errorCode":"AUTH_REQUIRED"}',
+          401)));
+      session.restoreScript = () => BrowserSessionResult.failure(
+          BrowserSessionOutcome.invalid,
+          statusCode: 401,
+          errorCode: 'BROWSER_SESSION_INVALID');
+      final gate = SecurityGateProvider();
+      addTearDown(gate.dispose);
+
+      final result = await gate.handleAuthFailure(const AuthFailureContext(
+        statusCode: 401,
+        method: 'POST',
+        path: '/api/community/posts',
+        body: '{"errorCode":"AUTH_REQUIRED"}',
+      ));
+
+      expect(result.outcome, AuthReauthOutcome.failed);
+      expect(api.hasAuthSession, isFalse);
+    });
+
     test('a 503 keeps the tab signed out and backs off before retrying',
         () async {
       session.restoreScript = () => const BrowserSessionResult.unavailable();
@@ -384,6 +1001,43 @@ void main() {
       expect(session.restoreCalls, 1);
       expect(api.getAuthToken(), isNull);
     });
+
+    for (final pageFirst in [true, false]) {
+      for (final duringSave in [true, false]) {
+        test(
+            'cancel only one waiter (page first $pageFirst, saving $duringSave)',
+            () async {
+          final lock = InProcessBrowserSessionLock();
+          final gate = Completer<void>();
+          unawaited(lock.run(() => gate.future));
+          final store = _HeldStore();
+          api.resetCredentialStoreForTesting(store: store);
+          api.debugSetBrowserSessionForTesting(
+              BrowserSessionController(api: session, lock: lock),
+              isWeb: () => true);
+          api.setAuthTokenForTesting(expiredSessionJwt('old'));
+          session.restoreScript = () => BrowserSessionResult.success({
+                'data': {'token': sessionJwt('next')}
+              });
+          final owner = AuthAttempt();
+          Future<bool> page() => owner.run(() => api.restoreExistingSession());
+          final first = pageFirst ? page() : api.restoreExistingSession();
+          await pumpEventQueue();
+          final second = pageFirst ? api.restoreExistingSession() : page();
+          await pumpEventQueue();
+          if (!duringSave) owner.cancel();
+          gate.complete();
+          await store.started.future;
+          if (duringSave) owner.cancel();
+          store.result.complete(true);
+          expect(await first, !pageFirst);
+          expect(await second, pageFirst);
+          expect(session.restoreCalls, 1);
+          expect(api.getAuthToken(), sessionJwt('next'));
+          expect(api.browserSessionRestoreUnavailable, isFalse);
+        });
+      }
+    }
 
     test('overlapping restores in one tab make a single restore call',
         () async {
@@ -742,6 +1396,99 @@ void main() {
       expect(api.getAuthToken(), jwt('wallet'));
     });
 
+    test(
+        'a direct bind returning an older plain token keeps its browser family',
+        () async {
+      final original = sessionJwt('before');
+      final renewed = sessionJwt('after');
+      var restores = 0;
+      final endpoints = HttpBrowserSessionApi(
+          endpointUri: (path) => Uri.parse('https://example.invalid/$path'),
+          client: MockClient((request) async => http.Response(
+              jsonEncode({
+                'data': {'token': ++restores == 1 ? original : renewed}
+              }),
+              200)));
+      api.debugSetBrowserSessionForTesting(
+          BrowserSessionController(
+              api: endpoints, lock: InProcessBrowserSessionLock()),
+          isWeb: () => true);
+      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      serveAll({
+        'success': true,
+        'data': {
+          'token':
+              AccountSessionFixture.jwt(accountId: 'acct-1', wallet: 'sample'),
+          'user': {'id': 'acct-1'},
+        },
+      });
+      final answer =
+          await api.bindAuthenticatedWallet('sample', signature: 'test');
+      expect(restores, 2);
+      expect(answer['data']['token'], renewed);
+      expect(api.getAuthToken(), renewed);
+      expect(api.browserSessionBearerActive, isTrue);
+    });
+
+    test('a proof bind restores the family and never installs a plain JWT',
+        () async {
+      final original = sessionJwt('original');
+      final renewed = sessionJwt('linked');
+      final proof = jwt('acct-1');
+      session.restoreScript = () => BrowserSessionResult.success({
+            'data': {'token': original}
+          });
+      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      final attempt = AuthAttempt();
+      serveEmailLogin(proof);
+      await attempt.confirm(() => api.loginWithEmail(
+          email: 'person@example.test', password: 'made-up-password'));
+      expect(api.getAuthToken(), original);
+      session.restoreScript = () => BrowserSessionResult.success({
+            'data': {'token': renewed}
+          });
+      String? bearer;
+      api.setHttpClient(MockClient((request) async {
+        bearer = request.headers['Authorization'];
+        return http.Response(
+            jsonEncode(bearerBody(AccountSessionFixture.jwt(
+                accountId: 'acct-1', wallet: 'sample'))),
+            200);
+      }));
+      final answer = await attempt.retry(
+          () => api.bindAuthenticatedWallet('sample', signature: 'made-up'));
+      expect(bearer, 'Bearer $proof');
+      expect(answer['data']['token'], renewed);
+      expect(api.getAuthToken(), renewed);
+      expect(api.browserSessionBearerActive, isTrue);
+      expect(session.logoutCalls, 0);
+      expect(session.issueCalls, 0);
+      expect(session.restoreCalls, 2);
+    });
+
+    test('a proof bind in a tab without a browser family takes the wallet',
+        () async {
+      final original = jwt('acct-1');
+      serveAll(bearerBody(original));
+      await api.loginWithWallet(
+          walletAddress: 'first', signature: 'sig', message: 'msg');
+      final logouts = session.logoutCalls;
+      final attempt = AuthAttempt();
+      serveEmailLogin(jwt('acct-1'));
+      await attempt.confirm(() => api.loginWithEmail(
+          email: 'person@example.test', password: 'made-up-password'));
+      expect(api.getAuthToken(), original);
+      final linked =
+          AccountSessionFixture.jwt(accountId: 'acct-1', wallet: 'sample');
+      serveAll(bearerBody(linked));
+      await attempt.retry(
+          () => api.bindAuthenticatedWallet('sample', signature: 'made-up'));
+      expect(api.getAuthToken(), linked);
+      expect(attempt.current, isTrue);
+      expect(session.issueCalls, 0);
+      expect(session.logoutCalls, logouts);
+    });
+
     test('bind-wallet from a session-bound bearer keeps the browser session',
         () async {
       await api.restoreBrowserSessionForStart();
@@ -807,6 +1554,62 @@ void main() {
       expect(calls, 2, reason: '$seen');
       expect(session.restoreCalls, 2);
       expect(api.getAuthToken(), sessionJwt('rotated'));
+    });
+
+    for (final code in ['REAUTH_REQUIRED', 'REAUTH_FAILED']) {
+      for (final gap in ['', '  ']) {
+        test('$code with ${gap.length} spaces keeps the browser session',
+            () async {
+          session.restoreScript = () => BrowserSessionResult.success({
+                'success': true,
+                'data': {'token': sessionJwt('restored')},
+              });
+          await api.restoreBrowserSessionForStart();
+          var calls = 0;
+          api.setHttpClient(MockClient((request) async {
+            if (request.url.path != '/api/account/data-export') {
+              return http.Response('{}', 200);
+            }
+            calls++;
+            return http.Response('{"errorCode":$gap"$code"}', 401);
+          }));
+          await expectLater(
+              api.fetchAccountDataExport(),
+              throwsA(isA<BackendApiRequestException>()
+                  .having((e) => e.apiCode, 'code', code)));
+          expect(calls, 1);
+          expect(session.restoreCalls, 1);
+          expect(api.getAuthToken(), sessionJwt('restored'));
+        });
+      }
+    }
+
+    test('a request for a fresh sign-in neither restores nor repeats',
+        () async {
+      session.restoreScript = () => BrowserSessionResult.success({
+            'success': true,
+            'data': {'token': sessionJwt('restored')},
+          });
+      await api.restoreBrowserSessionForStart();
+      var calls = 0;
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path != '/api/account/data-export') {
+          return http.Response('{}', 200);
+        }
+        calls += 1;
+        return http.Response(
+            '{"success":false,"errorCode":"REAUTH_REQUIRED"}', 401);
+      }));
+
+      await expectLater(
+        api.fetchAccountDataExport(),
+        throwsA(isA<BackendApiRequestException>()
+            .having((e) => e.apiCode, 'apiCode', 'REAUTH_REQUIRED')),
+      );
+
+      expect(calls, 1);
+      expect(session.restoreCalls, 1);
+      expect(api.getAuthToken(), sessionJwt('restored'));
     });
 
     test('a bounded private read stays bounded after the restore', () async {

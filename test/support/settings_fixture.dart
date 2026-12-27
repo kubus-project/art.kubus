@@ -1,6 +1,8 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/achievement_progress.dart';
 import 'package:art_kubus/models/achievements.dart' hide AchievementProgress;
+import 'package:art_kubus/providers/account_security_provider.dart';
+import 'package:art_kubus/providers/account_passkey_provider.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/config_provider.dart';
@@ -80,6 +82,10 @@ Future<void> settingsFixture(WidgetTester t, Size size,
     bool? confirmed = true,
     bool verified = true,
     bool email = true,
+    bool walletOnly = false,
+    AccountSecurityProvider? accountSecurityProvider,
+    AccountPasskeyProvider? accountPasskeyProvider,
+    SecurityGateProvider? securityGateProvider,
     bool sparseStats = false,
     bool rail = true,
     bool promotionsOpen = true,
@@ -94,7 +100,7 @@ Future<void> settingsFixture(WidgetTester t, Size size,
       'user_id': 'sample',
     },
   });
-  final gate = SecurityGateProvider();
+  final gate = securityGateProvider ?? SecurityGateProvider();
   if (endedSession) await gate.initialize();
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = size;
@@ -105,19 +111,21 @@ Future<void> settingsFixture(WidgetTester t, Size size,
   BackendApiService().setHttpClient(MockClient((req) async => req.url.path
           .endsWith('/account-security-status')
       ? http.Response(
-          '{"success":true,"data":{"hasEmail":$email,"email":"${email ? 'test@example.test' : ''}","emailVerified":$verified}}',
+          '{"success":true,"data":{"hasEmail":${email && !walletOnly},"email":"${email && !walletOnly ? 'test@example.test' : ''}","emailVerified":$verified}}',
           200,
           headers: {'content-type': 'application/json'})
       : http.Response('{}', 404)));
   final profile = _BoardProfile(confirmed);
   if (!guest) {
     AccountSessionFixture.start(
-        accountId: 'sample', email: email ? 'test@example.test' : null);
+        accountId: 'sample',
+        wallet: walletOnly ? 'sample-wallet' : null,
+        email: walletOnly || !email ? null : 'test@example.test');
     addTearDown(AccountSessionFixture.end);
     profile.setCurrentUser(UserProfile(
         id: 'sample',
         userId: 'sample',
-        walletAddress: '',
+        walletAddress: walletOnly ? 'sample-wallet' : '',
         username: 'maja',
         displayName: 'Maja Novak',
         bio: language == 'sl'
@@ -138,11 +146,20 @@ Future<void> settingsFixture(WidgetTester t, Size size,
       child: MultiProvider(
           providers: [
             ChangeNotifierProvider<ProfileProvider>(create: (_) => profile),
+            if (accountSecurityProvider != null)
+              ChangeNotifierProvider<AccountSecurityProvider>.value(
+                  value: accountSecurityProvider),
+            if (accountPasskeyProvider != null)
+              ChangeNotifierProvider<AccountPasskeyProvider>.value(
+                  value: accountPasskeyProvider),
             ChangeNotifierProvider<TaskProvider>(create: (_) => _BoardTasks()),
             ChangeNotifierProvider<WalletProvider>(
                 create: (_) => _BoardWallet()),
             ChangeNotifierProvider(create: (_) => NotificationProvider()),
-            ChangeNotifierProvider<SecurityGateProvider>(create: (_) => gate),
+            if (securityGateProvider == null)
+              ChangeNotifierProvider<SecurityGateProvider>(create: (_) => gate)
+            else
+              ChangeNotifierProvider<SecurityGateProvider>.value(value: gate),
             ChangeNotifierProvider(create: (_) => EmailPreferencesProvider()),
             ChangeNotifierProvider(create: (_) => CollabProvider()),
             ChangeNotifierProvider<PromotionProvider>(

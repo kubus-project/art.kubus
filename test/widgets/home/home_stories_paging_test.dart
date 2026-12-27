@@ -5,6 +5,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/home/home_programme.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +30,15 @@ Map<String, dynamic> event(int index) => {
       'startsAt': '2099-01-01T10:00',
     };
 
+/// Home's second read: the week before this one, for the Past tab.
+bool _weekBefore(http.Request request) =>
+    request.url.queryParameters.containsKey('to');
+
+http.Response _noEvents() => jsonResponse({
+      'success': true,
+      'data': {'events': <Object>[]}
+    });
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late BackendApiService api;
@@ -44,10 +54,59 @@ void main() {
     api.setHttpClient(createPlatformHttpClient());
   });
 
+  test('this week is on the first page however long the past is', () async {
+    final queries = <Map<String, String>>[];
+    // As the server: oldest first, `from` drops what had ended by then.
+    final all = [
+      for (var day = 1; day <= 40; day++)
+        for (var n = 0; n < 20; n++)
+          {
+            ...event(day * 100 + n),
+            'startsAt': DateTime.utc(2026, 11, 20 + day, 10).toIso8601String(),
+          }
+    ];
+    api.setHttpClient(MockClient((request) async {
+      final query = request.url.queryParameters;
+      if (request.url.path != '/api/events') {
+        return jsonResponse({'success': true, 'data': []});
+      }
+      queries.add(query);
+      final rows = all.where((row) {
+        final start = DateTime.parse(row['startsAt']! as String);
+        final from = query['from'], to = query['to'];
+        return (from == null || !start.isBefore(DateTime.parse(from))) &&
+            (to == null || !start.isAfter(DateTime.parse(to)));
+      });
+      return jsonResponse({
+        'success': true,
+        'data': {
+          'events': rows
+              .skip(int.parse(query['offset'] ?? '0'))
+              .take(int.parse(query['limit']!))
+              .toList()
+        }
+      });
+    }));
+
+    final now = DateTime(2026, 12, 26, 12);
+    final stories = HomeStories(
+        signedIn: false, wallet: '', backendApiService: api, now: () => now);
+    final page = await stories.events;
+
+    expect(homeEventsFor(page.rows, HomeGroup.week, now), isNotEmpty);
+    final past = homeEventsFor(page.rows, HomeGroup.past, now);
+    expect(
+        past.map((e) => e.startsAt!.toUtc().day), containsAll([18, 21, 24, 25]),
+        reason: 'Past keeps the seven days before, however full');
+    expect(page.rows.map((e) => e.id).toSet(), hasLength(page.rows.length));
+    expect(queries, hasLength(3));
+  });
+
   test('Home reads the first event page and continues on demand', () async {
     final eventOffsets = <String>[];
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == '/api/events') {
+        if (_weekBefore(request)) return _noEvents();
         final offset = request.url.queryParameters['offset']!;
         eventOffsets.add(offset);
         final rows = offset == '0' ? List.generate(100, event) : [event(100)];
@@ -111,6 +170,7 @@ void main() {
     final postPages = <String>[];
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == '/api/events') {
+        if (_weekBefore(request)) return _noEvents();
         final offset = request.url.queryParameters['offset']!;
         eventOffsets.add(offset);
         final rows = offset == '0'
@@ -179,6 +239,7 @@ void main() {
     addTearDown(() => debugPrint = previousDebugPrint);
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == '/api/events') {
+        if (_weekBefore(request)) return _noEvents();
         final offset = request.url.queryParameters['offset']!;
         eventOffsets.add(offset);
         final rows = offset == '0'
@@ -444,6 +505,7 @@ void main() {
     var eventReads = 0;
     api.setHttpClient(MockClient((request) async {
       if (request.url.path == '/api/events') {
+        if (_weekBefore(request)) return _noEvents();
         eventReads++;
         if (eventReads == 1) {
           return jsonResponse({'success': false, 'error': 'unavailable'}, 404);

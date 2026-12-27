@@ -88,7 +88,7 @@ extension BackendApiAuthTransport on BackendApiService {
       isIdempotent: true,
     );
     if (response.statusCode == 200) {
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final decoded = _authMap(response);
       final challenge = WalletAuthChallengeDto.fromJson(decoded);
       if (challenge.message.isEmpty) {
         throw BackendApiRequestException(
@@ -173,6 +173,23 @@ extension BackendApiAuthTransport on BackendApiService {
     final existing = liveSessionForWallet();
     if (existing != null) return existing;
 
+    // A signed sign-in that met the second step is not repeated on its own:
+    // the same question, without another request.
+    final held = _heldSecondStep;
+    if (held != null &&
+        !_askingSecondStep &&
+        WalletUtils.equals(_heldSecondStepWallet, normalizedWallet)) {
+      held.attempt?.check();
+      if (DateTime.now().isBefore(held.expiresAt)) throw held;
+      // The challenge has ended: still nothing is signed on its own, and the
+      // app says once that a sign-in is needed.
+      if (!_heldSecondStepLapsed) {
+        _heldSecondStepLapsed = true;
+        _askToSignInAgain();
+      }
+      throw const SignInAgainRequiredException();
+    }
+
     final challenge = await requestWalletAuthChallenge(normalizedWallet);
     final signature = await signMessage(challenge.message);
     if (!sessionStillStands()) {
@@ -180,15 +197,53 @@ extension BackendApiAuthTransport on BackendApiService {
       if (live != null) return live;
       throw StateError('Authentication request belongs to an ended session');
     }
-    final response = await loginWithWallet(
-      walletAddress: normalizedWallet,
-      signature: signature,
-      message: challenge.message,
-      // Rebound to the live epoch of the same account: nothing awaits between
-      // the check above and the commit's epoch test.
-      expectedEpoch: authSessionEpoch,
-    );
+    final Map<String, dynamic> response;
+    try {
+      response = await loginWithWallet(
+        walletAddress: normalizedWallet,
+        signature: signature,
+        message: challenge.message,
+        // Rebound to the live epoch of the same account: nothing awaits between
+        // the check above and the commit's epoch test.
+        expectedEpoch: authSessionEpoch,
+      );
+    } on TwoFactorRequiredException catch (question) {
+      if (!_askingSecondStep) _holdSecondStep(question, normalizedWallet);
+      rethrow;
+    }
     return AuthSessionPayload.fromResponse(response);
+  }
+
+  /// Runs a sign-in a person is waiting at: it may ask for the second step
+  /// again, and its screen shows the question itself.
+  Future<T> askingSecondStep<T>(Future<T> Function() attempt) async {
+    _askingSecondStep = true;
+    try {
+      return await attempt();
+    } finally {
+      _askingSecondStep = false;
+    }
+  }
+
+  /// Nobody is at a screen that could ask for the code. The app says once that
+  /// a sign-in is needed, the way it does for an expired session.
+  void _holdSecondStep(TwoFactorRequiredException question, String wallet) {
+    question.attempt?.check();
+    final first = _heldSecondStep == null;
+    _heldSecondStep = question;
+    _heldSecondStepWallet = wallet;
+    _heldSecondStepLapsed = false;
+    if (first) _askToSignInAgain();
+  }
+
+  void _askToSignInAgain([String path = '/session/second-step']) {
+    final coordinator = _authCoordinator;
+    if (coordinator == null) return;
+    unawaited(coordinator.handleAuthFailure(AuthFailureContext(
+      statusCode: 401,
+      method: 'WALLET',
+      path: path,
+    )));
   }
 
   Future<bool> issueDebugTokenForWallet(String walletAddress) async {
@@ -213,7 +268,7 @@ extension BackendApiAuthTransport on BackendApiService {
         'BackendApiService.issueDebugTokenForWallet: status=${resp.statusCode}',
       );
       if (resp.statusCode == 200 || resp.statusCode == 201) {
-        final body = jsonDecode(resp.body) as Map<String, dynamic>;
+        final body = _authMap(resp);
         final data = _backendApiMapOrNull(body['data']);
         final token = body['token'] as String? ?? data?['token'] as String?;
         if (token != null && token.isNotEmpty) {
@@ -224,7 +279,7 @@ extension BackendApiAuthTransport on BackendApiService {
       return false;
     } catch (e) {
       AppConfig.debugPrint(
-        'BackendApiService.issueDebugTokenForWallet failed: $e',
+        'BackendApiService.issueDebugTokenForWallet failed (${e.runtimeType})',
       );
       return false;
     }

@@ -63,6 +63,7 @@ import '../utils/kubus_failure.dart';
 import '../services/profile_package_mutation_tracker.dart';
 import 'home_metrics.dart';
 import '../widgets/home/home_panels.dart';
+import '../widgets/home/desktop_home_opening.dart';
 import 'web3/dao/governance_hub.dart';
 import 'web3/artist/artist_studio.dart';
 import 'web3/institution/institution_hub.dart';
@@ -94,7 +95,11 @@ class HomeDesktopActions {
       required this.onNotifications,
       required this.onRefresh,
       required this.onRail,
-      required this.onSearch});
+      required this.onSearch,
+      this.leadCandidates = const <HomeDesktopLead>[],
+      this.leadLoading = false,
+      this.leadFailed = false,
+      this.onRetryLead});
 
   /// With [quiet], Home has already said that nothing loaded.
   final Widget Function(Widget? activity, bool quiet) panels;
@@ -103,6 +108,10 @@ class HomeDesktopActions {
   final VoidCallback onRefresh;
   final Future<void> Function(HomeRailItem) onRail;
   final ValueChanged<KubusSearchResult> onSearch;
+  final List<HomeDesktopLead> leadCandidates;
+  final bool leadLoading;
+  final bool leadFailed;
+  final VoidCallback? onRetryLead;
 }
 
 /// Where the Near read stands; [none] while there is no place to read around,
@@ -483,6 +492,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (user?.isArtist == true) l.homeBoardStudio,
       if (user?.isInstitution == true) l.commonInstitution
     ].join(', ');
+    final unread = context.watch<NotificationProvider>().unreadCount;
     final header = HomeHeader(
         name: user == null
             ? l.homeGuestHeaderTitle
@@ -499,7 +509,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 isArtist: user.isArtist,
                 isInstitution: user.isInstitution,
               ),
-        unread: context.watch<NotificationProvider>().unreadCount,
+        unread: unread,
         account: () => _action('profile'),
         search: () => setState(() => searching = true),
         notifications:
@@ -601,6 +611,47 @@ class _HomeScreenState extends State<HomeScreen> {
         node: user != null && AppConfig.isFeatureEnabled('availabilityNodes')
             ? () => _push(const KubusNodeScreen())
             : null);
+    // The desktop opening carries the first two cubes; the programme below it
+    // carries only the rest, so no way in is drawn twice. Where the opening has
+    // no room, the programme carries them all.
+    final openingStair = stair.take(2).toList(growable: false);
+    final besideOpening =
+        stair.skip(openingStair.length).toList(growable: false);
+    final opening = desktop == null
+        ? null
+        : DesktopHomeOpening(
+            key: ValueKey<String>(
+                'desktop-home-opening:${user?.accountId ?? 'guest'}'),
+            greeting: _getGreeting(l),
+            name: user == null
+                ? null
+                : resolveHomeHeaderDisplayName(
+                    user: user, fallbackLabel: l.homeDefaultDisplayName),
+            role: role.isEmpty ? null : role,
+            unread: unread,
+            actions: openingStair,
+            guest: user == null,
+            lead: selectHomeDesktopLead(desktop.leadCandidates),
+            leadLoading: desktop.leadLoading,
+            leadFailed: desktop.leadFailed,
+            retryLead: desktop.onRetryLead,
+            onAccount: user == null ? null : () => _action('profile'),
+            onSearch: () => setState(() => searching = true),
+            // The panels say a failed lead, the programme chapter the events,
+            // the first gallery the rails; with all out, Home says it once.
+            saidByPage: true,
+            week: HomeDesktopWeek(
+              events: stories.events,
+              rails: rails.homeRails,
+              railsLoading: rails.featuredLoading,
+              railsFailed: !rails.featuredLoading && rails.error != null,
+              onRetryEvents: _retryProgrammeEvents,
+              onRetryRails: () =>
+                  unawaited(rails.loadHomeRails(locale: _locale!, force: true)),
+              onOpenEvent: _event,
+              onOpenRail: _openRail,
+            ),
+          );
     final activity = hasLately
         ? HomeActivity(
             quiet: allFailed,
@@ -687,21 +738,27 @@ class _HomeScreenState extends State<HomeScreen> {
           l.homeRailEventsTitle,
           HomePageDemand(
             onNearEnd: () => loadMore(stories.loadMoreEvents),
-            child: HomeProgrammeChapter(
-              stories,
-              stair,
-              _retryProgrammeEvents,
-              _event,
-              more: () => _action('map'),
-              headingFocusNode: _programmeHeadingFocusNode,
+            child: Builder(
+              builder: (context) => HomeProgrammeChapter(
+                stories,
+                HomeOpeningShown.of(context) ? besideOpening : stair,
+                _retryProgrammeEvents,
+                _event,
+                more: () => _action('map'),
+                headingFocusNode: _programmeHeadingFocusNode,
+              ),
             ),
           ));
     } else if (!nearSaysIt) {
       section(
           'programme',
           l.homeRailEventsTitle,
-          HomeChapter(l.homeRailEventsTitle, notLoaded(),
-              falls: true, stair: stair));
+          Builder(
+              builder: (context) => HomeChapter(
+                  l.homeRailEventsTitle, notLoaded(),
+                  falls: true,
+                  stair:
+                      HomeOpeningShown.of(context) ? besideOpening : stair)));
     }
     if (user != null) nearby();
     section(
@@ -855,6 +912,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           : homeNoSpacing,
                                   refresh: _refresh,
                                   header: header,
+                                  opening: opening,
                                   sections: sections,
                                   shortcuts: shortcuts,
                                   sectionFocusController:
@@ -1180,12 +1238,12 @@ class _HomeNearChapterState extends State<_HomeNearChapter> {
                                       unawaited(_location.resolve(settled,
                                           prompt: true));
                                     }),
-                                ink: true))
+                                ink: !KubusGrid.of(context).isDesktop))
                     : _location.loading || _nearby.loading
                         ? HomeMessage(l.homeNearLoading)
                         : HomeMessage(l.homeNearEmpty,
                             action: HomeLink(l.homeBoardOnMap, widget.onMap,
-                                ink: true)),
+                                ink: !KubusGrid.of(context).isDesktop)),
         link: (widget.guest && origin == null) ||
                 (origin != null && _nearby.failed) ||
                 (origin != null &&

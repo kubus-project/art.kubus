@@ -2,6 +2,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
 import 'package:art_kubus/services/settings_service.dart';
+import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -31,18 +32,17 @@ void main() {
 
     expect(errors, isEmpty);
     expect(_kiwi, findsOneWidget);
+    expect(tester.widget<Image>(_kiwi).width, 112);
     expect(
-      tester.widget<Image>(_kiwi).width,
-      140,
+      tester.getSize(find.byKey(const ValueKey('kubus-empty-open-cube'))).width,
+      254,
     );
     final l10n =
         AppLocalizations.of(tester.element(find.byType(SavedItemsScreen)))!;
+    expect(l10n.savedItemsSummarySubtitleEmpty, 'Nothing saved yet.');
     expect(l10n.savedKiwiLine, 'Kiwi is keeping the place warm.');
-    expect(
-      tester.getTopLeft(find.text(l10n.savedItemsSummarySubtitleEmpty)).dy -
-          tester.getBottomRight(find.text(l10n.savedKiwiLine)).dy,
-      closeTo(34, 0.1),
-    );
+    expect(find.text('Nothing saved yet. Kiwi is keeping the place warm.'),
+        findsOneWidget);
     expect(find.text('Explore the map'), findsOneWidget);
 
     final semantics = tester.ensureSemantics();
@@ -95,11 +95,11 @@ void main() {
     await tester.pump();
 
     expect(_kiwi, findsNothing);
-    expect(find.text('Kiwi is keeping the place warm.'), findsNothing);
+    expect(find.text('Nothing saved yet.'), findsOneWidget);
     expect(find.text('Explore the map'), findsOneWidget);
   });
 
-  testWidgets('Slovene Saved shows Kiwi without the unreviewed line',
+  testWidgets('Slovene Saved uses the cube without decorative Kiwi',
       (tester) async {
     await SettingsService.loadShowAnimals();
     final saved = _SavedRead();
@@ -113,8 +113,8 @@ void main() {
       ],
     );
 
-    expect(_kiwi, findsOneWidget);
-    expect(find.text('Kiwi is keeping the place warm.'), findsNothing);
+    expect(_kiwi, findsNothing);
+    expect(find.text('Nič še ni shranjeno.'), findsOneWidget);
   });
 
   testWidgets('reduced motion keeps Kiwi on the still pose', (tester) async {
@@ -140,7 +140,74 @@ void main() {
       'assets/gang/kiwi-sit.png',
     );
   });
+
+  testWidgets('shared empty state keeps the desktop open cube at 437 px',
+      (tester) async {
+    final errors = await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      child: const KubusEmptyState(
+        message: 'A sentence.',
+        actionLabel: 'Open',
+        onAction: _noop,
+      ),
+    );
+
+    expect(errors, isEmpty);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('kubus-empty-open-cube'))).width,
+      437,
+    );
+  });
+
+  testWidgets('shared empty state stacks at 1024 with large text',
+      (tester) async {
+    final errors = await pumpProductSurface(
+      tester,
+      size: const Size(1024, 900),
+      textScale: 2,
+      child: const KubusEmptyState(
+        message:
+            'A longer sentence stays readable at large text without crossing the action.',
+        actionLabel: 'Open settings',
+        onAction: _noop,
+      ),
+    );
+
+    expect(errors, isEmpty);
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('kubus-empty-open-cube'))).width,
+      437,
+    );
+  });
+
+  testWidgets('desktop Saved empty state uses the larger crisp Kiwi',
+      (tester) async {
+    await SettingsService.loadShowAnimals();
+    final saved = _SavedRead();
+    addTearDown(saved.dispose);
+    final errors = await pumpProductSurface(
+      tester,
+      child: const SavedItemsScreen(),
+      size: const Size(1440, 900),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: saved),
+      ],
+    );
+
+    expect(errors, isEmpty);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('kubus-empty-open-cube'))).width,
+      437,
+    );
+    expect(tester.widget<Image>(_kiwi).width, 224);
+    expect(find.text('Nothing saved yet. Kiwi is keeping the place warm.'),
+        findsOneWidget);
+  });
 }
+
+void _noop() {}
 
 Finder get _kiwi => find.byWidgetPredicate(
       (widget) =>

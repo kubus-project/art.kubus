@@ -315,7 +315,8 @@ void main() {
 
     expect(saved, isFalse);
     expect(provider.isLoading, isFalse);
-    expect(provider.error, contains('network timeout'));
+    // What the server or the network said is never kept for display.
+    expect(provider.error, 'Failed to save profile');
   });
 
   test('ProfileProvider exposes failed preference backend sync for retry',

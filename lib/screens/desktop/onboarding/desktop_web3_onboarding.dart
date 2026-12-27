@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
-import '../../../providers/themeprovider.dart';
-import '../../../utils/app_animations.dart';
-import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../onboarding/web3/web3_onboarding.dart' show Web3OnboardingPageBody;
 import '../../../widgets/kubus_button.dart';
+import '../../../widgets/common/kubus_icon.dart';
 import '../desktop_shell.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../../widgets/common/kubus_flat_link.dart';
 
 /// Desktop-optimized Web3 feature onboarding
 class DesktopWeb3OnboardingScreen extends StatefulWidget {
@@ -108,9 +107,6 @@ class _DesktopWeb3OnboardingScreenState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final themeProvider = Provider.of<ThemeProvider>(context);
-    final accentColor = themeProvider.accentColor;
-    final animationTheme = context.animationTheme;
     final screenWidth = MediaQuery.of(context).size.width;
 
     final roles = KubusColorRoles.of(context);
@@ -139,19 +135,11 @@ class _DesktopWeb3OnboardingScreenState
             onPressed: () => Navigator.of(context).pop(),
           ),
           actions: [
-            TextButton(
+            KubusFlatLink(
               onPressed: _skipOnboarding,
-              child: Text(
-                l10n.commonSkip,
-                style: KubusTextStyles.navLabel.copyWith(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.6),
-                ),
-              ),
+              label: l10n.commonSkip,
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: KubusSpace.s21),
           ],
         ),
         body: Padding(
@@ -186,7 +174,7 @@ class _DesktopWeb3OnboardingScreenState
                   // Right side - Navigation & Actions
                   SizedBox(
                     width: 440,
-                    child: _buildSidebar(accentColor, animationTheme),
+                    child: _buildSidebar(),
                   ),
                 ],
               ),
@@ -222,10 +210,6 @@ class _DesktopWeb3OnboardingScreenState
                     description: page.description,
                     features: page.features,
                     large: true,
-                    accent: Web3OnboardingPageBody.accentFor(
-                      KubusColorRoles.of(context),
-                      widget.featureKey,
-                    ),
                   ),
                 ),
               ),
@@ -236,148 +220,96 @@ class _DesktopWeb3OnboardingScreenState
     );
   }
 
-  Widget _buildSidebar(Color accentColor, AppAnimationTheme animationTheme) {
+  Widget _buildSidebar() {
     final l10n = AppLocalizations.of(context)!;
     final isLastPage = _currentPage == widget.pages.length - 1;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
 
     return Padding(
       // Symmetric vertical inset: an asymmetric one would visibly offset the
       // sidebar from the centre it now shares with the page column.
       padding: const EdgeInsets.only(
-        right: 40,
+        right: KubusSpace.s34,
         top: _pageContentVerticalPadding,
         bottom: _pageContentVerticalPadding,
       ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: KubusColorRoles.of(context).surface,
-          borderRadius: BorderRadius.circular(KubusRadius.sheet),
-          border: Border.all(
-            color: KubusColorRoles.of(context).rule,
-            width: KubusSizes.hairline,
-          ),
-        ),
-        // Now that the sidebar is vertically centred it is free-height, so a
-        // long step list on a short window must scroll rather than overflow.
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.all(KubusSpacing.xl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // The flow name heads the step list only when no step
-                // already carries it; otherwise the first step and the page
-                // heading would say it a second and third time.
-                if (!widget.pages
-                    .any((p) => p.title == widget.featureTitle)) ...[
-                  Text(
-                    widget.featureTitle,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: KubusColorRoles.of(context).foreground,
-                        ),
-                  ),
-                  const SizedBox(height: KubusSpacing.xl),
-                ],
-                ...widget.pages.asMap().entries.map((entry) {
-                  final index = entry.key;
-                  final page = entry.value;
-                  final isActive = index == _currentPage;
-                  final isPast = index < _currentPage;
+      // Now that the sidebar is vertically centred it is free-height, so a
+      // long step list on a short window must scroll rather than overflow.
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The flow name heads the step list only when no step
+            // already carries it; otherwise the first step and the page
+            // heading would say it a second and third time.
+            if (!widget.pages.any((p) => p.title == widget.featureTitle)) ...[
+              Text(widget.featureTitle, style: type.section),
+              const SizedBox(height: KubusSpace.s21),
+            ],
+            ...widget.pages.asMap().entries.map((entry) {
+              final index = entry.key;
+              final page = entry.value;
+              final isActive = index == _currentPage;
 
-                  return MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: () {
-                        _pageController.animateToPage(
-                          index,
-                          duration: const Duration(milliseconds: 400),
-                          curve: Curves.easeInOutCubic,
-                        );
-                      },
-                      child: AnimatedContainer(
-                        duration: animationTheme.short,
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(KubusSpacing.md),
-                        decoration: BoxDecoration(
-                          color: isActive
-                              ? KubusColorRoles.of(context)
-                                  .active
-                                  .withValues(alpha: 0.10)
-                              : Colors.transparent,
-                          borderRadius:
-                              BorderRadius.circular(KubusRadius.surface),
+              return MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    _pageController.animateToPage(
+                      index,
+                      duration: const Duration(milliseconds: 400),
+                      curve: Curves.easeInOutCubic,
+                    );
+                  },
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: isActive ? KubusSpace.s21 : KubusSpace.s8,
+                          height: KubusSpace.s8,
+                          color: isActive ? colors.ink : colors.secondary,
                         ),
-                        child: Row(
-                          children: [
-                            AnimatedContainer(
-                              duration: animationTheme.short,
-                              width: isActive ? 32 : 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: isActive
-                                    ? KubusColorRoles.of(context).active
-                                    : isPast
-                                        ? KubusColorRoles.of(context).ruleStrong
-                                        : KubusColorRoles.of(context).rule,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                page.title,
-                                style: (isActive
-                                        ? KubusTextStyles.navLabel
-                                        : KubusTextStyles.navMetaLabel)
-                                    .copyWith(
-                                  fontWeight: isActive
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                  color: scheme.onSurface.withValues(
-                                    alpha: isActive ? 1.0 : 0.58,
-                                  ),
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
+                        const SizedBox(width: KubusSpace.s13),
+                        Expanded(
+                          child: Text(
+                            page.title,
+                            style: isActive ? type.smallStrong : type.small,
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                  );
-                }),
-                const SizedBox(height: KubusSpacing.lg),
-                Text(
-                  l10n.commonStepOfTotal(_currentPage + 1, widget.pages.length),
-                  style: KubusTextStyles.navMetaLabel.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.5),
                   ),
-                  textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: KubusSpacing.lg),
-                if (_currentPage > 0) ...[
-                  KubusButton(
-                    onPressed: _previousPage,
-                    label: l10n.commonBack,
-                    icon: Icons.arrow_back,
-                    variant: KubusButtonVariant.secondary,
-                    isFullWidth: true,
-                  ),
-                  const SizedBox(height: KubusSpacing.sm),
-                ],
-                KubusButton(
-                  onPressed: _nextPage,
-                  label:
-                      isLastPage ? l10n.commonGetStarted : l10n.commonContinue,
-                  isFullWidth: true,
-                ),
-              ],
+              );
+            }),
+            const SizedBox(height: KubusSpace.s21),
+            Text(
+              l10n.commonStepOfTotal(_currentPage + 1, widget.pages.length),
+              style: type.small,
             ),
-          ),
+            const SizedBox(height: KubusSpace.s21),
+            KubusButton(
+              form: true,
+              onPressed: _nextPage,
+              label: isLastPage ? l10n.commonGetStarted : l10n.commonContinue,
+              isFullWidth: true,
+            ),
+            if (_currentPage > 0) ...[
+              const SizedBox(height: KubusSpace.s8),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: KubusFlatLink(
+                  onPressed: _previousPage,
+                  label: l10n.commonBack,
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -388,7 +320,7 @@ class _DesktopWeb3OnboardingScreenState
 class Web3OnboardingPage {
   final String title;
   final String description;
-  final IconData icon;
+  final KubusGlyph icon;
   final List<Color> gradientColors;
   final List<String> features;
 

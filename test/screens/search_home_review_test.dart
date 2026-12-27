@@ -261,12 +261,11 @@ void main() {
       ]);
     }
 
-    const empty =
-        'Save artworks, institutions and other items to find them here later.';
+    const empty = 'Nothing saved yet.';
 
     testWidgets('while syncing', (tester) async {
       await open(tester, () => Completer<SavedItemsPage>().future);
-      expect(find.text(empty), findsNothing);
+      expect(find.textContaining(empty), findsNothing);
       expect(find.byType(KubusSearchLoading), findsOneWidget);
       await _close(tester);
     });
@@ -278,7 +277,7 @@ void main() {
         throw const BackendApiRequestException(
             statusCode: 503, path: '/api/saved');
       });
-      expect(find.text(empty), findsNothing);
+      expect(find.textContaining(empty), findsNothing);
       expect(find.text(_didNotLoad), findsOneWidget);
       final before = reads;
       await tester.tap(find.text('Retry'));
@@ -290,7 +289,7 @@ void main() {
     testWidgets('a successful empty sync says so', (tester) async {
       await open(
           tester, () async => const SavedItemsPage(items: <SavedItemRecord>[]));
-      expect(find.text(empty), findsOneWidget);
+      expect(find.textContaining(empty), findsOneWidget);
       expect(find.text(_didNotLoad), findsNothing);
       await _close(tester);
     });

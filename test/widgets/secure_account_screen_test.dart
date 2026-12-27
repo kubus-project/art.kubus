@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'package:art_kubus/services/device_identity_service.dart';
+import '../support/two_factor_answers.dart';
+import '../support/account_session_fixture.dart';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -17,7 +20,26 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
 
+class _SigningWallet extends WalletProvider {
+  _SigningWallet(this.onSign) : super(deferInit: true) {
+    setCurrentWalletAddressForTesting('wallet1');
+  }
+
+  final void Function() onSign;
+
+  @override
+  bool get canTransact => true;
+
+  @override
+  Future<String> signMessage(String message) async {
+    onSign();
+    return 'made-up-signature';
+  }
+}
+
 Widget _buildHarness({
+  bool pushed = false,
+  String language = 'en',
   required WalletProvider walletProvider,
   required ProfileProvider profileProvider,
 }) {
@@ -27,10 +49,12 @@ Widget _buildHarness({
       ChangeNotifierProvider<ProfileProvider>.value(value: profileProvider),
     ],
     child: MaterialApp(
-      locale: const Locale('en'),
+      locale: Locale(language),
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
-      home: const SecureAccountScreen(),
+      initialRoute: pushed ? '/secure' : '/',
+      home: pushed ? const Scaffold() : const SecureAccountScreen(),
+      routes: {'/secure': (_) => const SecureAccountScreen()},
     ),
   );
 }
@@ -46,6 +70,48 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService().setAuthTokenForTesting(null);
   });
+
+  for (final language in ['en', 'sl']) {
+    for (final owner in [null, 'other', 'sample']) {
+      testWidgets('failed protection read, cache $owner ($language)',
+          (tester) async {
+        SharedPreferences.setMockInitialValues({
+          if (owner != null)
+            'secure_account_status_cache_v1': jsonEncode({
+              'accountId': owner,
+              'hasEmail': true,
+              'email': 'old@example.test',
+              'hasPassword': true,
+            }),
+        });
+        AccountSessionFixture.start(accountId: 'sample');
+        var failed = true;
+        BackendApiService().setHttpClient(MockClient((_) async => failed
+            ? jsonAnswer(500, {'success': false})
+            : jsonAnswer(200, {
+                'data': {'hasEmail': false, 'hasPassword': false}
+              })));
+        await tester.pumpWidget(_buildHarness(
+          language: language,
+          walletProvider: WalletProvider(deferInit: true),
+          profileProvider: ProfileProvider(),
+        ));
+        await tester.pumpAndSettle();
+        final l = AppLocalizations.of(
+            tester.element(find.byType(SecureAccountScreen)))!;
+        expect(find.text(l.commonDidNotLoad), findsOneWidget);
+        expect(find.byType(TextField), findsNothing);
+        expect(find.text(l.commonSkipForNow), findsNothing);
+        failed = false;
+        await tester.ensureVisible(find.text(l.commonRetry));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l.commonRetry));
+        await tester.pumpAndSettle();
+        expect(find.text(l.commonDidNotLoad), findsNothing);
+        expect(find.text(l.commonSkipForNow), findsOneWidget);
+      });
+    }
+  }
 
   testWidgets('secure account: the family page, no atmosphere and no panel',
       (tester) async {
@@ -572,5 +638,208 @@ void main() {
     await settle();
     expect(find.byType(SecureAccountScreen), findsNothing);
     await tester.pump(const Duration(seconds: 20));
+  });
+
+  Future<void> fill(WidgetTester tester, Map<String, String> fields) async {
+    for (final entry in fields.entries) {
+      await tester.enterText(
+          find.widgetWithText(TextField, entry.key), entry.value);
+    }
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  setUp(() {
+    DeviceIdentityService.instance = DeviceIdentityService();
+    BackendApiService().resetCredentialStoreForTesting();
+  });
+
+  testWidgets('a late password refusal cannot open confirmation for B',
+      (tester) async {
+    final late = Completer<http.Response>();
+    final sent = <String?>[];
+    final api = BackendApiService();
+    AccountSessionFixture.start(accountId: 'A');
+    addTearDown(AccountSessionFixture.end);
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path.endsWith('/password')) {
+        sent.add(request.headers['Authorization']);
+        return late.future;
+      }
+      return jsonAnswer(200, {
+        'success': true,
+        'data': {
+          'hasEmail': true,
+          'email': '${api.authAccountKey}@example.test',
+          'hasPassword': false,
+          'emailVerified': true,
+          'emailAuthEnabled': true,
+        },
+      });
+    }));
+    await tester.pumpWidget(_buildHarness(
+      pushed: true,
+      walletProvider: WalletProvider(deferInit: true),
+      profileProvider: ProfileProvider(),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final l =
+        AppLocalizations.of(tester.element(find.byType(SecureAccountScreen)))!;
+
+    await fill(tester, {
+      l.commonPassword: 'Password123',
+      l.commonConfirmPassword: 'Password123',
+    });
+    final submit = find.text(l.authSecureAccountAddPasswordButton);
+    await tester.ensureVisible(submit);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(submit);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(sent.single, 'Bearer ${api.getAuthToken()}');
+    await api.setAuthToken(AccountSessionFixture.jwt(accountId: 'B'));
+    late.complete(reauthRequired());
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text(l.authReauthDialogTitle), findsNothing);
+    expect(sent, hasLength(1));
+    expect(find.text('Password123'), findsNothing);
+  });
+
+  testWidgets('adding a password confirms an old sign-in and goes on',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(
+        {'secure_account_email': 'person@example.test'});
+    final token = AccountSessionFixture.jwt(accountId: 'sample');
+    var tries = 0;
+    final api = BackendApiService()..setAuthTokenForTesting(token);
+    api.setHttpClient(MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/auth/account-security-status') {
+        return jsonAnswer(200, {
+          'success': true,
+          'data': {
+            'hasEmail': true,
+            'email': 'person@example.test',
+            'hasPassword': false,
+            'emailVerified': true,
+            'emailAuthEnabled': true,
+          },
+        });
+      }
+      if (path == '/api/auth/account-security/password') {
+        return ++tries == 1
+            ? reauthRequired()
+            : jsonAnswer(200, {'success': true, 'data': <String, dynamic>{}});
+      }
+      if (path == '/api/auth/login/email') {
+        return jsonAnswer(200, {
+          'success': true,
+          'data': {
+            'token': token,
+            'user': {'id': 'sample'},
+          },
+        });
+      }
+      return jsonAnswer(404, {'success': false});
+    }));
+    await tester.pumpWidget(_buildHarness(
+      walletProvider: WalletProvider(deferInit: true),
+      profileProvider: ProfileProvider(),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final l =
+        AppLocalizations.of(tester.element(find.byType(SecureAccountScreen)))!;
+
+    await fill(tester, {
+      l.commonPassword: 'Password123',
+      l.commonConfirmPassword: 'Password123',
+    });
+    final submit = find.text(l.authSecureAccountAddPasswordButton);
+    await tester.ensureVisible(submit);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(submit);
+    await confirmWithPassword(tester);
+
+    expect(tries, 2);
+    expect(find.text(l.authSecureAccountPasswordAddedToast), findsOneWidget);
+  });
+
+  testWidgets('adding an email confirms with the wallet and goes on',
+      (tester) async {
+    final token =
+        AccountSessionFixture.jwt(accountId: 'sample', wallet: 'wallet1');
+    var tries = 0;
+    var signed = 0;
+    final api = BackendApiService()..setAuthTokenForTesting(token);
+    api.setHttpClient(MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/auth/account-security-status') {
+        return jsonAnswer(200, {
+          'success': true,
+          'data': {
+            'hasEmail': false,
+            'hasPassword': false,
+            'emailVerified': false,
+            'emailAuthEnabled': true,
+          },
+        });
+      }
+      if (path == '/api/auth/register/email') {
+        return ++tries == 1
+            ? reauthRequired()
+            : jsonAnswer(200, {
+                'success': true,
+                'data': {'emailVerificationSent': true},
+              });
+      }
+      if (path == '/api/auth/challenge') {
+        return jsonAnswer(200, {'success': true, 'message': 'made-up message'});
+      }
+      if (path == '/api/auth/login') {
+        return jsonAnswer(200, {
+          'success': true,
+          'data': {
+            'token': token,
+            'user': {'id': 'sample'},
+          },
+        });
+      }
+      return jsonAnswer(404, {'success': false});
+    }));
+    await tester.pumpWidget(_buildHarness(
+      walletProvider: _SigningWallet(() => signed++),
+      profileProvider: ProfileProvider(),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final l =
+        AppLocalizations.of(tester.element(find.byType(SecureAccountScreen)))!;
+
+    await fill(tester, {
+      'Email': 'person@example.test',
+      l.commonPassword: 'Password123',
+      l.commonConfirmPassword: 'Password123',
+    });
+    final submit = find.text('Secure account');
+    await tester.ensureVisible(submit);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(submit);
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    final sign = find.text(l.reauthSheetWalletAction);
+    await tester.ensureVisible(sign);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(sign);
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    expect(signed, 1);
+    expect(tries, 2);
+    expect(find.textContaining(l.authVerifyEmailSentTo('person@example.test')),
+        findsOneWidget);
   });
 }

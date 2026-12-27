@@ -501,7 +501,9 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
                 delegate: _TutorialCardLayout(
                   targetRect: highlightRect,
                   topInset: media.padding.top + 14,
-                  bottomInset: islandBottomClearance + 14,
+                  // The card ends on the line where the page content ends, so it
+                  // covers the Nearby control whole instead of leaving a sliver.
+                  bottomInset: math.max(islandBottomClearance, 14.0),
                   leftInset: islandLeftClearance,
                   offsetDepth: KubusOffsetBlock.depthOf(context),
                   alignRightEdge: step.tooltipAlignToTargetRightEdge,
@@ -739,11 +741,15 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
     final below = _below(size.height);
     final hasClearSide = math.max(above, below) > 0;
     final placeBelow = target != null && below >= above;
-    final preferredY = target == null || !hasClearSide
+    // A target that fills the page, as the map does, leaves no side free. Its
+    // card stands at the foot, clear of the search at the head.
+    final preferredY = target == null
         ? topInset
-        : placeBelow
-            ? target.bottom + _gap
-            : target.top - _gap - childSize.height;
+        : !hasClearSide
+            ? size.height
+            : placeBelow
+                ? target.bottom + _gap
+                : target.top - _gap - childSize.height;
     final minY = math
         .min(topInset,
             math.max(0.0, size.height - bottomInset - childSize.height))

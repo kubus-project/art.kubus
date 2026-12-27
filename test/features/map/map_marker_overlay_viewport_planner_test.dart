@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:art_kubus/features/map/shared/map_marker_overlay_viewport_planner.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -117,6 +119,46 @@ void main() {
       expect(plan.compositionYOffsetPx, closeTo(-245, 0.1));
       expect(plan.canApplyCorrection, isTrue);
     });
+
+    // On a 640 px phone the card jumped over the search field and its marker.
+    for (final size in const [Size(360, 640), Size(412, 641), Size(375, 667)]) {
+      test('a short phone keeps the card under its marker, $size', () {
+        // As measured on the phone: the status bar, the map's own padding and the
+        // island.
+        const safeTop = 13.0, top = 12.0, bottom = 111.0;
+        final card = Size(math.min(348, size.width - 32), 319);
+        final plan = planSelectedMarkerOverlayViewport(
+          viewportSize: size,
+          markerAnchor: Offset(size.width / 2, size.height / 2),
+          cardSize: card,
+          safeInsets: const EdgeInsets.fromLTRB(0, safeTop, 0, 90),
+          topChromePx: top,
+          bottomChromePx: bottom,
+          markerOffset: 24,
+          anchorPreference: MapMarkerOverlayAnchorPreference.phone,
+          verticalComposition: MapMarkerOverlayVerticalComposition.lowerThird,
+          maxNudgePx: 650,
+        );
+        // The cube reaches the search field at most, never the status bar.
+        expect(plan.targetAnchorY - 65, greaterThanOrEqualTo(safeTop + 65));
+        final layout = resolveMapMarkerOverlayAnchorLayout(
+          preference: MapMarkerOverlayAnchorPreference.phone,
+          viewportSize: size,
+          cardSize: card,
+          // The camera may rest a hair lower than asked.
+          markerAnchor: Offset(size.width / 2, plan.targetAnchorY + 3),
+          safeInsets: const EdgeInsets.fromLTRB(0, safeTop, 0, 90),
+          horizontalPadding: 16,
+          topPadding: top,
+          bottomPadding: bottom,
+          markerOffset: 24,
+          coverLift: 34,
+        );
+        expect(layout.side, MapMarkerOverlayAnchorSide.below);
+        expect(layout.connectorEnd, isNotNull);
+        expect(layout.card.bottom, lessThanOrEqualTo(size.height - bottom));
+      });
+    }
   });
 
   group('the line never crosses the selected marker', () {

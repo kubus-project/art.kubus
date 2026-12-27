@@ -222,6 +222,7 @@ class KubusMapController {
     this.dismissSelectionOnUserGesture = true,
     this.clusterTopologyZoomFor,
     this.viewPixelRatio,
+    this.viewportHeight,
     Set<String>? managedLayerIdsOut,
     Set<String>? managedSourceIdsOut,
     Set<String>? registeredMapImagesOut,
@@ -257,6 +258,10 @@ class KubusMapController {
   /// carries the grid level it was rendered with. Null means the camera zoom.
   final double Function(double cameraZoom)? clusterTopologyZoomFor;
   final double Function()? viewPixelRatio;
+
+  /// The map's height on screen in logical pixels, null before its first
+  /// layout. A target can only be put beside the middle when it is known.
+  final double? Function()? viewportHeight;
 
   // MapLibre keeps registered images for the controller lifetime. Freeze the
   // density so moving a window to another display cannot resize existing pins.
@@ -615,7 +620,11 @@ class KubusMapController {
           rotation: _camera.bearing,
           tilt: _camera.pitch,
           duration: request.cameraDuration,
-          compositionYOffsetPx: plan.compositionYOffsetPx,
+          // The shift is counted from the middle of the screen.
+          compositionYOffsetPx: request.markerAnchor.dy +
+              plan.compositionYOffsetPx -
+              request.viewportSize.height / 2,
+          viewportHeight: request.viewportSize.height,
         );
         succeeded = true;
       } catch (_) {
@@ -2777,31 +2786,33 @@ class KubusMapController {
     double? tilt,
     Duration duration = const Duration(milliseconds: 320),
     double? compositionYOffsetPx,
+    double? viewportHeight,
   }) async {
     final controller = _mapController;
     if (controller == null) return;
 
-    // Apply composition by shifting the screen point upward (negative y)
-    // and unprojecting back to a LatLng.
-    ml.LatLng mlTarget = ml.LatLng(target.latitude, target.longitude);
-    if (compositionYOffsetPx != null && compositionYOffsetPx.abs() > 0.5) {
-      try {
-        final screen = await controller.toScreenLocation(mlTarget);
-        final shifted = math.Point<double>(
-          screen.x.toDouble(),
-          screen.y.toDouble() - compositionYOffsetPx,
-        );
-        mlTarget = await controller.toLatLng(shifted);
-      } catch (_) {
-        // Best-effort.
-      }
-    }
-
-    _programmaticCameraMove = true;
-
     final double nextZoom = zoom ?? _camera.zoom;
     final double nextBearing = rotation ?? _camera.bearing;
     final double nextTilt = tilt ?? _camera.pitch;
+
+    var center = target;
+    final height = viewportHeight ?? this.viewportHeight?.call();
+    if (compositionYOffsetPx != null &&
+        compositionYOffsetPx.abs() > 0.5 &&
+        height != null &&
+        height > 0) {
+      center = MapSpatialFraming.cameraCenterFor(
+        target,
+        below: compositionYOffsetPx,
+        viewportHeight: height,
+        zoom: nextZoom,
+        bearing: nextBearing,
+        pitch: nextTilt,
+      );
+    }
+    final mlTarget = ml.LatLng(center.latitude, center.longitude);
+
+    _programmaticCameraMove = true;
 
     try {
       final update = ml.CameraUpdate.newCameraPosition(ml.CameraPosition(

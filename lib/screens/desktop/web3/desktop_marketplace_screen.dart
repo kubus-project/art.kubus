@@ -547,10 +547,9 @@ class _DesktopMarketplaceScreenState extends State<DesktopMarketplaceScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      KubusButton(
+                      TextButton(
                         onPressed: () => Navigator.of(dialogContext).pop(),
-                        label: l10n.commonClose,
-                        variant: KubusButtonVariant.quiet,
+                        child: Text(l10n.commonClose),
                       ),
                     ],
                   ),
@@ -662,16 +661,14 @@ class _DesktopMarketplaceScreenState extends State<DesktopMarketplaceScreen> {
               InputDecoration(labelText: l10n.marketplacePriceKub8Label),
         ),
         actions: [
-          KubusButton(
+          TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            label: l10n.commonCancel,
-            variant: KubusButtonVariant.quiet,
+            child: Text(l10n.commonCancel),
           ),
-          const SizedBox(width: KubusSpacing.sm),
-          KubusButton(
+          TextButton(
             onPressed: () =>
                 Navigator.of(dialogContext).pop(priceController.text.trim()),
-            label: l10n.commonSave,
+            child: Text(l10n.commonSave),
           ),
         ],
       ),

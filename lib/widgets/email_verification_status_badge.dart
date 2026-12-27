@@ -1,8 +1,7 @@
-import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 /// Says in the profile's quiet status line that the address is not verified
 /// yet. A fact about the account, not an alarm.
@@ -27,11 +26,9 @@ class _EmailVerificationStatusBadgeState
 
   Future<void> _load() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final email =
-          (prefs.getString(PreferenceKeys.secureAccountEmail) ?? '').trim();
-      final verified =
-          prefs.getBool(PreferenceKeys.secureAccountEmailVerifiedV1) ?? false;
+      final status = await BackendApiService().getCachedSecureAccountStatus();
+      final email = (status['email'] ?? '').toString().trim();
+      final verified = status['emailVerified'] == true;
       if (!mounted) return;
       setState(() {
         _loaded = true;

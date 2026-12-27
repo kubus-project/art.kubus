@@ -163,11 +163,24 @@ void main() {
       expect(
           signInPasskeyError(l, failure),
           AppConfig.enableWeb3
-              ? failure.message
+              ? l.authPasskeySignInFailed
               : '${l.authPasskeySignInFailed}. ${l.authStoreMethods}');
       final cancelled = passkeyCancelledException();
       // A prompt the person closed says nothing (ruling after signin-8).
       expect(signInPasskeyError(l, cancelled), isNull);
+      final serverFailure = BackendApiRequestException(
+        statusCode: 500,
+        path: '/api/account/passkeys',
+        body: '{"message":"SERVER RAW PASSKEY TEXT"}',
+      );
+      final serverMessage = signInPasskeyError(l, serverFailure);
+      expect(serverMessage, isNot(contains('SERVER RAW PASSKEY TEXT')));
+      expect(
+        serverMessage,
+        AppConfig.enableWeb3
+            ? l.authPasskeySignInFailed
+            : '${l.authPasskeySignInFailed}. ${l.authStoreMethods}',
+      );
     });
     testWidgets('registration wording $lang', (t) async {
       await pumpWithIsland(

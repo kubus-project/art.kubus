@@ -166,7 +166,7 @@ class Web3Provider extends ChangeNotifier {
 
   Future<String> sendKub8(String toAddress, double amount) async {
     final result = await _boundWalletProvider.sendTransaction(
-      token: 'KUB8',
+      token: ApiKeys.kub8MintAddress,
       amount: amount,
       toAddress: toAddress,
     );
@@ -178,14 +178,14 @@ class Web3Provider extends ChangeNotifier {
       throw Exception('Wallet signer required for swaps');
     }
     final quote = await _boundWalletProvider.previewSwapQuote(
-      fromToken: 'SOL',
-      toToken: 'KUB8',
+      fromToken: 'native',
+      toToken: ApiKeys.kub8MintAddress,
       amount: solAmount,
     );
     if (quote == null) return '';
     final submission = await _boundWalletProvider.swapTokens(
-      fromToken: 'SOL',
-      toToken: 'KUB8',
+      fromToken: 'native',
+      toToken: ApiKeys.kub8MintAddress,
       fromAmount: solAmount,
       toAmount: quote.outputAmount,
       quote: quote,

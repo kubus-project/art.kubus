@@ -19,6 +19,7 @@ class KubusPersonalPage extends StatelessWidget {
     required this.place,
     required this.embedded,
     required this.children,
+    this.desktopContent,
     this.underHighEnd,
     this.onRefresh,
   });
@@ -27,19 +28,28 @@ class KubusPersonalPage extends StatelessWidget {
   final KubusPlace place;
   final bool embedded;
   final List<Widget> children;
+
+  /// A wide counterpart for record-like desktop layouts. The existing column
+  /// remains the phone and narrow-window implementation.
+  final Widget? desktopContent;
   final Widget? underHighEnd;
   final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
-    final column = Align(
-      alignment: Alignment.topLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: _readingWidth),
-        child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-      ),
-    );
+    final desktop = KubusGrid.of(context).isDesktop;
+    final column = desktop && desktopContent != null
+        ? desktopContent!
+        : Align(
+            alignment: Alignment.topLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _readingWidth),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
+            ),
+          );
     if (!embedded) {
       return KubusPage(
         title: title,
@@ -58,11 +68,16 @@ class KubusPersonalPage extends StatelessWidget {
                 KubusGrid.desktopFrom;
     final wide =
         titled || MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom;
+    final body = wide && desktopContent != null ? desktopContent! : column;
     Widget list = ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(wide ? 0 : KubusSpace.s21, KubusSpace.s21,
-          KubusSpace.s21, KubusSpace.s89),
-      children: [column],
+      padding: EdgeInsets.fromLTRB(
+        wide ? 0 : KubusSpace.s21,
+        wide ? 0 : KubusSpace.s21,
+        KubusSpace.s21,
+        KubusSpace.s89,
+      ),
+      children: [body],
     );
     if (onRefresh case final refresh?) {
       list = RefreshIndicator(onRefresh: refresh, child: list);
@@ -81,6 +96,19 @@ void openMapDiscovery(BuildContext context) {
   }
   try {
     context.read<MainTabProvider>().setIndex(0);
+  } catch (_) {}
+  Navigator.of(context).popUntil((route) => route.isFirst);
+}
+
+/// Opens Community, where the people one works with are found.
+void openCommunityDiscovery(BuildContext context) {
+  final shell = DesktopShellScope.of(context);
+  if (shell != null) {
+    shell.navigateToRoute('/community');
+    return;
+  }
+  try {
+    context.read<MainTabProvider>().setIndex(2);
   } catch (_) {}
   Navigator.of(context).popUntil((route) => route.isFirst);
 }

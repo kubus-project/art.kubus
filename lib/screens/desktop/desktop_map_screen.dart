@@ -958,6 +958,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
     _kubusMapController = KubusMapController(
       viewPixelRatio: () => View.of(context).devicePixelRatio,
+      viewportHeight: () => _mapViewportSize()?.height,
       ids: const KubusMapControllerIds(
         layers: MapScreenConstants.desktopLayerIds,
       ),
@@ -3480,7 +3481,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           animationTheme: context.animationTheme,
           mediaQuery: media,
         ).overlayReposition.duration,
-        compositionYOffsetPx: plan.compositionYOffsetPx,
+        compositionYOffsetPx:
+            anchor.dy + plan.compositionYOffsetPx - viewportSize.height / 2,
         queueIfNotReady: false,
       )
           .then((_) {

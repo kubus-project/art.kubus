@@ -457,7 +457,10 @@ void main() {
             }),
             reason: description);
         if (expectedControl == _ExpectedCommunityControl.filledInvitation) {
-          expect(exploreActions.single.ink, isTrue, reason: description);
+          // The desktop page has one filled action, on its opening picture;
+          // only the phone fills the invitation.
+          expect(exploreActions.single.ink, layout == _TestLayout.phone,
+              reason: description);
         } else if (expectedControl ==
             _ExpectedCommunityControl.panelInvitation) {
           expect(exploreActions.single.ink, isFalse, reason: description);

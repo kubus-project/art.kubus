@@ -1,8 +1,12 @@
 import 'dart:io';
 
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/core/app_initializer.dart';
 import 'package:art_kubus/core/app_navigator.dart';
 import 'package:art_kubus/core/shell_routes.dart';
+import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
+import 'package:art_kubus/screens/auth/sign_in_screen.dart';
+import 'package:art_kubus/main.dart' show ArtKubus;
 import 'package:art_kubus/features/map/shared/map_entry_camera.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
@@ -204,7 +208,7 @@ void main() {
   });
 
   test('direct utility addresses wait for shell initialization', () {
-    const destinations = <String, AppDestination>{
+    final destinations = <String, AppDestination>{
       '/saved': AppDestination.saved,
       '/achievements': AppDestination.achievement,
       '/badges': AppDestination.achievement,
@@ -213,6 +217,8 @@ void main() {
       '/support': AppDestination.help,
       '/help': AppDestination.help,
       '/messages': AppDestination.messages,
+      if (AppConfig.allowsDestination('wallet'))
+        '/wallet': AppDestination.wallet,
     };
     for (final MapEntry(key: address, value: kind) in destinations.entries) {
       final uri = Uri.parse(address);
@@ -264,6 +270,64 @@ void main() {
     expect(
         MapEntryCamera.fromUri(Uri.parse('/en/artworks?lat=46.05&lng=14.51')),
         isNull);
+  });
+
+  testWidgets(
+      'localized auth pages use one route lookup rule and retain the full URI',
+      (tester) async {
+    final paths = <String, String>{
+      '/en/register': '/register',
+      '/sl/register': '/register',
+      '/en/onboarding': '/onboarding',
+      '/sl/onboarding': '/onboarding',
+      '/en/sign-in': '/sign-in',
+      '/sl/sign-in': '/sign-in',
+    };
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (value) {
+          context = value;
+          return const SizedBox.shrink();
+        },
+      ),
+    ));
+
+    for (final MapEntry(key: localizedPath, value: plainPath)
+        in paths.entries) {
+      final uri = Uri.parse(
+        '$localizedPath?utm_campaign=december&returnRoute=%2Fmap#continue',
+      );
+      final routeUri = ShellRoutes.routeLookupUri(uri);
+      expect(routeUri.path, plainPath, reason: localizedPath);
+      expect(routeUri.queryParameters, uri.queryParameters,
+          reason: localizedPath);
+      expect(routeUri.fragment, 'continue', reason: localizedPath);
+
+      final route = ArtKubus.buildRouteForTesting(
+        RouteSettings(name: uri.toString()),
+      );
+      expect(route.settings.name, uri.toString(), reason: localizedPath);
+      expect(route, isA<MaterialPageRoute<dynamic>>(), reason: localizedPath);
+      final plain = ArtKubus.buildRouteForTesting(
+        RouteSettings(name: uri.replace(path: plainPath).toString()),
+      );
+      final page = (route as MaterialPageRoute<dynamic>).builder(context);
+      expect(
+        page.runtimeType,
+        (plain as MaterialPageRoute<dynamic>).builder(context).runtimeType,
+        reason: localizedPath,
+      );
+      expect(
+        page,
+        switch (plainPath) {
+          '/sign-in' => isA<SignInScreen>(),
+          '/register' => isA<OnboardingFlowScreen>(),
+          _ => isA<AppInitializer>(),
+        },
+        reason: localizedPath,
+      );
+    }
   });
 
   test('map camera parser validates coordinates and clamps supported zoom', () {
@@ -377,9 +441,14 @@ void main() {
       final shellPushes =
           RegExp(r'builder: \(_\) => destination,').allMatches(source).length;
       expect(shellPushes, 2);
-      // The three shell exits above are the only places that set the mark.
+      // Settings opened by its address enters the shell for a signed-in person.
       expect(
-          'AppStartupGate.markShellEntered()'.allMatches(source), hasLength(3));
+          source,
+          contains('unawaited(maybeStartWarmUp()); '
+              'AppStartupGate.markShellEntered();'));
+      // The four shell exits above are the only places that set the mark.
+      expect(
+          'AppStartupGate.markShellEntered()'.allMatches(source), hasLength(4));
     });
 
     test('other cold routes and unsafe conversations are left alone', () {
@@ -388,6 +457,8 @@ void main() {
         Uri.parse('/map'),
         Uri.parse('/unknown'),
         Uri.parse('/messages-other'),
+        Uri.parse('/rewards'),
+        Uri.parse('/wallet/send'),
         Uri.parse('/messages?conversationId=${'c' * 129}'),
       ]) {
         expect(ShellRoutes.coldShellDestination(uri), isNull, reason: '$uri');

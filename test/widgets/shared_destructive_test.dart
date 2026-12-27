@@ -283,7 +283,8 @@ void main() {
         'provider.unpair'
       ],
       'screens/node/kubus_node_screen.dart': [
-        'label: l10n.kubusNodeUnpairAction'
+        'label: l10n.kubusNodeUnpairAction',
+        'child: Text(l10n.kubusNodeUnpairAction)'
       ],
       'screens/map_markers/marker_editor_view.dart': [
         '.manageMarkersDeleteButton'
@@ -309,7 +310,7 @@ void main() {
       'widgets/community/community_subject_picker.dart': ['.commonRemove)'],
     };
     final opening = RegExp(
-        r'\b(?:TextButton|FilledButton|ElevatedButton|OutlinedButton|KubusButton|PopupMenuItem)(?:\.icon)?\(');
+        r'\b(?:TextButton|FilledButton|ElevatedButton|OutlinedButton|KubusButton|NodeButton|PopupMenuItem)(?:\.icon)?\(');
     final missing = <String>[];
     for (final entry in places.entries) {
       final source =

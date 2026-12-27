@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import '../utils/token_amounts.dart';
+
 /// Represents a Jupiter swap quote with helper getters for UI-friendly values.
 class SwapQuote {
   const SwapQuote({
@@ -49,6 +51,7 @@ class SwapQuote {
         feeMint == inputMint.toLowerCase() ? inputDecimals : outputDecimals;
     return _toUiAmount(platformFeeAmountRaw, feeDecimals);
   }
+
   double get slippagePercent => slippageBps / 100;
   bool get hasRoute => outputAmountRaw > 0;
 
@@ -68,14 +71,7 @@ class SwapQuote {
     int? contextSlot,
     double? timeTakenMs,
   }) {
-    int parseAmount(dynamic value) {
-      if (value is int) return value;
-      if (value is num) return value.toInt();
-      if (value is String) {
-        return int.tryParse(value) ?? 0;
-      }
-      return 0;
-    }
+    int parseAmount(dynamic value) => TokenAmounts.rpcUnits(value);
 
     int parseBps(dynamic value) {
       if (value is int) return value;
@@ -94,7 +90,8 @@ class SwapQuote {
       minOutputAmountRaw: parseAmount(route['otherAmountThreshold']),
       priceImpactPct: (route['priceImpactPct'] as num?)?.toDouble() ?? 0,
       slippageBps: slippageBps,
-      marketInfos: List<dynamic>.from(route['marketInfos'] as List? ?? const []),
+      marketInfos:
+          List<dynamic>.from(route['marketInfos'] as List? ?? const []),
       routePlan: List<dynamic>.from(route['routePlan'] as List? ?? const []),
       rawRoute: Map<String, dynamic>.from(route),
       platformFeeAmountRaw: parseAmount(

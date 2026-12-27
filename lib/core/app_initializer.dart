@@ -32,6 +32,7 @@ import '../services/auth/auth_deep_link_parser.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../screens/onboarding/onboarding_flow_screen.dart';
 import '../screens/desktop/desktop_shell.dart';
+import '../screens/settings_entry_screen.dart';
 import '../features/map/shared/map_entry_camera.dart';
 import '../widgets/kubus_snackbar.dart';
 import '../widgets/app_loading.dart';
@@ -941,6 +942,20 @@ class _AppInitializerState extends State<AppInitializer> {
       //
       // NOTE: We intentionally do NOT consume the pending target here because
       // AppInitializer's navigator context does not have DesktopShellScope.
+      final settingsRoute = SettingsEntryScreen.routeFor(widget.initialUri);
+      if (settingsRoute != null && !widget.explicitOnboarding) {
+        _didNavigate = true;
+        if (!hasValidSession) {
+          navigator.pushReplacementNamed('/sign-in',
+              arguments: {'redirectRoute': settingsRoute});
+          return;
+        }
+        unawaited(maybeStartWarmUp());
+        AppStartupGate.markShellEntered();
+        navigator.pushReplacementNamed(settingsRoute);
+        return;
+      }
+
       final pendingDeepLink = _pendingShareTarget;
       if (pendingDeepLink != null && !widget.explicitOnboarding) {
         // A public deep link opens its target and stays public: the visitor

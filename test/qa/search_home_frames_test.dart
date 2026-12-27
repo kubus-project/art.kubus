@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/common/artwork_wall.dart';
+import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_panels.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
@@ -21,6 +23,7 @@ import 'package:art_kubus/models/collab_invite.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/collections_provider.dart';
 import 'package:art_kubus/screens/art/collection_detail_screen.dart';
+import 'package:art_kubus/services/settings_service.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/collab_api.dart';
@@ -278,6 +281,15 @@ class _Saved extends SavedItemsProvider {
   int get totalSavedCount => _works.length + _events.length;
   @override
   DateTime? get mostRecentSave => DateTime(2026, 12, 18, 14, 30);
+}
+
+/// The same saved things, held as one list as the real provider holds them.
+class _SavedFull extends _Saved {
+  @override
+  List<SavedItemRecord> getSavedItems({SavedItemType? type}) => [
+        for (final record in [..._works, ..._events])
+          if (type == null || record.type == type) record,
+      ];
 }
 
 /// A history whose works cannot be fetched.
@@ -972,6 +984,7 @@ void main() {
 
   group('repairs', _repairs);
   group('review 3', _review3);
+  group('drawn geometry', _drawnGeometry);
 }
 
 /// One work of the history is in memory; the read of the others failed.
@@ -1046,7 +1059,7 @@ void _review3() {
             brightness: brightness,
             extra: [ChangeNotifierProvider.value(value: links)]);
         await _pumps(tester);
-        tester.widget<HomeHeader>(find.byType(HomeHeader)).search();
+        await tester.tap(find.byKey(const Key('desktop-home-search-field')));
         await _pumps(tester);
         await tester.enterText(find.byType(TextField), 'river');
         await _pumps(tester);
@@ -1112,8 +1125,147 @@ Future<AppLocalizations> _home(WidgetTester tester, Size size,
 Finder _inPanels(String text) =>
     find.descendant(of: find.byType(HomePanels), matching: find.text(text));
 
+/// The measured corrections of the redrawn desktop pages (screens-1, 1440x900).
+void _drawnGeometry() {
+  testWidgets('Home: picture from the corner and the action', (tester) async {
+    _homeContent();
+    await _home(tester, const Size(1440, 900));
+    final photo = find.byKey(const Key('desktop-home-lead-photo'));
+    final look = find.byKey(const Key('desktop-home-take-a-look'));
+    expect(tester.getTopLeft(photo), Offset.zero);
+    expect(tester.getSize(photo).width, 899);
+    expect(tester.getSize(look), const Size(234, 55));
+    expect(tester.getTopLeft(look).dx, 920);
+    await _shot(tester, 'home-1440x900');
+    await _close(tester);
+  });
+
+  testWidgets('Collection: picture from the corner, wall on the record line',
+      (tester) async {
+    _nothing();
+    final shell = await _shell(tester);
+    shell.pushScreen(const DesktopSubScreen(
+        title: 'River lights',
+        child: CollectionDetailScreen(collectionId: 'c1', embedded: true)));
+    await _pumps(tester);
+    expect(
+        tester.getTopLeft(
+            find.byKey(const ValueKey<String>('collection-opening-c1'))),
+        Offset.zero);
+    expect(tester.getTopLeft(find.byType(ArtworkWall)).dx, 419);
+    await _shot(tester, 'collection-1440x900');
+    await _close(tester);
+  });
+
+  testWidgets('Saved with works and with nothing, as drawn', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    SettingsService.showAnimals.value = true;
+    await SettingsService.loadShowAnimals();
+    for (final empty in [false, true]) {
+      _nothing();
+      await _surface(tester, const DesktopShell(),
+          size: const Size(1440, 900),
+          signedIn: true,
+          extra: [
+            ChangeNotifierProvider<DeepLinkProvider>(
+                create: (_) => DeepLinkProvider()),
+            ChangeNotifierProvider<SavedItemsProvider>(
+                create: (_) => empty ? SavedItemsProvider() : _SavedFull()),
+          ]);
+      await _pumps(tester);
+      tester
+          .widget<DesktopShellScope>(find.byType(DesktopShellScope).first)
+          .pushScreen(const SavedItemsScreen(embedded: true));
+      await _pumps(tester);
+      if (empty) {
+        // The cat is an asset; it decodes outside the fake clock.
+        // Sitting or mid-blink, it is the same cat in the same place.
+        final kiwi = find.byWidgetPredicate((widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage)
+                .assetName
+                .startsWith('assets/gang/kiwi-'));
+        expect(kiwi, findsOneWidget);
+        await tester.runAsync(() => precacheImage(
+            tester.widget<Image>(kiwi).image, tester.element(kiwi)));
+        await tester.pump();
+        debugPrint('P23 kiwi ${tester.getRect(kiwi)}');
+        expect(tester.getSize(kiwi).width, 224);
+      }
+      await _shot(
+          tester, empty ? 'saved-empty-1440x900' : 'saved-works-1440x900');
+      await _close(tester);
+    }
+  });
+
+  testWidgets('Saved: filters on the wall line, 21 apart, Clear all right',
+      (tester) async {
+    _nothing();
+    final shell = await _shell(tester);
+    shell.pushScreen(const SavedItemsScreen(embedded: true));
+    await _pumps(tester);
+    Finder filter(int i) => find.byKey(ValueKey<String>('saved-filter-$i'));
+    expect(tester.getTopLeft(filter(0)).dx, closeTo(500.3, 0.5));
+    for (var i = 1; i < 5; i++) {
+      expect(
+          tester.getTopLeft(filter(i)).dx -
+              tester.getTopRight(filter(i - 1)).dx,
+          closeTo(21, 0.5));
+    }
+    final l =
+        AppLocalizations.of(tester.element(find.byType(DesktopShellFrame)))!;
+    expect(tester.getTopRight(find.text(l.savedItemsClearAllDialogAction)).dx,
+        greaterThan(1300));
+    await _shot(tester, 'saved-1440x900');
+    await _close(tester);
+  });
+
+  testWidgets('an empty page: cube, sentence beside it, 234 px action',
+      (tester) async {
+    _nothing();
+    final shell = await _shell(tester);
+    shell.pushScreen(const InvitesInboxScreen(embedded: true));
+    await _pumps(tester);
+    final cube = find.byKey(const ValueKey<String>('kubus-empty-open-cube'));
+    expect(tester.getSize(cube), const Size(437, 437));
+    // The cube's ink as drawn: 459 to 816.
+    expect(tester.getCenter(cube).dx, closeTo(637, 1.5));
+    final l =
+        AppLocalizations.of(tester.element(find.byType(DesktopShellFrame)))!;
+    final sentence = tester.getTopLeft(find.text(l.collabEmptyTitle));
+    expect(sentence.dx, closeTo(920, 1));
+    final action = find.ancestor(
+        of: find.text(l.collabEmptyAction), matching: find.byType(HomeLink));
+    expect(tester.getSize(action).width, KubusEmptyState.actionWidth);
+    expect(tester.getTopLeft(action).dx, sentence.dx);
+    debugPrint('P23 empty cube ${tester.getRect(cube)} sentence $sentence '
+        'action ${tester.getRect(action)}');
+    await _shot(tester, 'invites-empty-1440x900');
+    await _close(tester);
+  });
+
+  testWidgets('an empty page on a phone: the cube in the middle',
+      (tester) async {
+    _nothing();
+    await _surface(tester, const InvitesInboxScreen(),
+        size: const Size(390, 844),
+        signedIn: true,
+        extra: [
+          ChangeNotifierProvider<CollabProvider>(
+              create: (_) => CollabProvider(api: _NoInvites())),
+        ]);
+    await _pumps(tester);
+    final cube = find.byKey(const ValueKey<String>('kubus-empty-open-cube'));
+    expect(tester.getSize(cube), const Size(254, 254));
+    expect(tester.getCenter(cube).dx, 195);
+    await _shot(tester, 'invites-empty-390x844');
+    await _close(tester);
+  });
+}
+
 void _repairs() {
-  for (final size in const [Size(390, 2800), Size(1440, 2200)]) {
+  for (final size in const [Size(390, 2800), Size(1440, 3400)]) {
     testWidgets('the feed ends in one way to the community ${size.width}',
         (tester) async {
       _homeContent();
@@ -1284,32 +1436,51 @@ void _repairs() {
     final shell = await _shell(tester);
     final context = tester.element(find.byType(DesktopShellFrame));
     final l = AppLocalizations.of(context)!;
+    // Nearby stands under the opening, so it is read once scrolled to.
+    await tester.scrollUntilVisible(find.text(l.homeNearEmpty), 300,
+        scrollable: find
+            .descendant(
+                of: find.byType(HomeScreen), matching: find.byType(Scrollable))
+            .first);
     final line = tester.getTopLeft(find.text(l.homeNearEmpty)).dx;
-    final pages = <String, (Widget, String)>{
-      'invites': (const InvitesInboxScreen(embedded: true), l.collabEmptyTitle),
-      'saved': (const SavedItemsScreen(embedded: true), 'Artworks'),
+    final pages = <String, (Widget, Finder)>{
+      // Nobody is invited here, so the page shows the one empty state, whose
+      // cube starts on the content line. Saved starts with its filters.
+      'invites': (
+        const InvitesInboxScreen(embedded: true),
+        find.byType(KubusEmptyState)
+      ),
+      'saved': (
+        const SavedItemsScreen(embedded: true),
+        find.byKey(const ValueKey<String>('saved-filter-0'))
+      ),
       'history': (
         DesktopSubScreen(
             title: l.viewHistoryHeading,
             child: const ViewHistoryScreen(embedded: true)),
-        l.homeBoardToday
+        find.text(l.homeBoardToday)
       ),
       'collection': (
         const DesktopSubScreen(
             title: 'River lights',
             child: CollectionDetailScreen(collectionId: 'c1', embedded: true)),
-        'Studies along the Ljubljanica.'
+        find.byType(ArtworkWall)
       ),
     };
     final starts = <String, double>{};
     for (final page in pages.entries) {
       shell.pushScreen(page.value.$1);
       await _pumps(tester);
-      starts[page.key] = tester.getTopLeft(find.text(page.value.$2)).dx;
+      starts[page.key] = tester.getTopLeft(page.value.$2).dx;
       shell.popScreen();
       await _pumps(tester);
     }
-    expect(starts, {for (final page in pages.keys) page: line});
+    // The collection is a drawn record page: its wall stands on the record
+    // line of collection-d, one column left of the list pages.
+    expect(starts, {
+      for (final page in pages.keys) page: line,
+      'collection': 419.0,
+    });
     await _close(tester);
   });
 

@@ -94,16 +94,33 @@ extension _Visit on _ArtworkDetailState {
     ]);
   }
 
-  Widget _buildAttendanceConfirmSection(Artwork artwork, double width) {
-    if (!AppConfig.isFeatureEnabled('attendance')) {
-      return const SizedBox.shrink();
-    }
-
-    final markerIdCandidate =
+  String? _attendanceMarkerOf(Artwork artwork) {
+    if (!AppConfig.isFeatureEnabled('attendance')) return null;
+    final id =
         (widget.attendanceMarkerId ?? artwork.arMarkerId)?.toString().trim();
-    if (markerIdCandidate == null || markerIdCandidate.isEmpty) {
-      return const SizedBox.shrink();
+    return id == null || id.isEmpty ? null : id;
+  }
+
+  /// Whether the reader stands at the work and has not confirmed it yet. Then
+  /// confirming is the page's first action: nobody needs the way to the place
+  /// they are at.
+  bool _canConfirmHere(BuildContext context, Artwork artwork) {
+    final id = _attendanceMarkerOf(artwork);
+    if (id == null || !context.watch<ProfileProvider>().isSignedIn) {
+      return false;
     }
+    final state = context.watch<AttendanceProvider?>()?.stateFor(id);
+    return state != null &&
+        state.canAttemptConfirm &&
+        state.challenge?.alreadyAttended != true;
+  }
+
+  /// With [opening] the control among the page's first actions; without it the
+  /// quiet line further down that says the visit is already recorded.
+  Widget _buildAttendanceConfirmSection(Artwork artwork, double width,
+      {bool opening = false}) {
+    final markerIdCandidate = _attendanceMarkerOf(artwork);
+    if (markerIdCandidate == null) return const SizedBox.shrink();
 
     _restoreVisitFocusAfterShellReturn(markerIdCandidate);
 
@@ -137,6 +154,7 @@ extension _Visit on _ArtworkDetailState {
       }
       final isConfirming = state.isConfirming;
       final alreadyAttended = state.challenge?.alreadyAttended == true;
+      if (opening == alreadyAttended) return const SizedBox.shrink();
 
       final label = isConfirming
           ? l10n.workVisitBusy
@@ -153,25 +171,29 @@ extension _Visit on _ArtworkDetailState {
                   style: KubusFamilyType.of(context).small),
               const SizedBox(height: 13),
             ],
-            // The longer "already recorded" widens the frame, not the lines.
-            Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: ConstrainedBox(
-                    constraints: BoxConstraints(minWidth: width),
-                    child: _action(
-                        context,
-                        'visit',
-                        KubusGlyph.check,
-                        label,
-                        isConfirming ||
-                                alreadyAttended ||
-                                _pendingAttendanceTokens
-                                    .containsKey(markerIdCandidate)
-                            ? null
-                            : () => _confirmAttendance(
-                                markerId: markerIdCandidate, artwork: artwork),
-                        text: label,
-                        outline: true)))
+            if (opening)
+              KubusButton(
+                  key: const ValueKey('work-visit'),
+                  label: label,
+                  glyph: KubusGlyph.check,
+                  isFullWidth: true,
+                  form: true,
+                  horizontalPadding: KubusSpace.s8,
+                  onPressed: isConfirming ||
+                          _pendingAttendanceTokens
+                              .containsKey(markerIdCandidate)
+                      ? null
+                      : () => _confirmAttendance(
+                          markerId: markerIdCandidate, artwork: artwork))
+            else
+              // The longer "already recorded" widens the frame, not the lines.
+              Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: ConstrainedBox(
+                      constraints: BoxConstraints(minWidth: width),
+                      child: _action(
+                          context, 'visit', KubusGlyph.check, label, null,
+                          text: label, outline: true)))
           ]));
     });
   }

@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
+import '../../models/artwork.dart';
+import '../../providers/artwork_provider.dart';
+import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/search_service.dart';
+import '../../utils/artwork_media_resolver.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/artwork_wall.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_personal_page.dart';
@@ -300,7 +306,7 @@ class HomeSearchView extends StatelessWidget {
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
     final typed = text.text.trim();
-    final short = typed.length < 2;
+    final short = typed.isNotEmpty && typed.length < 2;
     return ColoredBox(
         color: colors.ground,
         child: SafeArea(
@@ -367,12 +373,18 @@ class HomeSearchView extends StatelessWidget {
                   Expanded(
                       child: ListView(
                           padding: EdgeInsets.fromLTRB(
-                              KubusSpace.s13,
-                              KubusSpace.s55,
-                              KubusSpace.s13,
+                              typed.isEmpty && !grid.isPhone
+                                  ? homeNoSpacing
+                                  : KubusSpace.s13,
+                              typed.isEmpty ? KubusSpace.s34 : KubusSpace.s55,
+                              typed.isEmpty && !grid.isPhone
+                                  ? homeNoSpacing
+                                  : KubusSpace.s13,
                               KubusIslandMetrics.contentClearance(context)),
                           children: [
-                        if (short)
+                        if (typed.isEmpty)
+                          _RecentSearchHistory(select: select)
+                        else if (short)
                           KubusSearchSentence(l.mapSearchMinCharsHint)
                         else if (loading)
                           const KubusSearchLoading()
@@ -398,5 +410,149 @@ class HomeSearchView extends StatelessWidget {
                         ]
                       ]))
                 ]))));
+  }
+}
+
+/// A small, device-local preview while the search field is still empty.
+class _RecentSearchHistory extends StatefulWidget {
+  const _RecentSearchHistory({required this.select});
+
+  final ValueChanged<KubusSearchResult> select;
+
+  @override
+  State<_RecentSearchHistory> createState() => _RecentSearchHistoryState();
+}
+
+class _RecentSearchHistoryState extends State<_RecentSearchHistory> {
+  bool _loading = false;
+  bool _loaded = false;
+  bool _failed = false;
+  int _generation = 0;
+  String _account = AccountIdentity.accountKey;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final provider = Provider.of<ArtworkProvider?>(context);
+    if (_account != AccountIdentity.accountKey) {
+      _account = AccountIdentity.accountKey;
+      _generation++;
+      _loaded = false;
+      _loading = false;
+      _failed = false;
+    }
+    if (provider != null && !_loaded && !_loading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load(provider);
+      });
+    }
+  }
+
+  Future<void> _load(ArtworkProvider provider) async {
+    if (_loading || !mounted) return;
+    final account = AccountIdentity.accountKey;
+    final generation = _generation;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    var failed = false;
+    try {
+      await provider.ensureHistoryLoaded();
+      if (account != AccountIdentity.accountKey || generation != _generation) {
+        return;
+      }
+      if (provider.historyUnreadable) {
+        failed = true;
+      } else {
+        final missing = [
+          for (final entry in provider.viewHistoryEntries)
+            if (provider.getArtworkById(entry.artworkId) == null)
+              entry.artworkId,
+        ];
+        if (missing.isNotEmpty) {
+          await provider.fetchArtworksByIds(
+            missing,
+            onReadFailure: () => failed = true,
+          );
+        }
+      }
+    } catch (_) {
+      failed = true;
+    }
+    if (!mounted ||
+        account != AccountIdentity.accountKey ||
+        generation != _generation) {
+      return;
+    }
+    setState(() {
+      _loading = false;
+      _loaded = true;
+      _failed = failed;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final provider = context.watch<ArtworkProvider?>();
+    if (provider == null) return const SizedBox.shrink();
+    final rows = <Artwork>[
+      for (final entry in provider.viewHistoryEntries)
+        if (provider.getArtworkById(entry.artworkId) case final artwork?)
+          artwork,
+    ];
+    if (provider.historyUnreadable || (_failed && rows.isEmpty)) {
+      return HomeMessage(l10n.commonDidNotLoad, retry: () {
+        _loaded = false;
+        _load(provider);
+      });
+    }
+    if ((_loading || !provider.historyLoaded) && rows.isEmpty) {
+      return const KubusSearchLoading();
+    }
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final type = KubusFamilyType.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_failed) ...[
+          HomeMessage(l10n.commonDidNotLoad, retry: () {
+            _loaded = false;
+            _load(provider);
+          }),
+          const SizedBox(height: KubusSpace.s21),
+        ],
+        HomeHeading(l10n.searchRecentHeading),
+        const SizedBox(height: KubusSpace.s8),
+        ArtworkWall(
+          maxColumns: 3,
+          step: KubusSpace.s34,
+          tileRatio: 4 / 5,
+          items: [
+            for (final artwork in rows.take(3))
+              ArtworkWallItem(
+                id: artwork.id,
+                title: artwork.title,
+                imageUrl: ArtworkMediaResolver.resolveCover(artwork: artwork),
+                aspectRatio: 4 / 5,
+                below: artwork.artist.trim().isEmpty
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(top: KubusSpace.s8),
+                        child: Text(artwork.artist, style: type.small),
+                      ),
+                onOpen: () => widget.select(
+                  KubusSearchResult(
+                    id: artwork.id,
+                    label: artwork.title,
+                    kind: KubusSearchResultKind.artwork,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
   }
 }

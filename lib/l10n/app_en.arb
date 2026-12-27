@@ -32,6 +32,8 @@
   "homeFollowsPartialNotice": "People you follow may be missing here until they post.",
   "homeBoardArrange": "Arrange home",
   "homeBoardWeek": "This week",
+  "homeDesktopWeek": "Week",
+  "homeBoardTakeALook": "Take a look",
   "homeBoardToday": "Today",
   "homeBoardPast": "Past",
   "homeBoardClosing": "Closing",
@@ -1152,7 +1154,7 @@
   "pendingActionSupportContactFailed": "We couldn't send your support message. Try again.",
   "pendingActionSupportBugFailed": "We couldn't send the report. Try again.",
   "pendingActionSupportReplyFailed": "We couldn't send your reply. Try again.",
-  "onboardingFlowVerifyContinue": "I verified / Continue",
+  "onboardingFlowVerifyContinue": "I opened the link",
   "onboardingFlowVerifySignInPrompt": "Verified - please enter password to finish signing in",
   "onboardingFlowVerifySigningIn": "Verified - signing you in...",
   "onboardingFlowVerifySignedInSuccess": "Verified account signed in successfully.",
@@ -1422,13 +1424,14 @@
   "settingsSetPinTileTitle": "Set app PIN",
   "settingsAutoLockTileTitle": "Auto-lock",
   "settingsAutoLockTileSubtitle": "Lock app after inactivity",
+  "settingsAutoLockNotSignOutHint": "This locks the app. It does not sign you out.",
   "settingsDataAnalyticsSectionTitle": "Data & analytics",
   "settingsAnalyticsTileTitle": "Analytics",
   "settingsAnalyticsTileSubtitle": "Help improve the app",
   "settingsSkipOnboardingTileTitle": "Skip onboarding",
   "settingsSkipOnboardingTileSubtitle": "Skip welcome screens for returning users",
   "settingsDataExportTileTitle": "Request a copy of my data",
-  "settingsDataExportTileSubtitle": "Contact support to request a copy",
+  "settingsDataExportTileSubtitle": "One file with the data your account holds",
   "settingsAboutSectionTitle": "About",
   "settingsGroupAccount": "Account",
   "settingsGroupExperience": "Experience",
@@ -1897,7 +1900,7 @@
   "mapFailedToLaunchAr": "Failed to launch AR.",
   "mapMarkerCreatedToast": "Marker created successfully!",
   "mapMarkerCreateFailedToast": "Failed to create marker. Please try again.",
-  "mapLocationUnavailableToast": "Unable to determine your location.",
+  "mapLocationUnavailableToast": "Unable to determine your location. Turn on location or search for a place.",
   "mapTargetMarkerUnavailableToast": "No map marker is available for this item. Showing its saved location instead.",
   "mapTargetNotFoundToast": "This item is not available on the map.",
   "mapMarkerCreateWalletRequired": "To add a place, set up your wallet first.",
@@ -2422,6 +2425,7 @@
   "savedItemsPostLabel": "posts",
   "savedItemsArtistLabel": "artists",
   "savedItemsInstitutionLabel": "institutions",
+  "savedItemsFilterPlaces": "Places",
   "savedItemsGroupLabel": "groups",
   "savedItemsMarkerLabel": "markers",
   "savedItemsLoadMoreButton": "Load more",
@@ -3083,6 +3087,17 @@
   "walletReloadRequired": "A newer version is ready. Reload to continue.",
   "connectWalletWalletConnectFailedToast": "Failed to connect external wallet",
   "walletHomeTitle": "Wallet",
+  "walletHomeEditionsAction": "Editions",
+  "walletHomeDigitalEditionsLabel": "Digital editions",
+  "walletHomeSafetyHeading": "Is it safe?",
+  "walletHomeSafetySignLabel": "This device can sign",
+  "walletHomeSafetyBackupLabel": "Backup copy",
+  "walletHomeLatelyHeading": "Lately",
+  "walletHomeAllActivity": "All activity",
+  "walletHomeTestNetworkLabel": "Test network",
+  "walletHomeHideBalancesAction": "Hide balances",
+  "walletHomeShowBalancesAction": "Show balances",
+  "walletHomeConnectAnotherAction": "Connect another wallet",
   "walletHomeLoadingLabel": "Loading your wallet…",
   "walletHomeNoWalletDescription": "Connect or restore a wallet when you need digital ownership, attribution, or participation tools.",
   "walletHomeSignedOutTitle": "Wallet not connected",
@@ -3514,6 +3529,13 @@
   "sendTokenSummaryNetworkFeeLabel": "Network fee",
   "sendTokenNetworkFeeNote": "Network fees are paid in SOL. Keep a small SOL balance for gas.",
   "sendTokenNoTokensMessage": "Connect or create a wallet to select tokens for sending.",
+  "walletTokenMissing": "This token is not in your wallet. Choose another token.",
+  "walletFeeIncomplete": "The transaction was submitted, but part of the fee failed. Do not send it again.",
+  "walletAmountPrecision": "Enter an amount this token can represent exactly.",
+  "walletSubmissionUnknown": "The transaction may have gone through. Check your wallet activity before sending again.",
+  "walletSplitBalance": "Your balance is split across accounts. Enter a smaller amount or use MAX.",
+  "walletEarlierPaymentArrived": "The earlier transaction did go through, so nothing was sent now. To send the same amount once more, enter it again.",
+  "walletFeeUnknown": "Your transfer was submitted. Part of the fee may also have gone through. Check your activity and do not send the transfer again.",
   "sendTokenButtonLabel": "Send {token}",
   "@sendTokenButtonLabel": {
     "placeholders": {
@@ -4059,7 +4081,7 @@
   "desktopInstitutionNoUpcomingEventsLabel": "No upcoming events",
   "commonRemove": "Remove",
   "commonNow": "Now",
-  "commonNotAvailableShort": "N/A",
+  "commonNotAvailableShort": "–",
   "eventManagerWord": "Manage",
   "eventManagerTitle": "Event manager",
   "eventManagerCountEvents": "{n, plural, one{{n} event} other{{n} events}}",
@@ -4587,7 +4609,7 @@
   "communityOpenGroupFeedButton": "Open group feed",
   "communityLocationEnableServicesToast": "Enable location services to attach your location.",
   "communityLocationPermissionRequiredToast": "Location permission is required.",
-  "communityLocationUnableToDetermineToast": "Unable to determine your location.",
+  "communityLocationUnableToDetermineToast": "Unable to determine your location. Turn on location and try again.",
   "communityLocationUnableToAccessToast": "Unable to access your location.",
   "communityArtFeedLocationPermissionRequiredError": "Location permission is required for the art feed.",
   "communityArtFeedLoadFailedError": "Unable to load the art feed.",
@@ -5216,6 +5238,7 @@
   "season0PointsLabel": "KUB8 recognition",
   "season0PointsTooltip": "Off-chain progress points",
   "season0OnChainNote": "On-chain features available on dev-net for now",
+  "mnemonicRevealPageTitle": "Your words",
   "mnemonicRevealTitle": "Reveal Recovery Phrase",
   "mnemonicRevealPrivacyWarning": "Your recovery phrase (keep it private)",
   "mnemonicRevealBiometricUnavailable": "Biometric unlock unavailable. Enter PIN to reveal your recovery phrase.",
@@ -5369,6 +5392,89 @@
   "securityHubAccountSecurity": "Account security",
   "securityHubTitle": "Security hub",
   "securityHubPinLocalLock": "PIN / local lock",
+  "securityHubAccountSignInGroup": "Account sign-in",
+  "securityHubSignInLengthTitle": "Sign in again after",
+  "securityHubSignInLengthDescription": "After this time, every device asks you to sign in again. This is not the app lock.",
+  "securityHubSignInLengthStandard": "Standard",
+  "securityHubSignInLengthStandardHint": "7 days in the app. In a browser: 7 days without use, 30 days at most.",
+  "securityHubSignInLengthStandardChangeHint": "Switching back takes 24 hours. Until then, the 1-day limit applies.",
+  "securityHubSignInLength1Day": "1 day",
+  "securityHubSignInLength1DayHint": "A sign-in lasts up to 24 hours.",
+  "securityHubSignInLengthShortenTitle": "Use a 1-day sign-in?",
+  "securityHubSignInLengthShortenConfirm": "Devices that signed in more than a day ago, this one included, will ask you to sign in again.",
+  "securityHubSignInEmailsTitle": "New sign-in emails",
+  "securityHubSignInEmailsDescription": "We email you when your account is used on a device we haven't seen before.",
+  "securityHubSignInEmailsStopsAt": "These emails stop on {date}.",
+  "@securityHubSignInEmailsStopsAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "securityHubSignInEmailsUnavailable": "Add and confirm an email to get these.",
+  "settingsActivityHistoryTitle": "Activity history",
+  "settingsActivityHistorySubtitle": "Choose how long we keep what you opened and the notifications you have read.",
+  "settingsActivityHistoryKeep": "Until I delete my account",
+  "settingsActivityHistory2Years": "2 years",
+  "settingsActivityHistory1Year": "1 year",
+  "settingsActivityHistory6Months": "6 months",
+  "settingsActivityHistory3Months": "3 months",
+  "settingsActivityHistoryCovers": "We remove the artworks and posts you opened and the notifications you have read. We disconnect activity records from your account. On our server and on this device.",
+  "settingsActivityHistoryNotCovers": "This does not touch what you published, messages, your discoveries and saved items, unread and moderation notices, or the records we keep to protect accounts.",
+  "settingsActivityHistoryCountsNote": "The numbers on your profile stay the same.",
+  "settingsActivityHistoryBackups": "Copies in our backups disappear when those backups are replaced.",
+  "settingsActivityHistoryDelayNote": "A shorter time starts after 24 hours, so you can still change your mind.",
+  "settingsActivityHistoryMailNote": "We email you when you choose one.",
+  "settingsActivityHistoryStartsAt": "From {date} we remove older activity.",
+  "@settingsActivityHistoryStartsAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsActivityHistoryConfirmTitle": "Remove activity older than {period, select, m3{3 months} m6{6 months} y1{1 year} other{2 years}}?",
+  "@settingsActivityHistoryConfirmTitle": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsActivityHistoryConfirmBody": "This can't be undone.",
+  "settingsActivityHistoryLastCleaned": "Last cleaned {date}",
+  "@settingsActivityHistoryLastCleaned": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsActivityHistoryTooMany": "You changed this several times. Try again in an hour.",
+  "viewHistoryClearOnDevice": "Clear history on this device",
+  "viewHistoryClearOnDeviceConfirmTitle": "Clear the history on this device?",
+  "settingsActivityHistoryConfirmDelayBody": "It starts in 24 hours. Until then you can change your mind; after that it cannot be undone.",
+  "settingsActivityHistoryConfirmAction": "Remove older",
+  "settingsActivityHistoryGroup": "Your history",
+  "securityHubSignInLengthPending": "Standard starts on {date}. Until then the 1-day limit applies.",
+  "@securityHubSignInLengthPending": {
+    "placeholders": {
+      "date": {}
+    }
+  },
+  "securityHubAccountSecurityLoadFailed": "Could not load sign-in security settings.",
+  "securityHubAccountSecurityChangeFailed": "Could not update sign-in settings. The last confirmed setting is shown.",
+  "securityHubSignOutEverywhereAction": "Sign out everywhere",
+  "securityHubSignOutEverywhereConfirmTitle": "Sign out on every device?",
+  "securityHubSignOutEverywhereConfirmBody": "We sign you out here and on every other phone, computer and browser. You can sign in again right away.",
+  "securityHubSignOutEverywherePasskeysNote": "Your passkeys stay. Remove any you don't recognise.",
+  "securityHubSignOutEverywherePasskeysUnknownNote": "If you have passkeys, they stay. Remove any you don't recognise.",
+  "securityHubSignOutEverywhereFailed": "Could not sign out everywhere. This device is still signed in.",
+  "securityHubSigningOut": "Signing out",
+  "securityHubSignedOutHereUnconfirmed": "Signed out on this device. We could not confirm the other devices.",
+  "securityHubSignOutEverywherePasskeysNoteElsewhere": "Your passkeys stay. Remove any you don't recognise at app.kubus.site, in a browser that supports passkeys.",
+  "securityHubSignOutEverywherePasskeysUnknownNoteElsewhere": "If you have passkeys, they stay. Remove any you don't recognise at app.kubus.site, in a browser that supports passkeys.",
   "securityHubAccountSignInPasskey": "Account sign-in passkey",
   "securityHubWalletRecoveryPasskey": "Wallet recovery / unlock passkey",
   "securityHubEncryptedServerBackup": "Encrypted server backup",
@@ -5380,6 +5486,12 @@
   "securityHubWalletRecoveryPasskeyRemoveFailedToast": "Could not remove wallet recovery passkey. Try again.",
   "securityHubPasskeyAlreadyRegistered": "This passkey is already registered.",
   "securityHubBrowserPromptCancelledOrTimedOut": "Browser prompt cancelled or timed out.",
+  "securityHubPasskeyOriginNotAllowed": "This app address is not allowed for passkeys. Open the official app and try again.",
+  "securityHubPasskeySetupIncomplete": "Passkey setup details are incomplete. Try again.",
+  "securityHubPasskeyRequestExpired": "The passkey request expired. Start again.",
+  "securityHubPasskeyCredentialNotFound": "This passkey is no longer registered for the account.",
+  "securityHubPasskeyVerificationFailed": "The passkey could not be verified. Try again.",
+  "securityHubPasskeyTemporarilyUnavailable": "Passkey service is temporarily unavailable. Try again shortly.",
   "securityHubStatusSecured": "Secured",
   "securityHubStatusRecommended": "Recommended",
   "securityHubStatusFailed": "Failed",
@@ -5430,8 +5542,10 @@
   "securityHubAccountPasskeyStatusUnavailable": "Account passkey status is temporarily unavailable.",
   "securityHubWalletRecoveryPasskeyDefaultName": "Wallet recovery passkey",
   "securityHubWalletRecoveryPasskeyDescription": "Used to restore local wallet access from encrypted backup.",
-  "securityHubAccountSignInDescription": "Used to sign into art.kubus without email, Google, or wallet signature.",
+  "securityHubAccountSignInDescription": "Use it to sign in without email, Google, or a wallet signature.",
+  "securityHubAccountSignInStoreDescription": "Use it to sign in without email or Google.",
   "securityHubPinDescription": "Protects sensitive account and wallet actions on this device.",
+  "securityHubPinStoreDescription": "Protects sensitive account actions on this device.",
   "securityHubCreateBackupDescription": "Choose a recovery password. It decrypts the wallet backup on a new device.",
   "securityHubVerifyBackupDescription": "Enter the recovery password to verify this backup can be decrypted locally.",
   "securityHubBiometricUnlockPromptDescription": "Enable biometric unlock on this device, or skip it for now.",
@@ -5653,7 +5767,7 @@
       "toToken": {}
     }
   },
-  "walletSwapSubmittedToastWithSignature": "Swap submitted: {fromToken} ? {toToken}. Tx: {signature}",
+  "walletSwapSubmittedToastWithSignature": "Swap submitted: {fromToken} → {toToken}. Tx: {signature}",
   "@walletSwapSubmittedToastWithSignature": {
     "placeholders": {
       "fromToken": {},
@@ -5751,12 +5865,13 @@
   "manageMarkersRequiresProximityTitle": "Requires proximity",
   "manageMarkersRequiresProximitySubtitle": "Require users to be near the marker to activate AR",
   "manageMarkersSearchNoResults": "No results",
-  "manageMarkersPickSubjectTitle": "Pick {subjectType}",
-  "@manageMarkersPickSubjectTitle": {
-    "placeholders": {
-      "subjectType": {}
-    }
-  },
+  "manageMarkersPickArtworkSentence": "Choose an artwork.",
+  "manageMarkersPickStreetArtSentence": "Choose a street artwork.",
+  "manageMarkersPickExhibitionSentence": "Choose an exhibition.",
+  "manageMarkersPickInstitutionSentence": "Choose an institution.",
+  "manageMarkersPickEventSentence": "Choose an event.",
+  "manageMarkersPickGroupSentence": "Choose a group.",
+  "manageMarkersPickMiscSentence": "Choose another place.",
   "manageMarkersSearchSubjectsHint": "Search subjects",
   "manageMarkersPickArAssetTitle": "Pick AR asset",
   "manageMarkersSearchArAssetsHint": "Search AR assets",
@@ -5766,6 +5881,7 @@
   "artworkCommentAddHint": "Share your thoughts about this artwork...",
   "artworkCommentPostButton": "Post Comment",
   "artworkCommentAddedToast": "Comment added successfully!",
+  "profilePostsEmptySentence": "No posts yet.",
   "profileFieldOfWorkLabel": "Field of work",
   "profileYearsActiveLabel": "Years active",
   "profileYearsActiveValue": "{count, plural, one {{count} year} other {{count} years}}",
@@ -6154,7 +6270,7 @@
     }
   },
   "desktopCommunityGroupJoinedLabel": "Joined",
-  "desktopCommunityGroupsSearchHint": "Search groups...",
+  "desktopCommunityGroupsSearchHint": "Search community groups",
   "desktopCommunityGroupMembersLabel": "{count, plural, =1{1 member} other{{count} members}}",
   "@desktopCommunityGroupMembersLabel": {
     "placeholders": {
@@ -6314,7 +6430,7 @@
   "profilePerformanceFollowersFollowingTitle": "Followers / following",
   "profilePerformancePublicStreetArtAddedTitle": "Public art documented",
   "profileMenuSavedItemsTitle": "Saved items",
-  "savedItemsSummarySubtitleEmpty": "Save artworks, institutions and other items to find them here later.",
+  "savedItemsSummarySubtitleEmpty": "Nothing saved yet.",
   "savedKiwiLine": "Kiwi is keeping the place warm.",
   "savedItemsEmptyLibraryTitle": "Nothing saved yet",
   "savedItemsLibraryNotion": "Your library",
@@ -7034,6 +7150,7 @@
   "walletSetupPhaseWalletReady": "Local wallet ready — preparing account link.",
   "walletSetupPhaseLinking": "Linking wallet to your account and verifying…",
   "walletSetupPhaseLinked": "Wallet linked to this account.",
+  "walletSetupDifferentWallet": "A different wallet is linked to this account.",
   "walletSetupPhaseFailed": "Wallet link status needs checking",
   "onboardingStageWelcome": "Welcome",
   "onboardingStageAccount": "Account",
@@ -7145,6 +7262,7 @@
   "analyticsBlockedDisabledTitle": "Analytics disabled",
   "analyticsBlockedDisabledDescription": "Enable analytics in Settings to view charts and insights.",
   "analyticsBlockedOpenSettings": "Open Settings",
+  "analyticsProfileDisabledMessage": "Your figures are switched off. Switch them on to see how often your work is opened.",
   "analyticsBlockedUnavailableTitle": "Analytics unavailable",
   "analyticsBlockedUnavailableDescription": "Analytics are not available in this app build.",
   "analyticsBlockedAdminRequiredTitle": "Admin analytics",
@@ -8030,7 +8148,8 @@
   "collabAcceptFailedToast": "Couldn't accept the invitation. Try again.",
   "collabDeclineFailedToast": "Couldn't decline the invitation. Try again.",
   "collabCannotOpenItemToast": "This invitation doesn't point to an item that can be opened here.",
-  "collabEmptyTitle": "No invitations right now.",
+  "collabEmptyTitle": "No invitations right now. When somebody wants to work with you, it will stand here.",
+  "collabEmptyAction": "Open Community",
   "collabInviteSemantic": "Invitation to {entity} as {role}, from {name}",
   "@collabInviteSemantic": {
     "placeholders": {
@@ -8554,6 +8673,7 @@
   "settingsExportSignInRequired": "Sign in to download your data.",
   "settingsExportTooManyRequests": "Too many requests. Please try again later.",
   "settingsExportFailed": "Your data could not be prepared. Try again or contact support@kubus.site.",
+  "settingsExportTooLarge": "Your data is too large to prepare here. Write to support@kubus.site and we will send it to you.",
   "messagesAttachmentUnavailable": "Attachment is unavailable.",
   "accountClosureStatusTitle": "Account closure status",
   "accountClosureReceived": "Request received",
@@ -9321,6 +9441,7 @@
   "@mapSearchFieldLabel": {
     "description": "Map search accessibility label on the map."
   },
+  "mapComingBack": "The map is coming back.",
   "mapCredits": "Map credits",
   "@mapCredits": {
     "description": "Phone and desktop credits on the map."
@@ -10024,6 +10145,7 @@
     "description": "Settings page."
   },
   "settingsPageSecurity": "Sign-in and security",
+  "settingsPagePasskeys": "Passkeys",
   "@settingsPageSecurity": {
     "description": "Settings page."
   },
@@ -10195,7 +10317,197 @@
   "@settingsPageIndigo": {
     "description": "Settings page."
   },
+  "twoStepChallengeBody": "One more step: the 6-⁠digit code from your authenticator app.",
+  "twoStepChallengeRecoveryBody": "One more step: one of your recovery codes.",
+  "twoStepChallengeUseRecoveryCode": "Use a recovery code",
+  "twoStepChallengeUseApp": "Use the code from the app",
+  "twoStepAuthenticatorUnavailable": "Authenticator codes aren't working right now. Use a recovery code.",
+  "twoStepCodeInvalid": "That code didn't match. {count, plural, one{1 try left} other{{count} tries left}}.",
+  "@twoStepCodeInvalid": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "twoStepLockedMinutes": "Too many tries. Try again in {minutes, plural, one{1 minute} other{{minutes} minutes}}.",
+  "@twoStepLockedMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "twoStepLockedHours": "Too many tries. Try again in {hours, plural, one{1 hour} other{{hours} hours}}.",
+  "@twoStepLockedHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "twoStepLockedUseRecoveryCode": "On this device you can still use a recovery code.",
+  "twoStepPendingExpired": "That took too long. Please sign in again.",
+  "twoStepUnavailable": "Two-step sign-in isn't available right now. Please try again later.",
+  "twoStepChallengeHeading": "Code",
+  "securityHubTwoStepTitle": "Two-step sign-in",
+  "securityHubTwoStepDescriptionOff": "After you sign in, we also ask for a 6-⁠digit code from an authenticator app.",
+  "securityHubTwoStepDescriptionOn": "On since {date}. Recovery codes left: {count}.",
+  "@securityHubTwoStepDescriptionOn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "securityHubTwoStepOn": "On.",
+  "securityHubTwoStepOnSince": "On since {date}.",
+  "@securityHubTwoStepOnSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "securityHubTwoStepCodesLeft": "Recovery codes left: {count}.",
+  "@securityHubTwoStepCodesLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "securityHubTwoStepNeedsEmail": "Add and confirm an email first.",
+  "securityHubTwoStepNeedsPassword": "Add a password first.",
+  "securityHubTwoStepPasswordTooNew": "Your password is new. You can turn this on after {date}.",
+  "@securityHubTwoStepPasswordTooNew": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "securityHubTwoStepPasswordCooldown": "A recent password reset prevents this change until {date}.",
+  "@securityHubTwoStepPasswordCooldown": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "securityHubTwoStepRecoveryResetDelay": "If you cannot use your authenticator or recovery codes, email recovery takes at least {hours, plural, one{1 hour} other{{hours} hours}}.",
+  "@securityHubTwoStepRecoveryResetDelay": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "securityHubTwoStepSetUpAction": "Set up",
+  "securityHubTwoStepRecoveryCodesAction": "Recovery codes",
+  "securityHubTwoStepTurnOffAction": "Turn off",
+  "twoStepProtectsNote": "This protects you if someone learns your password. It does not help if someone gets into your email.",
+  "twoStepSetupOldAppsWarning": "Older versions of the app can't sign in once this is on. Update the app on your other devices first.",
+  "twoStepSetupSessionsNote": "Turning this on signs out your other devices. This one stays signed in.",
+  "twoStepSetupScanTitle": "Add art.kubus to your authenticator app",
+  "twoStepSetupScanBody": "Scan the QR code, or copy the key and add it by hand.",
+  "twoStepSetupKeyBody": "Copy the key and add it to your authenticator app by hand.",
+  "twoStepSetupCopyKey": "Copy key",
+  "twoStepSetupOpenApp": "Open authenticator app",
+  "twoStepSetupNoAppFound": "No authenticator app opened. Copy the key and add it by hand.",
+  "twoStepSetupShowQr": "Show QR code",
+  "twoStepSetupConfirmTitle": "Enter the 6-⁠digit code",
+  "twoStepSetupTurnOn": "Turn on",
+  "twoStepRecoveryCodesTitle": "Save your recovery codes",
+  "twoStepRecoveryCodesBody": "Each code works once when you can't use your phone. Keep them somewhere safe. We can't show them again.",
+  "twoStepRecoveryCodesCopyAll": "Copy all",
+  "twoStepRecoveryCodesShare": "Save or share",
+  "twoStepRecoveryCodesSaved": "The codes are saved",
+  "twoStepRecoveryCodesLeaveTitle": "Leave without saving?",
+  "twoStepRecoveryCodesLeaveBody": "These codes will not be shown again.",
+  "twoStepChallengeNoPhone": "I can't use my phone",
+  "twoStepRecoveryTitle": "No phone and no codes?",
+  "twoStepRecoveryBodyDays": "We can turn two-step sign-in off for you. To keep you safe this takes a few days, and we email you now. If you find your phone, sign in with a code and the request is cancelled.",
+  "twoStepRecoveryLimit": "Too many reset requests. Try again later, or use a recovery code.",
+  "twoStepRecoveryLimitUntil": "Too many reset requests. You can try again after {date}, or use a recovery code.",
+  "@twoStepRecoveryLimitUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "twoStepRecoveryBusy": "That didn't go through. Try again in a moment.",
+  "twoStepRecoveryBody": "We can turn two-step sign-in off for you. To keep you safe this takes {hours, plural, one{1 hour} other{{hours} hours}}, and we email you now. If you find your phone, sign in with a code and the request is cancelled.",
+  "@twoStepRecoveryBody": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "twoStepRecoveryStartAction": "Start the reset",
+  "twoStepRecoveryPending": "You can finish the reset from {from} until {until}.",
+  "@twoStepRecoveryPending": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "until": {
+        "type": "String"
+      }
+    }
+  },
+  "twoStepRecoveryCompleteAction": "Finish and sign in",
+  "twoStepRecoveryBanner": "Someone asked to turn off two-step sign-in. It can be finished from {date}.",
+  "@twoStepRecoveryBanner": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "twoStepRecoveryCancelAction": "Cancel the request",
+  "twoStepTurnOffTitle": "Turn off two-step sign-in?",
+  "twoStepTurnOffBody": "Enter your password and a current code.",
+  "twoStepCodesHeading": "Codes",
+  "twoStepRecoveryHowToCancel": "To stop it, sign in with a code or change your password.",
+  "twoStepRecoveryCodesLeaveAction": "Leave",
+  "twoStepWrongPassword": "That password didn't match.",
+  "twoStepSetupExpired": "That took too long. Enter your password again.",
+  "twoStepSetupKeyLabel": "Key",
+  "twoStepKeyCopied": "Copied",
+  "twoStepRecoveryCodeLabel": "Recovery code",
+  "twoStepNewCodesBody": "Enter a current code. The new codes replace the old ones.",
+  "twoStepAddPasswordAction": "Add a password",
+  "reauthSheetBody": "This needs a sign-in from the last 10 minutes.",
+  "reauthSheetPasswordAction": "Confirm with password",
+  "reauthSheetWalletAction": "Sign with your wallet",
+  "reauthSheetOtherAction": "Sign in another way",
+  "reauthSheetWrongAccount": "That is a different account. Sign in with the one you are using now.",
+  "reauthSheetNoPassword": "This account has no password. Choose “Sign in another way”.",
+  "twoStepResetGone": "This reset is no longer waiting. You can start a new one.",
+  "reauthSheetFailed": "We couldn't confirm it's you. Try again.",
+  "authSignInFirstForEmail": "This account already exists. Sign in first, then add your email and password in Settings.",
+  "twoStepNewCodeAfterSignIn": "You're signed in again. Enter a new code from your app. If you just used one, wait for the next.",
+  "twoStepRecoveryNotReady": "You can finish this from {date}.",
+  "@twoStepRecoveryNotReady": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "twoStepClipboardNote": "The clipboard is cleared after 60 seconds.",
+  "twoStepClipboardNoteWhileOpen": "While you stay in the app, we clear the clipboard after 60 seconds.",
+  "twoStepClipboardNoteWeb": "Clear your clipboard after you paste it.",
+  "twoStepClipboardUnavailable": "Not copied. This iPhone cannot protect it on the clipboard. Write it down or type it in by hand.",
+  "twoStepTooMany": "Too many tries. Wait a little, then try again.",
   "viewHistoryHeading": "History",
+  "searchRecentHeading": "You looked at these",
   "viewHistoryEmptyBody": "Artworks you open on this device appear here.",
   "viewHistoryElapsed": "Viewed {elapsed}",
   "@viewHistoryElapsed": {
@@ -11389,5 +11701,7 @@
   "gangTipRolliFreeEntry": "Free entry. Even Billy can afford it.",
   "gangTipRolliNoHours": "No opening hours yet. I'd ask, but I've just sat down.",
   "gangTipBothLastEntrySoon": "Last entry in twenty minutes. For Billy that's a sprint.",
-  "gangTipBothJustOpened": "The door is open. Billy, act employed."
+  "gangTipBothJustOpened": "The door is open. Billy, act employed.",
+  "savedItemsFactUntil": "Until {date}",
+  "@savedItemsFactUntil": { "placeholders": { "date": { "type": "String" } } }
 }

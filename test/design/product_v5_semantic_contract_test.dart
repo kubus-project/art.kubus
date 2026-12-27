@@ -226,6 +226,8 @@ void main() {
           extraProviders: [qaWalletProvider()],
         );
         expect(textCount(tester, l10n.walletSessionSignerMissing), 1);
+        await tester.tap(find.byTooltip(l10n.commonMore));
+        await tester.pumpAndSettle();
         expect(textCount(tester, l10n.commonRefresh), 1);
         expect(find.byType(WalletCustodyStatusPanel), findsOneWidget);
         await drain(tester);

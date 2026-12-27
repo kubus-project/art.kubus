@@ -22,6 +22,7 @@ import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_map_tokens.dart';
 import 'package:art_kubus/widgets/app_logo.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
 import 'package:art_kubus/widgets/map/kubus_activation_prompt_card.dart';
 import 'package:art_kubus/widgets/map/kubus_map_chrome.dart';
@@ -114,6 +115,38 @@ void main() {
         },
       );
     }
+
+    testWidgets('the small square is flat paper with the family drawing',
+        (tester) async {
+      var opened = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            extensions: <ThemeExtension<dynamic>>[KubusColorRoles.light],
+          ),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Center(
+              child: KubusMapAttributionControl(
+                semanticsLabel: 'Map attributions',
+                onPressed: () => opened++,
+                minHeight: 44,
+                compact: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(KubusMapAttributionControl)),
+          const Size(44, 44));
+      expect(find.byIcon(Icons.info_outline), findsNothing);
+      expect(tester.widget<KubusIcon>(find.byType(KubusIcon)).glyph,
+          KubusGlyph.info);
+      await tester.tap(find.byType(KubusMapAttributionControl));
+      expect(opened, 1);
+    });
 
     testWidgets('mobile credit target is at least 48px high', (tester) async {
       await tester.pumpWidget(

@@ -222,6 +222,18 @@ void main() {
     expect(find.textContaining('History post number 21'), findsOneWidget);
   });
 
+  testWidgets('an empty full posts page shows one plain sentence',
+      (tester) async {
+    BackendApiService().setHttpClient(
+      MockClient((_) async => _json(<String, Object?>{'data': <Object?>[]})),
+    );
+    await _pumpPostsScreen(tester, embedded: false);
+
+    expect(find.text('No posts yet.'), findsOneWidget);
+    expect(find.byIcon(Icons.article), findsNothing);
+    expect(find.textContaining("Ana hasn't shared any posts"), findsNothing);
+  });
+
   testWidgets(
       'scrolling to the end during refresh loads page two without another scroll',
       (tester) async {

@@ -117,6 +117,10 @@ class CommunityPostMediaCarousel extends StatefulWidget {
     this.compact = false,
     this.stageAspectRatio = kCommunityMediaStageAspect,
     this.squareCorners = false,
+    this.adaptVideoShape = true,
+    this.indicatorsOverStage = false,
+    this.failedPictureFallback,
+    this.pictureAlignment = AlignmentDirectional.centerStart,
   });
 
   final List<String> mediaUrls;
@@ -131,6 +135,13 @@ class CommunityPostMediaCarousel extends StatefulWidget {
   /// tag, the position marks, the arrows and the loading tiles have no radius,
   /// and the tag reads at 15 px.
   final bool squareCorners;
+  final bool adaptVideoShape;
+  final bool indicatorsOverStage;
+  final Widget? failedPictureFallback;
+
+  /// Where a picture stands that is shown whole and leaves part of its stage
+  /// empty: beside the words it belongs to.
+  final AlignmentGeometry pictureAlignment;
 
   /// Poster probes started since the last reset. Tests read it to prove that a
   /// layout which cannot show a poster never downloads one.
@@ -160,6 +171,7 @@ class _CommunityPostMediaCarouselState
   /// shape. Compact previews and multi-item carousels use fixed layouts, so
   /// they never probe posters.
   bool get _adaptsToVideoShape =>
+      widget.adaptVideoShape &&
       !widget.compact &&
       widget.mediaUrls.length == 1 &&
       communityMediaUrlIsVideo(widget.mediaUrls.first);
@@ -598,34 +610,50 @@ class _CommunityPostMediaCarouselState
 
     if (!multiple) return stageWithHover;
 
+    final indicators = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (var i = 0; i < count; i++)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            margin: const EdgeInsets.symmetric(
+              horizontal: KubusSpacing.xxs,
+            ),
+            width: i == _index ? 16 : 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: i == _index
+                  ? scheme.onSurface
+                  : scheme.onSurface.withValues(alpha: 0.25),
+              borderRadius: widget.squareCorners
+                  ? null
+                  : BorderRadius.circular(KubusRadius.pill),
+            ),
+          ),
+      ],
+    );
+    if (widget.indicatorsOverStage) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          stageWithHover,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: KubusSpacing.sm,
+            child: IgnorePointer(child: indicators),
+          ),
+        ],
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         stageWithHover,
         const SizedBox(height: KubusSpacing.sm),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (var i = 0; i < count; i++)
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                margin: const EdgeInsets.symmetric(
-                  horizontal: KubusSpacing.xxs,
-                ),
-                width: i == _index ? 16 : 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: i == _index
-                      ? scheme.onSurface
-                      : scheme.onSurface.withValues(alpha: 0.25),
-                  borderRadius: widget.squareCorners
-                      ? null
-                      : BorderRadius.circular(KubusRadius.pill),
-                ),
-              ),
-          ],
-        ),
+        indicators,
       ],
     );
   }
@@ -653,6 +681,8 @@ class _CommunityPostMediaCarouselState
       fit: fit,
       onTap: onTap,
       square: widget.squareCorners,
+      fallback: widget.failedPictureFallback,
+      alignment: widget.pictureAlignment,
     );
   }
 }
@@ -663,6 +693,8 @@ class _CommunityMediaImageSlide extends StatelessWidget {
     required this.fit,
     this.onTap,
     this.square = false,
+    this.fallback,
+    this.alignment = AlignmentDirectional.centerStart,
   });
 
   final String url;
@@ -671,6 +703,8 @@ class _CommunityMediaImageSlide extends StatelessWidget {
 
   /// Square loading tiles in the active colour (the flat Feed).
   final bool square;
+  final Widget? fallback;
+  final AlignmentGeometry alignment;
 
   @override
   Widget build(BuildContext context) {
@@ -695,11 +729,11 @@ class _CommunityMediaImageSlide extends StatelessWidget {
       child: ColoredBox(
         color: ground,
         child: resolved == null
-            ? unavailable
+            ? fallback ?? unavailable
             : Image.network(
                 resolved,
                 fit: fit,
-                alignment: AlignmentDirectional.centerStart,
+                alignment: alignment,
                 width: double.infinity,
                 height: double.infinity,
                 gaplessPlayback: true,
@@ -729,7 +763,8 @@ class _CommunityMediaImageSlide extends StatelessWidget {
                           ),
                   );
                 },
-                errorBuilder: (context, error, stackTrace) => unavailable,
+                errorBuilder: (context, error, stackTrace) =>
+                    fallback ?? unavailable,
               ),
       ),
     );

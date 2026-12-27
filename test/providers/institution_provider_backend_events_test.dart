@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/models/institution.dart';
@@ -24,6 +25,37 @@ void main() {
   tearDown(() {
     BackendApiService().setAuthTokenForTesting(null);
     BackendApiService().setHttpClient(createPlatformHttpClient());
+  });
+
+  test('an institution read by itself stays when the general list arrives',
+      () async {
+    final list = Completer<void>();
+    BackendApiService().setHttpClient(MockClient((request) async {
+      switch (request.url.path) {
+        case '/api/institutions':
+          await list.future;
+          return _jsonResponse({
+            'institutions': [_institutionPayload(id: 'inst-1')],
+          });
+        case '/api/institutions/inst-far':
+          return _jsonResponse(
+              {'institution': _institutionPayload(id: 'inst-far')});
+        default:
+          return _jsonResponse({
+            'data': <String, dynamic>{'events': []}
+          });
+      }
+    }));
+
+    final provider = InstitutionProvider();
+    final loading = provider.initialize();
+    await pumpEventQueue();
+    expect((await provider.fetchInstitution('inst-far'))?.id, 'inst-far');
+    list.complete();
+    await loading;
+
+    expect(provider.getInstitutionById('inst-1'), isNotNull);
+    expect(provider.getInstitutionById('inst-far'), isNotNull);
   });
 
   test('initialize parses backend-shaped events through institution adapter',

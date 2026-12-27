@@ -16,7 +16,6 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_square_button.dart';
-import '../../widgets/kubus_button.dart';
 import '../../widgets/navigation/kubus_island_mount.dart';
 import '../../utils/node_state_presentation.dart';
 import 'package:provider/provider.dart';
@@ -1782,15 +1781,15 @@ class _ARScreenState extends State<ARScreen>
               : l10n.spatialCaptureRecordGoneRestart,
         ),
         actions: <Widget>[
-          KubusOutlineButton(
+          TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            label: l10n.commonNotNow,
+            child: Text(l10n.commonNotNow),
           ),
-          KubusButton(
+          TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            label: picturesKept
+            child: Text(picturesKept
                 ? l10n.spatialCaptureSaveAsNew
-                : l10n.spatialCaptureStart,
+                : l10n.spatialCaptureStart),
           ),
         ],
       ),
