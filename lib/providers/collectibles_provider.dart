@@ -149,14 +149,15 @@ class CollectiblesProvider with ChangeNotifier {
         throw const FormatException('No list of collectibles');
       }
       final records = _normalizeBackendCollectibleRecords(rawCollectibles);
-      // An index read for an account that has since signed out is not kept.
-      if (epoch != _accountEpoch) return;
+      // An index read for an account that has since signed out is not kept. An
+      // open page is told, so that it reads for the account now signed in.
+      if (epoch != _accountEpoch) return notifyListeners();
       _walletCollectibleIndex[normalized] = records;
       _walletCollectiblesUnread.remove(normalized);
       notifyListeners();
     } catch (_) {
       // The provider must keep working when the dedicated index is unavailable.
-      if (epoch != _accountEpoch) return;
+      if (epoch != _accountEpoch) return notifyListeners();
       _walletCollectiblesUnread.add(normalized);
       notifyListeners();
     }

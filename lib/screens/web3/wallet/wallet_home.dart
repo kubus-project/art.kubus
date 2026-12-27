@@ -27,6 +27,7 @@ import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/wallet_presentation_state.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/wallet/kubus_token_identity.dart';
+import '../../../widgets/wallet/reads_wallet_editions.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -45,7 +46,8 @@ class WalletHome extends StatefulWidget {
   State<WalletHome> createState() => _WalletHomeState();
 }
 
-class _WalletHomeState extends State<WalletHome> {
+class _WalletHomeState extends State<WalletHome>
+    with ReadsWalletEditions<WalletHome> {
   String? _activityScopeKey;
   List<WalletTransaction>? _lastReadTransactions;
 
@@ -62,16 +64,14 @@ class _WalletHomeState extends State<WalletHome> {
       Provider.of<WalletProvider>(context, listen: false)
           .ensureWalletData()
           .ignore();
-      final address =
-          context.read<WalletProvider>().currentWalletAddress?.trim() ?? '';
-      if (address.isNotEmpty) {
-        context
-            .read<CollectiblesProvider>()
-            .refreshWalletCollectibleIndex(address)
-            .ignore();
-      }
     });
   }
+
+  Future<void> _refresh(WalletProvider walletProvider) =>
+      Future.wait(<Future<void>>[
+        walletProvider.refreshData(),
+        readEditionsAgain(),
+      ]);
 
   Future<void> _handleReadOnlyReconnect(WalletProvider walletProvider) async {
     await WalletReconnectAction.handleReadOnlyReconnect(
@@ -306,7 +306,7 @@ class _WalletHomeState extends State<WalletHome> {
       ),
       menuChildren: <Widget>[
         MenuItemButton(
-          onPressed: () => unawaited(walletProvider.refreshData()),
+          onPressed: () => unawaited(_refresh(walletProvider)),
           child: Text(l10n.commonRefresh),
         ),
         MenuItemButton(
@@ -370,7 +370,7 @@ class _WalletHomeState extends State<WalletHome> {
             ),
         ],
       ),
-      onRefresh: walletProvider.refreshData,
+      onRefresh: () => _refresh(walletProvider),
       slivers: slivers,
     );
   }
@@ -1293,7 +1293,7 @@ class _WalletHomeState extends State<WalletHome> {
             padding: EdgeInsets.symmetric(vertical: 13 * scale),
             child: HomeMessage(
               l10n.commonDidNotLoad,
-              retry: () => unawaited(walletProvider.refreshData()),
+              retry: () => unawaited(_refresh(walletProvider)),
             ),
           ),
         if (latest.isNotEmpty)
