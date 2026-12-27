@@ -713,11 +713,11 @@ class AppInfo {
   );
   static const int buildNumber = int.fromEnvironment(
     'KUBUS_BUILD_NUMBER',
-    defaultValue: 26122601,
+    defaultValue: 26122801,
   );
   static const String buildDate = String.fromEnvironment(
     'KUBUS_BUILD_DATE',
-    defaultValue: '2026-12-26',
+    defaultValue: '2026-12-28',
   );
 
   /// Get full version string
