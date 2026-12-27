@@ -12,7 +12,11 @@ export async function checkSlowStart(page, url, screenshotPrefix) {
     await page.setViewportSize({ width: 320, height: 400 });
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await page.locator('#kubus-start.waiting').waitFor({ timeout: 20000 });
-    await page.evaluate(() => document.fonts.ready.then(() => true));
+    // Not document.fonts.ready: WebKit settles that promise only after the load
+    // event, which the held bootstrap keeps away, so it would wait for ever.
+    // The pictures below skip Playwright's own wait on it for the same reason.
+    await page.waitForFunction(() => document.fonts.status === 'loaded', undefined, { timeout: 20000 });
+    process.env.PW_TEST_SCREENSHOT_NO_FONTS_READY = '1';
     for (const [width, height] of [[320, 400], [390, 844]]) {
       await page.setViewportSize({ width, height });
       await page.screenshot({ path: `${screenshotPrefix}-${height}.png` });
@@ -36,6 +40,7 @@ export async function checkSlowStart(page, url, screenshotPrefix) {
         `Slow start at ${width}x${height}`);
     }
   } finally {
+    delete process.env.PW_TEST_SCREENSHOT_NO_FONTS_READY;
     release();
   }
 }

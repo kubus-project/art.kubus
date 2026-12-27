@@ -3,7 +3,7 @@
  *
  * MapLibre cancels in-flight vector-tile fetches when the camera moves or the
  * zoom changes (it aborts the AbortController of tiles that have left the
- * cover). Chromium and Firefox use different error codes. This is a
+ * cover). Each browser engine names that differently. This is a
  * legitimate cancellation, but only while the map still shows content. This
  * module therefore tolerates exactly one class of failure: an aborted
  * OpenFreeMap vector TILE request, and only when the smoke has separately
@@ -17,7 +17,12 @@
 
 export const OPENFREEMAP_HOST = 'tiles.openfreemap.org';
 
-const cancellationCodes = new Set(['net::ERR_ABORTED', 'NS_BINDING_ABORTED']);
+// Chromium, Firefox and WebKit each say it in their own words.
+const cancellationCodes = new Set([
+  'net::ERR_ABORTED',
+  'NS_BINDING_ABORTED',
+  'Load request cancelled',
+]);
 
 // OpenFreeMap planet tiles: /planet/<tileset version>/<z>/<x>/<y>.pbf (or .mvt).
 const TILE_PATH = /^\/planet\/[^/]+\/(\d{1,2})\/(\d+)\/(\d+)\.(?:pbf|mvt)$/;
