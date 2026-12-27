@@ -30,6 +30,7 @@ import 'artwork_spatial_mask_review_screen.dart';
 import 'artwork_spatial_review_screen.dart';
 import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/glass_components.dart';
+import '../../widgets/common/kubus_stock_icon.dart';
 
 class ArtworkSpatialSourceScreen extends StatefulWidget {
   const ArtworkSpatialSourceScreen({
@@ -564,7 +565,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
             runSpacing: KubusSpace.s8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Icon(Icons.face_retouching_off, size: 16),
+              const KubusStockIcon(Icons.face_retouching_off, size: 16),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: constraints.maxWidth),
                 child: text,

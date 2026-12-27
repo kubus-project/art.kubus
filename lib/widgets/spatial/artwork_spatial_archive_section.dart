@@ -27,7 +27,8 @@ import '../../utils/design_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import '../kubus_button.dart';
 import '../common/programme_load_failure.dart';
-import '../common/kubus_glyph.dart';
+import '../common/artwork_cover_fallback.dart';
+import '../common/kubus_icon.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import 'spatial_account_rebuild.dart';
@@ -276,6 +277,7 @@ class _ArtworkSpatialArchiveSectionState
               _InlineArchiveViewer(
                 key: const ValueKey<String>('spatial-inline-viewer'),
                 content: history.current!.content,
+                recordId: widget.artwork.id,
                 suspended: _dialogOpen,
                 posterUrl: _posterUrl,
               ),
@@ -290,17 +292,8 @@ class _ArtworkSpatialArchiveSectionState
           ],
           if (drafts.isNotEmpty) ...<Widget>[
             const SizedBox(height: KubusSpacing.lg),
-            Text(
-              l10n.spatialArtworkDraftsTitle,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: KubusSpacing.xxs),
-            Text(
-              l10n.spatialArtworkDraftsSubtitle,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-            ),
+            Text(l10n.spatialArtworkDraftsTitle, style: type.rowTitle),
+            Text(l10n.spatialArtworkDraftsSubtitle, style: type.small),
             const SizedBox(height: KubusSpacing.sm),
             for (final record in drafts) ...<Widget>[
               SpatialRecordCard(
@@ -431,18 +424,19 @@ class _ArtworkSpatialArchiveSectionState
 class _InlineArchiveViewer extends StatelessWidget {
   const _InlineArchiveViewer({
     required this.content,
+    required this.recordId,
     required this.suspended,
     this.posterUrl,
     super.key,
   });
 
   final SpatialContent content;
+  final String recordId;
   final bool suspended;
   final String? posterUrl;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final nodeService = context.read<KubusNodeProvider>().service;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -453,31 +447,21 @@ class _InlineArchiveViewer extends StatelessWidget {
         // that replaces it while the fullscreen dialog is open has the same
         // total height, so the page does not jump when the dialog opens/closes.
         final liveHeight = height + 36;
-        final placeholder = ColoredBox(
-          color: scheme.surfaceContainerHighest,
-          child: Center(
-            child: Icon(
-              Icons.view_in_ar_outlined,
-              size: 40,
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
+        final placeholder = Center(
+          child: ArtworkCoverFallback(recordId: recordId),
         );
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(KubusRadius.md),
-          child: suspended
-              ? SizedBox(height: liveHeight, child: placeholder)
-              : SpatialLazyReveal(
-                  height: liveHeight,
-                  placeholder: placeholder,
-                  child: SpatialViewer(
-                    key: ValueKey<String>('inline-${content.id}'),
-                    content: content,
-                    nodeService: nodeService,
-                    posterUrl: posterUrl,
-                  ),
+        return suspended
+            ? SizedBox(height: liveHeight, child: placeholder)
+            : SpatialLazyReveal(
+                height: liveHeight,
+                placeholder: placeholder,
+                child: SpatialViewer(
+                  key: ValueKey<String>('inline-${content.id}'),
+                  content: content,
+                  nodeService: nodeService,
+                  posterUrl: posterUrl,
                 ),
-        );
+              );
       },
     );
   }
@@ -563,8 +547,9 @@ class _SpatialArchiveDialogState extends State<_SpatialArchiveDialog> {
         appBar: AppBar(
           title: Text(l10n.spatialUploadWord),
           leading: IconButton(
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close_rounded),
+            icon: const KubusIcon(KubusGlyph.close),
           ),
         ),
         body: Column(
@@ -593,29 +578,19 @@ class _SpatialArchiveDialogState extends State<_SpatialArchiveDialog> {
                     children: [
                       Text(
                         l10n.spatialHistoryTitle,
-                        style: Theme.of(context).textTheme.titleMedium,
+                        style: KubusFamilyType.of(context).rowTitle,
                       ),
                       const SizedBox(height: KubusSpacing.sm),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final capture in widget.history.history) ...[
-                              ChoiceChip(
-                                selected: capture.id == selected.id,
-                                avatar:
-                                    const Icon(Icons.layers_outlined, size: 18),
-                                label: Text(
-                                  l10n.spatialLibraryVersionLabel(
-                                    capture.version,
-                                  ),
-                                ),
-                                onSelected: (_) =>
-                                    setState(() => selected = capture),
-                              ),
-                              const SizedBox(width: KubusSpacing.sm),
-                            ],
-                          ],
+                      HomeChoices(
+                        <String>[
+                          for (final capture in widget.history.history)
+                            l10n.spatialLibraryVersionLabel(capture.version),
+                        ],
+                        widget.history.history.indexWhere(
+                          (capture) => capture.id == selected.id,
+                        ),
+                        (index) => setState(
+                          () => selected = widget.history.history[index],
                         ),
                       ),
                     ],

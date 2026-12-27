@@ -6,19 +6,18 @@ import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
 import '../../providers/artwork_provider.dart';
 import '../../services/spatial_library_store.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/node_state_presentation.dart';
-import '../../widgets/kubus_kit.dart';
+import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/common/kubus_pressable.dart';
+import '../../widgets/spatial/spatial_library_parts.dart';
 import 'spatial_artwork_thumbnail.dart';
 import 'spatial_marker_directory.dart';
 import 'spatial_record_presentation.dart';
 import 'spatial_status_presentation.dart';
 
-/// One capture in the Spatial Library list.
-///
-/// The card answers, in order: what is this a capture *of*, where, what state
-/// is it in, and how much of the device is it using. The previous card led
-/// with three identical neutral pills, which made every capture look the same
-/// and buried the one fact that distinguishes them.
+/// One capture as a row of a list: picture, name, state, size and date. The
+/// whole row opens the record.
 class SpatialRecordCard extends StatelessWidget {
   const SpatialRecordCard({
     super.key,
@@ -37,10 +36,13 @@ class SpatialRecordCard extends StatelessWidget {
 
   final SpatialMarkerDirectory? markerDirectory;
 
+  static const double pictureWidth = 144;
+  static const double pictureHeight = 89;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
 
     // Selected per record, by this record's own id. A `watch` here would
     // rebuild every card in the list — and, worse, invites reaching for one
@@ -61,118 +63,70 @@ class SpatialRecordCard extends StatelessWidget {
       marker: marker,
     );
     final status = SpatialStatusPresentation.forRecord(l10n, record);
+    final state = record.isPublished && record.version != null
+        ? '${status.label} · '
+            '${l10n.spatialLibraryVersionLabel(record.version!)}'
+        : status.label;
+    final meta = <String>[
+      NodeStatePresentation.formatBytes(record.totalBytes),
+      MaterialLocalizations.of(context).formatMediumDate(record.capturedAt),
+    ].join(' · ');
 
-    return KubusCard(
-      onTap: onTap,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SpatialArtworkThumbnail(
-            capturePath: display.thumbnailPath,
-            artwork: artwork,
-            semanticLabel: display.artworkLabel,
-          ),
-          const SizedBox(width: KubusSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  display.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: KubusTextStyles.detailCardTitle.copyWith(
-                    color: display.artworkResolved
-                        ? scheme.onSurface
-                        : scheme.onSurfaceVariant,
-                  ),
-                ),
-                if (display.subtitle != null) ...<Widget>[
-                  const SizedBox(height: KubusSpacing.xxs),
-                  Text(
-                    display.subtitle!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: KubusTextStyles.detailCaption.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                if (display.markerLabel != null) ...<Widget>[
-                  const SizedBox(height: KubusSpacing.xxs),
-                  Row(
-                    children: <Widget>[
-                      Icon(
-                        display.markerResolved
-                            ? Icons.place_outlined
-                            : Icons.link_off_rounded,
-                        size: KubusSizes.trailingChevron,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: KubusSpacing.xs),
-                      Expanded(
-                        child: Text(
-                          display.markerLabel!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: KubusTextStyles.detailCaption.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: KubusSpacing.sm),
-                // One accented status, then quiet metadata. Not three
-                // interchangeable pills.
-                Wrap(
-                  spacing: KubusSpacing.xs,
-                  runSpacing: KubusSpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    KubusBadge(
-                      text: status.label,
-                      icon: status.icon,
-                      variant: KubusBadgeVariant.status,
-                      accent: status.accent(context),
-                      compact: true,
-                    ),
-                    if (record.isPublished && record.version != null)
-                      KubusBadge(
-                        text: l10n.spatialLibraryVersionLabel(record.version!),
-                        compact: true,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: KubusSpacing.xs),
-                Text(
-                  _metaLine(context, l10n),
-                  maxLines: 2,
-                  style: KubusTextStyles.detailCaption.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Icon(
-            Icons.chevron_right_rounded,
-            size: KubusSizes.trailingChevron,
-          ),
-        ],
+    final picture = SizedBox(
+      width: pictureWidth,
+      height: pictureHeight,
+      child: SpatialArtworkThumbnail(
+        record: record,
+        capturePath: display.thumbnailPath,
+        artwork: artwork,
+        semanticLabel: display.artworkLabel,
       ),
     );
-  }
+    final words = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        KubusFamilyBrandText(display.title, style: type.rowTitle),
+        if (display.subtitle != null)
+          Text(display.subtitle!, style: type.small),
+        if (display.markerLabel != null)
+          Text(display.markerLabel!, style: type.small),
+        SpatialStateLine(
+          state,
+          status.accent(context),
+          style: type.smallStrong,
+        ),
+        Text(meta, style: type.small),
+      ],
+    );
 
-  String _metaLine(BuildContext context, AppLocalizations l10n) {
-    final date =
-        MaterialLocalizations.of(context).formatMediumDate(record.capturedAt);
-    final parts = <String>[
-      date,
-      l10n.spatialLibraryTrackedViews(record.sampleCount),
-      NodeStatePresentation.formatBytes(record.totalBytes),
-    ];
-    return parts.join(' · ');
+    return KubusPressable(
+      label: <String>[
+        display.title,
+        if (display.subtitle != null) display.subtitle!,
+        if (display.markerLabel != null) display.markerLabel!,
+        state,
+        meta,
+      ].join(', '),
+      focusGap: 0,
+      onPressed: onTap,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Large text on a narrow phone puts the picture above the words.
+          final stacked = constraints.maxWidth - pictureWidth - KubusSpace.s13 <
+              MediaQuery.textScalerOf(context).scale(130);
+          return Flex(
+            direction: stacked ? Axis.vertical : Axis.horizontal,
+            mainAxisSize: stacked ? MainAxisSize.min : MainAxisSize.max,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: KubusSpace.s13,
+            children: <Widget>[
+              picture,
+              if (stacked) words else Expanded(child: words),
+            ],
+          );
+        },
+      ),
+    );
   }
 }

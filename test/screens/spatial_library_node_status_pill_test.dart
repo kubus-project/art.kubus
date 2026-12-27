@@ -14,6 +14,9 @@ import 'package:art_kubus/screens/spatial/spatial_library_screen.dart';
 import 'package:art_kubus/screens/node/my_nodes_screen.dart';
 import 'package:art_kubus/screens/node/node_pairing_screen.dart';
 import 'package:art_kubus/services/kubus_node_service.dart';
+import 'package:art_kubus/providers/app_refresh_provider.dart';
+import 'package:art_kubus/providers/recent_activity_provider.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -81,6 +84,9 @@ Widget _app({
           ),
         ),
         ChangeNotifierProvider(create: (_) => node ?? KubusNodeProvider()),
+        ChangeNotifierProvider(create: (_) => AppRefreshProvider()),
+        ChangeNotifierProvider(create: (_) => RecentActivityProvider()),
+        ChangeNotifierProvider(create: (_) => MainTabProvider()),
         ChangeNotifierProvider(create: (_) => AvailabilityOperatorProvider()),
       ],
       child: MaterialApp(
@@ -95,17 +101,20 @@ Widget _app({
 void main() {
   group('Spatial Library Node status pill (Part 3.1)', () {
     testWidgets(
-      'an unpaired Node shows "Connect Node" and opens account discovery',
+      'an unpaired Node shows "Connect your node" and opens account discovery',
       (tester) async {
         final observer = _RecordingObserver();
         final node = _DiscoveryNodeProvider();
         await tester.pumpWidget(_app(observer: observer, node: node));
         await tester.pumpAndSettle();
 
-        expect(find.text('Connect Node'), findsOneWidget);
-        expect(find.text('Node connected'), findsNothing);
+        // The line stands under the empty page's drawing.
+        await tester.scrollUntilVisible(find.text('Connect your node'), 200);
+        await tester.pumpAndSettle();
+        expect(find.text('Connect your node'), findsOneWidget);
+        expect(find.text('Your node is connected'), findsNothing);
 
-        await tester.tap(find.text('Connect Node'));
+        await tester.tap(find.text('Connect your node'));
         await tester.pumpAndSettle();
         expect(node.discoveryRequests, 1);
         expect(find.byType(MyNodesScreen), findsOneWidget);
@@ -114,7 +123,7 @@ void main() {
     );
 
     testWidgets(
-      'a paired Node shows "Node connected" and opens the Node status '
+      'a paired Node shows "Your node is connected" and opens the Node status '
       'screen, not the pairing flow again',
       (tester) async {
         final observer = _RecordingObserver();
@@ -126,10 +135,14 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Node connected'), findsOneWidget);
-        expect(find.text('Connect Node'), findsNothing);
+        // The line stands under the empty page's drawing.
+        await tester.scrollUntilVisible(
+            find.text('Your node is connected'), 200);
+        await tester.pumpAndSettle();
+        expect(find.text('Your node is connected'), findsOneWidget);
+        expect(find.text('Connect your node'), findsNothing);
 
-        await tester.tap(find.text('Node connected'));
+        await tester.tap(find.text('Your node is connected'));
         await tester.pump();
 
         expect(observer.pushedRouteNames, contains('/node'));

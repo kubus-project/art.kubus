@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../features/spatial/spatial_transfer_presentation.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/spatial_node_upload.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_meter_bar.dart';
 import '../inline_loading.dart';
 
@@ -25,7 +25,14 @@ class SpatialUploadProgress extends StatelessWidget {
     final view = SpatialTransferPresentation.forProgress(l10n, progress);
     if (view == null) return const SizedBox.shrink();
 
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    // Tabular figures so the numbers do not jitter as they count up.
+    const figures = <FontFeature>[FontFeature.tabularFigures()];
+    final quiet = type.small.copyWith(
+      color: colors.secondary,
+      fontFeatures: figures,
+    );
     final detail = <String>[
       if (view.bytesLabel != null) view.bytesLabel!,
       if (view.throughputLabel != null) view.throughputLabel!,
@@ -50,52 +57,33 @@ class SpatialUploadProgress extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Expanded(
-                  child: Text(
-                    view.phaseLabel,
-                    style: KubusTextStyles.detailCardTitle,
-                  ),
+                  child: Text(view.phaseLabel, style: type.rowTitle),
                 ),
                 if (view.percentLabel != null) ...<Widget>[
-                  const SizedBox(width: KubusSpacing.xs),
+                  const SizedBox(width: KubusSpace.s8),
                   Text(
                     view.percentLabel!,
-                    // Tabular figures so the number does not jitter as it
-                    // counts up.
-                    style: KubusTextStyles.detailCardTitle.copyWith(
-                      fontFeatures: const <FontFeature>[
-                        FontFeature.tabularFigures(),
-                      ],
-                    ),
+                    style: type.rowTitle.copyWith(fontFeatures: figures),
                   ),
                 ],
               ],
             ),
-            const SizedBox(height: KubusSpacing.xs),
+            const SizedBox(height: KubusSpace.s8),
             if (view.indeterminate)
               const InlineLoading(height: 6)
             else
-              KubusMeterBar(progress: view.fraction ?? 0),
+              KubusMeterBar(
+                progress: view.fraction ?? 0,
+                height: KubusSpace.s8,
+                color: colors.ink,
+                trackColor: colors.photo,
+                borderRadius: BorderRadius.zero,
+              ),
             if (detail.isNotEmpty) ...<Widget>[
-              const SizedBox(height: KubusSpacing.xs),
-              Text(
-                detail.join(' · '),
-                style: KubusTextStyles.detailCaption.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontFeatures: const <FontFeature>[
-                    FontFeature.tabularFigures(),
-                  ],
-                ),
-              ),
+              const SizedBox(height: KubusSpace.s8),
+              Text(detail.join(' · '), style: quiet),
             ],
-            if (footer.isNotEmpty) ...<Widget>[
-              const SizedBox(height: KubusSpacing.xxs),
-              Text(
-                footer.join(' · '),
-                style: KubusTextStyles.detailCaption.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+            if (footer.isNotEmpty) Text(footer.join(' · '), style: quiet),
           ],
         ),
       ),
