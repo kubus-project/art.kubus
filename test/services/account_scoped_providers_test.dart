@@ -273,20 +273,22 @@ void main() {
     test(
         'institutions and events are cleared when the account changes, and '
         'the public list is requested again', () async {
-      var eventRequests = 0;
+      // Every load asks for the institutions once.
+      var loads = 0;
       final reloadGate = Completer<void>();
       BackendApiService().setHttpClient(MockClient((request) async {
         if (request.url.path == '/api/institutions') {
+          loads += 1;
           return _jsonResponse(<String, Object?>{
             'institutions': <Object?>[_institutionPayload(id: 'inst-1')],
           });
         }
         if (request.url.path == '/api/events') {
-          eventRequests += 1;
-          // The first request is the previous account's list. The reload waits
+          final load = loads;
+          // The first load is the previous account's list. The reload waits
           // until the test has checked that nothing of that list is left.
-          if (eventRequests == 2) await reloadGate.future;
-          final id = eventRequests == 1 ? 'event-1' : 'event-2';
+          if (load > 1) await reloadGate.future;
+          final id = load == 1 ? 'event-1' : 'event-2';
           return _jsonResponse(<String, Object?>{
             'data': <String, Object?>{
               'events': <Object?>[_eventPayload(id: id)],

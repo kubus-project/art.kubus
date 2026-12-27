@@ -1548,6 +1548,8 @@ void main() {
       await showWork(tester, size, fail: true, extras: 0);
       // R77: the opening says a failed photograph in the shared words.
       expect(find.text('This did not load.'), findsOneWidget);
+      expect(find.bySemanticsLabel('This did not load.'), findsWidgets);
+      expect(find.bySemanticsLabel('No photo yet'), findsNothing);
       final frame = tester.getRect(part('picture'));
       await Scrollable.ensureVisible(tester.element(find.text('Retry')),
           alignment: .5);

@@ -9467,9 +9467,9 @@
   "@mapSearchArtworks": {
     "description": "Desktop results heading on the map."
   },
-  "mapSearchResultSummary": "{count, plural, one{{count} result} other{{count} results}} · type at least 2 characters",
+  "mapSearchResultSummary": "{count, plural, one{{count} result} other{{count} results}}",
   "@mapSearchResultSummary": {
-    "description": "Desktop result count and typing hint on the map.",
+    "description": "Desktop result count on the map.",
     "placeholders": {
       "count": {
         "type": "int"

@@ -21659,7 +21659,7 @@ class AppLocalizationsEn extends AppLocalizations {
       other: '$count results',
       one: '$count result',
     );
-    return '$_temp0 · type at least 2 characters';
+    return '$_temp0';
   }
 
   @override

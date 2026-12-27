@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import '../../features/map/shared/map_marker_read.dart';
 import '../../l10n/app_localizations.dart';
@@ -63,6 +64,12 @@ class MapSearchRow extends StatefulWidget {
 }
 
 class _MapSearchRowState extends State<MapSearchRow> {
+  /// Field, Clear, filter: one spoken order that does not depend on what is
+  /// drawn. A field that changes its place in it loses its focus in a browser,
+  /// and with it every letter typed after the results opened.
+  static OrdinalSortKey _order(double at) =>
+      OrdinalSortKey(at, name: 'map_search');
+
   final link = LayerLink();
   void sync() =>
       widget.controller.updateFieldFocus(link, widget.focus.hasFocus);
@@ -147,6 +154,7 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                             const ValueKey('map_search_editor'),
                                         child: Semantics(
                                             container: true,
+                                            sortKey: _order(0),
                                             label: l.mapSearchFieldLabel,
                                             child: TextField(
                                                 controller:
@@ -191,52 +199,59 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                                             height: 1.2,
                                                             color: colors.secondary))))),
                                     if (clear)
-                                      MapSquare(
-                                          l.mapClearSearchTooltip,
-                                          KubusGlyph.close,
-                                          () => controller
-                                              .clearQueryWithContext(context),
-                                          size: 18),
+                                      Semantics(
+                                          container: true,
+                                          sortKey: _order(1),
+                                          child: MapSquare(
+                                              l.mapClearSearchTooltip,
+                                              KubusGlyph.close,
+                                              () => controller
+                                                  .clearQueryWithContext(
+                                                      context),
+                                              size: 18)),
                                   ]));
                             });
                       })))),
-          KubusOffsetBlock(
-              color: widget.open ? colors.ground : colors.ink,
-              child: MapSquare(
-                  widget.open
-                      ? l.mapHideFiltersTooltip
-                      : widget.filters == 0
-                          ? l.mapShowFiltersTooltip
-                          : l.mapFilterActiveCountLabel(widget.filters),
-                  null,
-                  widget.toggle,
-                  key: widget.filterKey,
-                  selected: widget.open,
-                  child: widget.filters > 0 &&
-                          MediaQuery.textScalerOf(context).scale(15) > 19
-                      ? Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                              KubusIcon(KubusGlyph.filter,
-                                  size: 16, color: filterInk),
-                              Text('${widget.filters}',
-                                  style: type.smallStrong
-                                      .copyWith(height: 1, color: filterInk))
-                            ])
-                      : Stack(alignment: Alignment.center, children: [
-                          SizedBox.square(
-                              dimension: 48,
-                              child: Center(
-                                  child: KubusIcon(KubusGlyph.filter,
-                                      color: filterInk))),
-                          if (widget.filters > 0)
-                            Positioned(
-                                top: 0,
-                                right: 4,
-                                child: Text('${widget.filters}',
-                                    style: type.smallStrong
-                                        .copyWith(color: filterInk))),
-                        ])))
+          Semantics(
+              container: true,
+              sortKey: _order(2),
+              child: KubusOffsetBlock(
+                  color: widget.open ? colors.ground : colors.ink,
+                  child: MapSquare(
+                      widget.open
+                          ? l.mapHideFiltersTooltip
+                          : widget.filters == 0
+                              ? l.mapShowFiltersTooltip
+                              : l.mapFilterActiveCountLabel(widget.filters),
+                      null,
+                      widget.toggle,
+                      key: widget.filterKey,
+                      selected: widget.open,
+                      child: widget.filters > 0 &&
+                              MediaQuery.textScalerOf(context).scale(15) > 19
+                          ? Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                  KubusIcon(KubusGlyph.filter,
+                                      size: 16, color: filterInk),
+                                  Text('${widget.filters}',
+                                      style: type.smallStrong.copyWith(
+                                          height: 1, color: filterInk))
+                                ])
+                          : Stack(alignment: Alignment.center, children: [
+                              SizedBox.square(
+                                  dimension: 48,
+                                  child: Center(
+                                      child: KubusIcon(KubusGlyph.filter,
+                                          color: filterInk))),
+                              if (widget.filters > 0)
+                                Positioned(
+                                    top: 0,
+                                    right: 4,
+                                    child: Text('${widget.filters}',
+                                        style: type.smallStrong
+                                            .copyWith(color: filterInk))),
+                            ]))))
         ]);
   }
 }

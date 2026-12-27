@@ -1,3 +1,5 @@
+import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/models/institution.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/search_service.dart';
 import 'package:art_kubus/widgets/search/kubus_search_config.dart';
@@ -5,6 +7,7 @@ import 'package:art_kubus/widgets/search/kubus_search_result.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeBackendApiService implements BackendApiService {
@@ -60,6 +63,44 @@ class _NoSuggestions extends _FakeBackendApiService {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('a repeated event is one result with its next date', () async {
+    await initializeDateFormatting('en');
+    final now = DateTime.now();
+    final noon = DateTime(now.year, now.month, now.day, 12);
+    Event event(String id, String title, int? days) => Event.fromBackendJson({
+          'id': id,
+          'title': title,
+          'locationName': 'Villa',
+          'lat': 46.0,
+          'lng': 14.5,
+          if (days != null)
+            'startsAt':
+                noon.add(Duration(days: days)).toUtc().toIso8601String(),
+        });
+    final results = await SearchService(
+      backendApi: _FakeBackendApiService(const []),
+    ).fetchResults(
+      snapshot: SearchContextSnapshot(events: [
+        event('tour-past', 'Tour', -7),
+        event('tour-later', 'Tour', 9),
+        event('tour-next', 'Tour', 2),
+        event('old-1', 'Old tour', -20),
+        event('old-2', 'Old tour', -6),
+        event('undated', 'Undated tour', null),
+        event('tour-undated', 'Tour', null),
+      ]),
+      query: 'tour',
+      config: const KubusSearchConfig(scope: KubusSearchScope.map),
+    );
+    expect(results.map((r) => r.id), ['tour-next', 'old-2', 'undated']);
+
+    final l10n = AppLocalizationsEn();
+    final next = noon.add(const Duration(days: 2));
+    expect(results.first.eventDetailText(l10n),
+        allOf(contains('${next.day}, ${next.year}'), endsWith(' · Villa')));
+    expect(results.last.eventDetailText(l10n), 'Villa');
+  });
+
   test('search propagates request failure and accepts an empty success',
       () async {
     SharedPreferences.setMockInitialValues({});

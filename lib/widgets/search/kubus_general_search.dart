@@ -203,9 +203,10 @@ class KubusSearchResultsOverlay extends StatelessWidget {
           if (detail.isNotEmpty) detail,
           if (count != null) l10n.searchCollectionArtworkCount(count),
         ].join(' · ');
+      case KubusSearchResultKind.event:
+        return result.eventDetailText(l10n);
       case KubusSearchResultKind.profile:
       case KubusSearchResultKind.institution:
-      case KubusSearchResultKind.event:
       case KubusSearchResultKind.exhibition:
       case KubusSearchResultKind.marker:
       case KubusSearchResultKind.post:

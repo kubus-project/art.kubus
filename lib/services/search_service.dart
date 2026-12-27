@@ -231,17 +231,46 @@ class SearchService {
         .toList(growable: false);
   }
 
+  /// A tour given every week is one result: its next date, or its last one
+  /// when all are over.
+  static List<Event> _nextOfEach(Iterable<Event> events) {
+    final now = DateTime.now();
+    final kept = <(String, String), Event>{};
+    for (final event in events) {
+      final key = (
+        event.title.trim().toLowerCase(),
+        event.location.trim().toLowerCase(),
+      );
+      kept.update(
+        key,
+        (held) {
+          if (held.startKnown != event.startKnown) {
+            return held.startKnown ? held : event;
+          }
+          final heldIsOver = !held.endDate.isAfter(now);
+          if (heldIsOver != !event.endDate.isAfter(now)) {
+            return heldIsOver ? event : held;
+          }
+          return event.startDate.isBefore(held.startDate) == heldIsOver
+              ? held
+              : event;
+        },
+        ifAbsent: () => event,
+      );
+    }
+    return kept.values.toList(growable: false);
+  }
+
   List<KubusSearchResult> _localEventResults(
     String query,
     List<Event> events,
   ) {
-    return events
-        .where(
-          (event) =>
-              event.title.toLowerCase().contains(query) ||
-              event.description.toLowerCase().contains(query) ||
-              event.location.toLowerCase().contains(query),
-        )
+    return _nextOfEach(events.where(
+      (event) =>
+          event.title.toLowerCase().contains(query) ||
+          event.description.toLowerCase().contains(query) ||
+          event.location.toLowerCase().contains(query),
+    ))
         .map(
           (event) => KubusSearchResult(
             label: event.title,
@@ -254,6 +283,8 @@ class SearchService {
             data: <String, dynamic>{
               'type': event.type.name,
               'location': event.location,
+              if (event.startKnown)
+                'startsAt': event.startDate.toIso8601String(),
               'subjectType': 'event',
               'subjectId': event.id,
               if (event.heroImageRef != null) 'imageUrl': event.heroImageRef,

@@ -1038,6 +1038,9 @@ class Event {
   final Institution? institution;
   final DateTime startDate;
   final DateTime endDate;
+
+  /// False when no start is recorded and [startDate] only stands in for one.
+  final bool startKnown;
   final String location;
   final double? latitude;
   final double? longitude;
@@ -1065,6 +1068,7 @@ class Event {
     this.institution,
     required this.startDate,
     required this.endDate,
+    this.startKnown = true,
     required this.location,
     this.latitude,
     this.longitude,
@@ -1113,6 +1117,7 @@ class Event {
           : null,
       startDate: DateTime.parse(json['startDate']),
       endDate: DateTime.parse(json['endDate']),
+      startKnown: json['startKnown'] != false,
       location: json['location'],
       latitude: json['latitude']?.toDouble(),
       longitude: json['longitude']?.toDouble(),
@@ -1147,9 +1152,9 @@ class Event {
     Map<String, dynamic> raw = const <String, dynamic>{},
     Institution? institution,
   }) {
-    final startDate = event.startsAt ??
-        _eventDate(raw['startDate'] ?? raw['start_date']) ??
-        DateTime.now();
+    final recordedStart =
+        event.startsAt ?? _eventDate(raw['startDate'] ?? raw['start_date']);
+    final startDate = recordedStart ?? DateTime.now();
     final endDate = event.endsAt ??
         _eventDate(raw['endDate'] ?? raw['end_date']) ??
         startDate.add(kProgrammeEventAssumedDuration);
@@ -1180,6 +1185,7 @@ class Event {
       institution: institution,
       startDate: startDate,
       endDate: endDate,
+      startKnown: recordedStart != null,
       location: location.isNotEmpty ? location : cityCountry,
       latitude: event.lat,
       longitude: event.lng,
@@ -1239,6 +1245,7 @@ class Event {
       'institution': institution?.toJson(),
       'startDate': startDate.toIso8601String(),
       'endDate': endDate.toIso8601String(),
+      if (!startKnown) 'startKnown': false,
       'location': location,
       'latitude': latitude,
       'longitude': longitude,
@@ -1291,6 +1298,7 @@ class Event {
       institution: institution ?? this.institution,
       startDate: startDate ?? this.startDate,
       endDate: endDate ?? this.endDate,
+      startKnown: startDate != null || startKnown,
       location: location ?? this.location,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,

@@ -10968,13 +10968,53 @@ class BackendApiService
   /// empty-on-failure behavior for its other callers.
   Future<List<Map<String, dynamic>>> listEventsForProfile({
     int limit = 100,
-    int offset = 0,
+    String? hostUserId,
   }) =>
-      _listEvents(
+      _eventPages(
         limit: limit,
-        offset: offset,
-        preserveFailure: true,
+        // The list is oldest first: one host's newest events are on its last
+        // page. The list of everybody is not read to its end for one profile.
+        maxPages: hostUserId == null ? 1 : 10,
+        read: (offset) => _listEvents(
+          hostUserId: hostUserId,
+          limit: limit,
+          offset: offset,
+          preserveFailure: true,
+        ),
       );
+
+  /// Every event that is not over at [from], or, with [to], every event that
+  /// had started by then. A page that is not answered fails the whole read,
+  /// so half a list is never taken for the whole one.
+  Future<List<Map<String, dynamic>>> listEventsThrough({
+    String? from,
+    String? to,
+  }) =>
+      _eventPages(
+        limit: 100,
+        maxPages: 5,
+        read: (offset) => _listEvents(
+          from: from,
+          to: to,
+          limit: 100,
+          offset: offset,
+          preserveFailure: true,
+        ),
+      );
+
+  static Future<List<Map<String, dynamic>>> _eventPages({
+    required int limit,
+    required int maxPages,
+    required Future<List<Map<String, dynamic>>> Function(int offset) read,
+  }) async {
+    final rows = <Map<String, dynamic>>[];
+    for (var page = 0; page < maxPages; page++) {
+      final next = await read(page * limit);
+      rows.addAll(next);
+      if (next.length < limit) break;
+    }
+    return rows;
+  }
 
   Future<List<Map<String, dynamic>>> _listEvents({
     bool? upcoming,
@@ -11149,7 +11189,8 @@ class BackendApiService
           final start = offset.clamp(0, events.length).toInt();
           final end = (start + limit).clamp(0, events.length).toInt();
           final rows = events.sublist(start, end);
-          if (preserveFailure && rows.isEmpty) {
+          // Empty past the first page only means the list has ended.
+          if (preserveFailure && offset == 0 && rows.isEmpty) {
             throw StateError('No events snapshot');
           }
           return rows;

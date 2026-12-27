@@ -233,10 +233,16 @@ extension _Composition on _ArtworkDetailState {
       artworkFallback: KeyedSubtree(
           key: const Key('work-picture'),
           // No caption is drawn (artwork-bare); it is still said.
-          child: Semantics(
-              image: true,
-              label: l.workNoPhoto,
-              child: _WorkDrawing(marker: marker))),
+          child: Builder(
+              builder: (context) => ValueListenableBuilder<bool>(
+                    valueListenable: RecordColumns.pictureFailedOf(context) ??
+                        const AlwaysStoppedAnimation<bool>(false),
+                    builder: (context, failed, _) => Semantics(
+                      image: true,
+                      label: failed ? l.commonDidNotLoad : l.workNoPhoto,
+                      child: _WorkDrawing(marker: marker),
+                    ),
+                  ))),
       pictureFrame: (picture) => WalkAroundHost(
           artwork: a,
           words: const EdgeInsets.symmetric(horizontal: 21),
@@ -298,8 +304,7 @@ extension _Composition on _ArtworkDetailState {
           ? null
           : KeyedSubtree(
               key: const Key('work-description'),
-              child: ExpandableDetailText(
-                  text: description, fade: false, style: type.lede)),
+              child: ExpandableDetailText(text: description, style: type.lede)),
       facts: factList(where: true),
       // Beside its square the phone has already said where.
       phoneFacts: factList(where: !position),

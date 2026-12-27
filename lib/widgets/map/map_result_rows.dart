@@ -115,14 +115,15 @@ class MapSearchSheet extends StatelessWidget {
           _ => 0
         };
     Widget row(KubusSearchResult r) {
+      final detail = r.kind == KubusSearchResultKind.event
+          ? r.eventDetailText(l)
+          : r.detail?.trim() ?? '';
       final distance = location != null && r.position != null
           ? const Distance().as(LengthUnit.Meter, location!, r.position!)
           : null;
       return MapResultRow(
           title: r.label,
-          detail: r.detail?.trim().isNotEmpty == true
-              ? r.detail!
-              : r.subtitleText(l),
+          detail: detail.isNotEmpty ? detail : r.subtitleText(l),
           person: group(r) == 2,
           identityResult: (r.kind == KubusSearchResultKind.profile ||
                   r.kind == KubusSearchResultKind.institution)

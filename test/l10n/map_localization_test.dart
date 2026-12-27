@@ -17,14 +17,14 @@ void main() {
       };
       expect(sl.mapFilterShowPlaces(n), 'Prikaži $n $place');
       expect(sl.mapFilterHiddenKinds(n), '$n $kind');
-      expect(sl.mapSearchResultSummary(n), '$n $result · Vnesi vsaj 2 znaka');
+      expect(sl.mapSearchResultSummary(n), '$n $result');
       expect(sl.mapCardNearbyCount(n), '$n v bližini');
       expect(en.mapFilterShowPlaces(n),
           n == 1 ? 'Show 1 place' : 'Show $n places');
       expect(en.mapFilterHiddenKinds(n),
           n == 1 ? '1 kind hidden' : '$n kinds hidden');
-      expect(en.mapSearchResultSummary(n),
-          '$n ${n == 1 ? "result" : "results"} · type at least 2 characters');
+      expect(
+          en.mapSearchResultSummary(n), '$n ${n == 1 ? "result" : "results"}');
       expect(en.mapCardNearbyCount(n), '$n nearby');
     }
   });

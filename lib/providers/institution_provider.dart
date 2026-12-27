@@ -234,16 +234,25 @@ class InstitutionProvider extends ChangeNotifier {
       final nextInstitutions =
           institutionsJson.map((e) => Institution.fromJson(e)).toList();
 
-      // Fetch events globally; backend validates limit max=100, so request max allowed.
-      final eventsJson = await api.listEvents(limit: 100, offset: 0);
-      final nextEvents = eventsJson
+      // What is on now is asked for by itself, so a long past never crowds it
+      // out. Past events stay findable.
+      final now = DateTime.now();
+      final from =
+          DateTime(now.year, now.month, now.day - 1).toUtc().toIso8601String();
+      final eventPages = await Future.wait([
+        api.listEventsThrough(from: from),
+        api.listEventsThrough(to: from),
+      ]).onError((_, __) => const []);
+      final seenEvents = <String>{};
+      final nextEvents = eventPages
+          .expand((page) => page)
           .map(_eventFromBackendJson)
-          .where((e) => e.id.isNotEmpty)
+          .where((e) => e.id.isNotEmpty && seenEvents.add(e.id))
           .toList();
       // A response for an account that has since signed out is not kept.
       if (epoch != _accountEpoch) return;
 
-      // If backend endpoints are unavailable (404) the API returns empty lists.
+      // An unanswered read leaves an empty list here.
       // Only overwrite local state when the backend returns real data.
       if (nextInstitutions.isNotEmpty || nextEvents.isNotEmpty) {
         if (nextInstitutions.isNotEmpty) {
