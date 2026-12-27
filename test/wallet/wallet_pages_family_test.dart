@@ -16,6 +16,7 @@ import 'package:art_kubus/screens/web3/wallet/token_swap.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/artwork_wall.dart';
+import 'package:art_kubus/widgets/wallet/kubus_token_choice_row.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/wallet_transaction_card.dart';
 import 'package:flutter/material.dart';
@@ -117,6 +118,65 @@ void main() {
       )!;
       expect(find.text(l10n.receiveTokenCopyAddressButton), findsOneWidget);
       expect(find.text(l10n.receiveTokenSidebarShareAction), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('balances that did not load are never called an empty wallet',
+      (tester) async {
+    for (final page in <Widget>[
+      const SendTokenScreen(),
+      const ReceiveTokenScreen(),
+    ]) {
+      late _PageWalletProvider wallet;
+      await _pumpPage(
+        tester,
+        width: 390,
+        buildPage: (value) {
+          wallet = value..unread = true;
+          return page;
+        },
+      );
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(page.runtimeType)),
+      )!;
+
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget,
+          reason: '${page.runtimeType}');
+      expect(find.text(l10n.sendTokenNoTokensMessage), findsNothing);
+      expect(find.text(l10n.receiveTokenNoTokensMessage), findsNothing);
+      final retry = find.text(l10n.commonRetry);
+      await Scrollable.ensureVisible(tester.element(retry), alignment: 0.5);
+      await tester.pump();
+      await tester.tap(retry);
+      expect(wallet.refreshes, 1, reason: '${page.runtimeType}');
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('a failed refresh is said above the rows read earlier',
+      (tester) async {
+    for (final page in <Widget>[
+      const SendTokenScreen(),
+      const ReceiveTokenScreen(),
+    ]) {
+      await _pumpPage(
+        tester,
+        width: 390,
+        buildPage: (value) {
+          value
+            ..unread = true
+            ..keepsRows = true;
+          return page;
+        },
+      );
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(page.runtimeType)),
+      )!;
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget,
+          reason: '${page.runtimeType}');
+      expect(find.byType(KubusTokenChoiceRow), findsWidgets);
+      expect(find.text(l10n.walletTokenMissing), findsNothing);
       expect(tester.takeException(), isNull);
     }
   });
@@ -312,6 +372,19 @@ class _PageWalletProvider extends WalletProvider {
           solanaWalletService: SolanaWalletService(),
         );
 
+  /// The network did not answer and nothing was read before.
+  bool unread = false;
+  int refreshes = 0;
+
+  @override
+  bool get holdingsReadFailed => unread;
+
+  /// Rows read before the failure stay.
+  bool keepsRows = false;
+
+  @override
+  Future<void> refreshData() async => refreshes++;
+
   final List<Token> _tokens = <Token>[
     Token(
       id: 'test-kub8',
@@ -362,7 +435,7 @@ class _PageWalletProvider extends WalletProvider {
   String get currentSolanaNetwork => 'devnet';
 
   @override
-  List<Token> get tokens => _tokens;
+  List<Token> get tokens => unread && !keepsRows ? const <Token>[] : _tokens;
 
   @override
   Future<void> ensureWalletData({
@@ -398,6 +471,9 @@ class _PageCollectiblesProvider extends CollectiblesProvider {
 
   final List<Collectible> owned;
   final List<CollectibleSeries> series;
+
+  @override
+  bool hasReadCollectiblesOf(String walletAddress) => true;
 
   @override
   List<CollectibleSeries> get allSeries => series;

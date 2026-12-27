@@ -9,6 +9,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../models/event.dart';
 import '../../models/programme_flags.dart';
 import '../../utils/home_day_clock.dart';
+import '../../utils/programme_schedule.dart';
 import 'home_parts.dart';
 
 enum HomeGroup { week, opening, closing, now, past }
@@ -209,10 +210,11 @@ bool _eventIncludesInstant(
 }
 
 /// Sort by local wall time, so travel between time zones cannot move an
-/// event to a different day in the programme.
+/// event to a different day in the programme. In this week, what runs since
+/// before it comes after its own days, and what is over comes last.
 List<KubusEvent> homeEventsFor(
     Iterable<KubusEvent> events, HomeGroup group, DateTime now) {
-  final rows = <({KubusEvent event, bool ongoing, DateTime key})>[];
+  final rows = <({KubusEvent event, int rank, DateTime key})>[];
   for (final event in events) {
     if (!homeEventGroups(event, now).contains(group)) continue;
     final zone = event.scheduleLocation;
@@ -233,10 +235,12 @@ List<KubusEvent> homeEventsFor(
     final date = byEnd && !_day(end).isBefore(_day(start)) ? end : start;
     final key = _day(date).add(
         Duration(hours: date.hour, minutes: date.minute, seconds: date.second));
-    rows.add((event: event, ongoing: ongoing, key: key));
+    final over = group == HomeGroup.week &&
+        ProgrammeScheduleProjection.eventHasEnded(event, now: now);
+    rows.add((event: event, rank: over ? 2 : (ongoing ? 1 : 0), key: key));
   }
   rows.sort((a, b) {
-    if (a.ongoing != b.ongoing) return a.ongoing ? 1 : -1;
+    if (a.rank != b.rank) return a.rank.compareTo(b.rank);
     final byTime = group == HomeGroup.past
         ? b.key.compareTo(a.key)
         : a.key.compareTo(b.key);

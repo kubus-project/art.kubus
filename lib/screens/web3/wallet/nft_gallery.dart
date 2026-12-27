@@ -14,8 +14,10 @@ import '../../../widgets/inline_loading.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/artwork_wall.dart';
 import '../../../widgets/common/kubus_flat_link.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
+import '../../../widgets/wallet/reads_wallet_editions.dart';
 
 class NFTGallery extends StatefulWidget {
   const NFTGallery({super.key});
@@ -24,7 +26,8 @@ class NFTGallery extends StatefulWidget {
   State<NFTGallery> createState() => _NFTGalleryState();
 }
 
-class _NFTGalleryState extends State<NFTGallery> {
+class _NFTGalleryState extends State<NFTGallery>
+    with ReadsWalletEditions<NFTGallery> {
   bool _requestedInit = false;
 
   @override
@@ -38,16 +41,6 @@ class _NFTGalleryState extends State<NFTGallery> {
         provider.allSeries.isEmpty &&
         provider.allCollectibles.isEmpty) {
       unawaited(provider.initialize());
-    }
-
-    final walletAddress = (Provider.of<WalletProvider>(
-              context,
-              listen: false,
-            ).currentWalletAddress ??
-            '')
-        .trim();
-    if (walletAddress.isNotEmpty) {
-      unawaited(provider.refreshWalletCollectibleIndex(walletAddress));
     }
   }
 
@@ -99,6 +92,20 @@ class _NFTGalleryState extends State<NFTGallery> {
           final owned = collectiblesProvider.getCollectiblesByOwner(
             walletAddress,
           );
+          if (owned.isEmpty &&
+              walletAddress.isNotEmpty &&
+              !collectiblesProvider.hasReadCollectiblesOf(walletAddress)) {
+            return SliverToBoxAdapter(
+              child:
+                  collectiblesProvider.collectiblesReadFailedFor(walletAddress)
+                      ? KubusProblemLine(
+                          l10n.commonDidNotLoad,
+                          retryLabel: l10n.commonRetry,
+                          onRetry: _refresh,
+                        )
+                      : const Center(child: InlineLoading()),
+            );
+          }
           if (owned.isEmpty) {
             return SliverToBoxAdapter(
               child: Column(
@@ -191,15 +198,7 @@ class _NFTGalleryState extends State<NFTGallery> {
   void _refresh() {
     final provider = Provider.of<CollectiblesProvider>(context, listen: false);
     unawaited(provider.initialize());
-    final walletAddress = (Provider.of<WalletProvider>(context, listen: false)
-                .currentWalletAddress ??
-            '')
-        .trim();
-    if (walletAddress.isNotEmpty) {
-      unawaited(
-        provider.refreshWalletCollectibleIndex(walletAddress, force: true),
-      );
-    }
+    unawaited(readEditionsAgain());
   }
 
   ArtworkWallItem _artworkItem(

@@ -80,6 +80,30 @@ void main() {
     expect(find.text(l10n.detailShowMore), findsOneWidget);
   });
 
+  testWidgets('the toggle starts at the edge of its text and says its state',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _wrap(child: ExpandableDetailText(text: _longText)),
+    );
+    final l10n = _l10n(tester);
+    final body = tester.getTopLeft(find.byType(ExpandableDetailText)).dx;
+
+    expect(tester.getTopLeft(find.text(l10n.detailShowMore)).dx, body);
+    expect(tester.getSize(find.byType(TextButton)).height,
+        greaterThanOrEqualTo(48));
+    expect(tester.getSemantics(find.byType(TextButton)),
+        isSemantics(isButton: true, hasExpandedState: true, isExpanded: false));
+
+    await tester.tap(find.text(l10n.detailShowMore));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(tester.getTopLeft(find.text(l10n.detailShowLess)).dx, body);
+    expect(tester.getSemantics(find.byType(TextButton)),
+        isSemantics(isButton: true, hasExpandedState: true, isExpanded: true));
+    semantics.dispose();
+  });
+
   testWidgets('short text renders plainly without a toggle', (tester) async {
     const shortText = 'A short description.';
     await tester.pumpWidget(

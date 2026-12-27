@@ -8,6 +8,7 @@ import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
@@ -243,6 +244,31 @@ void main() {
     expect(find.text('Robba Fountain'), findsOneWidget);
     expect(find.text('Artwork'), findsOneWidget);
     expect(find.textContaining('public_art'), findsNothing);
+  });
+
+  testWidgets('a saved place without a photograph shows its own drawing',
+      (tester) async {
+    final provider = _DesktopKinds();
+    addTearDown(provider.dispose);
+    final previousOnError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: const SavedItemsScreen(),
+      size: const Size(1440, 1800),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
+      ],
+    );
+    FlutterError.onError = previousOnError;
+    final drawing = find.byWidgetPredicate((widget) =>
+        widget is AvatarWidget &&
+        widget.isInstitution == true &&
+        widget.subjectId == 'institution-1');
+    expect(drawing, findsOneWidget);
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is KubusIcon && widget.glyph == KubusGlyph.institution),
+        findsNothing);
   });
 
   testWidgets('dates carry no clock time', (tester) async {

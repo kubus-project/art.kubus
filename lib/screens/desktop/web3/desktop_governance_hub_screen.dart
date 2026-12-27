@@ -229,7 +229,8 @@ class _DesktopGovernanceHubScreenState extends State<DesktopGovernanceHubScreen>
         final l10n = AppLocalizations.of(context)!;
         final roles = KubusColorRoles.of(context);
         final votingPower = web3Provider.kub8Balance;
-        final amount = votingPower.toStringAsFixed(2);
+        // A balance that has not been read is not zero.
+        final amount = votingPower?.toStringAsFixed(2) ?? '–';
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -247,7 +248,7 @@ class _DesktopGovernanceHubScreenState extends State<DesktopGovernanceHubScreen>
                 ),
               ],
             ),
-            if (votingPower <= 0) ...[
+            if (votingPower != null && votingPower <= 0) ...[
               const SizedBox(height: KubusSpacing.sm),
               Text(
                 l10n.daoNotEligibleBody,

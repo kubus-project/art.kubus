@@ -26,6 +26,7 @@ import '../../../widgets/common/kubus_account_watch.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/kubus_flat_link.dart';
 import '../../../widgets/common/kubus_problem_line.dart';
+import '../../../widgets/common/wallet_holdings_empty.dart';
 import '../../../widgets/common/kubus_sheet.dart';
 import '../../../widgets/kubus_button.dart';
 import '../../../widgets/navigation/kubus_page.dart';
@@ -160,7 +161,7 @@ class _TokenSwapState extends State<TokenSwap> {
     }
 
     if (!hasTokens && _fromMint == null) {
-      return _buildEmptyState(l10n);
+      return _buildEmptyState(l10n, walletProvider);
     }
     return KubusPage(
       title: _pageWord(l10n.walletSwapTitle),
@@ -367,7 +368,10 @@ class _TokenSwapState extends State<TokenSwap> {
 
   Widget _buildEmptyState(
     AppLocalizations l10n,
+    WalletProvider walletProvider,
   ) {
+    final unread =
+        walletProvider.holdingsArePending || walletProvider.holdingsDidNotLoad;
     return KubusPage(
       title: _pageWord(l10n.walletSwapTitle),
       place: KubusPlace.wallet,
@@ -381,14 +385,16 @@ class _TokenSwapState extends State<TokenSwap> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(
-                      l10n.walletSwapNoTokensTitle,
-                      style: KubusFamilyType.of(context).section,
-                    ),
-                    const SizedBox(height: KubusSpace.s8),
-                    Text(
-                      l10n.walletSwapNoTokensDescription,
-                      style: KubusFamilyType.of(context).body,
+                    if (!unread) ...<Widget>[
+                      Text(
+                        l10n.walletSwapNoTokensTitle,
+                        style: KubusFamilyType.of(context).section,
+                      ),
+                      const SizedBox(height: KubusSpace.s8),
+                    ],
+                    WalletHoldingsEmpty(
+                      walletProvider: walletProvider,
+                      emptyText: l10n.walletSwapNoTokensDescription,
                     ),
                   ],
                 ),

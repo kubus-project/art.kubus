@@ -8,6 +8,7 @@ import '../../../utils/design_tokens.dart';
 import '../../../utils/token_identity_rules.dart';
 import '../../../utils/wallet_transfer.dart';
 import '../../../widgets/common/kubus_problem_line.dart';
+import '../../../widgets/common/wallet_holdings_empty.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../providers/wallet_provider.dart';
@@ -111,7 +112,10 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
         final tokens = walletProvider.transferTokens;
 
         if (tokens.isEmpty) {
-          return _buildTokenSelectorEmptyState();
+          return WalletHoldingsEmpty(
+            walletProvider: walletProvider,
+            emptyText: l10n.receiveTokenNoTokensMessage,
+          );
         }
 
         return Column(
@@ -122,6 +126,8 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
               style: KubusFamilyType.of(context).section,
             ),
             const SizedBox(height: KubusSpace.s8),
+            if (walletProvider.holdingsReadFailed)
+              WalletHoldingsProblem(walletProvider: walletProvider),
             for (final token in tokens)
               KubusTokenChoiceRow(
                 selected: token.contractAddress == _selectedMint,
@@ -485,14 +491,6 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
       },
     );
     return uri.toString();
-  }
-
-  Widget _buildTokenSelectorEmptyState() {
-    final l10n = AppLocalizations.of(context)!;
-    return Text(
-      l10n.receiveTokenNoTokensMessage,
-      style: KubusFamilyType.of(context).body,
-    );
   }
 }
 
