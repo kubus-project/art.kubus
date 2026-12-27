@@ -9,7 +9,7 @@ import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/utils/artwork_location_actions.dart';
 import 'package:art_kubus/utils/map_navigation.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
-import 'package:art_kubus/widgets/navigation/kubus_navigation_option_row.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -211,6 +211,9 @@ void main() {
 
     testWidgets('copy failure is localized and leaves the page usable',
         (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('sl'),
@@ -236,21 +239,24 @@ void main() {
       await tester.tap(find.text('Navigate'));
       await tester.pumpAndSettle();
 
-      final bottomSheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
-      expect(bottomSheet.backgroundColor, Colors.transparent);
       expect(find.byType(BackdropGlassSheet), findsOneWidget);
       expect(find.text('Navigacija za pešce v aplikaciji'), findsOneWidget);
-      expect(find.text('Beta'), findsOneWidget);
-      final inAppTile = tester.widget<KubusNavigationOptionRow>(
+      final inAppTile = tester.widget<KubusOptionRow>(
         find.widgetWithText(
-          KubusNavigationOptionRow,
+          KubusOptionRow,
           'Navigacija za pešce v aplikaciji',
         ),
       );
-      expect(inAppTile.enabled, isTrue);
+      expect(inAppTile.onTap, isNotNull);
       expect(
-        find.textContaining('do 5 km zračne razdalje'),
+        find.descendant(
+          of: find.byKey(const ValueKey('navigation-option-in-app')),
+          matching: find.textContaining(
+            RegExp(r'^Beta\. .*do 5 km zračne razdalje'),
+          ),
+        ),
         findsOneWidget,
+        reason: 'the limits belong to the walk in the app, not to the maps',
       );
       expect(find.text('Google Zemljevidi'), findsOneWidget);
       expect(find.text('Drugi zemljevidi'), findsOneWidget);

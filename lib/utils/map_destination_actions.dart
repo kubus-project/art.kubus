@@ -11,13 +11,12 @@ import '../features/map/navigation/walking_navigation_models.dart';
 import '../models/artwork.dart';
 import '../l10n/app_localizations.dart';
 import '../services/walking_navigation_diagnostics.dart';
-import '../widgets/glass_components.dart';
+import '../widgets/common/kubus_icon.dart';
+import '../widgets/common/kubus_sheet.dart';
 import '../widgets/kubus_snackbar.dart';
-import '../widgets/navigation/kubus_navigation_option_row.dart';
-import 'design_tokens.dart';
+import 'kubus_family_tokens.dart';
 import 'map_coordinate_rules.dart';
 import 'map_navigation.dart';
-import '../widgets/common/kubus_account_watch.dart';
 
 typedef ArtworkMapOpenCallback = void Function(
   BuildContext context, {
@@ -241,20 +240,17 @@ class MapDestination {
     if (!isValid) return;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
-    final sheetColor = Theme.of(context).colorScheme.surface;
     final resolvedPlatform = platform ?? defaultTargetPlatform;
     final resolvedIsWeb = isWeb ?? kIsWeb;
     final options = <_NavigationOptionDefinition>[
       _NavigationOptionDefinition(
         destination: ArtworkExternalMapDestination.googleMaps,
-        icon: Icons.map_outlined,
         label: l10n.artDetailNavigationGoogleMaps,
         failureMessage: l10n.artDetailNavigationCouldNotOpenGoogleMaps,
       ),
       if (shouldShowAppleMaps(resolvedPlatform))
         _NavigationOptionDefinition(
           destination: ArtworkExternalMapDestination.appleMaps,
-          icon: Icons.apple,
           label: l10n.artDetailNavigationAppleMaps,
           failureMessage: l10n.artDetailNavigationCouldNotOpenAppleMaps,
         ),
@@ -264,145 +260,92 @@ class MapDestination {
       ))
         _NavigationOptionDefinition(
           destination: ArtworkExternalMapDestination.platformDefault,
-          icon: Icons.navigation_outlined,
           label: l10n.artDetailNavigationOtherMaps,
           failureMessage: l10n.artDetailNavigationCouldNotOpenMaps,
         ),
       _NavigationOptionDefinition(
         destination: ArtworkExternalMapDestination.openStreetMap,
-        icon: Icons.public,
         label: 'OpenStreetMap',
         failureMessage: l10n.artDetailNavigationCouldNotOpenMaps,
       ),
     ];
 
     final invoker = FocusManager.instance.primaryFocus;
-    await showAccountModalBottomSheet<void>(
+    final walkingEnabled = AppConfig.isFeatureEnabled('mapWalkingNavigation');
+    await showKubusSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      clipBehavior: Clip.antiAlias,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(KubusRadius.xl),
-        ),
-      ),
-      builder: (sheetContext) {
-        final maxContentHeight = MediaQuery.sizeOf(sheetContext).height * 0.7;
-        return BackdropGlassSheet(
-          backgroundColor: sheetColor,
-          showBorder: false,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxContentHeight),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    navigationTitle ?? l10n.artDetailNavigateToTitle(title),
-                    style: KubusTextStyles.sectionTitle,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: KubusSpacing.md),
-                  KubusNavigationOptionRow(
-                    key: const ValueKey('navigation-option-in-app'),
-                    enabled: AppConfig.isFeatureEnabled(
-                      'mapWalkingNavigation',
-                    ),
-                    icon: Icons.directions_walk_outlined,
-                    label: l10n.artDetailNavigationInApp,
-                    statusLabel: l10n.walkingNavigationBeta,
-                    trailingIcon: Icons.chevron_right,
-                    onTap: !AppConfig.isFeatureEnabled(
-                      'mapWalkingNavigation',
-                    )
-                        ? null
-                        : () {
-                            Navigator.of(sheetContext).pop();
-                            WalkingNavigationDiagnostics.record(
-                              'navigation_option_selected',
-                              reason: 'in_app',
-                            );
-                            (walkingOpener ?? MapNavigation.openWalking)(
-                              context,
-                              intent: WalkingNavigationIntent(
-                                destinationId: id,
-                                destinationLabel: title,
-                                destination: position,
-                              ),
-                            );
-                          },
-                  ),
-                  const SizedBox(height: KubusSpacing.xs),
-                  for (final option in options)
-                    KubusNavigationOptionRow(
-                      key: ValueKey(
-                        'navigation-option-${option.destination.name}',
-                      ),
-                      icon: option.icon,
-                      label: option.label,
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        WalkingNavigationDiagnostics.record(
-                          'navigation_option_selected',
-                          reason: option.destination.name,
-                        );
-                        unawaited(_launchAndReport(
-                          option,
-                          messenger: messenger,
-                          platform: resolvedPlatform,
-                          canLaunch: canLaunch,
-                          launcher: launcher,
-                        ));
-                      },
-                    ),
-                  KubusNavigationOptionRow(
-                    key: const ValueKey('navigation-option-copy'),
-                    icon: Icons.copy_outlined,
-                    label: l10n.artDetailNavigationCopyCoordinates,
-                    trailingIcon: Icons.copy_outlined,
-                    onTap: () {
-                      Navigator.of(sheetContext).pop();
-                      unawaited(_copyAndReport(
-                        messenger: messenger,
-                        successMessage: l10n.artDetailCoordinatesCopiedToast(
-                          coordinateText,
-                        ),
-                        failureMessage:
-                            l10n.artDetailNavigationCouldNotCopyCoordinates,
-                        clipboardWriter: clipboardWriter,
-                      ));
-                    },
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      KubusSpacing.md,
-                      KubusSpacing.sm,
-                      KubusSpacing.md,
-                      0,
-                    ),
-                    child: Text(
-                      l10n.walkingNavigationPreviewNotice(
-                        WalkingNavigationLimits.maxRouteKilometers,
-                      ),
-                      textAlign: TextAlign.center,
-                      style: KubusTypography.textTheme.bodySmall?.copyWith(
-                        color:
-                            Theme.of(sheetContext).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    child: Text(l10n.commonCancel),
-                  ),
-                ],
-              ),
+      title: navigationTitle ?? l10n.artDetailNavigateToTitle(title),
+      builder: (sheetContext) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          KubusOptionRow(
+            key: const ValueKey('navigation-option-in-app'),
+            label: l10n.artDetailNavigationInApp,
+            // What the preview covers belongs to this choice alone.
+            subtitle: Text(
+              '${l10n.walkingNavigationBeta}. '
+              '${l10n.walkingNavigationPreviewNotice(
+                WalkingNavigationLimits.maxRouteKilometers,
+              )}',
+              style: KubusFamilyType.of(sheetContext).small,
             ),
+            trailing: KubusIcon.arrow(AxisDirection.right),
+            onTap: !walkingEnabled
+                ? null
+                : () {
+                    Navigator.of(sheetContext).pop();
+                    WalkingNavigationDiagnostics.record(
+                      'navigation_option_selected',
+                      reason: 'in_app',
+                    );
+                    (walkingOpener ?? MapNavigation.openWalking)(
+                      context,
+                      intent: WalkingNavigationIntent(
+                        destinationId: id,
+                        destinationLabel: title,
+                        destination: position,
+                      ),
+                    );
+                  },
           ),
-        );
-      },
+          for (final option in options)
+            KubusOptionRow(
+              key: ValueKey('navigation-option-${option.destination.name}'),
+              label: option.label,
+              trailing: const KubusIcon(KubusGlyph.external),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                WalkingNavigationDiagnostics.record(
+                  'navigation_option_selected',
+                  reason: option.destination.name,
+                );
+                unawaited(_launchAndReport(
+                  option,
+                  messenger: messenger,
+                  platform: resolvedPlatform,
+                  canLaunch: canLaunch,
+                  launcher: launcher,
+                ));
+              },
+            ),
+          KubusOptionRow(
+            key: const ValueKey('navigation-option-copy'),
+            label: l10n.artDetailNavigationCopyCoordinates,
+            trailing: const KubusIcon(KubusGlyph.copy),
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(_copyAndReport(
+                messenger: messenger,
+                successMessage:
+                    l10n.artDetailCoordinatesCopiedToast(coordinateText),
+                failureMessage: l10n.artDetailNavigationCouldNotCopyCoordinates,
+                clipboardWriter: clipboardWriter,
+              ));
+            },
+          ),
+        ],
+      ),
     );
     _returnFocus(invoker);
   }
@@ -465,13 +408,11 @@ class MapDestination {
 class _NavigationOptionDefinition {
   const _NavigationOptionDefinition({
     required this.destination,
-    required this.icon,
     required this.label,
     required this.failureMessage,
   });
 
   final ArtworkExternalMapDestination destination;
-  final IconData icon;
   final String label;
   final String failureMessage;
 }
