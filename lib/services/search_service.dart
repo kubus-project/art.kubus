@@ -6,6 +6,7 @@ import '../community/community_post_media.dart';
 import '../models/artwork.dart';
 import '../models/institution.dart';
 import '../utils/artwork_media_resolver.dart';
+import '../utils/programme_schedule.dart';
 import '../utils/search_suggestions.dart';
 import '../utils/wallet_utils.dart';
 import '../widgets/search/kubus_search_config.dart';
@@ -231,17 +232,53 @@ class SearchService {
         .toList(growable: false);
   }
 
+  /// A tour given every week is one result: its next date, or its last one
+  /// when all are over.
+  static List<Event> _nextOfEach(Iterable<Event> events) {
+    final now = DateTime.now();
+    bool isOver(Event event) {
+      final schedule = event.schedule;
+      return schedule == null
+          ? !event.endDate.isAfter(now)
+          : ProgrammeScheduleProjection.eventHasEnded(schedule, now: now);
+    }
+
+    final kept = <(String, String), Event>{};
+    for (final event in events) {
+      final key = (
+        event.title.trim().toLowerCase(),
+        event.location.trim().toLowerCase(),
+      );
+      kept.update(
+        key,
+        (held) {
+          if (held.startKnown != event.startKnown) {
+            return held.startKnown ? held : event;
+          }
+          final heldIsOver = isOver(held);
+          if (heldIsOver != isOver(event)) {
+            return heldIsOver ? event : held;
+          }
+          return event.startDate.isBefore(held.startDate) == heldIsOver
+              ? held
+              : event;
+        },
+        ifAbsent: () => event,
+      );
+    }
+    return kept.values.toList(growable: false);
+  }
+
   List<KubusSearchResult> _localEventResults(
     String query,
     List<Event> events,
   ) {
-    return events
-        .where(
-          (event) =>
-              event.title.toLowerCase().contains(query) ||
-              event.description.toLowerCase().contains(query) ||
-              event.location.toLowerCase().contains(query),
-        )
+    return _nextOfEach(events.where(
+      (event) =>
+          event.title.toLowerCase().contains(query) ||
+          event.description.toLowerCase().contains(query) ||
+          event.location.toLowerCase().contains(query),
+    ))
         .map(
           (event) => KubusSearchResult(
             label: event.title,
@@ -254,6 +291,11 @@ class SearchService {
             data: <String, dynamic>{
               'type': event.type.name,
               'location': event.location,
+              if (event.startKnown)
+                'startsAt': event.schedule?.startsAtRaw ??
+                    event.startDate.toIso8601String(),
+              if (event.schedule?.timeZone != null)
+                'timeZone': event.schedule!.timeZone,
               'subjectType': 'event',
               'subjectId': event.id,
               if (event.heroImageRef != null) 'imageUrl': event.heroImageRef,

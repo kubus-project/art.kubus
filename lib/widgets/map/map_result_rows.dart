@@ -6,10 +6,12 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_distance_format.dart';
 import '../../utils/media_url_resolver.dart';
 import '../common/kubus_cached_image.dart';
+import '../common/kubus_flat_link.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_square_title.dart';
 import '../map_overlay_blocker.dart';
 import '../search/kubus_search_result.dart';
+import '../search/kubus_search_result_fallback.dart';
 import '../search/kubus_search_result_portrait.dart';
 import '../search/kubus_search_result_row.dart';
 import 'map_request_failure.dart';
@@ -115,15 +117,23 @@ class MapSearchSheet extends StatelessWidget {
           _ => 0
         };
     Widget row(KubusSearchResult r) {
+      final detail = r.kind == KubusSearchResultKind.event
+          ? r.eventDetailText(l)
+          : r.detail?.trim() ?? '';
       final distance = location != null && r.position != null
           ? const Distance().as(LengthUnit.Meter, location!, r.position!)
           : null;
       return MapResultRow(
           title: r.label,
-          detail: r.detail?.trim().isNotEmpty == true
-              ? r.detail!
-              : r.subtitleText(l),
+          detail: detail.isNotEmpty ? detail : r.subtitleText(l),
           person: group(r) == 2,
+          placeholder: switch (r.kind) {
+            KubusSearchResultKind.artwork ||
+            KubusSearchResultKind.event ||
+            KubusSearchResultKind.exhibition =>
+              KubusSearchResultFallback(result: r),
+            _ => null
+          },
           identityResult: (r.kind == KubusSearchResultKind.profile ||
                   r.kind == KubusSearchResultKind.institution)
               ? r
@@ -168,10 +178,8 @@ class MapSearchSheet extends StatelessWidget {
                                         : l.mapNoSuggestions,
                                     style: type.body)),
                             if (!loading)
-                              TextButton(
-                                  onPressed: onDismiss,
-                                  child:
-                                      Text(l.commonClose, style: type.control)),
+                              KubusFlatLink(
+                                  onPressed: onDismiss, label: l.commonClose),
                           ],
                           if (results.isNotEmpty) ...[
                             if (desktop)

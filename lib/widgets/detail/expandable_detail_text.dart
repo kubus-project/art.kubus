@@ -7,22 +7,19 @@ import '../common/kubus_family_brand.dart';
 /// Editorial body text for detail screens that clamps long descriptions and
 /// lets the reader expand them in place.
 ///
-/// Collapsed text fades out over its last line (an alpha fade on the glyphs
-/// themselves, so it works on any LiquidGlass background) and a localized
-/// "Show more" / "Show less" toggle switches between states. Text that fits
-/// within [collapsedMaxLines] renders as plain text without a toggle.
+/// A localized "Show more" / "Show less" toggle switches between states.
+/// Text that fits within [collapsedMaxLines] renders as plain text without a
+/// toggle.
 class ExpandableDetailText extends StatefulWidget {
   const ExpandableDetailText({
     super.key,
     required this.text,
     this.collapsedMaxLines = 8,
     this.style,
-    this.fade = true,
     this.textAlign = TextAlign.start,
     this.alignment = CrossAxisAlignment.start,
   });
 
-  final bool fade;
   final String text;
   final int collapsedMaxLines;
   final TextStyle? style;
@@ -76,25 +73,6 @@ class _ExpandableDetailTextState extends State<ExpandableDetailText> {
           maxLines: _expanded ? null : widget.collapsedMaxLines,
           overflow: _expanded ? null : TextOverflow.clip,
         );
-
-        if (!_expanded && widget.fade) {
-          // Alpha-fade the final line of the clamped text so the cut feels
-          // soft without painting an opaque layer over the glass surface.
-          body = ShaderMask(
-            shaderCallback: (bounds) => LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: const [Colors.white, Colors.white, Colors.transparent],
-              stops: [
-                0.0,
-                ((bounds.height - 28) / bounds.height).clamp(0.0, 1.0),
-                1.0
-              ],
-            ).createShader(bounds),
-            blendMode: BlendMode.dstIn,
-            child: body,
-          );
-        }
 
         return Column(
           crossAxisAlignment: widget.alignment,

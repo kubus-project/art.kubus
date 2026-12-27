@@ -9029,7 +9029,7 @@
   "mapCardNearbyCount": "{count, plural, one{{count} v bližini} two{{count} v bližini} few{{count} v bližini} other{{count} v bližini}}",
   "mapSearchPeople": "Ljudje",
   "mapSearchArtworks": "Umetnine",
-  "mapSearchResultSummary": "{count, plural, one{{count} rezultat} two{{count} rezultata} few{{count} rezultati} other{{count} rezultatov}} · Vnesi vsaj 2 znaka",
+  "mapSearchResultSummary": "{count, plural, one{{count} rezultat} two{{count} rezultata} few{{count} rezultati} other{{count} rezultatov}}",
   "mapSearchLoadFailed": "Iskanje ni uspelo.",
   "mapFilterLoadFailed": "Za te filtre ne moremo prikazati krajev.",
   "mapFilterOnMapCount": "{count} na zemljevidu",

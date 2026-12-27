@@ -10,12 +10,11 @@ import '../../utils/media_url_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_offset_block.dart';
-import '../common/artwork_cover_fallback.dart';
-import '../common/programme_cover_fallback.dart';
 import '../map_overlay_blocker.dart';
 import 'kubus_search_bar.dart';
 import 'kubus_search_controller.dart';
 import 'kubus_search_result.dart';
+import 'kubus_search_result_fallback.dart';
 import 'kubus_search_result_portrait.dart';
 import 'kubus_search_result_list.dart';
 
@@ -203,9 +202,10 @@ class KubusSearchResultsOverlay extends StatelessWidget {
           if (detail.isNotEmpty) detail,
           if (count != null) l10n.searchCollectionArtworkCount(count),
         ].join(' · ');
+      case KubusSearchResultKind.event:
+        return result.eventDetailText(l10n);
       case KubusSearchResultKind.profile:
       case KubusSearchResultKind.institution:
-      case KubusSearchResultKind.event:
       case KubusSearchResultKind.exhibition:
       case KubusSearchResultKind.marker:
       case KubusSearchResultKind.post:
@@ -410,43 +410,6 @@ class KubusSearchResultLeading extends StatelessWidget {
     }
   }
 
-  Widget _glyph(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    return Center(
-      child: Icon(result.icon, color: roles.foregroundMuted, size: 20),
-    );
-  }
-
-  /// What stands in for a record without a picture: the drawing its own page
-  /// shows, or the kind glyph where no drawing exists.
-  Widget _blank(BuildContext context) {
-    switch (result.kind) {
-      case KubusSearchResultKind.artwork:
-        return ArtworkCoverFallback(recordId: result.id, small: true);
-      case KubusSearchResultKind.event:
-      case KubusSearchResultKind.exhibition:
-        // The full drawing, scaled: the small cut is a bare black shape.
-        return FittedBox(
-          child: SizedBox.square(
-            dimension: 96,
-            child: ProgrammeCoverFallback(
-              kind: result.kind == KubusSearchResultKind.event
-                  ? ProgrammeCoverKind.event
-                  : ProgrammeCoverKind.exhibition,
-              recordId: result.id,
-            ),
-          ),
-        );
-      case KubusSearchResultKind.collection:
-      case KubusSearchResultKind.profile:
-      case KubusSearchResultKind.institution:
-      case KubusSearchResultKind.marker:
-      case KubusSearchResultKind.post:
-      case KubusSearchResultKind.screen:
-        return _glyph(context);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     if (result.kind == KubusSearchResultKind.institution ||
@@ -476,13 +439,15 @@ class KubusSearchResultLeading extends StatelessWidget {
             ),
       clipBehavior: flat ? Clip.hardEdge : Clip.antiAlias,
       child: previewUrl == null || previewUrl.isEmpty
-          ? _blank(context)
+          ? KubusSearchResultFallback(result: result)
           : KubusCachedImage(
               imageUrl: previewUrl,
               fit: BoxFit.cover,
               decodeToDisplaySize: true,
-              placeholderBuilder: _blank,
-              errorBuilder: (context, error, stackTrace) => _blank(context),
+              placeholderBuilder: (_) =>
+                  KubusSearchResultFallback(result: result),
+              errorBuilder: (_, __, ___) =>
+                  KubusSearchResultFallback(result: result),
             ),
     );
   }

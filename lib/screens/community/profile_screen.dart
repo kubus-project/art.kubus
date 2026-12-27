@@ -915,6 +915,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       legacyWallet: legacyWallet,
       linkedWallet: profileProvider.currentUser?.walletAddress ?? '',
       authorProfileId: profileProvider.currentUser?.id,
+      hostAccountId: profileProvider.currentUser?.accountId,
       generation: generation,
       identity: identity,
       loadEvents: isArtist || isInstitution,
@@ -927,6 +928,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     String legacyWallet = '',
     String linkedWallet = '',
     String? authorProfileId,
+    String? hostAccountId,
     required int generation,
     required String identity,
     bool loadEvents = true,
@@ -987,13 +989,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
       if (loadEvents) {
         try {
-          final eventsResponse = await api.listEventsForProfile(limit: 100);
+          final hostUserId = profileEventHostUserId(hostAccountId);
+          final eventsResponse = await api.listEventsForProfile(
+            limit: 100,
+            hostUserId: hostUserId,
+          );
           if (!_isArtistDataCurrent(generation, identity)) return;
-          final filteredEvents = eventsResponse
-              .where((event) => profileEventBelongsToWallet(event, eventsKey))
-              .take(6)
-              .map((e) => Map<String, dynamic>.from(e))
-              .toList();
+          final filteredEvents = profileEventShowcase(
+            eventsResponse,
+            walletAddress: eventsKey,
+            hostUserId: hostUserId,
+          );
           setState(() {
             _artistEvents = filteredEvents;
             _artistEventsUnavailable = false;

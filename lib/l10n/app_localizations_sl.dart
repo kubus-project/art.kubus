@@ -21906,7 +21906,7 @@ class AppLocalizationsSl extends AppLocalizations {
       two: '$count rezultata',
       one: '$count rezultat',
     );
-    return '$_temp0 · Vnesi vsaj 2 znaka';
+    return '$_temp0';
   }
 
   @override

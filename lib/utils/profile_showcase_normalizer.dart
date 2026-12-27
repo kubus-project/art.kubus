@@ -1,7 +1,9 @@
 import '../models/artwork.dart';
 import '../models/event.dart';
+import '../models/programme_flags.dart' show kProgrammeEventAssumedDuration;
 import '../services/backend_api_service.dart';
 import 'media_url_resolver.dart';
+import 'programme_schedule.dart';
 import 'wallet_utils.dart';
 
 class ProfileArtworkShowcaseData {
@@ -216,6 +218,86 @@ class ProfileEventShowcaseData {
           fallbackLocation,
     );
   }
+}
+
+/// A profile event read is scoped by a canonical account id when available.
+/// Wallet and profile-row identifiers are deliberately not accepted here.
+String? profileEventHostUserId(String? accountId) {
+  final value = accountId?.trim();
+  return WalletUtils.isAccountUuid(value) ? value : null;
+}
+
+/// Keeps the six events that best represent one profile: events not over yet
+/// by start time, followed by the most recently ended events.
+///
+/// A list read for [hostUserId] already holds only that account's events, a
+/// person without a wallet included. Without it the wallet decides.
+List<Map<String, dynamic>> profileEventShowcase(
+  List<Map<String, dynamic>> rows, {
+  required String walletAddress,
+  String? hostUserId,
+  DateTime? now,
+}) {
+  final instant = now ?? DateTime.now();
+  final candidates = rows
+      .where((row) =>
+          hostUserId != null || profileEventBelongsToWallet(row, walletAddress))
+      .map((row) => _ProfileEventShowcaseEntry(
+            row,
+            KubusEvent.fromJson(row),
+            instant,
+          ))
+      .toList();
+  candidates.sort((left, right) {
+    if (left.isOver != right.isOver) return left.isOver ? 1 : -1;
+
+    final leftAt = left.isOver
+        ? _profileEventEndOrderTime(left.event)
+        : _profileEventStartOrderTime(left.event);
+    final rightAt = right.isOver
+        ? _profileEventEndOrderTime(right.event)
+        : _profileEventStartOrderTime(right.event);
+    if (leftAt == null && rightAt != null) return 1;
+    if (rightAt == null && leftAt != null) return -1;
+    if (leftAt != null && rightAt != null) {
+      final byTime = leftAt.compareTo(rightAt);
+      if (byTime != 0) return left.isOver ? -byTime : byTime;
+    }
+    return left.event.id.compareTo(right.event.id);
+  });
+
+  return candidates
+      .take(6)
+      .map((entry) => Map<String, dynamic>.from(entry.record))
+      .toList(growable: false);
+}
+
+class _ProfileEventShowcaseEntry {
+  _ProfileEventShowcaseEntry(this.record, this.event, DateTime now)
+      : isOver = ProgrammeScheduleProjection.eventHasEnded(event, now: now);
+
+  final Map<String, dynamic> record;
+  final KubusEvent event;
+  final bool isOver;
+}
+
+// Both orders use the clock that is shown, so a day and an hour of the same
+// day are compared on one clock.
+DateTime? _profileEventStartOrderTime(KubusEvent event) =>
+    event.startWall ?? event.startsAt;
+
+DateTime? _profileEventEndOrderTime(KubusEvent event) {
+  final end = event.endWall;
+  // A day without an hour is over with that day.
+  if (end != null) {
+    return event.endsAtHasTime ? end : end.add(const Duration(days: 1));
+  }
+
+  final start = event.startWall;
+  if (start == null) return event.endsAt ?? event.startsAt;
+  return start.add(event.startsAtHasTime
+      ? kProgrammeEventAssumedDuration
+      : const Duration(days: 1));
 }
 
 bool profileEventBelongsToWallet(

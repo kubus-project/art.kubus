@@ -121,6 +121,73 @@ void main() {
     expect(event.coverUrl, '/uploads/events/backend.png');
   });
 
+  test('the event read keeps past events beside what is on now', () async {
+    final starts = <String?>[];
+    Map<String, dynamic> row(String id, String startsAt) =>
+        {'id': id, 'title': id, 'startsAt': startsAt};
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/institutions') {
+        return _jsonResponse({'institutions': <Object>[]});
+      }
+      if (request.url.path != '/api/events') {
+        return _jsonResponse({'data': <String, Object>{}});
+      }
+      final from = request.url.queryParameters['from'];
+      starts.add(from);
+      final offset = int.parse(request.url.queryParameters['offset']!);
+      return _jsonResponse({
+        'data': {
+          'events': from == null
+              ? [row('past', '2020-01-01T10:00:00Z')]
+              : [
+                  for (var i = offset; i < offset + 100 && i < 130; i++)
+                    row('now-$i', '2099-01-01T10:00:00Z'),
+                ]
+        }
+      });
+    }));
+
+    final before = DateTime.now();
+    final provider = InstitutionProvider();
+    await provider.initialize();
+    final after = DateTime.now();
+
+    expect(provider.events.map((event) => event.id),
+        [for (var i = 0; i < 130; i++) 'now-$i', 'past']);
+    final from = DateTime.parse(starts.whereType<String>().toSet().single);
+    expect(starts, hasLength(3));
+    expect([
+      for (final at in [before, after])
+        DateTime(at.year, at.month, at.day - 1).toUtc(),
+    ], contains(from));
+  });
+
+  test('events that did not all arrive do not replace the ones held', () async {
+    var broken = false;
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/institutions') {
+        return _jsonResponse({'institutions': <Object>[]});
+      }
+      final past = request.url.queryParameters['from'] == null;
+      if (broken && past) return http.Response('{}', 400);
+      return _jsonResponse({
+        'data': {
+          'events': [
+            {'id': past ? 'past' : 'now', 'startsAt': '2099-01-01T10:00:00Z'},
+          ]
+        }
+      });
+    }));
+    final first = InstitutionProvider();
+    await first.initialize();
+    expect(first.events.map((event) => event.id), ['now', 'past']);
+
+    broken = true;
+    final second = InstitutionProvider();
+    await second.initialize();
+    expect(second.events.map((event) => event.id), ['now', 'past']);
+  });
+
   test('legacy cached institutions without dataSources are not shown offline',
       () async {
     final legacyInstitution = _institutionPayload(id: 'legacy-cached');

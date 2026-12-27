@@ -37107,10 +37107,10 @@ abstract class AppLocalizations {
   /// **'Artworks'**
   String get mapSearchArtworks;
 
-  /// Desktop result count and typing hint on the map.
+  /// Desktop result count on the map.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one{{count} result} other{{count} results}} · type at least 2 characters'**
+  /// **'{count, plural, one{{count} result} other{{count} results}}'**
   String mapSearchResultSummary(int count);
 
   /// Search retry on the map.

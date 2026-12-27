@@ -1038,6 +1038,13 @@ class Event {
   final Institution? institution;
   final DateTime startDate;
   final DateTime endDate;
+
+  /// False when no start is recorded and [startDate] only stands in for one.
+  final bool startKnown;
+
+  /// The schedule as recorded: the venue's zone, and whether an hour is known.
+  /// [startDate] and [endDate] hold neither.
+  final KubusEvent? schedule;
   final String location;
   final double? latitude;
   final double? longitude;
@@ -1065,6 +1072,8 @@ class Event {
     this.institution,
     required this.startDate,
     required this.endDate,
+    this.startKnown = true,
+    this.schedule,
     required this.location,
     this.latitude,
     this.longitude,
@@ -1113,6 +1122,10 @@ class Event {
           : null,
       startDate: DateTime.parse(json['startDate']),
       endDate: DateTime.parse(json['endDate']),
+      startKnown: json['startKnown'] != false,
+      schedule: json['schedule'] is Map
+          ? KubusEvent.fromJson(Map<String, dynamic>.from(json['schedule']))
+          : null,
       location: json['location'],
       latitude: json['latitude']?.toDouble(),
       longitude: json['longitude']?.toDouble(),
@@ -1147,9 +1160,9 @@ class Event {
     Map<String, dynamic> raw = const <String, dynamic>{},
     Institution? institution,
   }) {
-    final startDate = event.startsAt ??
-        _eventDate(raw['startDate'] ?? raw['start_date']) ??
-        DateTime.now();
+    final recordedStart =
+        event.startsAt ?? _eventDate(raw['startDate'] ?? raw['start_date']);
+    final startDate = recordedStart ?? DateTime.now();
     final endDate = event.endsAt ??
         _eventDate(raw['endDate'] ?? raw['end_date']) ??
         startDate.add(kProgrammeEventAssumedDuration);
@@ -1180,6 +1193,8 @@ class Event {
       institution: institution,
       startDate: startDate,
       endDate: endDate,
+      startKnown: recordedStart != null,
+      schedule: event.startSchedule == null ? null : event,
       location: location.isNotEmpty ? location : cityCountry,
       latitude: event.lat,
       longitude: event.lng,
@@ -1239,6 +1254,13 @@ class Event {
       'institution': institution?.toJson(),
       'startDate': startDate.toIso8601String(),
       'endDate': endDate.toIso8601String(),
+      if (!startKnown) 'startKnown': false,
+      if (schedule != null)
+        'schedule': <String, dynamic>{
+          for (final entry in schedule!.toJson().entries)
+            if (const {'startsAt', 'endsAt', 'timeZone'}.contains(entry.key))
+              entry.key: entry.value,
+        },
       'location': location,
       'latitude': latitude,
       'longitude': longitude,
@@ -1291,6 +1313,8 @@ class Event {
       institution: institution ?? this.institution,
       startDate: startDate ?? this.startDate,
       endDate: endDate ?? this.endDate,
+      startKnown: startDate != null || startKnown,
+      schedule: startDate == null && endDate == null ? schedule : null,
       location: location ?? this.location,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,

@@ -20,6 +20,7 @@ class InstitutionProvider extends ChangeNotifier {
       <String, Future<Institution?>>{};
   bool _isLoading = false;
   bool _initialized = false;
+  Future<void>? _firstLoad;
 
   // Private to the live account. Never persist venue subscriptions with
   // public institution records, nor apply them to linked profile counts.
@@ -106,6 +107,7 @@ class InstitutionProvider extends ChangeNotifier {
   /// hold the previous account's records when this runs.
   Future<void> _reloadPublicLists(int epoch) async {
     await _tryLoadFromBackendAndPersist(epoch);
+    if (epoch == _accountEpoch) notifyListeners();
   }
 
   // Getters
@@ -175,11 +177,15 @@ class InstitutionProvider extends ChangeNotifier {
     return institution;
   }
 
+  /// The first load, started now when nothing has started it yet.
+  Future<void> ensureLoaded() => _firstLoad ?? initialize();
+
   // Institution methods
   Future<void> initialize({bool seedMockIfEmpty = false}) async {
     if (_initialized) return;
     _initialized = true;
-    await _loadData(seedMockIfEmpty: seedMockIfEmpty, tryBackend: true);
+    await (_firstLoad =
+        _loadData(seedMockIfEmpty: seedMockIfEmpty, tryBackend: true));
   }
 
   Future<void> _loadData(
@@ -234,16 +240,25 @@ class InstitutionProvider extends ChangeNotifier {
       final nextInstitutions =
           institutionsJson.map((e) => Institution.fromJson(e)).toList();
 
-      // Fetch events globally; backend validates limit max=100, so request max allowed.
-      final eventsJson = await api.listEvents(limit: 100, offset: 0);
-      final nextEvents = eventsJson
+      // What is on now is asked for by itself, so a long past never crowds it
+      // out. Past events stay findable.
+      final now = DateTime.now();
+      final from =
+          DateTime(now.year, now.month, now.day - 1).toUtc().toIso8601String();
+      final eventPages = await Future.wait([
+        api.listEventsThrough(from: from),
+        api.listEventsThrough(to: from),
+      ]).onError((_, __) => const []);
+      final seenEvents = <String>{};
+      final nextEvents = eventPages
+          .expand((page) => page)
           .map(_eventFromBackendJson)
-          .where((e) => e.id.isNotEmpty)
+          .where((e) => e.id.isNotEmpty && seenEvents.add(e.id))
           .toList();
       // A response for an account that has since signed out is not kept.
       if (epoch != _accountEpoch) return;
 
-      // If backend endpoints are unavailable (404) the API returns empty lists.
+      // An unanswered read leaves an empty list here.
       // Only overwrite local state when the backend returns real data.
       if (nextInstitutions.isNotEmpty || nextEvents.isNotEmpty) {
         if (nextInstitutions.isNotEmpty) {

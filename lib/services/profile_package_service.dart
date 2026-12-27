@@ -1131,6 +1131,7 @@ class ProfilePackageService {
     String walletAddress,
   ) async {
     final isCreator = user.isArtist || user.isInstitution;
+    final hostUserId = profileEventHostUserId(user.userId);
 
     try {
       final api = BackendApiService();
@@ -1148,7 +1149,10 @@ class ProfilePackageService {
           );
       final eventsFuture = isCreator
           ? api
-              .listEventsForProfile(limit: 100)
+              .listEventsForProfile(
+                limit: 100,
+                hostUserId: hostUserId,
+              )
               .then<List<Map<String, dynamic>>?>(
                 (value) => value,
                 onError: (_, __) => null,
@@ -1164,13 +1168,11 @@ class ProfilePackageService {
       final sections = results[0] as ProfileArtworkSections?;
 
       final rawEvents = results[2] as List<Map<String, dynamic>>?;
-      final events = publicProfileRecords(
-        rawEvents ?? const <Map<String, dynamic>>[],
-      )
-          .where((event) => profileEventBelongsToWallet(event, walletAddress))
-          .take(6)
-          .map((event) => Map<String, dynamic>.from(event))
-          .toList(growable: false);
+      final events = profileEventShowcase(
+        publicProfileRecords(rawEvents ?? const <Map<String, dynamic>>[]),
+        walletAddress: walletAddress,
+        hostUserId: hostUserId,
+      );
       final rawAuthored = sections?.authored ?? const <Map<String, dynamic>>[];
       final rawDocumented =
           sections?.documented ?? const <Map<String, dynamic>>[];

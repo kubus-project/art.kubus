@@ -39,6 +39,14 @@ Text _bodyText(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('collapsed long text has no gradient fade', (tester) async {
+    await tester.pumpWidget(
+      _wrap(child: ExpandableDetailText(text: _longText)),
+    );
+
+    expect(find.byType(ShaderMask), findsNothing);
+  });
+
   testWidgets('clamps long text initially and shows the expand toggle',
       (tester) async {
     await tester.pumpWidget(
