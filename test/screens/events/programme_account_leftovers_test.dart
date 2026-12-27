@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -224,6 +225,35 @@ void main() {
     _arrive(page);
     await _settle(tester);
     expect(scan.challenges, [programmeOwner, 'account-b']);
+  });
+
+  testWidgets('the visit stays offered while the map rests', (tester) async {
+    final server = ProgrammeSessionServer(status: 'published')
+      ..extra = _Scan().answer;
+    final page = await _open(tester, 'exhibition', server,
+        scanned: true, size: const Size(390, 1800));
+    Future<void> seen(Duration ago) async {
+      _arrive(page);
+      page.attendance.stateFor(_marker).proximity = AttendanceProximitySnapshot(
+        lat: 46.05,
+        lng: 14.5,
+        distanceMeters: 2,
+        activationRadiusMeters: 50,
+        requiresProximity: true,
+        timestampMs: DateTime.now().subtract(ago).millisecondsSinceEpoch,
+        observedAt: DateTime.now().subtract(ago),
+        markerPosition: const LatLng(46.05, 14.5),
+      );
+      page.attendance.notifyListeners();
+      await _settle(tester);
+    }
+
+    final button = find.text(page.l10n.exhibitionDetailAttendanceConfirmAction,
+        skipOffstage: false);
+    await seen(const Duration(minutes: 5));
+    expect(button, findsOneWidget);
+    await seen(const Duration(minutes: 16));
+    expect(button, findsNothing);
   });
 
   testWidgets('the actions sheet closes when the account changes',

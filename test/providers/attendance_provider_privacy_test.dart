@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:art_kubus/features/map/navigation/walking_navigation_models.dart';
 import 'package:art_kubus/providers/attendance_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/walking_location_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../support/account_session_fixture.dart';
 import '../support/signed_in_profile.dart';
@@ -283,5 +286,160 @@ void main() {
     );
     expect(await provider.confirmAttendance('synthetic-marker'), isNull);
     expect(api.confirms, 0);
+  });
+
+  group('a visit offered after the map went to rest', () {
+    const marker = LatLng(46.05, 14.5);
+    late _AttendanceApi api;
+    late int reads;
+    late WalkingLocationAccessResult answer;
+
+    AttendanceProvider standing({
+      Duration seen = const Duration(minutes: 5),
+      Duration? read,
+      double metres = 10,
+      LatLng? at = marker,
+    }) {
+      api = _AttendanceApi();
+      reads = 0;
+      final now = DateTime.now();
+      final provider = AttendanceProvider(
+        api: api,
+        readPosition: () async {
+          reads++;
+          return answer;
+        },
+      )..bindAuthContext(
+          identityOwner: signedInProfile(accountId: 'synthetic-account'),
+          walletAddress: null);
+      addTearDown(provider.dispose);
+      provider.stateFor('synthetic-marker').proximity =
+          AttendanceProximitySnapshot(
+        lat: 1,
+        lng: 2,
+        distanceMeters: metres,
+        activationRadiusMeters: 50,
+        requiresProximity: true,
+        timestampMs: now.subtract(read ?? seen).millisecondsSinceEpoch,
+        observedAt: now.subtract(seen),
+        markerPosition: at,
+      );
+      return provider;
+    }
+
+    WalkingLocationAccessResult fixAt(double lat) =>
+        WalkingLocationAccessResult(
+          WalkingLocationAccessStatus.available,
+          fix: WalkingLocationFix(
+              position: LatLng(lat, 14.5),
+              accuracyMeters: 6,
+              timestamp: DateTime.now()),
+        );
+
+    test('the offer stays for a quarter of an hour, not longer', () {
+      bool offered(AttendanceProvider provider) =>
+          provider.stateFor('synthetic-marker').canOfferConfirm;
+      expect(offered(standing()), isTrue);
+      expect(offered(standing(seen: const Duration(minutes: 16))), isFalse);
+      expect(offered(standing(metres: 80)), isFalse);
+      expect(offered(standing(at: null)), isFalse,
+          reason: 'nothing to measure the distance to');
+    });
+
+    test('confirming measures again and sends the position read now', () async {
+      answer = fixAt(46.0501);
+      final provider = standing();
+      final result = await provider.confirmAttendance('synthetic-marker');
+      expect(result?.attendanceRecorded, isTrue);
+      expect(reads, 1);
+      expect(api.location?['lat'], 46.0501);
+      expect(provider.proximityFor('synthetic-marker')?.markerPosition, marker);
+    });
+
+    test('someone who left meanwhile is told apart and sends nothing',
+        () async {
+      answer = fixAt(46.06);
+      final provider = standing();
+      expect(await provider.confirmAttendance('synthetic-marker'), isNull);
+      expect(provider.proximityFor('synthetic-marker')?.withinRadius, isFalse);
+      expect(api.challenges + api.confirms, 0);
+    });
+
+    test('a position that cannot be read confirms nothing', () async {
+      answer = const WalkingLocationAccessResult(
+          WalkingLocationAccessStatus.timedOut);
+      final provider = standing();
+      expect(await provider.confirmAttendance('synthetic-marker'), isNull);
+      expect(provider.proximityFor('synthetic-marker')?.withinRadius, isTrue);
+      expect(provider.stateFor('synthetic-marker').isConfirming, isFalse);
+      expect(api.challenges + api.confirms, 0);
+    });
+
+    test('an old reading reported while the new one fails is not sent',
+        () async {
+      final gate = Completer<WalkingLocationAccessResult>();
+      final before = standing();
+      final provider =
+          AttendanceProvider(api: api, readPosition: () => gate.future)
+            ..bindAuthContext(
+                identityOwner: signedInProfile(accountId: 'synthetic-account'),
+                walletAddress: null);
+      addTearDown(provider.dispose);
+      provider.stateFor('synthetic-marker').proximity =
+          before.proximityFor('synthetic-marker');
+      final confirming = provider.confirmAttendance('synthetic-marker');
+      provider.updateProximity(
+          markerId: 'synthetic-marker',
+          lat: 1,
+          lng: 2,
+          distanceMeters: 10,
+          activationRadiusMeters: 50,
+          requiresProximity: true,
+          timestampMs: 123456789,
+          markerPosition: marker);
+      gate.complete(const WalkingLocationAccessResult(
+          WalkingLocationAccessStatus.timedOut));
+      expect(await confirming, isNull);
+      expect(api.challenges + api.confirms, 0);
+    });
+
+    test('a map report of an old reading is read again for the server',
+        () async {
+      answer = fixAt(46.05);
+      final provider =
+          standing(seen: Duration.zero, read: const Duration(minutes: 3));
+      await provider.confirmAttendance('synthetic-marker');
+      expect(reads, 1);
+      final sent = api.location!['timestampMs'] as int;
+      expect(DateTime.now().millisecondsSinceEpoch - sent, lessThan(10000));
+    });
+
+    test('a recent reading is sent as it is', () async {
+      final provider =
+          standing(seen: Duration.zero, read: const Duration(seconds: 5));
+      await provider.confirmAttendance('synthetic-marker');
+      expect(reads, 0);
+      expect(api.location?['lat'], 1);
+    });
+
+    test('another account signed in while the position is read', () async {
+      final gate = Completer<WalkingLocationAccessResult>();
+      final before = standing();
+      final provider =
+          AttendanceProvider(api: api, readPosition: () => gate.future)
+            ..bindAuthContext(
+                identityOwner: signedInProfile(accountId: 'synthetic-account'),
+                walletAddress: null);
+      addTearDown(provider.dispose);
+      provider.stateFor('synthetic-marker').proximity =
+          before.proximityFor('synthetic-marker');
+      final confirming = provider.confirmAttendance('synthetic-marker');
+      provider.bindAuthContext(
+          identityOwner: signedInProfile(accountId: 'other-account'),
+          walletAddress: 'other-wallet');
+      gate.complete(fixAt(46.05));
+      expect(await confirming, isNull);
+      expect(api.challenges + api.confirms, 0);
+    });
   });
 }

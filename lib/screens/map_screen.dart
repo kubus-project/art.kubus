@@ -3666,6 +3666,7 @@ class _MapScreenState extends State<MapScreen>
           requiresProximity: marker.requiresProximity,
           accuracyMeters: _currentPositionAccuracyMeters,
           timestampMs: _currentPositionTimestampMs,
+          markerPosition: marker.position,
         );
   }
 

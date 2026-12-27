@@ -111,7 +111,7 @@ extension _Visit on _ArtworkDetailState {
     }
     final state = context.watch<AttendanceProvider?>()?.stateFor(id);
     return state != null &&
-        state.canAttemptConfirm &&
+        state.canOfferConfirm &&
         state.challenge?.alreadyAttended != true;
   }
 
@@ -134,8 +134,7 @@ extension _Visit on _ArtworkDetailState {
       final session = _capturePageSession();
       final l10n = AppLocalizations.of(context)!;
       final state = attendanceProvider.stateFor(markerIdCandidate);
-      final proximity = state.proximity;
-      if (proximity == null || !state.canAttemptConfirm) {
+      if (!state.canOfferConfirm) {
         return const SizedBox.shrink();
       }
 
@@ -276,9 +275,7 @@ extension _Visit on _ArtworkDetailState {
     final state = attendanceProvider.stateFor(markerId);
     final proximity = state.proximity;
 
-    if (proximity == null ||
-        !state.hasFreshProximity ||
-        !proximity.withinRadius) {
+    if (proximity == null || !proximity.withinRadius) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.workVisitCloser)),
         tone: KubusSnackBarTone.warning,
@@ -298,7 +295,10 @@ extension _Visit on _ArtworkDetailState {
       if (result == null) {
         messenger.showKubusSnackBar(
           SnackBar(
-            content: Text(l10n.workVisitFailed),
+            content: Text(
+                attendanceProvider.proximityFor(markerId)?.withinRadius == false
+                    ? l10n.workVisitCloser
+                    : l10n.workVisitFailed),
           ),
           tone: KubusSnackBarTone.warning,
         );

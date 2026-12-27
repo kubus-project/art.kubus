@@ -1055,6 +1055,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                   requiresProximity: marker.requiresProximity,
                   accuracyMeters: _userLocationAccuracyMeters,
                   timestampMs: _userLocationTimestampMs,
+                  markerPosition: marker.position,
                 );
           }
         }
@@ -4154,6 +4155,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             requiresProximity: selectedMarker.requiresProximity,
             accuracyMeters: _userLocationAccuracyMeters,
             timestampMs: _userLocationTimestampMs,
+            markerPosition: selectedMarker.position,
           );
     }
     return result;
@@ -6484,6 +6486,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             requiresProximity: marker.requiresProximity,
             accuracyMeters: _userLocationAccuracyMeters,
             timestampMs: _userLocationTimestampMs,
+            markerPosition: marker.position,
           );
     }
   }

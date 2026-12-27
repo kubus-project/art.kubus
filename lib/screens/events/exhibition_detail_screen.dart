@@ -910,8 +910,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     return Consumer<AttendanceProvider>(
       builder: (context, attendanceProvider, _) {
         final state = attendanceProvider.stateFor(markerIdCandidate);
-        final proximity = state.proximity;
-        if (proximity == null || !state.canAttemptConfirm) {
+        if (!state.canOfferConfirm) {
           return const SizedBox.shrink();
         }
 
@@ -975,9 +974,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     final state = attendanceProvider.stateFor(markerId);
     final proximity = state.proximity;
 
-    if (proximity == null ||
-        !state.hasFreshProximity ||
-        !proximity.withinRadius) {
+    if (proximity == null || !proximity.withinRadius) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.exhibitionDetailAttendanceMoveCloserHint)),
         tone: KubusSnackBarTone.warning,
@@ -996,7 +993,10 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
       if (result == null) {
         messenger.showKubusSnackBar(
           SnackBar(
-            content: Text(l10n.exhibitionDetailAttendanceUnableToConfirmToast),
+            content: Text(
+                attendanceProvider.proximityFor(markerId)?.withinRadius == false
+                    ? l10n.exhibitionDetailAttendanceMoveCloserHint
+                    : l10n.exhibitionDetailAttendanceUnableToConfirmToast),
           ),
           tone: KubusSnackBarTone.warning,
         );
