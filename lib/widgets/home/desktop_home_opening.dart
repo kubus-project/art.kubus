@@ -10,6 +10,7 @@ import '../../models/promotion.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
+import '../../utils/programme_schedule.dart';
 import '../profile/home_opening_geometry.dart';
 import '../profile/profile_opening_geometry.dart';
 import '../navigation/kubus_island.dart';
@@ -528,7 +529,10 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
         if (hasNewRows) _lastEvents = snapshot.data!.rows;
         final eventRows = snapshot.data?.rows ?? _lastEvents;
         final now = DateTime.now();
-        final events = homeEventsFor(eventRows, HomeGroup.week, now);
+        // The wall invites: nothing on it is over already.
+        final events = homeEventsFor(eventRows, HomeGroup.week, now).where(
+            (event) =>
+                !ProgrammeScheduleProjection.eventHasEnded(event, now: now));
         final items = <_HomeWeekItem>[
           for (final event in events.take(3))
             _eventItem(context, event, week.onOpenEvent),
