@@ -59,6 +59,7 @@ Future<void> _pump(
             timeframe: '30d',
             isLoading: false,
             error: null,
+            isRead: true,
           ),
         ),
       ),

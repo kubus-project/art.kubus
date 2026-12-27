@@ -35,6 +35,7 @@ import 'widgets/analytics_state_widgets.dart';
 import 'widgets/analytics_trend_panel.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/common/kubus_empty_state.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 import 'analytics_export.dart';
 
 @visibleForTesting
@@ -320,6 +321,16 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
           scope: scopeValue,
         ) &&
         snapshot == null;
+    final snapshotFailed = subjectId.isNotEmpty &&
+        snapshot == null &&
+        !snapshotLoading &&
+        statsProvider.snapshotError(
+              entityType: entityType,
+              entityId: subjectId,
+              metrics: snapshotMetricIds,
+              scope: scopeValue,
+            ) !=
+            null;
 
     final canLoadSeries = AnalyticsMetricRegistry.supportsSeriesFor(
           metric: selectedMetric,
@@ -441,10 +452,38 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
       snapshot: snapshot,
       overviewMetrics: overviewMetrics,
       selectedMetric: selectedMetric,
+      total: series == null ? null : summary.currentTotal,
       summary: summary,
     );
-    final insights = _insights(selectedMetric, summary, timeframe, l10n);
-    final comparisons = _comparisons(selectedMetric, summary, l10n);
+    // A period nobody read has no peak, no average and nothing to compare.
+    final seriesRead = series != null && previousSeries != null;
+    final insights = seriesRead
+        ? _insights(selectedMetric, summary, timeframe, l10n)
+        : const <AnalyticsInsightData>[];
+    final comparisons = seriesRead
+        ? _comparisons(selectedMetric, summary, l10n)
+        : const <AnalyticsComparisonData>[];
+    void readSeriesAgain() {
+      for (final (from, to) in [
+        (window.currentFrom, window.currentTo),
+        (window.previousFrom, window.previousTo),
+      ]) {
+        unawaited(
+          statsProvider.ensureSeries(
+            entityType: entityType,
+            entityId: subjectId,
+            metric: selectedMetric.id,
+            bucket: window.bucket,
+            timeframe: window.timeframe,
+            from: from.toIso8601String(),
+            to: to.toIso8601String(),
+            groupBy: groupBy?.apiValue,
+            scope: scopeValue,
+            forceRefresh: true,
+          ),
+        );
+      }
+    }
 
     return _withStandaloneSystemBack(
       AnalyticsShellScaffold(
@@ -509,18 +548,32 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
             filtersProvider.setTimeframeFor(preset.contextKey, next);
           },
         ),
-        overview: AnalyticsOverviewGrid(
-          cards: overviewCards,
-          isLoading: snapshotLoading,
-          selectedMetricId: selectedMetric.id,
-          onMetricSelected: (metricId) {
-            filtersProvider.setMetricFor(
-              preset.contextKey,
-              metricId,
-              allowedMetrics: metrics.map((metric) => metric.id),
-            );
-          },
-        ),
+        overview: snapshotFailed
+            ? KubusProblemLine(
+                l10n.commonDidNotLoad,
+                retryLabel: l10n.commonRetry,
+                onRetry: () => unawaited(
+                  statsProvider.ensureSnapshot(
+                    entityType: entityType,
+                    entityId: subjectId,
+                    metrics: snapshotMetricIds,
+                    scope: scopeValue,
+                    forceRefresh: true,
+                  ),
+                ),
+              )
+            : AnalyticsOverviewGrid(
+                cards: overviewCards,
+                isLoading: snapshotLoading,
+                selectedMetricId: selectedMetric.id,
+                onMetricSelected: (metricId) {
+                  filtersProvider.setMetricFor(
+                    preset.contextKey,
+                    metricId,
+                    allowedMetrics: metrics.map((metric) => metric.id),
+                  );
+                },
+              ),
         trend: canLoadSeries
             ? AnalyticsTrendPanel(
                 metric: selectedMetric,
@@ -529,6 +582,8 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
                 timeframe: timeframe,
                 isLoading: seriesLoading,
                 error: seriesError,
+                isRead: seriesRead,
+                onRetry: readSeriesAgain,
               )
             : AnalyticsInlineEmptyState(
                 title: l10n.analyticsSeriesUnavailableTitle,
@@ -538,7 +593,7 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
         insights: AnalyticsInsightsPanel(insights: insights),
         comparison: AnalyticsComparePanel(
           comparisons: comparisons,
-          groupTotals: summary.groupTotals,
+          groupTotals: seriesRead ? summary.groupTotals : const <String, int>{},
         ),
       ),
     );
@@ -632,17 +687,20 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     required StatsSnapshot? snapshot,
     required List<AnalyticsMetricDefinition> overviewMetrics,
     required AnalyticsMetricDefinition selectedMetric,
+    required num? total,
     required AnalyticsSeriesSummary summary,
   }) {
-    final counters = snapshot?.counters ?? const <String, int>{};
+    // A figure nobody counted is not a zero.
+    String figure(AnalyticsMetricDefinition metric, num? value) => value == null
+        ? '\u2013'
+        : metric.formatValue(value, locale: l10n.localeName);
     final cards = <AnalyticsOverviewCardData>[];
     for (final metric in overviewMetrics.take(4)) {
-      final raw = counters[metric.id];
       cards.add(
         AnalyticsOverviewCardData(
           metricId: metric.id,
           title: metric.localizedLabel(l10n),
-          value: metric.formatValue(raw ?? 0, locale: l10n.localeName),
+          value: figure(metric, snapshot?.countFor(metric.id)),
           icon: metric.icon,
           subtitle: metric.localizedDescription(l10n),
         ),
@@ -651,15 +709,12 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     final selectedAlreadyShown =
         overviewMetrics.take(4).any((metric) => metric.id == selectedMetric.id);
     if (!selectedAlreadyShown) {
-      final raw = counters[selectedMetric.id];
       cards.add(
         AnalyticsOverviewCardData(
           metricId: selectedMetric.id,
           title: selectedMetric.localizedLabel(l10n),
-          value: selectedMetric.formatValue(
-            raw ?? (summary.hasData ? summary.currentTotal : 0),
-            locale: l10n.localeName,
-          ),
+          value: figure(
+              selectedMetric, snapshot?.countFor(selectedMetric.id) ?? total),
           icon: selectedMetric.icon,
           subtitle: selectedMetric.localizedDescription(l10n),
           changeLabel: summary.hasData

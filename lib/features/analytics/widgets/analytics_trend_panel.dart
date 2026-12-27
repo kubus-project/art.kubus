@@ -4,6 +4,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../widgets/charts/stats_interactive_line_chart.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
 import '../../../widgets/inline_loading.dart';
 import '../analytics_metric_colors.dart';
 import '../analytics_metric_registry.dart';
@@ -20,6 +21,8 @@ class AnalyticsTrendPanel extends StatelessWidget {
     required this.timeframe,
     required this.isLoading,
     required this.error,
+    required this.isRead,
+    this.onRetry,
   });
 
   final AnalyticsMetricDefinition metric;
@@ -28,6 +31,10 @@ class AnalyticsTrendPanel extends StatelessWidget {
   final String timeframe;
   final bool isLoading;
   final Object? error;
+
+  /// Whether both periods were read. Until then there is no total to show.
+  final bool isRead;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +46,7 @@ class AnalyticsTrendPanel extends StatelessWidget {
     return AnalyticsSectionPanel(
       title: l10n.analyticsTrendTitle(metric.localizedLabel(l10n)),
       subtitle: l10n.analyticsTrendComparedSubtitle(timeframe.toUpperCase()),
-      trailing: _TrendValue(metric: metric, summary: summary),
+      trailing: isRead ? _TrendValue(metric: metric, summary: summary) : null,
       // A refresh with previous data keeps the chart in place; only the
       // small kit loader signals the update.
       isRefreshing: isLoading && summary.hasData,
@@ -78,11 +85,14 @@ class AnalyticsTrendPanel extends StatelessWidget {
   Widget _buildChart(BuildContext context, double height) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
-    if (error != null && summary.values.every((value) => value == 0)) {
-      return AnalyticsInlineEmptyState(
-        title: l10n.analyticsTrendErrorTitle,
-        description: l10n.analyticsTrendErrorDescription,
-        kind: AnalyticsInlineStateKind.error,
+    if (error != null && !isRead) {
+      return Align(
+        alignment: AlignmentDirectional.topStart,
+        child: KubusProblemLine(
+          l10n.commonDidNotLoad,
+          retryLabel: l10n.commonRetry,
+          onRetry: onRetry,
+        ),
       );
     }
     if (isLoading && !summary.hasData) {
