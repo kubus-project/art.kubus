@@ -518,7 +518,7 @@ class _ProfileActionRow extends StatelessWidget {
       children: [
         action(
           0,
-          KubusGlyph.like,
+          KubusGlyph.heart(post.isLiked),
           Icons.favorite_border,
           _actionLabel([
             l10n?.communityPostActionLike,
@@ -558,7 +558,7 @@ class _ProfileActionRow extends StatelessWidget {
         ),
         action(
           4,
-          KubusGlyph.save,
+          KubusGlyph.bookmark(post.isBookmarked),
           Icons.bookmark_border,
           _actionLabel([
             l10n?.commonSave,
@@ -642,7 +642,8 @@ class _FlatPostHeader extends StatelessWidget {
             ),
             icon: familyGlyphs
                 ? KubusIcon(KubusGlyph.more, color: roles.foreground)
-                : Icon(Icons.more_horiz, color: roles.foreground, size: 24),
+                : KubusStockIcon(Icons.more_horiz,
+                    color: roles.foreground, size: 24),
           ),
       ],
     );
@@ -778,7 +779,7 @@ class _FlatPostNotes extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 16, color: roles.foregroundMuted),
+              KubusStockIcon(icon, size: 16, color: roles.foregroundMuted),
               const SizedBox(width: KubusSpacing.xs),
               Flexible(child: Text(label, style: style)),
             ],
@@ -829,7 +830,8 @@ class _FlatPostCategory extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(_getCategoryIcon(category), size: 16, color: roles.active),
+            KubusStockIcon(_getCategoryIcon(category),
+                size: 16, color: roles.active),
             const SizedBox(width: KubusSpacing.xs),
             Flexible(
               child: Text(
@@ -915,7 +917,7 @@ class _FlatActionRow extends StatelessWidget {
               counted(
                 button: _InteractionButton(
                   square: true,
-                  glyph: familyGlyphs ? KubusGlyph.like : null,
+                  glyph: familyGlyphs ? KubusGlyph.heart(post.isLiked) : null,
                   iconStart:
                       detail ? CommunityPostCard.detailActionReach : reach,
                   countAfter: detail && post.likeCount > 0,
@@ -1014,7 +1016,7 @@ class _FlatActionRow extends StatelessWidget {
         if (!card.desktopPostOpening)
           _InteractionButton(
             square: true,
-            glyph: familyGlyphs ? KubusGlyph.save : null,
+            glyph: familyGlyphs ? KubusGlyph.bookmark(post.isBookmarked) : null,
             iconStart: 28,
             icon: post.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
             semanticLabel: _actionLabel([
@@ -1137,7 +1139,7 @@ class _FlatPostMetadata extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           children: [
-            Icon(icon, size: 20, color: color),
+            KubusStockIcon(icon, size: 20, color: color),
             const SizedBox(width: KubusSpacing.sm),
             Flexible(
               child: Text.rich(
@@ -1354,7 +1356,7 @@ class _FlatOpenEventLink extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.event_outlined, size: 24, color: roles.active),
+          KubusStockIcon(Icons.event_outlined, size: 24, color: roles.active),
           const SizedBox(width: KubusSpacing.sm),
           Flexible(
             child: Text(

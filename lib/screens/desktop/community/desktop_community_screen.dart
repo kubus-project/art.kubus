@@ -1,5 +1,4 @@
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
-import 'package:art_kubus/widgets/kubus_button.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -93,6 +92,7 @@ import '../../../widgets/community/community_group_card.dart';
 import '../../community/community_group_creation.dart';
 import '../../../widgets/community/community_group_picker_content.dart';
 import '../../../widgets/community/community_group_sections.dart';
+import '../../../widgets/community/community_inline_comments.dart';
 import '../../../widgets/community/community_likes_sheet.dart';
 import '../../../widgets/profile_identity_summary.dart';
 import '../../community/group_feed_screen.dart';

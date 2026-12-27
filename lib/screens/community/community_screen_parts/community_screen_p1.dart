@@ -588,13 +588,12 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   /// asked to start a chat returns from sign-in.
   void _openMessagesOverlay() {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final animationTheme = context.animationTheme;
     showAccountGeneralDialog(
       context: context,
       barrierDismissible: true,
       barrierLabel: l10n.messagesTitle,
-      barrierColor: scheme.primaryContainer.withValues(alpha: 0.7),
+      barrierColor: kubusBarrierColor(context),
       transitionDuration: animationTheme.medium,
       pageBuilder: (ctx, a1, a2) => const MessagesScreen(),
       transitionBuilder: (ctx, anim1, anim2, child) {

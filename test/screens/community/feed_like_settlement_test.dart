@@ -40,7 +40,7 @@ void _expectActiveLike(WidgetTester tester) {
       ? roles.likeAction
       : roles.active;
   expect(
-    tester.widget<KubusIcon>(_postGlyph(KubusGlyph.like)).color,
+    tester.widget<KubusIcon>(_postGlyph(KubusGlyph.liked)).color,
     expectedColor,
   );
 }
@@ -321,7 +321,7 @@ void main() {
         expect(card.post.isLiked, isTrue);
         expect(card.post.likeCount, 4);
         expect(backend.likeRequests, 1);
-        expect(_postGlyph(KubusGlyph.like), findsOneWidget);
+        expect(_postGlyph(KubusGlyph.liked), findsOneWidget);
         _expectActiveLike(tester);
       });
     });
@@ -378,7 +378,7 @@ void main() {
       BackendApiService().setAuthTokenForTesting('test-token');
       await _runFeed(tester,
           feed: CommunityScreen(), size: const Size(390, 844), body: (_) async {
-        expect(_postGlyph(KubusGlyph.like), findsOneWidget);
+        expect(_postGlyph(KubusGlyph.liked), findsOneWidget);
         _expectActiveLike(tester);
         final card =
             tester.widget<CommunityPostCard>(find.byType(CommunityPostCard));
@@ -403,11 +403,11 @@ void main() {
         );
         expect(card.post.isLiked, isTrue);
         expect(card.post.likeCount, 4);
-        expect(_postGlyph(KubusGlyph.like), findsOneWidget);
+        expect(_postGlyph(KubusGlyph.liked), findsOneWidget);
         _expectActiveLike(tester);
 
         // A tap on the liked card while in flight does not take the like back.
-        await tester.tap(_postGlyph(KubusGlyph.like));
+        await tester.tap(_postGlyph(KubusGlyph.liked));
         await tester.pump(const Duration(milliseconds: 100));
         expect(backend.likeRequests, 1);
         expect(card.post.isLiked, isTrue);
@@ -482,7 +482,7 @@ void main() {
             of: find.byType(CommunityPostCard),
             matching: find.byWidgetPredicate((w) =>
                 w is KubusIcon &&
-                w.glyph == KubusGlyph.like &&
+                w.glyph == KubusGlyph.liked &&
                 w.color ==
                     KubusFamilyColors.of(
                             tester.element(find.byType(CommunityPostCard)))

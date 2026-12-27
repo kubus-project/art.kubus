@@ -629,6 +629,24 @@ void main() {
           skip: surface == 'group',
           timeout: const Timeout(Duration(seconds: 120)));
 
+      testWidgets('the mention search closes without an error', (tester) async {
+        await openComposer(tester, 0);
+        final search = find.descendant(
+          of: find.byType(CommunityComposerFormBody).last,
+          matching: find.text(_l10n.commonSearch),
+        );
+        await _press(tester, search.last);
+        await _settle(tester);
+        expect(find.text(_l10n.desktopCommunityMentionDialogTitle),
+            findsOneWidget);
+        await tester.tap(find.text(_l10n.commonCancel).last);
+        await _settle(tester);
+        expect(tester.takeException(), isNull);
+        await flush(tester);
+      },
+          skip: surface == 'group' || surface == 'mobile',
+          timeout: const Timeout(Duration(seconds: 120)));
+
       testWidgets('R74 keeps the 208 px action at the form right edge',
           (tester) async {
         await openComposer(tester, 0, size: const Size(1440, 900));

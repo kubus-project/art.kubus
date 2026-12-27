@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show Tristate;
 
+import 'package:art_kubus/widgets/common/kubus_stock_icon.dart';
 import 'package:art_kubus/community/art_discovery.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart'
@@ -232,7 +233,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(CommunityFeedHeader),
-          matching: find.byType(Icon),
+          matching: find.byType(KubusStockIcon),
         ),
         findsNothing,
         reason: 'the phone Feed head uses only the family glyph set',
@@ -1407,17 +1408,17 @@ void main() {
         final unlikedColor = tester.widget<KubusIcon>(heart).color;
         await tester.tap(heart);
         // The like settles through real async work: wait for it, bounded.
-        for (var i = 0;
-            i < 40 && tester.widget<KubusIcon>(heart).color == unlikedColor;
-            i++) {
+        final liked = inCard(_glyph(KubusGlyph.liked));
+        for (var i = 0; i < 40 && liked.evaluate().isEmpty; i++) {
           await tester.runAsync(
               () => Future<void>.delayed(const Duration(milliseconds: 50)));
           await tester.pump(const Duration(milliseconds: 100));
         }
         expect(backend.writes.any((w) => w.contains('like')), isTrue,
             reason: 'the like was sent: ${backend.writes}');
-        expect(tester.widget<KubusIcon>(heart).glyph, KubusGlyph.like);
-        expect(tester.widget<KubusIcon>(heart).color, isNot(unlikedColor));
+        // A like is told by the filled heart, not by its colour alone.
+        expect(heart, findsNothing);
+        expect(tester.widget<KubusIcon>(liked).color, isNot(unlikedColor));
       } finally {
         collab.stopInvitePolling();
         await _closeFeed(tester);
@@ -1908,7 +1909,7 @@ void main() {
       // The place icon of a post is the muted role, not the accent.
       expect(
           tester
-              .widget<Icon>(find.descendant(
+              .widget<KubusStockIcon>(find.descendant(
                   of: groupPost, matching: find.byIcon(Icons.place)))
               .color,
           roles.foregroundMuted);

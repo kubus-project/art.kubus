@@ -23,6 +23,7 @@ import '../../widgets/home/home_parts.dart' show HomeMessage;
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/community/community_inline_comments.dart';
 import '../../widgets/common/kubus_flat_link.dart';
 import '../../widgets/common/kubus_flat_tap.dart';
 import '../../widgets/common/kubus_cached_image.dart';
@@ -129,6 +130,7 @@ import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/common/kubus_sheet.dart';
+import '../../widgets/common/kubus_stock_icon.dart';
 
 part 'community_screen_parts/community_screen_p1.dart';
 part 'community_screen_parts/community_screen_p2.dart';

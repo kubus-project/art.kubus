@@ -31,6 +31,7 @@ import '../../providers/pending_action_provider.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import 'post_like_settlement.dart';
 import '../common/kubus_family_brand.dart';
+import '../common/kubus_stock_icon.dart';
 
 part 'community_post_card_flat.dart';
 part 'community_post_card_interactions.dart';
@@ -236,7 +237,7 @@ class CommunityPostCard extends StatelessWidget {
                 Expanded(
                   child: _InteractionButton(
                     square: homePanel,
-                    glyph: homePanel ? KubusGlyph.like : null,
+                    glyph: homePanel ? KubusGlyph.heart(post.isLiked) : null,
                     icon: post.isLiked ? Icons.favorite : Icons.favorite_border,
                     semanticLabel: _actionLabel([
                       l10n?.communityPostActionLike,
@@ -291,7 +292,9 @@ class CommunityPostCard extends StatelessWidget {
                 Expanded(
                   child: _InteractionButton(
                     square: homePanel,
-                    glyph: homePanel ? KubusGlyph.save : null,
+                    glyph: homePanel
+                        ? KubusGlyph.bookmark(post.isBookmarked)
+                        : null,
                     icon: post.isBookmarked
                         ? Icons.bookmark
                         : Icons.bookmark_border,
@@ -390,7 +393,7 @@ class CommunityPostCard extends StatelessWidget {
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(),
                               onPressed: onMoreOptions,
-                              icon: Icon(
+                              icon: KubusStockIcon(
                                 Icons.more_vert,
                                 size: 18,
                                 color: scheme.onSurface.withValues(alpha: 0.6),
@@ -477,7 +480,7 @@ class CommunityPostCard extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
+                              KubusStockIcon(
                                 _getCategoryIcon(post.category),
                                 size: 14,
                                 color: accentColor,
@@ -568,7 +571,7 @@ class CommunityPostCard extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: color),
+          KubusStockIcon(icon, size: 13, color: color),
           const SizedBox(width: KubusSpacing.xs + KubusSpacing.xxs),
           Text(
             label,

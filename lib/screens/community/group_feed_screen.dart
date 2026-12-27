@@ -998,9 +998,17 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     CommunityHubProvider hub,
   ) async {
     final fence = CommunitySessionFence(hub);
+    final subjectProvider = context.read<CommunitySubjectProvider>();
     final selection = await CommunitySubjectPicker.pick(
       context,
       initialType: draft.subjectType,
+      current: resolveCommunityDraftSubjectPreview(
+        draft: draft,
+        providerPreview: switch (communityDraftSubjectRef(draft)) {
+          null => null,
+          final ref => subjectProvider.previewFor(ref),
+        },
+      ),
     );
     if (!mounted || selection == null || !fence.isCurrent) return;
     if (selection.cleared) {
@@ -1010,7 +1018,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     }
     final selected = selection.preview;
     if (selected == null) return;
-    context.read<CommunitySubjectProvider>().upsertPreview(selected);
+    subjectProvider.upsertPreview(selected);
     hub.setDraftSubject(
       type: selected.ref.normalizedType,
       id: selected.ref.id,

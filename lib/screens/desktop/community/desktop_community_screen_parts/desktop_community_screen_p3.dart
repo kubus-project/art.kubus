@@ -205,8 +205,6 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       post.id,
       () => TextEditingController(),
     );
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
 
     Future<void> submitInlineComment() async {
       final commentsProvider = context.read<CommunityCommentsProvider>();
@@ -283,249 +281,24 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       }
     }
 
-    Widget buildComment(Comment comment, {required int depth}) {
-      final isReply = depth > 0;
-      final leftInset = (depth * 22.0).clamp(0.0, 44.0);
-      return Padding(
-        padding: EdgeInsets.only(left: leftInset, bottom: KubusSpacing.sm),
-        child: LiquidGlassCard(
-          margin: EdgeInsets.zero,
-          padding: const EdgeInsets.all(KubusSpacing.sm),
-          borderRadius: BorderRadius.circular(KubusRadius.md),
-          backgroundColor:
-              scheme.surface.withValues(alpha: isReply ? 0.08 : 0.12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ProfileIdentitySummary(
-                      identity: comment.authorIdentityData,
-                      avatarRadius: isReply ? 12 : 14,
-                      allowFabricatedFallback: true,
-                      fetchMissingAvatar: false,
-                      onTap: () => openProfileIdentity(
-                        context,
-                        comment.authorIdentityData,
-                      ),
-                      titleStyle: KubusTextStyles.actionTileTitle.copyWith(
-                        fontSize: isReply ? 12 : 13,
-                        color: scheme.onSurface,
-                      ),
-                      subtitleStyle: KubusTextStyles.sectionSubtitle.copyWith(
-                        fontSize: isReply ? 11 : 12,
-                        color: scheme.onSurface.withValues(alpha: 0.62),
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.xxs),
-                    KubusFamilyBrandText(
-                      comment.content,
-                      style: KubusTextStyles.sectionSubtitle.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.82),
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.xs),
-                    Row(
-                      children: [
-                        Tooltip(
-                          message: comment.isLiked
-                              ? l10n.commentUnlikeTooltip
-                              : l10n.commentLikeTooltip,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(KubusRadius.sm),
-                            onTap: () async {
-                              final interactions =
-                                  context.read<CommunityInteractionsProvider>();
-                              final fence = CommunitySessionFence(interactions);
-                              try {
-                                await interactions.toggleCommentLike(
-                                  postId: post.id,
-                                  comment: comment,
-                                );
-                                if (mounted && fence.isCurrent) {
-                                  _applyState(() {});
-                                }
-                              } catch (_) {
-                                if (!mounted || !fence.isCurrent) return;
-                                ScaffoldMessenger.of(context).showKubusSnackBar(
-                                  SnackBar(
-                                    content: Text(l10n
-                                        .postDetailUpdateCommentLikeFailedToast),
-                                  ),
-                                );
-                              }
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: KubusSpacing.xs,
-                                vertical: KubusSpacing.xxs,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    comment.isLiked
-                                        ? Icons.favorite
-                                        : Icons.favorite_border,
-                                    size: 15,
-                                    color: comment.isLiked
-                                        ? KubusColorRoles.of(context).likeAction
-                                        : scheme.onSurface
-                                            .withValues(alpha: 0.56),
-                                  ),
-                                  const SizedBox(width: KubusSpacing.xs),
-                                  Text(
-                                    '${comment.likeCount}',
-                                    style:
-                                        KubusTextStyles.compactBadge.copyWith(
-                                      color: scheme.onSurface
-                                          .withValues(alpha: 0.66),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: KubusSpacing.sm),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: KubusSpacing.sm,
-                            ),
-                          ),
-                          onPressed: () {
-                            _applyState(() {
-                              _inlineReplyToCommentIds[post.id] = comment.id;
-                              controller.text = '@${comment.authorName} ';
-                              controller.selection = TextSelection.collapsed(
-                                offset: controller.text.length,
-                              );
-                            });
-                          },
-                          child: Text(l10n.commonReply),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    List<Widget> buildTree(Comment comment, {required int depth}) {
-      return <Widget>[
-        buildComment(comment, depth: depth),
-        for (final reply in comment.replies)
-          ...buildTree(reply, depth: depth + 1),
-      ];
-    }
-
-    return Consumer<CommunityCommentsProvider>(
-      builder: (context, commentsProvider, _) {
-        final comments = commentsProvider.visibleThread(post.id);
-        final loading = commentsProvider.isLoading(post.id);
-        final error = commentsProvider.errorForPost(post.id);
-        final replyTarget = _inlineReplyToCommentIds[post.id];
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Divider(color: scheme.outline.withValues(alpha: 0.18)),
-            if (comments.isEmpty &&
-                (loading ||
-                    (error == null &&
-                        !commentsProvider.hasLoadedComments(post.id))))
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: KubusSpacing.md),
-                child: Center(child: InlineLoading(width: 40, height: 40)),
-              )
-            else if (error != null) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
-                child: Text(
-                  l10n.commonDidNotLoad,
-                  style: KubusTextStyles.sectionSubtitle.copyWith(
-                    color: scheme.onSurface,
-                  ),
-                ),
-              ),
-              TextButton(
-                  onPressed: () =>
-                      commentsProvider.loadComments(post.id, force: true),
-                  child: Text(l10n.commonRetry)),
-            ] else if (comments.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
-                child: Text(
-                  l10n.postDetailNoCommentsDescription,
-                  style: KubusTextStyles.sectionSubtitle.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.62),
-                  ),
-                ),
-              ),
-            if (comments.isNotEmpty)
-              ...comments.expand((comment) => buildTree(comment, depth: 0)),
-            if (replyTarget != null) ...[
-              const SizedBox(height: KubusSpacing.xs),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.communityReplyingToCommentLabel,
-                      style: KubusTextStyles.compactBadge.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.62),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () {
-                      _applyState(() {
-                        _inlineReplyToCommentIds.remove(post.id);
-                        controller.clear();
-                      });
-                    },
-                    icon: const Icon(Icons.close, size: 18),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: KubusSpacing.sm),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: controller,
-                    minLines: 1,
-                    maxLines: 3,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => submitInlineComment(),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: l10n.postDetailWriteCommentHint,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(KubusRadius.md),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: KubusSpacing.sm),
-                KubusIconActionButton(
-                  tooltip: l10n.commonSend,
-                  onPressed: submitInlineComment,
-                  icon: Icons.send_rounded,
-                ),
-              ],
-            ),
-          ],
+    return CommunityInlineComments(
+      post: post,
+      controller: controller,
+      replyTargetId: _inlineReplyToCommentIds[post.id],
+      onSubmit: submitInlineComment,
+      onReply: (comment) => _applyState(() {
+        _inlineReplyToCommentIds[post.id] = comment.id;
+        controller.text = '@${comment.authorName} ';
+        controller.selection = TextSelection.collapsed(
+          offset: controller.text.length,
         );
+      }),
+      onCancelReply: () => _applyState(() {
+        _inlineReplyToCommentIds.remove(post.id);
+        controller.clear();
+      }),
+      onLikeChanged: () {
+        if (mounted) _applyState(() {});
       },
     );
   }
@@ -707,81 +480,30 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       context.read<CommunityInteractionsProvider>(),
     );
     final l10n = AppLocalizations.of(context)!;
-    final shouldUnrepost = await showKubusDialog<bool>(
+    var selectionMade = false;
+    final shouldUnrepost = await showKubusSheet<bool>(
       context: context,
-      builder: (dialogContext) {
-        bool selectionMade = false;
-        Widget optionTile({
-          required IconData icon,
-          required String label,
-          Color? iconColor,
-          TextStyle? textStyle,
-          required bool result,
-        }) {
-          final scheme = Theme.of(dialogContext).colorScheme;
-          return LiquidGlassPanel(
-            padding: EdgeInsets.zero,
-            margin: EdgeInsets.zero,
-            showBorder: false,
-            borderRadius: BorderRadius.circular(KubusRadius.md),
-            backgroundColor: scheme.surface.withValues(alpha: 0.06),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-                onTap: () {
-                  if (selectionMade) return;
-                  selectionMade = true;
-                  Navigator.of(dialogContext).pop(result);
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: KubusSpacing.lg,
-                    vertical: KubusSpacing.md,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(icon,
-                          size: 18, color: iconColor ?? scheme.onSurface),
-                      const SizedBox(width: KubusSpacing.md),
-                      Expanded(
-                        child: Text(
-                          label,
-                          style: textStyle,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
+      title: l10n.communityUnrepostTitle,
+      builder: (sheetContext) {
+        void choose(bool unrepost) {
+          if (selectionMade) return;
+          selectionMade = true;
+          Navigator.of(sheetContext).pop(unrepost);
         }
 
-        final scheme = Theme.of(dialogContext).colorScheme;
-
-        return KubusAlertDialog(
-          title: Text(l10n.communityUnrepostTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              optionTile(
-                icon: Icons.delete_outline,
-                label: l10n.communityUnrepostAction,
-                iconColor: KubusColorRoles.of(context).destructive,
-                textStyle: KubusTextStyles.navLabel
-                    .copyWith(color: KubusColorRoles.of(context).destructive),
-                result: true,
-              ),
-              const SizedBox(height: KubusSpacing.md),
-              optionTile(
-                icon: Icons.cancel,
-                label: l10n.commonCancel,
-                iconColor: scheme.onSurface.withValues(alpha: 0.65),
-                result: false,
-              ),
-            ],
-          ),
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            KubusOptionRow(
+              label: l10n.communityUnrepostAction,
+              destructive: true,
+              onTap: () => choose(true),
+            ),
+            KubusOptionRow(
+              label: l10n.commonCancel,
+              onTap: () => choose(false),
+            ),
+          ],
         );
       },
     );

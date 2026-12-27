@@ -12,6 +12,7 @@ import '../common/kubus_icon.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// Ordered thumbnails for the Community composer, shared by mobile and desktop.
 ///
@@ -73,7 +74,7 @@ class CommunityComposerMediaTray extends StatelessWidget {
                   Uri.parse(AppConfig.appBaseUrl).resolve('/community'),
                   webOnlyWindowName: '_blank',
                 ),
-                icon: const Icon(Icons.open_in_new, size: 18),
+                icon: const KubusStockIcon(Icons.open_in_new, size: 18),
                 label: Text(l10n.communityComposerCheckFeed),
               ),
             if (items.isNotEmpty)
@@ -220,7 +221,7 @@ class _CommunityComposerMediaThumbnail extends StatelessWidget {
                         ColoredBox(
                           color: scheme.surface.withValues(alpha: 0.6),
                           child: Center(
-                            child: Icon(
+                            child: KubusStockIcon(
                               Icons.error_outline,
                               color: KubusColors.error,
                               size: 24,
@@ -383,7 +384,7 @@ class _ComposerVideoPoster extends StatelessWidget {
               ),
               child: Padding(
                 padding: const EdgeInsets.all(KubusSpacing.xs),
-                child: Icon(
+                child: KubusStockIcon(
                   Icons.play_arrow_rounded,
                   size: 18,
                   color: roles.active,

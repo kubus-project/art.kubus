@@ -7,6 +7,7 @@ import '../common/kubus_family_brand.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_pressable.dart';
 import '../../utils/media_url_resolver.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// One institution row in the community search picker, read from the migrated
 /// backend shape: `institutionType` and `location` can be null, `artworkCount`
@@ -65,7 +66,7 @@ class CommunitySearchInstitutionTile extends StatelessWidget {
     final id =
         _text(institution, const ['institutionId', 'institution_id', 'id']);
     final fallback = id == null
-        ? Icon(Icons.location_city, color: colors.secondary, size: 22)
+        ? KubusStockIcon(Icons.location_city, color: colors.secondary, size: 22)
         : AvatarWidget(
             wallet: '',
             subjectId: id,
@@ -128,7 +129,8 @@ class CommunitySearchInstitutionTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: KubusSpace.s13),
-              Icon(Icons.chevron_right, size: 18, color: colors.secondary),
+              KubusStockIcon(Icons.chevron_right,
+                  size: 18, color: colors.secondary),
             ],
           ),
         ),

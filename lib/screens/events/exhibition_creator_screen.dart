@@ -32,6 +32,8 @@ import '../../widgets/creator/flat/unsaved_guard.dart';
 import 'exhibition_detail_screen.dart' show localizedEventRelationTypeLabel;
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/common/kubus_stock_icon.dart';
+import '../../widgets/common/kubus_icon.dart';
 
 class ExhibitionCreatorScreen extends StatefulWidget {
   /// When `true` the screen omits its own Scaffold / AppBar because the
@@ -613,7 +615,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
               child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 44),
                   child: Row(children: [
-                    const Icon(Icons.event_outlined),
+                    const KubusStockIcon(Icons.event_outlined),
                     const SizedBox(width: 13),
                     Expanded(
                         child: Column(
@@ -635,7 +637,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                                   DateFormat.Hm(l10n.localeName).format(date),
                               ].join(' · '),
                               textAlign: TextAlign.end)),
-                    const Icon(Icons.chevron_right, size: 18),
+                    const KubusStockIcon(Icons.chevron_right, size: 18),
                   ])));
         }),
       Wrap(spacing: 8, children: [
@@ -645,7 +647,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                 foregroundColor: scheme.secondary,
                 padding: EdgeInsets.zero,
                 alignment: Alignment.centerLeft),
-            icon: const Icon(Icons.add),
+            icon: const KubusStockIcon(Icons.add),
             label: Text(l10n.exhibitionCreatorAttachEvent)),
         if (wide)
           TextButton.icon(
@@ -654,11 +656,12 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                   : () => CreatorShellNavigation.openEventCreatorWorkspace(
                       context,
                       overShell: true),
-              icon: const Icon(Icons.add),
+              icon: const KubusStockIcon(Icons.add),
               label: Text(l10n.exhibitionCreatorCreateEventForExhibition))
         else
           PopupMenuButton<int>(
               tooltip: l10n.commonMore,
+              icon: const KubusIcon(KubusGlyph.more),
               enabled: !_submitting,
               itemBuilder: (_) => [
                     PopupMenuItem(
@@ -745,7 +748,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           TextButton.icon(
               onPressed: _submitting ? null : _pickCoverImage,
-              icon: const Icon(Icons.image_outlined),
+              icon: const KubusStockIcon(Icons.image_outlined),
               label: Text(url != null || _coverBytes != null
                   ? l10n.commonChangeCover
                   : l10n.commonUpload)),
@@ -759,7 +762,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                           _coverFileName = null;
                         }),
                 tooltip: l10n.commonRemove,
-                icon: Icon(Icons.close, color: scheme.onSurface)),
+                icon: KubusStockIcon(Icons.close, color: scheme.onSurface)),
         ])),
       ]),
     ]);
@@ -787,10 +790,10 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                             _worksToUnlink.add(id);
                           }
                         }),
-                icon: const Icon(Icons.close))),
+                icon: const KubusStockIcon(Icons.close))),
       TextButton.icon(
           onPressed: _submitting ? null : _selectWorks,
-          icon: const Icon(Icons.add),
+          icon: const KubusStockIcon(Icons.add),
           label: Text(l10n.exhibitionCreatorWorksHint)),
     ]);
   }
@@ -1042,7 +1045,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                     child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
+                          KubusStockIcon(
                               step.index < _step.index
                                   ? Icons.check_box
                                   : step == _step
@@ -1096,11 +1099,11 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                     IconButton(
                         tooltip: l10n.commonBack,
                         onPressed: _submitting ? null : _back,
-                        icon: const Icon(Icons.arrow_back)),
+                        icon: const KubusStockIcon(Icons.arrow_back)),
                   IconButton(
                       tooltip: l10n.commonClose,
                       onPressed: _submitting ? null : _close,
-                      icon: const Icon(Icons.close)),
+                      icon: const KubusStockIcon(Icons.close)),
                 ]);
             final heading = ExhibitionWorkspaceHeading(
                 caption: progress,

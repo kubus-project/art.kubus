@@ -287,7 +287,8 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                 container: true,
                 child: Row(
                   children: [
-                    Icon(Icons.place, size: 18, color: roles.foregroundMuted),
+                    KubusStockIcon(Icons.place,
+                        size: 18, color: roles.foregroundMuted),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text.rich(
@@ -530,285 +531,24 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       }
     }
 
-    // The comments open inside a flat post, so they are drawn like it: plain
-    // rows on the ground, square avatars, no glass, box, radius or rule, and
-    // every control a 48 px target.
-    final roles = KubusColorRoles.of(context);
-    TextStyle lineStyle(Color color, {FontWeight weight = FontWeight.w400}) =>
-        KubusTypography.content(
-          fontSize: 15,
-          fontWeight: weight,
-          height: 1.4,
-          color: color,
+    return CommunityInlineComments(
+      post: post,
+      controller: controller,
+      replyTargetId: _inlineReplyToCommentIds[post.id],
+      onSubmit: submitInlineComment,
+      onReply: (comment) => _applyState(() {
+        _inlineReplyToCommentIds[post.id] = comment.id;
+        controller.text = '@${comment.authorName} ';
+        controller.selection = TextSelection.collapsed(
+          offset: controller.text.length,
         );
-    Widget buildComment(Comment comment, {required int depth}) {
-      final isReply = depth > 0;
-      final leftInset = (depth * 21.0).clamp(0.0, 42.0);
-      return Padding(
-        key: ValueKey<String>('inline_comment_${comment.id}'),
-        padding: EdgeInsets.only(left: leftInset, bottom: KubusSpacing.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ProfileIdentitySummary(
-              identity: comment.authorIdentityData,
-              avatarRadius: isReply ? 12 : 14,
-              allowFabricatedFallback: true,
-              fetchMissingAvatar: false,
-              // Avatars are squares (contract 12).
-              cornerRadiusFactor: 0,
-              minTapHeight: 48,
-              onTap: () =>
-                  openProfileIdentity(context, comment.authorIdentityData),
-              titleStyle: lineStyle(roles.foreground, weight: FontWeight.w800),
-              subtitleStyle: lineStyle(roles.foregroundMuted),
-            ),
-            const SizedBox(height: KubusSpacing.xxs),
-            // Its own node, so the words follow their author.
-            Semantics(
-              container: true,
-              child: KubusFamilyBrandText(
-                comment.content,
-                style: lineStyle(roles.foreground),
-              ),
-            ),
-            Row(
-              children: [
-                Tooltip(
-                  message: comment.isLiked
-                      ? l10n.commentUnlikeTooltip
-                      : l10n.commentLikeTooltip,
-                  // The button below says what it is, its count and its state.
-                  excludeFromSemantics: true,
-                  child: KubusFlatTap(
-                    inkKey: ValueKey<String>(
-                      'inline_comment_like_${comment.id}',
-                    ),
-                    semanticLabel: [
-                      l10n.communityPostActionLike,
-                      if (comment.likeCount > 0)
-                        l10n.communityPostLikesCount(comment.likeCount),
-                    ].join(', '),
-                    toggled: comment.isLiked,
-                    onTap: () async {
-                      final interactions =
-                          context.read<CommunityInteractionsProvider>();
-                      final fence = CommunitySessionFence(interactions);
-                      try {
-                        await interactions.toggleCommentLike(
-                          postId: post.id,
-                          comment: comment,
-                        );
-                        if (mounted && fence.isCurrent) _applyState(() {});
-                      } catch (_) {
-                        if (!mounted || !fence.isCurrent) return;
-                        ScaffoldMessenger.of(context).showKubusSnackBar(
-                          SnackBar(
-                            content: Text(
-                              l10n.postDetailUpdateCommentLikeFailedToast,
-                            ),
-                          ),
-                        );
-                      }
-                    },
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: KubusSpacing.sm),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            // On the comment's own left edge.
-                            KubusIcon(
-                              KubusGlyph.like,
-                              size: 20,
-                              color: comment.isLiked
-                                  ? roles.likeAction
-                                  : roles.foreground,
-                            ),
-                            const SizedBox(width: KubusSpacing.sm),
-                            Text(
-                              '${comment.likeCount}',
-                              style: lineStyle(
-                                roles.foreground,
-                                weight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                KubusFlatLink(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: KubusSpacing.sm,
-                  ),
-                  onPressed: () {
-                    _applyState(() {
-                      _inlineReplyToCommentIds[post.id] = comment.id;
-                      controller.text = '@${comment.authorName} ';
-                      controller.selection = TextSelection.collapsed(
-                        offset: controller.text.length,
-                      );
-                    });
-                  },
-                  label: l10n.commonReply,
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
-    List<Widget> buildTree(Comment comment, {required int depth}) {
-      return <Widget>[
-        buildComment(comment, depth: depth),
-        for (final reply in comment.replies)
-          ...buildTree(reply, depth: depth + 1),
-      ];
-    }
-
-    return Consumer<CommunityCommentsProvider>(
-      builder: (context, commentsProvider, _) {
-        final comments = commentsProvider.visibleThread(post.id);
-        final loading = commentsProvider.isLoading(post.id);
-        final error = commentsProvider.errorForPost(post.id);
-        final replyTarget = _inlineReplyToCommentIds[post.id];
-
-        return Column(
-          key: ValueKey<String>('inline_comments_${post.id}'),
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Space, not a rule, sets the comments apart from the post.
-            const SizedBox(height: KubusSpacing.sm),
-            if (comments.isEmpty &&
-                (loading ||
-                    (error == null &&
-                        !commentsProvider.hasLoadedComments(post.id))))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: KubusSpacing.md),
-                child: Center(
-                  child: InlineLoading.square(
-                    key: const ValueKey<String>('inline_comments_loading'),
-                    size: 40,
-                    tileSize: 6,
-                    color: roles.active,
-                    semanticLabel: l10n.commonLoading,
-                  ),
-                ),
-              )
-            else if (error != null) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
-                child: Semantics(
-                  container: true,
-                  liveRegion: true,
-                  child: Text(
-                    l10n.commonDidNotLoad,
-                    style: lineStyle(roles.foreground),
-                  ),
-                ),
-              ),
-              KubusFlatLink(
-                label: l10n.commonRetry,
-                onPressed: () =>
-                    commentsProvider.loadComments(post.id, force: true),
-              ),
-            ] else if (comments.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
-                child: Semantics(
-                  container: true,
-                  child: Text(
-                    l10n.postDetailNoCommentsDescription,
-                    style: lineStyle(roles.foregroundMuted),
-                  ),
-                ),
-              ),
-            if (comments.isNotEmpty)
-              ...comments.expand((comment) => buildTree(comment, depth: 0)),
-            if (replyTarget != null) ...[
-              const SizedBox(height: KubusSpacing.xs),
-              Row(
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      container: true,
-                      child: Text(
-                        l10n.communityReplyingToCommentLabel,
-                        style: lineStyle(roles.foregroundMuted),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l10n.commonCancel,
-                    padding: EdgeInsets.zero,
-                    alignment: _iconOnRightEdge,
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
-                    style: _squareIconButtonStyle,
-                    onPressed: () {
-                      _applyState(() {
-                        _inlineReplyToCommentIds.remove(post.id);
-                        controller.clear();
-                      });
-                    },
-                    icon: KubusIcon(
-                      KubusGlyph.close,
-                      size: 20,
-                      color: roles.foreground,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: KubusSpacing.sm),
-            Row(
-              children: [
-                Expanded(
-                  child: KubusFlatFieldNode(
-                    controller: controller,
-                    name: l10n.postDetailWriteCommentHint,
-                    child: TextField(
-                      controller: controller,
-                      minLines: 1,
-                      maxLines: 3,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => submitInlineComment(),
-                      style: kubusFlatFieldTextStyle(context),
-                      cursorColor: roles.focus,
-                      // The family's flat field, as the Feed's search.
-                      decoration: kubusFlatFieldDecoration(
-                        context,
-                        hintText: l10n.postDetailWriteCommentHint,
-                      ),
-                    ),
-                  ),
-                ),
-                // No gap: the icon stands at the far end of its target.
-                IconButton(
-                  tooltip: l10n.commonSend,
-                  onPressed: submitInlineComment,
-                  padding: EdgeInsets.zero,
-                  alignment: _iconOnRightEdge,
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
-                  ),
-                  style: _squareIconButtonStyle,
-                  icon: KubusIcon(KubusGlyph.send, color: roles.active),
-                ),
-              ],
-            ),
-          ],
-        );
+      }),
+      onCancelReply: () => _applyState(() {
+        _inlineReplyToCommentIds.remove(post.id);
+        controller.clear();
+      }),
+      onLikeChanged: () {
+        if (mounted) _applyState(() {});
       },
     );
   }

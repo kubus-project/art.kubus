@@ -23,8 +23,10 @@ class CreatorShellNavigation {
   static Future<void> openArtworkCreatorWorkspace(
     BuildContext context, {
     VoidCallback? onCreated,
+    bool overShell = false,
   }) async {
-    final shellScope = DesktopShellScope.of(context);
+    // Over the shell the page behind stays mounted and keeps what was typed.
+    final shellScope = overShell ? null : DesktopShellScope.of(context);
     final draftId = context.read<ArtworkDraftsProvider>().createDraft();
     final screen = ArtworkCreator(draftId: draftId, onCreated: onCreated);
 

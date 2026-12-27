@@ -173,7 +173,8 @@ class _PostMetadataSection extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.location_on, size: 16, color: scheme.tertiary),
+                  KubusStockIcon(Icons.location_on,
+                      size: 16, color: scheme.tertiary),
                   const SizedBox(width: KubusSpacing.xs + KubusSpacing.xxs),
                   Flexible(
                     child: Text(
@@ -234,7 +235,7 @@ class _PostMetadataSection extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
+                  KubusStockIcon(
                     Icons.groups_2,
                     size: 16,
                     color: scheme.onSurfaceVariant,
@@ -309,14 +310,14 @@ class _SubjectPreviewChip extends StatelessWidget {
                         child: Image.network(
                           MediaUrlResolver.resolveDisplayUrl(imageUrl)!,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Icon(
+                          errorBuilder: (_, __, ___) => KubusStockIcon(
                             _subjectTypeIcon(preview.ref.normalizedType),
                             color: accentColor,
                             size: 18,
                           ),
                         ),
                       )
-                    : Icon(
+                    : KubusStockIcon(
                         _subjectTypeIcon(preview.ref.normalizedType),
                         color: accentColor,
                         size: 18,
@@ -351,7 +352,7 @@ class _SubjectPreviewChip extends StatelessWidget {
               ),
               if (onTap != null) ...[
                 const SizedBox(width: KubusSpacing.xs),
-                Icon(
+                KubusStockIcon(
                   Icons.chevron_right,
                   size: 18,
                   color: scheme.onSurface.withValues(alpha: 0.4),
