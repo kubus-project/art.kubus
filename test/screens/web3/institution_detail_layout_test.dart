@@ -520,15 +520,15 @@ void main() {
           find.byWidgetPredicate(
               (w) => w is KubusSquareTitle && w.title == 'Visit'),
           findsOneWidget);
-      // R77: on the phone the hours stand under the square, unlabelled.
-      expect(find.text('Opening hours'), findsNothing);
-      final hours = tester.getRect(find.text('Tue-Sun 10:00-18:00'));
-      expect(hours.left, 21);
-      expect(
-          hours.top,
-          greaterThan(tester
-              .getRect(find.byKey(const ValueKey('venue-cover-drawing')))
-              .bottom));
+      // R77, the page without a photograph: the name comes right under the
+      // drawing, and the hours follow it with their label.
+      expect(find.text('Opening hours'), findsOneWidget);
+      final name = tester.getRect(find.text('Layout Museum').first);
+      final drawing =
+          tester.getRect(find.byKey(const ValueKey('venue-cover-drawing')));
+      expect(name.top, greaterThan(drawing.bottom));
+      expect(tester.getRect(find.text('Tue-Sun 10:00-18:00')).top,
+          greaterThan(name.bottom));
       expect(find.text('Free and paid'), findsOneWidget);
       expect(find.text('Step-free entrance.'), findsOneWidget);
       expect(
