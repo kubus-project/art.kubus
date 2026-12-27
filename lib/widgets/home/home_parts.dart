@@ -235,8 +235,12 @@ class HomePhoto extends StatelessWidget {
       this.programme,
       this.recordId,
       this.artwork = false,
-      this.glyph});
+      this.glyph,
+      this.drawing});
   final String? url;
+
+  /// What a record with a drawing of its own shows without a picture.
+  final Widget? drawing;
 
   /// What stands on the empty square of a thing that has no picture and no
   /// drawing of its own, such as a group.
@@ -249,18 +253,20 @@ class HomePhoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final src = MediaUrlResolver.resolveDisplayUrl(url);
-    final blank = programme != null
-        ? ProgrammeCoverFallback(kind: programme!, recordId: recordId)
-        : artwork
-            ? LayoutBuilder(
-                builder: (_, box) => ArtworkCoverFallback(
-                    recordId: recordId, small: box.biggest.shortestSide <= 72))
-            : ColoredBox(
-                color: KubusFamilyColors.of(context).offset,
-                child: glyph == null
-                    ? null
-                    : Center(child: KubusIcon(glyph!, size: 24)),
-              );
+    final blank = drawing ??
+        (programme != null
+            ? ProgrammeCoverFallback(kind: programme!, recordId: recordId)
+            : artwork
+                ? LayoutBuilder(
+                    builder: (_, box) => ArtworkCoverFallback(
+                        recordId: recordId,
+                        small: box.biggest.shortestSide <= 72))
+                : ColoredBox(
+                    color: KubusFamilyColors.of(context).offset,
+                    child: glyph == null
+                        ? null
+                        : Center(child: KubusIcon(glyph!, size: 24)),
+                  ));
     if (src == null || src.isEmpty) return blank;
     return LayoutBuilder(builder: (context, box) {
       // Only a width: both sides together would squash the photograph. Half as
@@ -281,7 +287,8 @@ class HomePhoto extends StatelessWidget {
   }
 
   /// Nothing to show at all: no address and no drawing of its own.
-  bool get isBlank => url == null && programme == null && !artwork;
+  bool get isBlank =>
+      url == null && programme == null && !artwork && drawing == null;
 }
 
 /// Home portrait for an account or institution without treating a missing

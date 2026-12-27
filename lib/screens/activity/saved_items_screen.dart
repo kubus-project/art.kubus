@@ -770,6 +770,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     String? imageUrl = record.imageUrl;
     ProgrammeCoverKind? programme;
     var artworkImage = false;
+    Widget? drawing;
     switch (record.type) {
       case SavedItemType.artwork:
         final artwork = artworkProvider.getArtworkById(record.id);
@@ -832,10 +833,15 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         if ((institution?.name ?? '').trim().isNotEmpty) {
           title = institution!.name.trim();
         }
-        imageUrl = MediaUrlResolver.resolveDisplayUrl(
-              institution?.logoUrl,
-            ) ??
-            imageUrl;
+        // Only a photograph fills the tile; a logo stands whole on it.
+        drawing = _SavedPlaceDrawing(
+          institutionId: record.id,
+          title: title,
+          markUrl: MediaUrlResolver.resolveDisplayUrl(institution?.logoUrl ??
+              (institution == null ? record.imageUrl : null)),
+        );
+        imageUrl =
+            MediaUrlResolver.resolveDisplayUrl(institution?.heroImageRef);
         break;
       case SavedItemType.communityPost:
       case SavedItemType.artist:
@@ -857,6 +863,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         imageUrl: imageUrl,
         artwork: artworkImage,
         programme: programme,
+        drawing: drawing,
         recordId: record.id,
         glyph: _savedGlyph(record.type),
         onOpen: _opensDesktopRecord(record.type)
@@ -2072,16 +2079,7 @@ class _InstitutionSavedTile extends StatelessWidget {
       onRemove: onRemove,
       leadingBuilder: (size) {
         final image = imageUrl;
-        final portrait = AvatarWidget(
-          wallet: '',
-          subjectId: institutionId,
-          isInstitution: true,
-          radius: size / 2,
-          cornerRadiusFactor: 0,
-          fetchMissingAvatar: false,
-          enableProfileNavigation: false,
-          showStatusIndicator: false,
-        );
+        final portrait = _placePortrait(institutionId, size);
         if (image == null || image.isEmpty) return portrait;
         return InstitutionLogoMark(
           imageUrl: image,
@@ -2231,6 +2229,49 @@ class _SavedKiwiState extends State<_SavedKiwi> {
       );
 }
 
+Widget _placePortrait(String institutionId, double size) => AvatarWidget(
+      wallet: '',
+      subjectId: institutionId,
+      isInstitution: true,
+      radius: size / 2,
+      cornerRadiusFactor: 0,
+      fetchMissingAvatar: false,
+      enableProfileNavigation: false,
+      showStatusIndicator: false,
+    );
+
+/// A place without a photograph: its logo, or the drawing the app gives it.
+class _SavedPlaceDrawing extends StatelessWidget {
+  const _SavedPlaceDrawing({
+    required this.institutionId,
+    required this.title,
+    required this.markUrl,
+  });
+
+  final String institutionId, title;
+  final String? markUrl;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: KubusFamilyColors.of(context).ground,
+        child: LayoutBuilder(builder: (context, box) {
+          final size = box.biggest.shortestSide;
+          final portrait = _placePortrait(institutionId, size);
+          final mark = markUrl;
+          return Center(
+            child: mark == null || mark.isEmpty
+                ? portrait
+                : InstitutionLogoMark(
+                    imageUrl: mark,
+                    size: size,
+                    semanticLabel: title,
+                    fallback: portrait,
+                  ),
+          );
+        }),
+      );
+}
+
 /// A desktop wall item keeps its artwork, kind, fact and bookmark together.
 class _SavedDesktopTile extends StatelessWidget {
   const _SavedDesktopTile({
@@ -2241,6 +2282,7 @@ class _SavedDesktopTile extends StatelessWidget {
     required this.imageUrl,
     required this.artwork,
     required this.programme,
+    required this.drawing,
     required this.recordId,
     required this.glyph,
     required this.onOpen,
@@ -2253,6 +2295,7 @@ class _SavedDesktopTile extends StatelessWidget {
   final String? imageUrl;
   final bool artwork;
   final ProgrammeCoverKind? programme;
+  final Widget? drawing;
   final KubusGlyph glyph;
   final VoidCallback? onOpen;
   final VoidCallback onRemove;
@@ -2274,6 +2317,7 @@ class _SavedDesktopTile extends StatelessWidget {
             recordId: recordId,
             artwork: artwork,
             glyph: glyph,
+            drawing: drawing,
           ),
         ),
         const SizedBox(height: KubusSpace.s8),
