@@ -4,6 +4,7 @@ import '../../utils/design_tokens.dart';
 import '../kubus_card.dart';
 import 'security_state_pill.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_stock_icon.dart';
 
 class SecuritySummaryCard extends StatelessWidget {
   const SecuritySummaryCard({
@@ -43,7 +44,7 @@ class SecuritySummaryCard extends StatelessWidget {
                     color: color.withValues(alpha: 0.12),
                     borderRadius: KubusRadius.circular(KubusRadius.sm),
                   ),
-                  child: Icon(icon, color: color, size: 21),
+                  child: KubusStockIcon(icon, color: color, size: 21),
                 ),
                 const Spacer(),
                 SecurityStatePill(status: status),

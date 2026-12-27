@@ -91,11 +91,13 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
       );
       return;
     }
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const WalletBackupProtectionScreen()),
+    await openWalletBackupProtection(
+      context,
+      onBackupStateChanged: () async {
+        if (!mounted || !_stillCurrent(generation)) return;
+        await _loadAllSettings(_generation);
+      },
     );
-    if (!mounted || !_stillCurrent(generation)) return;
-    await _loadAllSettings(_generation);
   }
 
   /// A message at the end of a long dialog must not stay below its fold.
@@ -465,11 +467,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
           ElevatedButton(
             onPressed: () {
               Navigator.of(context).pop();
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const WalletBackupProtectionScreen(),
-                ),
-              );
+              unawaited(openWalletBackupProtection(this.context));
             },
             child: Text(l10n.settingsOpenWalletBackupProtectionButton),
           ),

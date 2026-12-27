@@ -1,4 +1,6 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/glass_capabilities_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
@@ -50,7 +52,7 @@ class _Wallet extends WalletProvider {
       null;
 
   @override
-  Future<bool> hasPin() async => false;
+  Future<bool> hasPinOrThrow() async => false;
 
   @override
   Future<bool> canUseBiometrics() async => false;
@@ -79,6 +81,11 @@ Future<_Wallet> _open(WidgetTester tester, {required bool signedIn}) async {
         ChangeNotifierProvider<GlassCapabilitiesProvider>(
           create: (_) => GlassCapabilitiesProvider(),
         ),
+        // The phone island of the page reads these.
+        ChangeNotifierProvider<NotificationProvider>(
+          create: (_) => NotificationProvider(),
+        ),
+        ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
         ChangeNotifierProvider<WalletProvider>.value(value: wallet),
         ChangeNotifierProvider<ProfileProvider>(
           create: (_) => _Profile(signedIn: signedIn),

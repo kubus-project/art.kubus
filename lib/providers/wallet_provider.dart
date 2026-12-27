@@ -203,7 +203,6 @@ final class _WalletImportRollbackSnapshot {
     required this.externalSignerAddress,
     required this.externalSignerName,
     required this.backupDefinition,
-    required this.backupLoading,
     required this.backupRecoveryInProgress,
     required this.backupError,
     required this.backupStatusKnown,
@@ -228,7 +227,6 @@ final class _WalletImportRollbackSnapshot {
   final String? externalSignerAddress;
   final String? externalSignerName;
   final EncryptedWalletBackupDefinition? backupDefinition;
-  final bool backupLoading;
   final bool backupRecoveryInProgress;
   final String? backupError;
   final bool backupStatusKnown;
@@ -326,6 +324,10 @@ class WalletProvider extends ChangeNotifier {
   bool _walletRecoveryPasskeyLoading = false;
   int _walletRecoveryPasskeyRequestEpoch = 0;
   bool _encryptedWalletBackupLoading = false;
+  int _encryptedWalletBackupRequest = 0;
+  // The newest request whose answer is on the screen: an older one that ends
+  // later says nothing, an older one that ends first is better than none.
+  int _encryptedWalletBackupSettled = 0;
   bool _walletBackupRecoveryInProgress = false;
   String? _encryptedWalletBackupError;
   bool _encryptedWalletBackupStatusKnown = false;
@@ -1476,7 +1478,29 @@ class WalletProvider extends ChangeNotifier {
     _encryptedWalletBackupError = null;
   }
 
+  /// Whether an answer about [target] belongs on the screen: it is about the
+  /// wallet shown now. Without one, only what was also asked without one does.
+  bool _backupAnswerStands(String target, String? atStart) {
+    final now = (_currentWalletAddress ?? '').trim();
+    if (now.isEmpty) return (atStart ?? '').trim().isEmpty;
+    return WalletUtils.equals(now, target);
+  }
+
+  /// Marks work on the backup of [target] as begun. Work for another wallet
+  /// than the one shown neither loads nor outdates anything on the screen.
+  int _beginBackupWork(String target, String? atStart, {bool notify = true}) {
+    if (!_backupAnswerStands(target, atStart)) return -1;
+    if (notify) {
+      _encryptedWalletBackupLoading = true;
+      _encryptedWalletBackupError = null;
+      notifyListeners();
+    }
+    return ++_encryptedWalletBackupRequest;
+  }
+
   void _clearEncryptedWalletBackupState() {
+    // An answer still on its way belongs to the wallet that left.
+    _encryptedWalletBackupSettled = ++_encryptedWalletBackupRequest;
     _encryptedWalletBackupDefinition = null;
     _encryptedWalletBackupLoading = false;
     _walletBackupRecoveryInProgress = false;
@@ -1519,7 +1543,6 @@ class WalletProvider extends ChangeNotifier {
       externalSignerAddress: _externalSignerAddress,
       externalSignerName: _externalSignerName,
       backupDefinition: _encryptedWalletBackupDefinition,
-      backupLoading: _encryptedWalletBackupLoading,
       backupRecoveryInProgress: _walletBackupRecoveryInProgress,
       backupError: _encryptedWalletBackupError,
       backupStatusKnown: _encryptedWalletBackupStatusKnown,
@@ -1557,7 +1580,8 @@ class WalletProvider extends ChangeNotifier {
     _walletDataLoadedAt = snapshot.loadedAt;
     _walletDataUnreadKey = snapshot.unreadKey;
     _encryptedWalletBackupDefinition = snapshot.backupDefinition;
-    _encryptedWalletBackupLoading = snapshot.backupLoading;
+    // The work that was loading then ends by itself, or was outdated since.
+    _encryptedWalletBackupLoading = false;
     _walletBackupRecoveryInProgress = snapshot.backupRecoveryInProgress;
     _encryptedWalletBackupError = snapshot.backupError;
     _encryptedWalletBackupStatusKnown = snapshot.backupStatusKnown;
@@ -2073,6 +2097,7 @@ class WalletProvider extends ChangeNotifier {
     bool notify = true,
   }) async {
     if (_reportWalletUnavailable()) return null;
+    final walletAtStart = _currentWalletAddress;
     if (!AppConfig.isFeatureEnabled('encryptedWalletBackup')) {
       _clearEncryptedWalletBackupState();
       if (notify) notifyListeners();
@@ -2090,31 +2115,42 @@ class WalletProvider extends ChangeNotifier {
       return null;
     }
 
-    if (notify) {
-      _encryptedWalletBackupLoading = true;
-      _encryptedWalletBackupError = null;
-      notifyListeners();
+    final request = _beginBackupWork(
+      targetWallet,
+      walletAtStart,
+      notify: notify,
+    );
+    bool stands() =>
+        request > _encryptedWalletBackupSettled &&
+        _backupAnswerStands(targetWallet, walletAtStart);
+    void settle(EncryptedWalletBackupDefinition? definition) {
+      if (!stands()) return;
+      _encryptedWalletBackupSettled = request;
+      _setEncryptedWalletBackupDefinition(definition);
     }
 
     try {
       final definition = await _apiService.recovery.getEncryptedWalletBackup(
         walletAddress: targetWallet,
       );
-      _setEncryptedWalletBackupDefinition(definition);
+      settle(definition);
       return definition;
     } on BackendApiRequestException catch (e) {
       if (e.statusCode == 404) {
-        _setEncryptedWalletBackupDefinition(null);
+        settle(null);
         return null;
       }
-      _encryptedWalletBackupError = e.toString();
+      if (stands()) _encryptedWalletBackupError = e.toString();
       rethrow;
     } catch (e) {
-      _encryptedWalletBackupError = e.toString();
+      if (stands()) _encryptedWalletBackupError = e.toString();
       rethrow;
     } finally {
-      _encryptedWalletBackupLoading = false;
-      if (notify) notifyListeners();
+      final wasLoading = _encryptedWalletBackupLoading;
+      if (request == _encryptedWalletBackupRequest) {
+        _encryptedWalletBackupLoading = false;
+      }
+      if (notify || wasLoading) notifyListeners();
     }
   }
 
@@ -2146,6 +2182,7 @@ class WalletProvider extends ChangeNotifier {
     String? mnemonic,
   }) async {
     if (_reportWalletUnavailable()) return null;
+    final walletAtStart = _currentWalletAddress;
     final targetWallet = (await _resolveBackupWalletAddress(
               walletAddress: walletAddress,
             ) ??
@@ -2165,9 +2202,7 @@ class WalletProvider extends ChangeNotifier {
       );
     }
 
-    _encryptedWalletBackupLoading = true;
-    _encryptedWalletBackupError = null;
-    notifyListeners();
+    final work = _beginBackupWork(targetWallet, walletAtStart);
     try {
       final definition =
           await _encryptedWalletBackupService!.buildEncryptedBackupDefinition(
@@ -2177,13 +2212,22 @@ class WalletProvider extends ChangeNotifier {
       );
       final savedDefinition =
           await _apiService.recovery.putEncryptedWalletBackup(definition);
-      _setEncryptedWalletBackupDefinition(savedDefinition);
+      if (_backupAnswerStands(targetWallet, walletAtStart)) {
+        // A read that began before this was saved would bring back the past.
+        _encryptedWalletBackupSettled = ++_encryptedWalletBackupRequest;
+        _setEncryptedWalletBackupDefinition(savedDefinition);
+      }
       return savedDefinition;
     } catch (e) {
-      _encryptedWalletBackupError = e.toString();
+      if (_backupAnswerStands(targetWallet, walletAtStart)) {
+        _encryptedWalletBackupError = e.toString();
+      }
       rethrow;
     } finally {
-      _encryptedWalletBackupLoading = false;
+      if (work == _encryptedWalletBackupRequest ||
+          _backupAnswerStands(targetWallet, walletAtStart)) {
+        _encryptedWalletBackupLoading = false;
+      }
       notifyListeners();
     }
   }
@@ -2226,6 +2270,7 @@ class WalletProvider extends ChangeNotifier {
     bool emitSecurityEvent = true,
   }) async {
     if (_reportWalletUnavailable()) return null;
+    final walletAtStart = _currentWalletAddress;
     final targetWallet = (await _resolveBackupWalletAddress(
               walletAddress: walletAddress,
             ) ??
@@ -2241,18 +2286,24 @@ class WalletProvider extends ChangeNotifier {
       );
     }
 
-    _encryptedWalletBackupLoading = true;
-    _encryptedWalletBackupError = null;
-    notifyListeners();
+    final work = _beginBackupWork(targetWallet, walletAtStart);
     try {
       final mnemonic = await decryptEncryptedWalletBackupMnemonic(
         backupDefinition: definition,
         recoveryPassword: recoveryPassword,
         expectedWalletAddress: targetWallet,
       );
-      _setEncryptedWalletBackupDefinition(
-        definition.copyWith(lastVerifiedAt: DateTime.now()),
-      );
+      // Only the backup that was opened counts as verified: it may have been
+      // deleted or replaced while its phrase was being read.
+      final held = _encryptedWalletBackupDefinition;
+      if (held != null &&
+          WalletUtils.equals(held.walletAddress, targetWallet) &&
+          held.mnemonicCiphertext == definition.mnemonicCiphertext &&
+          _backupAnswerStands(targetWallet, walletAtStart)) {
+        _setEncryptedWalletBackupDefinition(
+          held.copyWith(lastVerifiedAt: DateTime.now()),
+        );
+      }
       if (emitSecurityEvent) {
         await emitWalletBackupEventBestEffort(
           walletAddress: targetWallet,
@@ -2261,16 +2312,22 @@ class WalletProvider extends ChangeNotifier {
       }
       return mnemonic;
     } catch (e) {
-      _encryptedWalletBackupError = e.toString();
+      if (_backupAnswerStands(targetWallet, walletAtStart)) {
+        _encryptedWalletBackupError = e.toString();
+      }
       rethrow;
     } finally {
-      _encryptedWalletBackupLoading = false;
+      if (work == _encryptedWalletBackupRequest ||
+          _backupAnswerStands(targetWallet, walletAtStart)) {
+        _encryptedWalletBackupLoading = false;
+      }
       notifyListeners();
     }
   }
 
   Future<void> deleteEncryptedWalletBackup({String? walletAddress}) async {
     if (_reportWalletUnavailable()) return;
+    final walletAtStart = _currentWalletAddress;
     final targetWallet = (await _resolveBackupWalletAddress(
               walletAddress: walletAddress,
             ) ??
@@ -2282,18 +2339,14 @@ class WalletProvider extends ChangeNotifier {
       );
     }
 
-    _encryptedWalletBackupLoading = true;
-    _encryptedWalletBackupError = null;
-    notifyListeners();
+    final work = _beginBackupWork(targetWallet, walletAtStart);
     try {
       await _apiService.recovery.deleteEncryptedWalletBackup(
         walletAddress: targetWallet,
       );
-      if (_encryptedWalletBackupDefinition != null &&
-          WalletUtils.equals(
-            _encryptedWalletBackupDefinition!.walletAddress,
-            targetWallet,
-          )) {
+      if (_backupAnswerStands(targetWallet, walletAtStart)) {
+        // A read that began before the deletion would bring the backup back.
+        _encryptedWalletBackupSettled = ++_encryptedWalletBackupRequest;
         _setEncryptedWalletBackupDefinition(null);
       }
       if (WalletUtils.equals(_currentWalletAddress, targetWallet) &&
@@ -2304,10 +2357,15 @@ class WalletProvider extends ChangeNotifier {
         );
       }
     } catch (e) {
-      _encryptedWalletBackupError = e.toString();
+      if (_backupAnswerStands(targetWallet, walletAtStart)) {
+        _encryptedWalletBackupError = e.toString();
+      }
       rethrow;
     } finally {
-      _encryptedWalletBackupLoading = false;
+      if (work == _encryptedWalletBackupRequest ||
+          _backupAnswerStands(targetWallet, walletAtStart)) {
+        _encryptedWalletBackupLoading = false;
+      }
       notifyListeners();
     }
   }
@@ -2628,9 +2686,17 @@ class WalletProvider extends ChangeNotifier {
   Future<List<WalletBackupPasskeyDefinition>> getWalletRecoveryPasskeys({
     String? walletAddress,
   }) async {
+    final currentWallet = (_currentWalletAddress ?? '').trim();
+    final askedWallet = (walletAddress ?? '').trim();
+    // Work for the wallet before may end late: its list is not wanted any more
+    // and outdates nothing that is read for the one shown.
+    if (askedWallet.isNotEmpty &&
+        currentWallet.isNotEmpty &&
+        !WalletUtils.equals(askedWallet, currentWallet)) {
+      return const [];
+    }
     final requestEpoch = ++_walletRecoveryPasskeyRequestEpoch;
     _walletRecoveryPasskeyLoading = true;
-    final currentWallet = (_currentWalletAddress ?? '').trim();
     if (currentWallet.isNotEmpty) {
       _walletRecoveryPasskeyWallet = currentWallet;
     }
@@ -2708,6 +2774,7 @@ class WalletProvider extends ChangeNotifier {
       throw const EncryptedWalletBackupException('Passkey id is required.');
     }
 
+    final walletAtStart = _currentWalletAddress;
     final targetWallet = (await _resolveBackupWalletAddress(
               walletAddress: walletAddress,
             ) ??
@@ -2719,9 +2786,7 @@ class WalletProvider extends ChangeNotifier {
       );
     }
 
-    _encryptedWalletBackupLoading = true;
-    _encryptedWalletBackupError = null;
-    notifyListeners();
+    final work = _beginBackupWork(targetWallet, walletAtStart);
     try {
       final result = await _apiService.recovery.revokeWalletRecoveryPasskey(
         id: normalizedPasskeyId,
@@ -2763,10 +2828,15 @@ class WalletProvider extends ChangeNotifier {
       }
       return walletRecoveryPasskeys;
     } catch (e) {
-      _encryptedWalletBackupError = e.toString();
+      if (_backupAnswerStands(targetWallet, walletAtStart)) {
+        _encryptedWalletBackupError = e.toString();
+      }
       rethrow;
     } finally {
-      _encryptedWalletBackupLoading = false;
+      if (work == _encryptedWalletBackupRequest ||
+          _backupAnswerStands(targetWallet, walletAtStart)) {
+        _encryptedWalletBackupLoading = false;
+      }
       notifyListeners();
     }
   }

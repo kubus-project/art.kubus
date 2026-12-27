@@ -1,14 +1,18 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/security/security_danger_zone.dart';
 import 'package:art_kubus/widgets/security/security_method_row.dart';
-import 'package:art_kubus/widgets/security/security_state_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// On a narrow phone with large text the state pill goes under the heading; it
-/// does not squeeze the heading into one letter a line.
+import '../support/qa_font_loader.dart';
+
+/// On a narrow phone with large text the heading is not squeezed into one letter
+/// a line.
 void main() {
+  // Measured with the app's own letters, not the square test font.
+  setUpAll(QaFontLoader.ensureLoaded);
+
   testWidgets('the danger zone heading keeps its words whole', (tester) async {
     tester.view.physicalSize = const Size(320, 1600);
     tester.view.devicePixelRatio = 1;
@@ -29,8 +33,6 @@ void main() {
             SecurityMethodRow(
               title: 'row',
               description: 'row',
-              icon: Icons.delete_forever_outlined,
-              status: SecurityHubStatus.destructive,
             ),
           ]),
         ),

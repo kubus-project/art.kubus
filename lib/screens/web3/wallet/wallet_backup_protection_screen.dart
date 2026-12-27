@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/security/security_hub_screen.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/security/security_hub_view.dart';
 
-class WalletBackupProtectionScreen extends StatelessWidget {
+class WalletBackupProtectionScreen extends StatelessWidget
+    implements KubusIslandAware {
   const WalletBackupProtectionScreen({
     super.key,
     this.onBackupStateChanged,
