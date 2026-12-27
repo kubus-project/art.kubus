@@ -14,6 +14,7 @@ import '../../../widgets/inline_loading.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/artwork_wall.dart';
 import '../../../widgets/common/kubus_flat_link.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
 
@@ -99,6 +100,20 @@ class _NFTGalleryState extends State<NFTGallery> {
           final owned = collectiblesProvider.getCollectiblesByOwner(
             walletAddress,
           );
+          if (owned.isEmpty &&
+              walletAddress.isNotEmpty &&
+              !collectiblesProvider.hasReadCollectiblesOf(walletAddress)) {
+            return SliverToBoxAdapter(
+              child:
+                  collectiblesProvider.collectiblesReadFailedFor(walletAddress)
+                      ? KubusProblemLine(
+                          l10n.commonDidNotLoad,
+                          retryLabel: l10n.commonRetry,
+                          onRetry: _refresh,
+                        )
+                      : const Center(child: InlineLoading()),
+            );
+          }
           if (owned.isEmpty) {
             return SliverToBoxAdapter(
               child: Column(

@@ -197,6 +197,9 @@ final class _WalletImportRollbackSnapshot {
     required this.isLoading,
     required this.sessionPhase,
     required this.lastError,
+    required this.loadedKey,
+    required this.loadedAt,
+    required this.unreadKey,
     required this.externalSignerAddress,
     required this.externalSignerName,
     required this.backupDefinition,
@@ -219,6 +222,9 @@ final class _WalletImportRollbackSnapshot {
   final bool isLoading;
   final WalletSessionPhase sessionPhase;
   final String? lastError;
+  final String? loadedKey;
+  final DateTime? loadedAt;
+  final String? unreadKey;
   final String? externalSignerAddress;
   final String? externalSignerName;
   final EncryptedWalletBackupDefinition? backupDefinition;
@@ -1284,6 +1290,23 @@ class WalletProvider extends ChangeNotifier {
   bool get holdingsAreCurrent =>
       wallet == null || wallet!.address.trim() == currentWalletAddress?.trim();
 
+  /// The latest read of this wallet failed, in whole or for its history.
+  /// Unlike [lastError] it is not cleared by other steps (import, sign-in).
+  bool get holdingsReadFailed =>
+      _walletDataUnreadKey != null && _walletDataUnreadKey == _walletDataKey;
+
+  /// This wallet's balances are on their way, or about to be asked for.
+  bool get holdingsArePending =>
+      isLoading ||
+      (wallet == null &&
+          !holdingsReadFailed &&
+          (currentWalletAddress ?? '').trim().isNotEmpty);
+
+  /// The balances of this wallet could not be read, and none read earlier
+  /// stand in for them.
+  bool get holdingsDidNotLoad =>
+      holdingsReadFailed && wallet == null && tokens.isEmpty && !isLoading;
+
   List<Token> get transferTokens => holdingsAreCurrent
       ? tokens
           .where((t) =>
@@ -1490,6 +1513,9 @@ class WalletProvider extends ChangeNotifier {
       isLoading: _isLoading,
       sessionPhase: _sessionPhase,
       lastError: _lastError,
+      loadedKey: _walletDataLoadedKey,
+      loadedAt: _walletDataLoadedAt,
+      unreadKey: _walletDataUnreadKey,
       externalSignerAddress: _externalSignerAddress,
       externalSignerName: _externalSignerName,
       backupDefinition: _encryptedWalletBackupDefinition,
@@ -1526,6 +1552,10 @@ class WalletProvider extends ChangeNotifier {
     _isLoading = snapshot.isLoading;
     _sessionPhase = snapshot.sessionPhase;
     _lastError = snapshot.lastError;
+    // The figures and what they belong to come back together.
+    _walletDataLoadedKey = snapshot.loadedKey;
+    _walletDataLoadedAt = snapshot.loadedAt;
+    _walletDataUnreadKey = snapshot.unreadKey;
     _encryptedWalletBackupDefinition = snapshot.backupDefinition;
     _encryptedWalletBackupLoading = snapshot.backupLoading;
     _walletBackupRecoveryInProgress = snapshot.backupRecoveryInProgress;
@@ -3265,6 +3295,9 @@ class WalletProvider extends ChangeNotifier {
   String? _walletDataLoadedKey;
   DateTime? _walletDataLoadedAt;
 
+  /// The wallet and network whose latest read failed.
+  String? _walletDataUnreadKey;
+
   /// [authEpoch] is the auth session the load serves; absent, it is the session
   /// current when the load begins. The balance fetches take seconds, and the
   /// backend sync that follows them must not log this wallet in over a session
@@ -3309,16 +3342,25 @@ class WalletProvider extends ChangeNotifier {
 
     try {
       _walletLog('_loadData: loading from blockchain');
-      await _loadFromBlockchain(authEpoch, sequence);
+      final historyError = await _loadFromBlockchain(authEpoch, sequence);
       if (!current()) return;
-      if (_wallet != null) _clearLastError();
-      // _loadFromBlockchain reports failure by leaving no wallet.
+      _walletDataUnreadKey = historyError == null ? null : key;
+      if (historyError != null) {
+        _setLastError(historyError);
+      } else if (_wallet != null) {
+        _clearLastError();
+      }
       if (key.isNotEmpty && _wallet != null) {
         _walletDataLoadedKey = key;
-        _walletDataLoadedAt = DateTime.now();
+        // Balances without their history are asked for again next time.
+        _walletDataLoadedAt = historyError == null ? DateTime.now() : null;
       }
     } catch (e) {
-      if (current()) _setLastError(e);
+      if (current()) {
+        _walletDataUnreadKey = key;
+        _walletDataLoadedAt = null;
+        _setLastError(e);
+      }
     } finally {
       if (sequence == _loadSequence) {
         _isLoading = false;
@@ -3330,7 +3372,9 @@ class WalletProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadFromBlockchain(int? loadEpoch, int sequence) async {
+  /// Throws when the balances cannot be read. Returns the error of a history
+  /// that could not be read beside balances that could.
+  Future<Object?> _loadFromBlockchain(int? loadEpoch, int sequence) async {
     final requestedKey = _walletDataKey;
     try {
       if (_currentWalletAddress == null) {
@@ -3339,35 +3383,48 @@ class WalletProvider extends ChangeNotifier {
         _wallet = null;
         _tokens = [];
         _transactions = [];
-        return;
+        return null;
       }
 
       // Load Solana wallet data
-      await _loadSolanaWallet(_currentWalletAddress!, loadEpoch, sequence);
+      return await _loadSolanaWallet(
+          _currentWalletAddress!, loadEpoch, sequence);
     } catch (e) {
-      if (sequence != _loadSequence || _walletDataKey != requestedKey) return;
+      if (sequence != _loadSequence || _walletDataKey != requestedKey) {
+        return null;
+      }
       _walletLog('error loading blockchain data: $e');
-      // Clear data on error when mock data is disabled
-      _wallet = null;
-      _tokens = [];
-      _transactions = [];
-      _setLastError(e);
+      // Figures read earlier for this same wallet stay; no others may.
+      if (_walletDataLoadedKey != requestedKey) {
+        _wallet = null;
+        _tokens = [];
+        // A payment just sent from here is still shown.
+        _transactions = _mergeTransactions(const <WalletTransaction>[]);
+      }
+      rethrow;
     }
   }
 
-  Future<void> _loadSolanaWallet(
+  Future<Object?> _loadSolanaWallet(
       String address, int? authEpoch, int sequence) async {
     final requestedKey = _walletDataKey;
     try {
       final solBalance = await _solanaWalletService!.getBalance(address);
       final tokenBalances =
           await _solanaWalletService.getTokenBalances(address);
-      final transactionHistory =
-          await _solanaWalletService.getTransactionHistory(
-        address,
-        limit: 50,
-      );
-      if (sequence != _loadSequence || _walletDataKey != requestedKey) return;
+      Object? historyError;
+      List<WalletTransaction>? transactionHistory;
+      try {
+        transactionHistory = await _solanaWalletService.getTransactionHistory(
+          address,
+          limit: 50,
+        );
+      } catch (e) {
+        historyError = e;
+      }
+      if (sequence != _loadSequence || _walletDataKey != requestedKey) {
+        return null;
+      }
 
       // Native SOL token first
       _tokens = [
@@ -3410,7 +3467,10 @@ class WalletProvider extends ChangeNotifier {
         ));
       }
 
-      _transactions = _mergeTransactions(transactionHistory);
+      _transactions = _mergeTransactions(transactionHistory ??
+          (_walletDataLoadedKey == requestedKey
+              ? _transactions
+              : const <WalletTransaction>[]));
 
       _wallet = Wallet(
         id: 'wallet_${address.substring(0, 8)}',
@@ -3427,13 +3487,9 @@ class WalletProvider extends ChangeNotifier {
         await _syncBackendData(address,
             expectedAuthEpoch: authEpoch, allowSignIn: false);
       }
-      if (sequence == _loadSequence && _walletDataKey == requestedKey) {
-        _clearLastError();
-      }
+      return historyError;
     } catch (e) {
-      if (sequence != _loadSequence || _walletDataKey != requestedKey) return;
       _walletLog('error loading Solana wallet: $e');
-      _setLastError(e);
       rethrow;
     }
   }

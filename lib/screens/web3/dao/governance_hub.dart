@@ -421,7 +421,7 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
         final l10n = AppLocalizations.of(context)!;
         final capabilities = _capabilities();
         // Voting power is the KUB8 the backend snapshots at vote time.
-        final votingPower = web3Provider.kub8Balance.toStringAsFixed(2);
+        final votingPower = web3Provider.kub8Balance?.toStringAsFixed(2) ?? '–';
         final activeProposals =
             daoProvider.getActiveProposals().length.toString();
         final totalMembers = daoProvider.delegates.length.toString();
@@ -545,9 +545,11 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
         final activeProposals = daoProvider.getActiveProposals();
         final isEmpty = activeProposals.isEmpty;
         final capabilities = _capabilities();
+        final votingPower = web3Provider.kub8Balance;
         final notEligible = capabilities.canVote &&
             activeProposals.isNotEmpty &&
-            web3Provider.kub8Balance <= 0;
+            votingPower != null &&
+            votingPower <= 0;
 
         // The proposal list has four distinct states.
         final Widget body;
@@ -2039,7 +2041,7 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final votingPowerDisplay =
-        '${context.read<Web3Provider>().kub8Balance.toStringAsFixed(2)} KUB8';
+        '${context.read<Web3Provider>().kub8Balance?.toStringAsFixed(2) ?? '–'} KUB8';
     showKubusDialog(
       context: context,
       builder: (context) => KubusAlertDialog(

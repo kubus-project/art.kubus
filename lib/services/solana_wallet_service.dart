@@ -623,6 +623,7 @@ class SolanaWalletService {
   }
 
   // RPC Methods
+  /// Throws when the balance cannot be read: an unread balance is not zero.
   Future<double> getBalance(String publicKey) async {
     try {
       final lamports = await _rpcClient.getBalance(
@@ -640,11 +641,12 @@ class SolanaWalletService {
       } catch (err) {
         AppConfig.debugPrint(
             'SolanaWalletService.getBalance fallback failed: $err');
-        return 0.0;
+        rethrow;
       }
     }
   }
 
+  /// Throws when the holdings cannot be read: unread is not "holds nothing".
   Future<List<TokenBalance>> getTokenBalances(String publicKey) async {
     try {
       final response = await _makeRpcCall(
@@ -747,10 +749,11 @@ class SolanaWalletService {
       return tokenBalances;
     } catch (e) {
       AppConfig.debugPrint('SolanaWalletService.getTokenBalances failed: $e');
-      return [];
+      rethrow;
     }
   }
 
+  /// Throws when the balance cannot be read.
   Future<double> getSplTokenBalance({
     required String owner,
     required String mint,
@@ -780,7 +783,7 @@ class SolanaWalletService {
       return total;
     } catch (e) {
       debugPrint('Error getting SPL balance for $mint: $e');
-      return 0.0;
+      rethrow;
     }
   }
 
@@ -806,6 +809,8 @@ class SolanaWalletService {
     }
   }
 
+  /// Throws when the list, or every transaction on it, cannot be read; a
+  /// single transaction that cannot be read is left out.
   Future<List<WalletTransaction>> getTransactionHistory(
     String publicKey, {
     int limit = 25,
@@ -824,6 +829,8 @@ class SolanaWalletService {
       final signatures = response['result'] as List? ?? const [];
       final currentSlot = await _fetchCurrentSlot();
       final transactions = <WalletTransaction>[];
+      var answered = 0;
+      Object? unread;
 
       for (final rawSignature in signatures) {
         if (rawSignature is! Map) continue;
@@ -845,16 +852,21 @@ class SolanaWalletService {
             transactionJson: txResponse['result'] as Map<String, dynamic>?,
             currentSlot: currentSlot,
           );
+          answered++;
           if (transaction != null) {
             transactions.add(transaction);
           }
         } catch (e) {
+          unread = e;
           if (kDebugMode) {
             debugPrint(
               'SolanaWalletService: failed to parse transaction ${signatureRecord.signature}: $e',
             );
           }
         }
+      }
+      if (answered == 0 && unread != null) {
+        throw Exception('No transaction could be read: $unread');
       }
 
       transactions.sort((a, b) {
@@ -868,7 +880,7 @@ class SolanaWalletService {
     } catch (e) {
       AppConfig.debugPrint(
           'SolanaWalletService.getTransactionHistory failed: $e');
-      return [];
+      rethrow;
     }
   }
 

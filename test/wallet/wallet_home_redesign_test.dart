@@ -66,6 +66,9 @@ class _WalletHomeProvider extends WalletProvider {
   String? get lastError => loadError;
 
   @override
+  bool get holdingsReadFailed => loadError != null;
+
+  @override
   String get currentSolanaNetwork => network;
 
   @override
@@ -307,7 +310,8 @@ void main() {
     // A wallet with no token rows has not returned a balance value yet.
     expect(find.text('0.00'), findsNothing);
     expect(find.text('0.000'), findsNothing);
-    expect(find.text('–'), findsNWidgets(2));
+    // KUB8, SOL and the editions.
+    expect(find.text('–'), findsNWidgets(3));
   });
 
   testWidgets('a known wallet stands while its balances are still read',
@@ -329,7 +333,8 @@ void main() {
     // A balance nobody has read yet is not zero.
     expect(find.text('0.00'), findsNothing);
     expect(find.text('0.000'), findsNothing);
-    expect(find.text('–'), findsNWidgets(2));
+    // KUB8, SOL and the editions.
+    expect(find.text('–'), findsNWidgets(3));
   });
 
   testWidgets('a known phone wallet stands while its balances are still read',
@@ -354,7 +359,8 @@ void main() {
     expect(find.text(l10n.walletHomeLoadingLabel), findsNothing);
     expect(find.text('0.00'), findsNothing);
     expect(find.text('0.000'), findsNothing);
-    expect(find.text('–'), findsNWidgets(2));
+    // KUB8, SOL and the editions.
+    expect(find.text('–'), findsNWidgets(3));
   });
 
   testWidgets('phone wallet fits at 390 in both themes and languages',
@@ -783,6 +789,12 @@ void main() {
     expect(find.text('This did not load.', findRichText: true), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.text('private error text must never appear'), findsNothing);
+    // Unread balances are not an empty wallet.
+    expect(
+        find.text('Token balances will appear if this wallet receives assets.',
+            findRichText: true),
+        findsNothing);
+    expect(find.text('0.000'), findsNothing);
     expect(
       find.byKey(const ValueKey<String>('entry:old-receive')),
       findsOneWidget,

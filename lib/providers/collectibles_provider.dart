@@ -33,6 +33,7 @@ class CollectiblesProvider with ChangeNotifier {
     _legacySeries.clear();
     _legacyCollectibles.clear();
     _walletCollectibleIndex.clear();
+    _walletCollectiblesUnread.clear();
     _isLoading = false;
     _error = null;
     notifyListeners();
@@ -44,6 +45,16 @@ class CollectiblesProvider with ChangeNotifier {
   final BackendApiService _backendApiService;
   ArtworkProvider? _artworkProvider;
   final Map<String, List<Map<String, dynamic>>> _walletCollectibleIndex = {};
+
+  /// Wallets whose latest index read failed.
+  final Set<String> _walletCollectiblesUnread = <String>{};
+
+  /// What [walletAddress] owns has been read; until then none is not "none".
+  bool hasReadCollectiblesOf(String walletAddress) =>
+      _walletCollectibleIndex.containsKey(_canonicalWallet(walletAddress));
+
+  bool collectiblesReadFailedFor(String walletAddress) =>
+      _walletCollectiblesUnread.contains(_canonicalWallet(walletAddress));
 
   AppLocalizations get _l10n {
     final languageCode =
@@ -134,13 +145,20 @@ class CollectiblesProvider with ChangeNotifier {
       final rawCollectibles = payload is Map<String, dynamic>
           ? payload['collectibles']
           : response['collectibles'];
+      if (rawCollectibles is! List) {
+        throw const FormatException('No list of collectibles');
+      }
       final records = _normalizeBackendCollectibleRecords(rawCollectibles);
       // An index read for an account that has since signed out is not kept.
       if (epoch != _accountEpoch) return;
       _walletCollectibleIndex[normalized] = records;
+      _walletCollectiblesUnread.remove(normalized);
       notifyListeners();
     } catch (_) {
       // The provider must keep working when the dedicated index is unavailable.
+      if (epoch != _accountEpoch) return;
+      _walletCollectiblesUnread.add(normalized);
+      notifyListeners();
     }
   }
 

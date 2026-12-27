@@ -62,8 +62,16 @@ class Web3Provider extends ChangeNotifier {
   bool get isConnected => canTransact;
   Wallet? get wallet => _walletProvider?.wallet;
   String get walletAddress => _walletProvider?.currentWalletAddress ?? '';
-  double get solBalance => wallet?.getTokenBySymbol('SOL')?.balance ?? 0.0;
-  double get kub8Balance => wallet?.getTokenBySymbol('KUB8')?.balance ?? 0.0;
+
+  /// The KUB8 this wallet holds, known by its mint (any token may call itself
+  /// "KUB8"). Null while the balance of an existing wallet has not been read.
+  double? get kub8Balance {
+    final holdings = _walletProvider;
+    if (holdings == null || walletAddress.trim().isEmpty) return 0.0;
+    if (holdings.wallet == null || !holdings.holdingsAreCurrent) return null;
+    return holdings.getTokenByMint(ApiKeys.kub8MintAddress)?.balance ?? 0.0;
+  }
+
   String get currentNetwork =>
       _walletProvider?.currentSolanaNetwork ?? _solanaService.currentNetwork;
   List<WalletTransaction> get transactions =>

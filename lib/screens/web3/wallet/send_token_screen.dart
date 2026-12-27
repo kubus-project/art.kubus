@@ -13,6 +13,7 @@ import '../../../providers/platform_provider.dart';
 import '../../../widgets/wallet_custody_status_panel.dart';
 import '../../../widgets/common/kubus_flat_link.dart';
 import '../../../widgets/common/kubus_problem_line.dart';
+import '../../../widgets/common/wallet_holdings_empty.dart';
 import '../../../widgets/common/kubus_sheet.dart';
 import '../../../widgets/wallet/kubus_token_choice_row.dart';
 import '../../../widgets/forms/kubus_form.dart';
@@ -364,7 +365,10 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
       builder: (context, walletProvider, child) {
         final tokens = walletProvider.transferTokens;
         if (tokens.isEmpty && _selectedMint == null) {
-          return _buildTokenSelectorEmptyState();
+          return WalletHoldingsEmpty(
+            walletProvider: walletProvider,
+            emptyText: l10n.sendTokenNoTokensMessage,
+          );
         }
 
         return Column(
@@ -375,7 +379,9 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
               style: KubusFamilyType.of(context).section,
             ),
             const SizedBox(height: KubusSpace.s8),
-            if (_selectedMint != null && _holding == null)
+            if (walletProvider.holdingsReadFailed)
+              WalletHoldingsProblem(walletProvider: walletProvider)
+            else if (_selectedMint != null && _holding == null)
               KubusProblemLine(l10n.walletTokenMissing),
             for (final token in tokens)
               KubusTokenChoiceRow(
@@ -569,14 +575,6 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildTokenSelectorEmptyState() {
-    final l10n = AppLocalizations.of(context)!;
-    return Text(
-      l10n.sendTokenNoTokensMessage,
-      style: KubusFamilyType.of(context).body,
     );
   }
 

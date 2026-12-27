@@ -62,6 +62,14 @@ class _WalletHomeState extends State<WalletHome> {
       Provider.of<WalletProvider>(context, listen: false)
           .ensureWalletData()
           .ignore();
+      final address =
+          context.read<WalletProvider>().currentWalletAddress?.trim() ?? '';
+      if (address.isNotEmpty) {
+        context
+            .read<CollectiblesProvider>()
+            .refreshWalletCollectibleIndex(address)
+            .ignore();
+      }
     });
   }
 
@@ -94,12 +102,20 @@ class _WalletHomeState extends State<WalletHome> {
         final isAccountLinkFailed =
             presentationState == WalletPresentationState.accountLinkFailed;
         final normalizedWalletAddress = walletAddress?.trim() ?? '';
-        final editionCount = normalizedWalletAddress.isEmpty
-            ? null
+        final knownEditions = normalizedWalletAddress.isEmpty
+            ? 0
             : WalletEditionInventory.resolve(
                 collectiblesProvider: collectiblesProvider,
                 walletAddress: normalizedWalletAddress,
               ).length;
+        // Editions that have not been read are not zero editions.
+        final editionCount = normalizedWalletAddress.isEmpty
+            ? null
+            : knownEditions == 0 &&
+                    !collectiblesProvider
+                        .hasReadCollectiblesOf(normalizedWalletAddress)
+                ? '–'
+                : '$knownEditions';
         final recentTransactions = _activityTransactions(
           walletProvider,
           context.read<ProfileProvider>().accountKey,
@@ -269,7 +285,9 @@ class _WalletHomeState extends State<WalletHome> {
     if (!walletProvider.holdingsAreCurrent) return const [];
     final current = walletProvider.getRecentTransactions(limit: 50);
     if (current.isNotEmpty ||
-        (!walletProvider.isLoading && walletProvider.lastError == null)) {
+        (!walletProvider.isLoading &&
+            !walletProvider.holdingsReadFailed &&
+            walletProvider.lastError == null)) {
       _lastReadTransactions = List<WalletTransaction>.unmodifiable(current);
     }
     return _lastReadTransactions ?? current;
@@ -362,7 +380,7 @@ class _WalletHomeState extends State<WalletHome> {
     required WalletProvider walletProvider,
     required WalletAuthoritySnapshot authority,
     required List<Token> tokens,
-    required int? editionCount,
+    required String? editionCount,
     required List<WalletTransaction> transactions,
     required KubusColorRoles roles,
     required bool swapEnabled,
@@ -399,8 +417,7 @@ class _WalletHomeState extends State<WalletHome> {
                   : tokens.isEmpty
                       ? '–'
                       : _getSolBalance().toStringAsFixed(3);
-              final editionAmount =
-                  balanceVisible ? editionCount?.toString() : '••••';
+              final editionAmount = balanceVisible ? editionCount : '••••';
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -632,8 +649,11 @@ class _WalletHomeState extends State<WalletHome> {
     final network = walletProvider.currentSolanaNetwork.trim();
     final readOnly = walletProvider.isReadOnlySession;
     return <Widget>[
-      _buildTokensSection(tokens, walletProvider, roles),
-      const SizedBox(height: KubusSpace.s55),
+      // Balances that did not load are said once, under "Lately", with Retry.
+      if (!walletProvider.holdingsDidNotLoad) ...<Widget>[
+        _buildTokensSection(tokens, walletProvider, roles),
+        const SizedBox(height: KubusSpace.s55),
+      ],
       HomeHeading(l10n.commonDetails),
       const SizedBox(height: KubusSpace.s8),
       _buildRule(roles, height: 1),
@@ -805,7 +825,7 @@ class _WalletHomeState extends State<WalletHome> {
     required WalletProvider walletProvider,
     required WalletAuthoritySnapshot authority,
     required List<Token> tokens,
-    required int? editionCount,
+    required String? editionCount,
     required List<WalletTransaction> transactions,
     required KubusColorRoles roles,
     required bool swapEnabled,
@@ -842,7 +862,7 @@ class _WalletHomeState extends State<WalletHome> {
                 ? '–'
                 : _getSolBalance().toStringAsFixed(3);
         final editionAmount =
-            walletProvider.isBalanceVisible ? editionCount?.toString() : '••••';
+            walletProvider.isBalanceVisible ? editionCount : '••••';
         final items =
             _walletActionItems(l10n, walletProvider, authority, swapEnabled);
         final belowDrawing = Column(
@@ -1255,7 +1275,8 @@ class _WalletHomeState extends State<WalletHome> {
     required double scale,
   }) {
     final l10n = AppLocalizations.of(context)!;
-    final hasError = walletProvider.lastError != null;
+    final hasError =
+        walletProvider.holdingsReadFailed || walletProvider.lastError != null;
     final isLoading = walletProvider.isLoading;
     final latest = transactions.take(2).toList(growable: false);
     return Column(
@@ -1429,7 +1450,7 @@ class _WalletHomeState extends State<WalletHome> {
   ) {
     final l10n = AppLocalizations.of(context)!;
     final loading = !walletProvider.holdingsAreCurrent ||
-        (tokens.isEmpty && walletProvider.isLoading);
+        (tokens.isEmpty && walletProvider.holdingsArePending);
     return Column(
       key: const ValueKey<String>('wallet_tokens_section'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
