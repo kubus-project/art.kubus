@@ -37,6 +37,7 @@ class KubusProblemLine extends StatelessWidget {
             onPressed: onRetry,
             style: TextButton.styleFrom(
               minimumSize: const Size(44, 44),
+              visualDensity: VisualDensity.standard,
               padding: EdgeInsets.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
@@ -47,20 +48,28 @@ class KubusProblemLine extends StatelessWidget {
                   .copyWith(decoration: TextDecoration.underline),
             ),
           );
+    // Beside Retry the first line stands on the middle of Retry's 44 px target.
+    final beside = retry != null && !stacked;
+    final drop = beside ? math.max(0.0, (44 - line) / 2) : 0.0;
     final sentence = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding:
-              EdgeInsets.only(top: math.max(0, (line - KubusSpace.s13) / 2)),
+          padding: EdgeInsets.only(
+              top: drop + math.max(0, (line - KubusSpace.s13) / 2)),
           child: ColoredBox(
             color: KubusColorRoles.of(context).destructive,
             child: const SizedBox.square(dimension: KubusSpace.s13),
           ),
         ),
         const SizedBox(width: KubusSpace.s8),
-        Expanded(child: KubusFamilyBrandText(text, style: style)),
-        if (retry != null && !stacked) ...[
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(top: drop),
+            child: KubusFamilyBrandText(text, style: style),
+          ),
+        ),
+        if (beside) ...[
           const SizedBox(width: KubusSpace.s8),
           retry,
         ],
