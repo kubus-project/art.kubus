@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 import '../../features/spatial/spatial_artwork_thumbnail.dart';
 import '../../features/spatial/spatial_capture_target_picker.dart';
 import '../../features/spatial/spatial_detail_sections.dart';
-import '../../features/spatial/spatial_failure_messages.dart';
 import '../../features/spatial/spatial_linked_entities.dart';
 import '../../features/spatial/spatial_marker_directory.dart';
 import '../../features/spatial/spatial_metadata_sheet.dart';
@@ -31,12 +30,28 @@ import '../../services/spatial_library_store.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/node_state_presentation.dart';
 import '../../widgets/common/kubus_family_brand.dart';
-import '../../widgets/kubus_kit.dart';
+import '../../utils/design_tokens.dart';
+import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_empty_state.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_problem_line.dart';
+import '../../widgets/common/kubus_sheet.dart';
+import '../../widgets/common/kubus_square_title.dart';
+import '../../widgets/common/kubus_whole_words.dart';
+import '../../widgets/glass_components.dart';
+import '../../widgets/home/home_parts.dart';
+import '../../widgets/inline_loading.dart';
+import '../../widgets/kubus_button.dart';
+import '../../widgets/kubus_snackbar.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/spatial/spatial_library_parts.dart';
 import '../../widgets/spatial/spatial_upload_progress.dart';
 import '../../widgets/spatial/spatial_viewer.dart';
 import '../node/my_nodes_screen.dart';
 import 'spatial_capture_launch.dart';
-import '../../widgets/common/kubus_account_watch.dart';
 
 /// The management surface for one capture.
 ///
@@ -45,11 +60,13 @@ import '../../widgets/common/kubus_account_watch.dart';
 /// that section actually enables. The single primary action lives at the top,
 /// and everything destructive lives behind the overflow, so the screen reads
 /// as a task rather than a control panel.
-class SpatialLibraryDetailScreen extends StatefulWidget {
+class SpatialLibraryDetailScreen extends StatefulWidget
+    implements KubusIslandAware {
   const SpatialLibraryDetailScreen({
     required this.localSpatialId,
     this.viewerNodeService,
     this.markerDirectory,
+    this.runOnOpen,
     super.key,
   });
 
@@ -60,6 +77,10 @@ class SpatialLibraryDetailScreen extends StatefulWidget {
 
   @visibleForTesting
   final SpatialMarkerDirectory? markerDirectory;
+
+  /// The next step pressed in the library's list, taken here once, with this
+  /// page's guards and confirmations.
+  final SpatialLibraryAction? runOnOpen;
 
   @override
   State<SpatialLibraryDetailScreen> createState() =>
@@ -77,31 +98,57 @@ class _SpatialLibraryDetailScreenState
   Future<SpatialContent>? _contentFuture;
   String? _contentKey;
 
+  static const double _readingWidth = 900;
+  static const double _actionWidth = 420;
+
+  @override
+  void initState() {
+    super.initState();
+    final run = widget.runOnOpen;
+    if (run == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = context.read<SpatialLibraryProvider>();
+      final record = provider.recordFor(widget.localSpatialId);
+      // Only while it is still the record's next step.
+      if (record == null || SpatialRecordActions.of(record).primary != run) {
+        return;
+      }
+      unawaited(_invoke(context, provider, record, run));
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final provider = context.watch<SpatialLibraryProvider>();
     final record = provider.recordFor(widget.localSpatialId);
     if (record == null) {
-      return Scaffold(
-        appBar: AppBar(title: Text(l10n.spatialLibraryTitle)),
-        body: Padding(
-          padding: const EdgeInsets.all(KubusSpacing.md),
-          // A record can be hidden and still be on the phone.
-          child: Center(
+      return KubusPage(
+        title: l10n.spatialLibraryWord,
+        place: KubusPlace.ar,
+        slivers: <Widget>[
+          SliverToBoxAdapter(
+            // A record can be hidden and still be on the phone.
             child: provider.sessionChanging
-                ? const InlineLoading(width: 72, height: 72)
-                : EmptyStateCard(
-                    icon: Icons.view_in_ar_outlined,
-                    title: l10n.spatialLibraryTitle,
-                    description: provider.signInToSee
-                        ? l10n.spatialLibrarySignIn
-                        : provider.hidesOthers
+                ? const Align(
+                    alignment: Alignment.centerLeft,
+                    child: InlineLoading(width: 55, height: 55),
+                  )
+                : provider.signInToSee
+                    ? KubusEmptyState(
+                        message: l10n.spatialLibrarySignIn,
+                        actionLabel: l10n.commonSignIn,
+                        onAction: () =>
+                            Navigator.of(context).pushNamed('/sign-in'),
+                      )
+                    : KubusEmptyState(
+                        message: provider.hidesOthers
                             ? l10n.spatialLibraryOtherAccount
                             : l10n.spatialLibraryEmpty,
-                  ),
+                      ),
           ),
-        ),
+        ],
       );
     }
 
@@ -127,107 +174,155 @@ class _SpatialLibraryDetailScreenState
     // the record's own status carries everything else.
     final transfer = provider.transferFor(widget.localSpatialId);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: KubusFamilyBrandText(
-          display.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        actions: <Widget>[
-          if (actions.overflow.isNotEmpty)
-            IconButton(
-              tooltip: l10n.spatialLibraryMoreActions,
-              icon: const Icon(Icons.more_horiz_rounded),
+    final picture = SpatialFullWidth(
+      builder: (_, __) => SpatialArtworkThumbnail(
+        record: record,
+        capturePath: display.thumbnailPath,
+        artwork: artwork,
+        semanticLabel: display.artworkLabel,
+      ),
+    );
+    final parts = <Widget>[
+      if (record.hasLocalResult)
+        _viewer(context, provider, record, l10n, picture)
+      else
+        picture,
+      if (transfer != null) SpatialUploadProgress(progress: transfer),
+      SpatialProcessingStatus(record: record),
+      if (actions.primary != null)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _actionWidth),
+            child: KubusButton(
+              form: true,
+              isFullWidth: true,
+              isLoading: _busy,
+              label: spatialActionLabel(l10n, actions.primary!, record),
               onPressed: _busy
                   ? null
-                  : () => unawaited(
-                        _showOverflow(provider, record, actions.overflow),
-                      ),
+                  : () => _invoke(context, provider, record, actions.primary!),
             ),
-        ],
+          ),
+        ),
+      SpatialDetailSection(
+        title: l10n.spatialLibrarySectionCapture,
+        children: <Widget>[SpatialCaptureQuality(record: record)],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        children: <Widget>[
-          _Hero(record: record, display: display, artwork: artwork),
-          if (transfer != null) ...<Widget>[
-            const SizedBox(height: KubusSpacing.md),
-            KubusCard(child: SpatialUploadProgress(progress: transfer)),
-          ],
-          if (record.hasLocalResult) ...<Widget>[
-            const SizedBox(height: KubusSpacing.md),
-            _viewer(context, provider, record, l10n),
-          ],
-          if (actions.primary != null) ...<Widget>[
-            const SizedBox(height: KubusSpacing.md),
-            _primaryButton(context, provider, record, actions.primary!),
-          ],
-          const SizedBox(height: KubusSpacing.md),
-          SpatialLinkedEntities(
-            display: display,
-            artworkId: record.artworkId,
-            artwork: artwork,
-            marker: marker,
-          ),
-          const SizedBox(height: KubusSpacing.md),
-          SpatialDetailSection(
-            title: l10n.spatialLibrarySectionCapture,
-            children: <Widget>[
-              SpatialCaptureQuality(record: record),
-              ..._sectionActions(context, provider, record,
-                  actions, const <SpatialLibraryAction>[
-                SpatialLibraryAction.continueCapture,
-                SpatialLibraryAction.newRevision,
-                SpatialLibraryAction.editAssociation,
-                SpatialLibraryAction.editMetadata,
-              ]),
-            ],
-          ),
-          const SizedBox(height: KubusSpacing.md),
-          SpatialDetailSection(
-            title: l10n.spatialLibrarySectionProcessing,
-            children: <Widget>[
-              SpatialProcessingStatus(record: record),
-              ..._sectionActions(context, provider, record,
-                  actions, const <SpatialLibraryAction>[
-                SpatialLibraryAction.process,
-                SpatialLibraryAction.retryProcessing,
-                SpatialLibraryAction.changeProcessor,
-                SpatialLibraryAction.cancelProcessingRequest,
-              ]),
-            ],
-          ),
-          const SizedBox(height: KubusSpacing.md),
-          SpatialDetailSection(
-            title: l10n.spatialLibrarySectionArchive,
-            children: <Widget>[
-              _archiveSummary(context, record, l10n),
-              ..._sectionActions(context, provider, record,
-                  actions, const <SpatialLibraryAction>[
-                SpatialLibraryAction.publish,
-                SpatialLibraryAction.viewPublicArchive,
-                SpatialLibraryAction.share,
-                // `viewResult` is deliberately absent: the scene is rendered
-                // above, so a button for it would do nothing visible.
-              ]),
-            ],
-          ),
-          if (lineage.length > 1) ...<Widget>[
-            const SizedBox(height: KubusSpacing.md),
-            _VersionHistory(lineage: lineage, current: record),
-          ],
-          const SizedBox(height: KubusSpacing.xl),
-        ],
+      SpatialDetailSection(
+        title: l10n.spatialLibrarySectionArchive,
+        children: <Widget>[_archiveSummary(context, record, l10n)],
       ),
+      if (lineage.length > 1)
+        _VersionHistory(lineage: lineage, current: record),
+      SpatialLinkedEntities(
+        display: display,
+        artworkId: record.artworkId,
+        artwork: artwork,
+        marker: marker,
+      ),
+    ];
+
+    return KubusPage(
+      title: display.title,
+      place: KubusPlace.ar,
+      // The head is the person's own title, not a word of ours in squares.
+      showTitle: false,
+      // Back over the head, as where a word falls.
+      slant: KubusSlant.falling,
+      side: <Widget>[
+        _head(context, provider, record, display, actions),
+        const SizedBox(height: KubusSpace.s21),
+      ],
+      slivers: <Widget>[
+        SliverList.list(
+          children: <Widget>[
+            for (final part in parts)
+              Padding(
+                padding: const EdgeInsets.only(bottom: KubusSpace.s34),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: _readingWidth),
+                    child: SizedBox(width: double.infinity, child: part),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 
+  Widget _head(
+    BuildContext context,
+    SpatialLibraryProvider provider,
+    SpatialLibraryRecord record,
+    SpatialRecordDisplay display,
+    SpatialRecordActions actions,
+  ) {
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    // Every action but the next step, in the order of the record's sections.
+    // The result itself is on the page, so it has no row.
+    final more = <SpatialLibraryAction>[
+      for (final action in SpatialLibraryAction.values)
+        if (action != SpatialLibraryAction.viewResult &&
+            actions.secondary.contains(action))
+          action,
+    ];
+    final title = Semantics(
+      header: true,
+      child: KubusWholeWords(
+        child: KubusFamilyBrandText(
+          display.title,
+          // The title column beside the reading column is narrow.
+          style:
+              KubusGrid.of(context).isDesktop ? type.heading : type.objectTitle,
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(child: title),
+            if (more.isNotEmpty || actions.overflow.isNotEmpty)
+              HomeSquare(
+                KubusGlyph.more,
+                l10n.spatialLibraryMoreActions,
+                () {
+                  if (_busy) return;
+                  unawaited(
+                    _showMore(provider, record, more, actions.overflow),
+                  );
+                },
+              ),
+          ],
+        ),
+        if (display.subtitle != null) Text(display.subtitle!, style: type.body),
+        if (record.revision > 1)
+          Text(
+            l10n.spatialLibraryRevisionOf(record.revision),
+            style: type.small,
+          ),
+        if (record.note != null) ...<Widget>[
+          const SizedBox(height: KubusSpace.s8),
+          Text(record.note!, style: type.body),
+        ],
+      ],
+    );
+  }
+
+  /// The result in 3D. Where it cannot be read, the picture and why.
   Widget _viewer(
     BuildContext context,
     SpatialLibraryProvider provider,
     SpatialLibraryRecord record,
     AppLocalizations l10n,
+    Widget picture,
   ) {
     // The identity of the *result*, not of the record: only a new result is a
     // reason to reload the scene.
@@ -237,29 +332,42 @@ class _SpatialLibraryDetailScreenState
       _contentKey = key;
       _contentFuture = provider.loadLocalContent(record.localSpatialId);
     }
-    return SizedBox(
-      height: KubusSizes.detailPreviewHeight,
-      child: FutureBuilder<SpatialContent>(
-        future: _contentFuture,
-        builder: (context, snapshot) {
-          if (snapshot.hasData) {
-            return SpatialViewer(
-              key: ValueKey<String>(key),
-              content: snapshot.data!,
-              nodeService: widget.viewerNodeService ??
-                  context.read<KubusNodeProvider>().service,
-            );
-          }
-          if (snapshot.hasError) {
-            return EmptyStateCard(
-              icon: Icons.broken_image_outlined,
-              title: l10n.spatialViewerUnavailable,
-              description: l10n.spatialLibraryOperationFailed,
-            );
-          }
-          return const Center(child: InlineLoading(width: 72, height: 72));
-        },
-      ),
+    return FutureBuilder<SpatialContent>(
+      future: _contentFuture,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              picture,
+              const SizedBox(height: KubusSpace.s13),
+              // Retry stays beside its sentence on a wide column.
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: _actionWidth),
+                  child: KubusProblemLine(
+                    l10n.commonDidNotLoad,
+                    retryLabel: l10n.commonRetry,
+                    onRetry: () => setState(() => _contentKey = null),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        return SpatialFullWidth(
+          height: KubusSizes.detailPreviewHeight,
+          builder: (_, __) => snapshot.hasData
+              ? SpatialViewer(
+                  key: ValueKey<String>(key),
+                  content: snapshot.data!,
+                  nodeService: widget.viewerNodeService ??
+                      context.read<KubusNodeProvider>().service,
+                )
+              : const Center(child: InlineLoading(width: 55, height: 55)),
+        );
+      },
     );
   }
 
@@ -272,13 +380,8 @@ class _SpatialLibraryDetailScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        KubusBadge(
-          text: publication.label,
-          icon: publication.icon,
-          variant: KubusBadgeVariant.status,
-          accent: publication.accent(context),
-        ),
-        const SizedBox(height: KubusSpacing.sm),
+        SpatialStateLine(publication.label, publication.accent(context)),
+        const SizedBox(height: KubusSpace.s8),
         if (record.resultBytes > 0)
           SpatialDetailMetric(
             label: l10n.spatialLibraryProcessedStorage,
@@ -294,87 +397,39 @@ class _SpatialLibraryDetailScreenState
     );
   }
 
-  List<Widget> _sectionActions(
-    BuildContext context,
+  Future<void> _showMore(
     SpatialLibraryProvider provider,
     SpatialLibraryRecord record,
-    SpatialRecordActions actions,
-    List<SpatialLibraryAction> wanted,
-  ) {
-    final available =
-        wanted.where(actions.secondary.contains).toList(growable: false);
-    if (available.isEmpty) return const <Widget>[];
-    return <Widget>[
-      const SizedBox(height: KubusSpacing.sm),
-      for (final action in available)
-        Padding(
-          padding: const EdgeInsets.only(top: KubusSpacing.xs),
-          child: KubusButton(
-            onPressed:
-                _busy ? null : () => _invoke(context, provider, record, action),
-            label: _label(
-              AppLocalizations.of(context)!,
-              action,
-              record: record,
-            ),
-            icon: _icon(action),
-            variant: KubusButtonVariant.secondary,
-            isFullWidth: true,
-          ),
-        ),
-    ];
-  }
-
-  Widget _primaryButton(
-    BuildContext context,
-    SpatialLibraryProvider provider,
-    SpatialLibraryRecord record,
-    SpatialLibraryAction action,
-  ) =>
-      KubusButton(
-        onPressed:
-            _busy ? null : () => _invoke(context, provider, record, action),
-        label: _label(AppLocalizations.of(context)!, action, record: record),
-        icon: _icon(action),
-        variant: KubusButtonVariant.accent,
-        isFullWidth: true,
-        isLoading: _busy,
-      );
-
-  Future<void> _showOverflow(
-    SpatialLibraryProvider provider,
-    SpatialLibraryRecord record,
-    List<SpatialLibraryAction> overflow,
+    List<SpatialLibraryAction> actions,
+    List<SpatialLibraryAction> removals,
   ) async {
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
-    final choice = await showAccountModalBottomSheet<SpatialLibraryAction>(
+    final choice = await showKubusSheet<SpatialLibraryAction>(
       context: context,
-      useSafeArea: true,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
+      title: l10n.spatialLibraryMoreActions,
+      builder: (sheetContext) {
+        Widget row(SpatialLibraryAction action, {bool destructive = false}) =>
+            KubusOptionRow(
+              label: spatialActionLabel(l10n, action, record),
+              destructive: destructive,
+              onTap: () => Navigator.of(sheetContext).pop(action),
+            );
+        return Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.all(KubusSpacing.md),
-              child: Row(
-                children: <Widget>[
-                  Text(
-                    l10n.spatialLibraryStorageTitle,
-                    style: KubusTextStyles.sheetTitle,
-                  ),
-                ],
+            for (final action in actions) row(action),
+            if (removals.isNotEmpty) ...<Widget>[
+              const SizedBox(height: KubusSpace.s21),
+              Text(
+                l10n.spatialLibraryStorageTitle,
+                style: KubusFamilyType.of(sheetContext).small,
               ),
-            ),
-            for (final action in overflow)
-              ListTile(
-                leading: Icon(_icon(action), color: roles.negativeAction),
-                title: Text(_label(l10n, action, record: record)),
-                onTap: () => Navigator.of(sheetContext).pop(action),
-              ),
+              for (final action in removals) row(action, destructive: true),
+            ],
           ],
-        ),
-      ),
+        );
+      },
     );
     if (!mounted || choice == null) return;
     await _invoke(context, provider, record, choice);
@@ -420,7 +475,7 @@ class _SpatialLibraryDetailScreenState
       case SpatialLibraryAction.deleteRaw:
         await _deleteRaw(provider, record, l10n);
       case SpatialLibraryAction.deleteProcessed:
-        await _run(() => provider.deleteProcessed(record.localSpatialId));
+        await _deleteProcessed(provider, record, l10n);
       case SpatialLibraryAction.deleteLocalRecord:
         await _confirmDeleteRecord(provider, record, l10n);
     }
@@ -612,7 +667,7 @@ class _SpatialLibraryDetailScreenState
       <String>[
         l10n.spatialLibraryDeleteRecordWarning,
         if (held) l10n.spatialLibraryDeleteHeldWarning,
-      ].join('\n\n'),
+      ],
     );
     if (!mounted || !confirmed) return;
     final deleted = await _delete(
@@ -623,20 +678,22 @@ class _SpatialLibraryDetailScreenState
     if (mounted && deleted) Navigator.of(context).pop();
   }
 
-  /// Raw pictures go without a question, unless a recording of them is open.
   Future<void> _deleteRaw(
     SpatialLibraryProvider provider,
     SpatialLibraryRecord record,
     AppLocalizations l10n,
   ) async {
     final capture = context.read<SpatialCaptureProvider?>();
-    if (capture?.holdsRecord(record.localSpatialId) ?? false) {
-      final confirmed = await _askDelete(
-        l10n.spatialLibraryDeleteRaw,
-        l10n.spatialLibraryDeleteHeldWarning,
-      );
-      if (!mounted || !confirmed) return;
-    }
+    final held = capture?.holdsRecord(record.localSpatialId) ?? false;
+    final confirmed = await _askDelete(
+      l10n.spatialLibraryDeleteRaw,
+      <String>[
+        l10n.spatialLibraryDeleteRawWarning,
+        if (record.publishedAt != null) l10n.spatialLibraryDeletePublishedStays,
+        if (held) l10n.spatialLibraryDeleteHeldWarning,
+      ],
+    );
+    if (!mounted || !confirmed) return;
     await _delete(
       capture,
       record.localSpatialId,
@@ -644,14 +701,34 @@ class _SpatialLibraryDetailScreenState
     );
   }
 
-  Future<bool> _askDelete(String action, String warning) async {
+  Future<void> _deleteProcessed(
+    SpatialLibraryProvider provider,
+    SpatialLibraryRecord record,
+    AppLocalizations l10n,
+  ) async {
+    final confirmed = await _askDelete(
+      l10n.spatialLibraryDeleteProcessed,
+      <String>[
+        record.rawPresent
+            ? l10n.spatialLibraryDeleteProcessedWarning
+            : l10n.spatialLibraryDeleteProcessedFinalWarning,
+        if (record.publishedAt != null) l10n.spatialLibraryDeletePublishedStays,
+      ],
+    );
+    if (!mounted || !confirmed) return;
+    await _run(() => provider.deleteProcessed(record.localSpatialId));
+  }
+
+  /// Says what goes and what stays before anything goes. Leaving is not a
+  /// failure: nothing is said.
+  Future<bool> _askDelete(String action, List<String> warnings) async {
     final l10n = AppLocalizations.of(context)!;
     return await showKubusDialog<bool>(
           context: context,
           builder: (dialogContext) => KubusAlertDialog(
             size: KubusDialogSize.compact,
             title: Text(action),
-            content: Text(warning),
+            content: Text(warnings.join('\n\n')),
             actions: <Widget>[
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -712,162 +789,6 @@ class _SpatialLibraryDetailScreenState
       tone: KubusSnackBarTone.error,
     );
   }
-
-  /// The action's name, made specific by what actually failed.
-  ///
-  /// "Try again" is the wrong promise for an upload that did not finish: the
-  /// processor was never the problem and nothing about it will be retried.
-  /// What happens is that the missing files are sent.
-  static String _label(
-    AppLocalizations l10n,
-    SpatialLibraryAction action, {
-    SpatialLibraryRecord? record,
-  }) {
-    if (action == SpatialLibraryAction.retryProcessing &&
-        record != null &&
-        record.rawPresent &&
-        SpatialFailureMessages.isRepairableUpload(record.lastErrorCode)) {
-      return l10n.spatialUploadResume;
-    }
-    return _actionLabel(l10n, action);
-  }
-
-  static String _actionLabel(
-          AppLocalizations l10n, SpatialLibraryAction action) =>
-      switch (action) {
-        SpatialLibraryAction.continueCapture =>
-          l10n.spatialLibraryContinueCapture,
-        SpatialLibraryAction.newRevision => l10n.spatialLibraryNewRevision,
-        SpatialLibraryAction.editAssociation =>
-          l10n.spatialLibraryEditAssociation,
-        SpatialLibraryAction.editMetadata => l10n.spatialLibraryEditMetadata,
-        SpatialLibraryAction.process => l10n.spatialLibraryProcessScene,
-        SpatialLibraryAction.cancelProcessingRequest =>
-          l10n.spatialLibraryCancelRequest,
-        SpatialLibraryAction.retryProcessing =>
-          l10n.spatialLibraryRetryProcessing,
-        SpatialLibraryAction.changeProcessor =>
-          l10n.spatialLibraryChangeProcessor,
-        SpatialLibraryAction.viewResult => l10n.spatialLibraryViewResult,
-        SpatialLibraryAction.publish => l10n.spatialLibraryPublish,
-        SpatialLibraryAction.viewPublicArchive =>
-          l10n.spatialLibraryViewPublicArchive,
-        SpatialLibraryAction.share => l10n.spatialLibraryShare,
-        SpatialLibraryAction.deleteRaw => l10n.spatialLibraryDeleteRaw,
-        SpatialLibraryAction.deleteProcessed =>
-          l10n.spatialLibraryDeleteProcessed,
-        SpatialLibraryAction.deleteLocalRecord =>
-          l10n.spatialLibraryDeleteRecord,
-      };
-
-  static IconData _icon(SpatialLibraryAction action) => switch (action) {
-        SpatialLibraryAction.continueCapture => Icons.center_focus_strong,
-        SpatialLibraryAction.newRevision => Icons.layers_outlined,
-        SpatialLibraryAction.editAssociation => Icons.link_rounded,
-        SpatialLibraryAction.editMetadata => Icons.edit_outlined,
-        SpatialLibraryAction.process => Icons.memory_rounded,
-        SpatialLibraryAction.cancelProcessingRequest => Icons.cancel_outlined,
-        SpatialLibraryAction.retryProcessing => Icons.refresh_rounded,
-        SpatialLibraryAction.changeProcessor => Icons.swap_horiz_rounded,
-        SpatialLibraryAction.viewResult => Icons.threed_rotation_rounded,
-        SpatialLibraryAction.publish => Icons.public_rounded,
-        SpatialLibraryAction.viewPublicArchive => Icons.travel_explore_rounded,
-        SpatialLibraryAction.share => Icons.share_rounded,
-        SpatialLibraryAction.deleteRaw => Icons.delete_outline_rounded,
-        SpatialLibraryAction.deleteProcessed => Icons.delete_sweep_outlined,
-        SpatialLibraryAction.deleteLocalRecord => Icons.delete_forever_outlined,
-      };
-}
-
-class _Hero extends StatelessWidget {
-  const _Hero({
-    required this.record,
-    required this.display,
-    required this.artwork,
-  });
-
-  final SpatialLibraryRecord record;
-  final SpatialRecordDisplay display;
-  final Artwork? artwork;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final status = SpatialStatusPresentation.forRecord(l10n, record);
-    final publication = SpatialStatusPresentation.forPublication(l10n, record);
-    return KubusCard(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SpatialArtworkThumbnail(
-            capturePath: display.thumbnailPath,
-            artwork: artwork,
-            semanticLabel: display.artworkLabel,
-          ),
-          const SizedBox(width: KubusSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  display.title,
-                  maxLines: 3,
-                  style: KubusTextStyles.detailCardTitle,
-                ),
-                if (display.subtitle != null) ...<Widget>[
-                  const SizedBox(height: KubusSpacing.xxs),
-                  Text(
-                    display.subtitle!,
-                    maxLines: 2,
-                    style: KubusTextStyles.detailCaption.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                if (record.note != null) ...<Widget>[
-                  const SizedBox(height: KubusSpacing.xs),
-                  Text(
-                    record.note!,
-                    maxLines: 3,
-                    style: KubusTextStyles.detailCaption.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: KubusSpacing.sm),
-                Wrap(
-                  spacing: KubusSpacing.xs,
-                  runSpacing: KubusSpacing.xs,
-                  children: <Widget>[
-                    KubusBadge(
-                      text: status.label,
-                      icon: status.icon,
-                      variant: KubusBadgeVariant.status,
-                      accent: status.accent(context),
-                      compact: true,
-                    ),
-                    KubusBadge(
-                      text: publication.label,
-                      icon: publication.icon,
-                      variant: KubusBadgeVariant.status,
-                      accent: publication.accent(context),
-                      compact: true,
-                    ),
-                    if (record.revision > 1)
-                      KubusBadge(
-                        text: l10n.spatialLibraryRevisionOf(record.revision),
-                        compact: true,
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _VersionHistory extends StatelessWidget {
@@ -879,7 +800,6 @@ class _VersionHistory extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final publicCurrent = lineage.lastWhere(
       (item) => item.isPublished,
       orElse: () => lineage.first,
@@ -892,40 +812,13 @@ class _VersionHistory extends StatelessWidget {
             label: l10n.spatialLibraryCurrentPublicVersion,
             value: l10n.spatialLibraryVersionLabel(publicCurrent.version!),
           ),
-        const SizedBox(height: KubusSpacing.xs),
         for (final item in lineage.reversed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
-            child: Row(
-              children: <Widget>[
-                Icon(
-                  item.isPublished
-                      ? Icons.public_rounded
-                      : Icons.edit_note_rounded,
-                  size: KubusSizes.trailingChevron,
-                  color: scheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: KubusSpacing.sm),
-                Expanded(
-                  child: Text(
-                    l10n.spatialLibraryRevisionOf(item.revision),
-                    style: KubusTextStyles.detailBody.copyWith(
-                      fontWeight: item.localSpatialId == current.localSpatialId
-                          ? FontWeight.w700
-                          : FontWeight.w400,
-                    ),
-                  ),
-                ),
-                Text(
-                  item.isPublished
-                      ? l10n.spatialLibraryStatusPublished
-                      : l10n.spatialLibraryLocalDraft,
-                  style: KubusTextStyles.detailCaption.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
+          SpatialDetailMetric(
+            strong: item.localSpatialId == current.localSpatialId,
+            label: l10n.spatialLibraryRevisionOf(item.revision),
+            value: item.isPublished
+                ? l10n.spatialLibraryStatusPublished
+                : l10n.spatialLibraryLocalDraft,
           ),
       ],
     );

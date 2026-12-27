@@ -242,7 +242,7 @@ void main() {
       tester
           .widgetList<KubusIcon>(find.byType(KubusIcon))
           .map((icon) => icon.glyph),
-      unorderedEquals([KubusGlyph.share, KubusGlyph.like, KubusGlyph.save]),
+      unorderedEquals([KubusGlyph.share, KubusGlyph.liked, KubusGlyph.saved]),
     );
     expect(find.byType(Icon), findsNothing);
   });

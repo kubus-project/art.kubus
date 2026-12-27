@@ -16,6 +16,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../support/account_session_fixture.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 
 const _host = '11111111-1111-4111-8111-111111111111';
 const _a = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -375,7 +376,7 @@ void main() {
             reason: 'section row $row',
           );
         }
-        final checkboxes = find.byType(Checkbox);
+        final checkboxes = find.byType(KubusCheckSquare);
         for (var row = 0; row < checkboxes.evaluate().length; row++) {
           final box = tester.getCenter(checkboxes.at(row)).dy;
           final owner =

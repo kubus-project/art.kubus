@@ -51,6 +51,7 @@ import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/common/kubus_stock_icon.dart';
 
 // Use AvatarWidget from widgets to render avatars safely
 
@@ -2382,7 +2383,7 @@ class _ConversationScreenState extends State<ConversationScreen>
       value: value,
       child: Row(
         children: [
-          Icon(icon, color: color),
+          KubusStockIcon(icon, color: color),
           const SizedBox(width: KubusSpacing.sm),
           Flexible(child: Text(label, style: TextStyle(color: color))),
         ],
@@ -2974,7 +2975,7 @@ class _ConversationScreenState extends State<ConversationScreen>
               message.data?['sendStatus'] == 'sending')
             const SizedBox(width: 14)
           else
-            Icon(
+            KubusStockIcon(
               isRead ? Icons.done_all : Icons.done,
               size: 14,
               color: colors.secondary,
@@ -3740,7 +3741,7 @@ class _MembersDialogState extends State<MembersDialog> {
                 menu: !widget.isOwner || member['self'] == true
                     ? null
                     : PopupMenuButton<String>(
-                        icon: const Icon(Icons.more_vert),
+                        icon: const KubusStockIcon(Icons.more_vert),
                         onSelected: (choice) async {
                           if (_managementActionInFlight) return;
                           _managementActionInFlight = true;

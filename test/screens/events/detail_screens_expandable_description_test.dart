@@ -23,6 +23,7 @@ import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/services/collab_api.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/detail/expandable_detail_text.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
@@ -1369,7 +1370,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(shows.requestedMine, isTrue);
     expect(find.text('2 yours · 1 with others'), findsOneWidget);
-    expect(find.byType(TabBar), findsOneWidget);
+    expect(find.byType(HomeChoices), findsOneWidget);
     expect(find.byType(LiquidGlassCard), findsNothing);
     final first = find.byKey(const ValueKey('show-cover-a'));
     final second = find.byKey(const ValueKey('show-cover-b'));
@@ -1385,7 +1386,13 @@ void main() {
     expect(find.text('Water studies'), findsNothing);
     await tester.tap(find.text('With the studio'));
     expect(selected, 'c');
-    expect(find.text('More: View details, Share.'), findsOneWidget);
+    // The line under the list is gone; a screen reader still hears the actions.
+    expect(find.text('More: View details, Share.'), findsNothing);
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Semantics &&
+            widget.properties.hint == 'More: View details, Share.'),
+        findsOneWidget);
     await tester.tap(find.byTooltip('More'));
     await tester.pumpAndSettle();
     expect(find.text('Share'), findsOneWidget);
@@ -1481,7 +1488,13 @@ void main() {
 
           FocusNode focusOf(Finder finder) => Focus.of(tester.element(finder));
           final firstTitle = focusOf(find.text(title));
-          final firstMore = focusOf(find.byIcon(Icons.more_horiz).first);
+          final firstMore = focusOf(find
+              .descendant(
+                  of: find.byTooltip(
+                      AppLocalizations.of(tester.element(find.text(title)))!
+                          .commonMore),
+                  matching: find.byType(KubusIcon))
+              .first);
           final secondTitle = focusOf(find.text('Water 1'));
           firstTitle.requestFocus();
           await tester.pump();

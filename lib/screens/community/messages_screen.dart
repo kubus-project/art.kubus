@@ -2239,16 +2239,29 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
         Padding(
           padding: const EdgeInsets.only(bottom: KubusSpace.s21),
           child: Wrap(
-            spacing: KubusSpace.s8,
+            spacing: KubusSpace.s13,
             runSpacing: KubusSpace.s8,
             children: [
               for (final member in _memberList)
-                InputChip(
-                  shape: const RoundedRectangleBorder(),
-                  label:
-                      Text(_memberLabels[member] ?? member, style: type.small),
-                  deleteButtonTooltipMessage: l10n.commonRemove,
-                  onDeleted: () => setState(() => _memberList.remove(member)),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(_memberLabels[member] ?? member,
+                          style: type.body),
+                    ),
+                    IconButton(
+                      tooltip: l10n.commonRemove,
+                      onPressed: () =>
+                          setState(() => _memberList.remove(member)),
+                      constraints: const BoxConstraints.tightFor(
+                        width: 48,
+                        height: 48,
+                      ),
+                      padding: EdgeInsets.zero,
+                      icon: const KubusIcon(KubusGlyph.close, size: 18),
+                    ),
+                  ],
                 ),
             ],
           ),

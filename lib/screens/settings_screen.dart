@@ -78,6 +78,7 @@ import '../widgets/settings/account_passkeys_settings.dart';
 import '../utils/kubus_date_format.dart';
 import 'settings/settings_check.dart';
 import '../widgets/creator/flat/creator_fields.dart';
+import '../widgets/common/kubus_stock_icon.dart';
 
 part 'settings/settings_layout.dart';
 part 'settings/settings_catalog.dart';

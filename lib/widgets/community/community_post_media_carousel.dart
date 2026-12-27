@@ -12,6 +12,7 @@ import '../../utils/media_url_resolver.dart';
 import '../common/kubus_focus_ring.dart';
 import '../inline_loading.dart';
 import 'community_post_video_slide.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// Default stage proportion. Feed cards may choose another stage; within one
 /// carousel every page keeps the same proportion so swiping never moves feed.
@@ -715,7 +716,7 @@ class _CommunityMediaImageSlide extends StatelessWidget {
     final unavailable = Center(
       child: Tooltip(
         message: l10n.communityMediaImageUnavailable,
-        child: Icon(
+        child: KubusStockIcon(
           Icons.image_not_supported_outlined,
           size: 40,
           color: scheme.onSurfaceVariant,
@@ -852,7 +853,7 @@ class _ArrowButton extends StatelessWidget {
                         shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
                       )
                     : null,
-                icon: Icon(icon, color: scheme.onSurface),
+                icon: KubusStockIcon(icon, color: scheme.onSurface),
               ),
             ),
           ),

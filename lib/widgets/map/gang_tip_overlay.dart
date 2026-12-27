@@ -8,6 +8,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../features/map/shared/gang_presence.dart';
 import '../../features/map/shared/gang_tip_dismissal_store.dart';
 import '../map_overlay_blocker.dart';
+import '../common/kubus_stock_icon.dart';
 
 @immutable
 class GangTipOverlayCardLayout {
@@ -251,7 +252,7 @@ class _GangTipOverlayState extends State<GangTipOverlay> {
                           child: IconButton(
                             onPressed: _close,
                             tooltip: l10n.commonClose,
-                            icon: const Icon(Icons.close),
+                            icon: const KubusStockIcon(Icons.close),
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints.tightFor(
                               width: closeExtent,

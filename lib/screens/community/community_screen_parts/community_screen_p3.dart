@@ -624,6 +624,13 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
     final selection = await CommunitySubjectPicker.pick(
       pageContext,
       initialType: draft.subjectType,
+      current: resolveCommunityDraftSubjectPreview(
+        draft: draft,
+        providerPreview: switch (communityDraftSubjectRef(draft)) {
+          null => null,
+          final ref => subjectProvider.previewFor(ref),
+        },
+      ),
     );
     if (selection == null || !fence.isCurrent || !pageContext.mounted) {
       return;

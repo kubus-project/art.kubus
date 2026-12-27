@@ -8,6 +8,7 @@ import '../common/kubus_family_brand.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
 import '../profile_identity_summary.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// One comment in a discussion thread (PRODUCT v5).
 ///
@@ -136,7 +137,8 @@ class CommunityCommentRow extends StatelessWidget {
                         size: 24,
                         color: roles.foregroundMuted,
                       )
-                    : Icon(Icons.more_horiz, color: roles.foregroundMuted),
+                    : KubusStockIcon(Icons.more_horiz,
+                        color: roles.foregroundMuted),
                 constraints: const BoxConstraints(minWidth: 140),
                 onSelected: (value) {
                   if (value == 'edit') onEdit?.call();
@@ -184,7 +186,8 @@ class CommunityCommentRow extends StatelessWidget {
                         : comment.isLiked
                             ? Icons.favorite
                             : Icons.favorite_border,
-                    glyph: familyGlyphs ? KubusGlyph.like : null,
+                    glyph:
+                        familyGlyphs ? KubusGlyph.heart(comment.isLiked) : null,
                     iconColor: comment.isLiked
                         ? roles.likeAction
                         : roles.foregroundMuted,
@@ -280,7 +283,7 @@ class _CommentAction extends StatelessWidget {
                   if (glyph != null)
                     KubusIcon(glyph!, size: 20, color: iconColor)
                   else if (icon != null)
-                    Icon(icon, size: 18, color: iconColor)
+                    KubusStockIcon(icon, size: 18, color: iconColor)
                   else
                     Text(label, style: textStyle),
                 ],

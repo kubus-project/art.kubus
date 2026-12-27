@@ -4,7 +4,13 @@ import 'dart:ui' as ui;
 
 import 'package:art_kubus/features/spatial/spatial_marker_directory.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/app_refresh_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
 import 'package:art_kubus/providers/spatial_library_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -65,6 +71,13 @@ void main() {
           ChangeNotifierProvider<SpatialLibraryProvider>.value(value: library),
           ChangeNotifierProvider(create: (_) => ArtworkProvider()),
           ChangeNotifierProvider<ThemeProvider>.value(value: theme),
+          // The phone's island on these pages reads these.
+          ChangeNotifierProvider(create: (_) => ProfileProvider()),
+          ChangeNotifierProvider(create: (_) => NotificationProvider()),
+          ChangeNotifierProvider(create: (_) => CollabProvider()),
+          ChangeNotifierProvider(create: (_) => AppRefreshProvider()),
+          ChangeNotifierProvider(create: (_) => RecentActivityProvider()),
+          ChangeNotifierProvider(create: (_) => MainTabProvider()),
           ChangeNotifierProvider(
             create: (_) =>
                 KubusNodeProvider(service: KubusNodeService(isWeb: false)),
@@ -97,14 +110,14 @@ void main() {
         ),
       );
 
-  const empty = 'Your private spatial captures will appear here.';
+  const empty = 'Nothing recorded yet.';
 
   testWidgets('the web build says where recordings are kept', (tester) async {
     final library = await load(tester);
     await pump(tester, library, screen: const SpatialLibraryScreen(web: true));
 
     expect(
-      find.text('3D recordings are saved on the phone that made them.'),
+      find.text('3D recordings stay on the phone that made them.'),
       findsOneWidget,
     );
     expect(find.text(empty), findsNothing);
@@ -124,7 +137,7 @@ void main() {
     expect(find.text(others), findsOneWidget);
     expect(find.text(empty), findsNothing);
     expect(find.text('North wall'), findsNothing);
-    expect(find.byType(KubusStatCard), findsNothing);
+    expect(find.textContaining('recorded,'), findsNothing);
 
     await pump(tester, library, locale: const Locale('sl'));
     await tester.pumpAndSettle();
@@ -253,7 +266,7 @@ void main() {
     expect(find.text('Retry'), findsOneWidget);
     expect(find.text('North wall'), findsNothing);
     expect(find.byType(EmptyStateCard), findsNothing);
-    expect(find.byType(KubusStatCard), findsNothing);
+    expect(find.textContaining('recorded,'), findsNothing);
     expect(find.byType(KubusGlassChip), findsNothing);
   });
 
@@ -301,7 +314,7 @@ void main() {
 
     expect(find.byType(InlineLoading), findsOneWidget);
     expect(find.text(empty), findsNothing);
-    expect(find.byType(KubusStatCard), findsNothing);
+    expect(find.textContaining('recorded,'), findsNothing);
     expect(find.text('All'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });

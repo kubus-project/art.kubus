@@ -5,6 +5,7 @@ import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/pending_action_service.dart';
+import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:art_kubus/widgets/detail/artwork_engagement_sections.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -122,7 +123,7 @@ void main() {
     await frames(tester);
     expect(pending.pending, isNotNull);
 
-    await tester.tap(find.byTooltip(l10n.commonSend));
+    await tester.tap(find.widgetWithText(KubusSquareButton, l10n.commonSend));
     await frames(tester);
 
     expect(provider.sent, [('Words before sign in', null)]);
@@ -161,11 +162,11 @@ void main() {
     await pending.restore();
     await frames(tester);
 
-    await tester.tap(find.byTooltip(l10n.commonSend));
+    await tester.tap(find.widgetWithText(KubusSquareButton, l10n.commonSend));
     await frames(tester);
     expect(find.text(l10n.postDetailReplyingToLabel('Ana')), findsOneWidget);
     provider.refuse = false;
-    await tester.tap(find.byTooltip(l10n.commonSend));
+    await tester.tap(find.widgetWithText(KubusSquareButton, l10n.commonSend));
     await frames(tester);
 
     expect(provider.sent, [

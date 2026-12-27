@@ -62,7 +62,7 @@ class _SecuritySetupWalletProvider extends WalletProvider {
       );
 
   @override
-  Future<bool> hasPin() async => hasPinValue;
+  Future<bool> hasPinOrThrow() async => hasPinValue;
 
   @override
   Future<bool> canUseBiometrics() async => canUseBiometricsValue;

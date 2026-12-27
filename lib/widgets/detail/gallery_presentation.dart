@@ -26,6 +26,10 @@ import '../inline_loading.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../creator/flat/creator_fields.dart';
 import 'record_columns.dart';
+import '../common/kubus_stock_icon.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_check_square.dart';
+import '../common/kubus_pressable.dart';
 
 class _GalleryMedia {
   _GalleryMedia() : epoch = BackendApiService().authSessionEpoch;
@@ -479,7 +483,7 @@ class GalleryCurateButton extends StatelessWidget {
                         GalleryHostScope._mediaOf(context) ?? _GalleryMedia()),
               ),
       label: Text(AppLocalizations.of(context)!.galleryCurate),
-      icon: const Icon(Icons.tune),
+      icon: const KubusStockIcon(Icons.tune),
     );
   }
 }
@@ -778,67 +782,53 @@ class _GalleryTileState extends State<_GalleryTile> {
                 : BoxConstraints.tightFor(width: widget.width),
             child: Padding(
               padding: EdgeInsets.only(top: widget.inset),
+              // The work stands on the ground: no card, no corners.
               child: Material(
-                type: family == null && !widget.profileWall
-                    ? MaterialType.canvas
-                    : MaterialType.transparency,
-                color: family == null && !widget.profileWall
-                    ? theme.colorScheme.surfaceContainerLow
-                    : null,
-                borderRadius: family == null && !widget.profileWall
-                    ? BorderRadius.circular(KubusRadius.md)
-                    : null,
-                clipBehavior: Clip.antiAlias,
+                type: MaterialType.transparency,
                 child: InkWell(
                   onTap: () => openArtwork(context, artwork.id),
-                  child: Padding(
-                    padding: family == null && !widget.profileWall
-                        ? const EdgeInsets.all(KubusSpacing.md)
-                        : EdgeInsets.zero,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (profilePicture != null)
-                          profilePicture
-                        else if (cover != null)
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxHeight: 360),
-                            child: KubusCachedImage(
-                              imageUrl: cover,
-                              width: family == null ? null : widget.width,
-                              fit: BoxFit.contain,
-                              excludeFromSemantics: true,
-                            ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (profilePicture != null)
+                        profilePicture
+                      else if (cover != null)
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 360),
+                          child: KubusCachedImage(
+                            imageUrl: cover,
+                            width: family == null ? null : widget.width,
+                            fit: BoxFit.contain,
+                            excludeFromSemantics: true,
                           ),
-                        SizedBox(
-                          height: widget.profileWall
-                              ? KubusSpace.s13
-                              : KubusSpacing.sm,
                         ),
+                      SizedBox(
+                        height: widget.profileWall
+                            ? KubusSpace.s13
+                            : KubusSpacing.sm,
+                      ),
+                      KubusFamilyBrandText(
+                        artwork.title,
+                        style: family?.rowTitle ?? theme.textTheme.titleSmall,
+                      ),
+                      if (artwork.artist.trim().isNotEmpty)
                         KubusFamilyBrandText(
-                          artwork.title,
-                          style: family?.rowTitle ?? theme.textTheme.titleSmall,
+                          artwork.artist,
+                          style: family?.small ?? theme.textTheme.bodySmall,
                         ),
-                        if (artwork.artist.trim().isNotEmpty)
-                          KubusFamilyBrandText(
-                            artwork.artist,
-                            style: family?.small ?? theme.textTheme.bodySmall,
+                      if (widget.describe &&
+                          artwork.description.trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: KubusSpacing.sm),
+                          child: KubusFamilyBrandText(
+                            artwork.description,
+                            style: family?.body,
+                            maxLines: 5,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        if (widget.describe &&
-                            artwork.description.trim().isNotEmpty)
-                          Padding(
-                            padding:
-                                const EdgeInsets.only(top: KubusSpacing.sm),
-                            child: KubusFamilyBrandText(
-                              artwork.description,
-                              style: family?.body,
-                              maxLines: 5,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -969,6 +959,7 @@ class _GalleryEditor extends StatelessWidget {
               key: ValueKey(layout.mode),
               initialValue: layout.mode,
               isExpanded: true,
+              icon: const KubusIcon(KubusGlyph.chevron),
               decoration: InputDecoration(labelText: l10n.galleryModeLabel),
               items: [
                 for (final mode in GalleryMode.values)
@@ -1001,6 +992,7 @@ class _GalleryEditor extends StatelessWidget {
                   controller.edit(layout.copyWith(artworkOrder: value)),
               trailing: (id) => PopupMenuButton<String>(
                 tooltip: l10n.galleryArtworkSizing,
+                icon: const KubusIcon(KubusGlyph.more),
                 enabled: !busy,
                 onSelected: (action) => controller.edit(layout.placeArtwork(
                   id,
@@ -1046,19 +1038,29 @@ class _GalleryEditor extends StatelessWidget {
               trailing: (id) =>
                   id == 'identity' || id == 'work' || id == 'artworks'
                       ? const SizedBox.shrink()
-                      : Checkbox(
-                          visualDensity: VisualDensity.compact,
-                          semanticLabel: l10n.galleryHideSection,
-                          value: layout.hiddenSections.contains(id),
-                          onChanged: busy
+                      : KubusPressable(
+                          label: l10n.galleryHideSection,
+                          checked: layout.hiddenSections.contains(id),
+                          focusGap: 0,
+                          onPressed: busy
                               ? null
-                              : (hidden) => controller.edit(
+                              : () => controller.edit(
                                     layout.copyWith(hiddenSections: [
                                       ...layout.hiddenSections
                                           .where((section) => section != id),
-                                      if (hidden == true) id,
+                                      if (!layout.hiddenSections.contains(id))
+                                        id,
                                     ]),
                                   ),
+                          child: SizedBox.square(
+                            dimension: 44,
+                            child: Center(
+                              child: KubusCheckSquare(
+                                value: layout.hiddenSections.contains(id),
+                                enabled: !busy,
+                              ),
+                            ),
+                          ),
                         ),
             ),
             if (working) const InlineLoading(width: 96, height: 4),
@@ -1364,7 +1366,7 @@ class _GalleryReorderState extends State<_GalleryReorder> {
               onPressed: busy || index <= _minimum
                   ? null
                   : () => _move(index, index - 1, control: _earlier),
-              icon: const Icon(Icons.arrow_upward),
+              icon: const KubusStockIcon(Icons.arrow_upward),
             ),
             IconButton(
               focusNode: _node(_later, id),
@@ -1374,7 +1376,7 @@ class _GalleryReorderState extends State<_GalleryReorder> {
               onPressed: busy || index < _minimum || index == keys.length - 1
                   ? null
                   : () => _move(index, index + 1, control: _later),
-              icon: const Icon(Icons.arrow_downward),
+              icon: const KubusStockIcon(Icons.arrow_downward),
             ),
             if (!busy && index >= _minimum)
               ReorderableDragStartListener(
@@ -1382,7 +1384,7 @@ class _GalleryReorderState extends State<_GalleryReorder> {
                 child: const SizedBox(
                   width: 32,
                   height: _control,
-                  child: Icon(Icons.drag_handle),
+                  child: KubusStockIcon(Icons.drag_handle),
                 ),
               ),
             if (widget.trailing != null) widget.trailing!(id),

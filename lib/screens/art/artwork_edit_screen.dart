@@ -52,6 +52,7 @@ import '../desktop/desktop_shell.dart';
 import '../spatial/artwork_spatial_upload_screen.dart';
 import '../web3/artist/artwork_ar_manager_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import '../../widgets/common/kubus_stock_icon.dart';
 
 /// Who owns this editor's screen chrome — the back affordance, the screen
 /// title and the top-level actions.
@@ -683,8 +684,8 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
           CreatorListRow(
             title: l10n.spatialDraftUploadTitle,
             meta: l10n.spatialDraftUploadEditorSummary,
-            thumb: const Icon(Icons.view_in_ar_outlined),
-            trailing: const [Icon(Icons.chevron_right)],
+            thumb: const KubusStockIcon(Icons.view_in_ar_outlined),
+            trailing: const [KubusStockIcon(Icons.chevron_right)],
             onTap: _isSaving
                 ? null
                 : () {

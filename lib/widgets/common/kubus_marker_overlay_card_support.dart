@@ -161,7 +161,7 @@ class _OverlayActionButton extends StatelessWidget {
                   if (glyph != null)
                     KubusIcon(glyph, size: 24, color: fg)
                   else
-                    Icon(spec.icon, size: 22, color: fg),
+                    KubusStockIcon(spec.icon, size: 22, color: fg),
                   if (showLabel) ...[
                     const SizedBox(width: KubusSpacing.xs),
                     Flexible(
@@ -509,9 +509,9 @@ double _glyphInkInset(KubusGlyph glyph, double side, double pixelRatio,
 /// The family drawing of an action, in the row and in the "…" menu.
 KubusGlyph? _actionGlyph(MarkerOverlayActionSpec spec) =>
     switch (spec.id?.split('_').last) {
-      'like' => KubusGlyph.like,
+      'like' => KubusGlyph.heart(spec.isActive),
       'comments' => KubusGlyph.comment,
-      'save' => KubusGlyph.save,
+      'save' => KubusGlyph.bookmark(spec.isActive),
       'share' => KubusGlyph.share,
       'directions' => KubusGlyph.directions,
       'claim' => KubusGlyph.institution,

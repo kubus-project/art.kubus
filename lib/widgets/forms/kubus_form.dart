@@ -9,6 +9,8 @@ import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_focus_ring.dart';
 import '../common/kubus_password_visibility_toggle.dart';
 import '../glass_components.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// PRODUCT v5 form language.
 ///
@@ -560,6 +562,7 @@ class KubusFormSelect<T> extends StatelessWidget {
         onChanged: enabled ? onChanged : null,
         validator: validator,
         isExpanded: true,
+        icon: const KubusIcon(KubusGlyph.chevron),
         style: kubusFieldTextStyle(context, enabled: enabled),
         dropdownColor: roles.surfaceRaised,
         borderRadius: BorderRadius.circular(KubusRadius.surface),
@@ -916,7 +919,7 @@ class KubusFormDateField extends StatelessWidget {
                   helperText: helperText,
                   errorText: state.errorText,
                   enabled: enabled,
-                  suffixIcon: Icon(
+                  suffixIcon: KubusStockIcon(
                     mode == KubusDateFieldMode.date
                         ? Icons.calendar_today_outlined
                         : Icons.schedule_outlined,
@@ -984,7 +987,7 @@ class KubusFormMediaField extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: isBusy ? null : onPick,
                 style: kubusFormQuietButtonStyle(context),
-                icon: Icon(
+                icon: KubusStockIcon(
                   hasValue ? Icons.edit_outlined : Icons.add_photo_alternate,
                   size: 18,
                 ),

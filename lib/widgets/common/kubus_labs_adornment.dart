@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_labs_feature.dart';
+import 'kubus_stock_icon.dart';
 
 enum KubusLabsAdornmentMode {
   inlinePill,
@@ -45,7 +46,7 @@ class KubusLabsAdornment extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.science_outlined, size: 15, color: color),
+            KubusStockIcon(Icons.science_outlined, size: 15, color: color),
             if (!compact) ...[
               const SizedBox(width: KubusSpace.s8),
               Text(

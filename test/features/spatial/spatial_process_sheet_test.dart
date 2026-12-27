@@ -1,6 +1,7 @@
 import 'package:art_kubus/features/spatial/spatial_process_sheet.dart';
 import 'package:art_kubus/providers/spatial_library_provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -63,12 +64,12 @@ void main() {
 
       final tile = find.text('This kubus Node');
       expect(tile, findsOneWidget);
-      final opacity = tester.widget<Opacity>(
-        find.ancestor(of: tile, matching: find.byType(Opacity)).first,
+      final row = tester.widget<KubusOptionRow>(
+        find.ancestor(of: tile, matching: find.byType(KubusOptionRow)),
       );
-      // The unpaired tile carries no reduced-opacity disabled affordance —
-      // it is a live invitation to pair, not a greyed-out dead end.
-      expect(opacity.opacity, 1.0);
+      // The unpaired row is not switched off: it is a live invitation to pair,
+      // not a greyed-out dead end.
+      expect(row.onTap, isNotNull);
       // Both tiles show it: network processing uploads through this same
       // Node (see SpatialProcessSheet's doc comment), so pairing is a real
       // prerequisite for either option, not just this one.

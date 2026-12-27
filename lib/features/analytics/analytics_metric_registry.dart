@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../config/config.dart';
 import '../../utils/app_color_utils.dart';
@@ -64,7 +65,10 @@ class AnalyticsMetricDefinition {
       case AnalyticsMetricFormat.compact:
         return AnalyticsMetricRegistry.formatCompact(value, locale: locale);
       case AnalyticsMetricFormat.percent:
-        return '${value.toStringAsFixed(value >= 10 ? 0 : 1)}%';
+        return NumberFormat.decimalPercentPattern(
+          locale: locale,
+          decimalDigits: value >= 10 ? 0 : 1,
+        ).format(value / 100);
       case AnalyticsMetricFormat.kub8:
         return '${AnalyticsMetricRegistry.formatCompact(value, locale: locale)} KUB8';
     }

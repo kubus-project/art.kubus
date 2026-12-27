@@ -7,10 +7,11 @@ import 'kubus_sheet.dart';
 import 'kubus_whole_words.dart';
 import '../glass_components.dart';
 import '../../widgets/common/kubus_account_watch.dart';
+import 'kubus_stock_icon.dart';
 
 class SubjectOptionsAction {
   final String id;
-  final IconData icon;
+  final IconData? icon;
   final String label;
   final bool isDestructive;
   final bool enabled;
@@ -18,7 +19,7 @@ class SubjectOptionsAction {
 
   const SubjectOptionsAction({
     required this.id,
-    required this.icon,
+    this.icon,
     required this.label,
     required this.onSelected,
     this.isDestructive = false,
@@ -210,7 +211,7 @@ Widget _buildSubjectOptionsDialog(
         IconButton(
           tooltip: MaterialLocalizations.of(dialogContext).closeButtonTooltip,
           onPressed: () => Navigator.of(dialogContext).pop(),
-          icon: const Icon(Icons.close),
+          icon: const KubusStockIcon(Icons.close),
         ),
       ],
     ),

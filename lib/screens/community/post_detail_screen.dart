@@ -71,6 +71,7 @@ import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/common/kubus_sheet.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_stock_icon.dart';
 
 enum PostDetailInitialAction {
   edit,
@@ -992,6 +993,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                         await CommunitySubjectPicker.pick(
                                       sheetContext,
                                       initialType: selectedSubjectType,
+                                      current: hasSubject ? preview : null,
                                     );
                                     if (!mounted) return;
                                     if (selection == null) return;
@@ -1719,7 +1721,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         tooltip: l10n.commonBack,
                         onPressed: widget.onClose ??
                             () => Navigator.of(context).maybePop(),
-                        icon: const Icon(Icons.arrow_back),
+                        icon: const KubusStockIcon(Icons.arrow_back),
                       ),
             onOpenPostDetail: (target) {
               if (_post != null && target.id == _post!.id) return;
@@ -2655,7 +2657,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                               balanceDesktopColumn: false,
                                               headTools: [
                                                 HomeSquare(
-                                                  KubusGlyph.save,
+                                                  KubusGlyph.bookmark(
+                                                      currentPost.isBookmarked),
                                                   currentPost.isBookmarked
                                                       ? l10n
                                                           .communityPostStateSaved

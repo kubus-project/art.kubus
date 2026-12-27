@@ -553,7 +553,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                   shape: const RoundedRectangleBorder(),
                   minimumSize: const Size.square(48)),
               onPressed: () => _toggleEvent(id, title),
-              icon: KubusIcon(KubusGlyph.save,
+              icon: KubusIcon(KubusGlyph.bookmark(saved),
                   color: saved ? colors.active : colors.ink),
             ),
           );

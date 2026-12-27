@@ -45,7 +45,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           titleStyle: type.rowTitle,
           subtitleStyle: type.small.copyWith(color: colors.secondary),
         ),
-        trailing: Icon(Icons.add, size: 18, color: colors.secondary),
+        trailing: KubusStockIcon(Icons.add, size: 18, color: colors.secondary),
         onTap: onTap,
       );
     } else if (searchType == 'artworks') {
@@ -72,7 +72,8 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         leading: SizedBox.square(
           dimension: KubusSpace.s55,
           child: resolvedImage == null
-              ? Icon(Icons.view_in_ar, size: 20, color: colors.secondary)
+              ? KubusStockIcon(Icons.view_in_ar,
+                  size: 20, color: colors.secondary)
               : KubusCachedImage(
                   imageUrl: resolvedImage,
                   width: KubusSpace.s55,
@@ -80,7 +81,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
                   fit: BoxFit.cover,
                 ),
         ),
-        trailing: Icon(Icons.add, size: 18, color: colors.secondary),
+        trailing: KubusStockIcon(Icons.add, size: 18, color: colors.secondary),
         onTap: onTap,
       );
     } else if (searchType == 'institutions') {
@@ -103,7 +104,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: AppLocalizations.of(context)!.communityOpenScreenSubtitle,
-        leading: Icon(icon, size: 18, color: colors.secondary),
+        leading: KubusStockIcon(icon, size: 18, color: colors.secondary),
         trailing:
             const KubusIcon(KubusGlyph.chevron, size: 16, quarterTurns: 3),
         onTap: onTap,
@@ -129,8 +130,8 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: author,
-        leading:
-            Icon(Icons.article_outlined, size: 18, color: colors.secondary),
+        leading: KubusStockIcon(Icons.article_outlined,
+            size: 18, color: colors.secondary),
         trailing:
             const KubusIcon(KubusGlyph.chevron, size: 16, quarterTurns: 3),
         onTap: onTap,

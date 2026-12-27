@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../utils/design_tokens.dart';
 import '../utils/kubus_color_roles.dart';
 import 'common/kubus_stat_card.dart';
+import 'common/kubus_stock_icon.dart';
 
 enum KubusActionSemantic {
   create,
@@ -80,7 +81,7 @@ class _KubusActionSidebarTileState extends State<KubusActionSidebarTile> {
         ? roles.active
         : (_isHovered && enabled ? roles.ruleStrong : roles.rule);
 
-    final fallbackTrailing = Icon(
+    final fallbackTrailing = KubusStockIcon(
       Icons.chevron_right,
       size: KubusSizes.trailingChevron + 4,
       color: enabled ? roles.foregroundMuted : roles.foregroundSubtle,
@@ -120,7 +121,7 @@ class _KubusActionSidebarTileState extends State<KubusActionSidebarTile> {
                   child: Row(
                     children: [
                       ExcludeSemantics(
-                        child: Icon(
+                        child: KubusStockIcon(
                           widget.icon,
                           color: enabled
                               ? roles.foreground

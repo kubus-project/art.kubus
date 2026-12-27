@@ -10,6 +10,7 @@ import '../services/artwork_private_preview_client.dart';
 import '../services/backend_api_service.dart';
 import 'inline_loading.dart';
 import 'common/kubus_cached_image.dart' show decodedImageSize;
+import 'common/kubus_stock_icon.dart';
 
 /// Displays an authenticated, in-memory draft artwork preview. Public artwork
 /// remains on its existing URL-based media path.
@@ -177,7 +178,7 @@ class _ArtworkPrivatePreviewImageState
             ? const InlineLoading(width: 24, height: 24)
             : Tooltip(
                 message: label,
-                child: Icon(
+                child: KubusStockIcon(
                   Icons.lock_outline,
                   color: Theme.of(context).colorScheme.outline,
                 ),

@@ -8,6 +8,7 @@ import 'common/kubus_icon.dart';
 import 'common/kubus_focus_ring.dart';
 import 'glass_components.dart';
 import 'inline_loading.dart';
+import 'common/kubus_stock_icon.dart';
 
 enum KubusButtonVariant {
   /// One strong family-active action.
@@ -227,7 +228,7 @@ class KubusButton extends StatelessWidget {
                 KubusIcon(glyph!, size: 24, color: effectiveForeground),
                 const SizedBox(width: KubusSpacing.sm),
               ] else if (displayIcon != null) ...[
-                Icon(displayIcon, size: 20),
+                KubusStockIcon(displayIcon, size: 20),
                 const SizedBox(width: KubusSpacing.sm),
               ],
               // A form's button grows to a second line; the others shrink
@@ -364,7 +365,7 @@ class KubusOutlineButton extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 20),
+                  KubusStockIcon(icon, size: 20),
                   const SizedBox(width: KubusSpacing.sm),
                 ],
                 Text(
@@ -547,7 +548,7 @@ class KubusIconActionButton extends StatelessWidget {
                         height: iconSize,
                         child: InlineLoading(tileSize: 4, color: foreground),
                       )
-                    : Icon(icon, size: iconSize, color: foreground),
+                    : KubusStockIcon(icon, size: iconSize, color: foreground),
               ),
             ),
           ),

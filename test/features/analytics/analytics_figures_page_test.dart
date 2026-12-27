@@ -1,0 +1,236 @@
+import 'package:art_kubus/features/analytics/analytics_presets.dart';
+import 'package:art_kubus/features/analytics/unified_analytics_screen.dart';
+import 'package:art_kubus/features/analytics/widgets/analytics_period_bars.dart';
+import 'package:art_kubus/providers/analytics_filters_provider.dart';
+import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/navigation/kubus_page.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
+import 'figures_support.dart';
+
+Finder _key(String key) => find.byKey(ValueKey<String>(key));
+
+AnalyticsFiltersProvider _filters(WidgetTester tester) => tester
+    .element(find.byType(UnifiedAnalyticsScreen))
+    .read<AnalyticsFiltersProvider>();
+
+const _profile = AnalyticsFiltersProvider.profileContextKey;
+
+/// Calls to the share sheet, with what was handed over.
+List<String> _shared(WidgetTester tester) {
+  final texts = <String>[];
+  const channel = MethodChannel('dev.fluttercommunity.plus/share');
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+      (call) async {
+    texts.add('${(call.arguments as Map)['text']}');
+    return 'ok';
+  });
+  addTearDown(() => tester.binding.defaultBinaryMessenger
+      .setMockMethodCallHandler(channel, null));
+  return texts;
+}
+
+void main() {
+  testWidgets('a row, and the sheet of every figure, choose the figure',
+      (tester) async {
+    await pumpFigures(tester, api: FiguresApi(filled: true));
+    final l10n = figuresWords(tester);
+    await tester.tap(_key('analytics-figure-followers'));
+    await settleFigures(tester);
+    expect(_filters(tester).metricFor(_profile), 'followers');
+    expect(
+      find.descendant(
+          of: _key('analytics-chosen-figure'),
+          matching: find.text(l10n.analyticsMetricFollowersLabel)),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text(l10n.analyticsAllFigures));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(_key('analytics-option-engagement'), findsOneWidget);
+    await tester.tap(_key('analytics-option-engagement'));
+    await settleFigures(tester);
+    expect(_filters(tester).metricFor(_profile), 'engagement');
+    expect(_key('analytics-option-engagement'), findsNothing);
+  });
+
+  testWidgets('each of the five periods is chosen where it stands',
+      (tester) async {
+    await pumpFigures(tester, api: FiguresApi(filled: true));
+    final l10n = figuresWords(tester);
+    expect(find.byTooltip(l10n.analyticsTimeframeLabel7d), findsOneWidget);
+    for (final timeframe in AnalyticsFiltersProvider.allowedTimeframes) {
+      await tester.tap(_key('analytics-period-$timeframe'));
+      await settleFigures(tester);
+      expect(_filters(tester).timeframeFor(_profile), timeframe);
+      expect(_key('analytics-chart'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('another set of figures is one choice away', (tester) async {
+    await pumpFigures(tester, api: FiguresApi(filled: true));
+    final l10n = figuresWords(tester);
+    expect(_key('analytics-figure-comments'), findsNothing);
+    await tester.tap(find.text(l10n.analyticsPresetCommunityScopeLabel));
+    await settleFigures(tester);
+    expect(_key('analytics-figure-comments'), findsOneWidget);
+  });
+
+  testWidgets('share and export hand over the figure that stands',
+      (tester) async {
+    final texts = _shared(tester);
+    await pumpFigures(tester, api: FiguresApi(filled: true));
+    final l10n = figuresWords(tester);
+    await tester.tap(find.byTooltip(l10n.commonShare));
+    await settleFigures(tester);
+    await tester.tap(find.byTooltip(l10n.analyticsExportAction));
+    await settleFigures(tester);
+    expect(texts, hasLength(2));
+    expect(texts.first, contains(l10n.analyticsPresetProfileTitle));
+    expect(texts.last, startsWith('bucket,value,previous'));
+    expect(find.text(l10n.analyticsScopePrivateLabel), findsOneWidget);
+  });
+
+  testWidgets('arrow keys and a touch choose a column, and nothing moves',
+      (tester) async {
+    await pumpFigures(tester, api: FiguresApi(filled: true));
+    final chart = _key('analytics-chart');
+    final readout = _key('analytics-chart-readout');
+    expect(readout, findsNothing);
+    final before = tester.getRect(chart);
+
+    await tester.tapAt(before.centerLeft + const Offset(1, 0));
+    await tester.pump();
+    expect(readout, findsOneWidget);
+    final first = tester.widget<Text>(readout).data;
+    expect(tester.getRect(chart), before);
+
+    Focus.of(tester.element(chart)).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(tester.widget<Text>(readout).data, isNot(first));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(tester.widget<Text>(readout).data, first);
+  });
+
+  testWidgets('a pull reads the counts and the period again', (tester) async {
+    final api = FiguresApi(filled: true);
+    await pumpFigures(tester, api: api, size: const Size(390, 844));
+    await settleFigures(tester);
+    api
+      ..reads = 0
+      ..periods = 0;
+    await tester.fling(
+        find.byType(CustomScrollView).first, const Offset(0, 500), 1000);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await settleFigures(tester);
+    expect(api.reads, 1);
+    expect(api.periods, 2);
+  });
+
+  testWidgets('the chart is spoken as one summary', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpFigures(tester, api: FiguresApi(filled: true));
+    final l10n = figuresWords(tester);
+    expect(
+      find.bySemanticsLabel(RegExp('${l10n.analyticsMetricViewsReceivedLabel}, '
+          '${l10n.analyticsTimeframeLabel30d}: ')),
+      findsOneWidget,
+    );
+    handle.dispose();
+  });
+
+  testWidgets('ninety columns fit 348 px at text scale 1.3', (tester) async {
+    for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+      final errors = await pumpFigures(
+        tester,
+        api: FiguresApi(filled: true),
+        locale: locale,
+        textScale: 1.3,
+      );
+      await tester.tap(_key('analytics-period-90d'));
+      await settleFigures(tester);
+      expect(
+          tester
+              .widget<AnalyticsPeriodBars>(find.byType(AnalyticsPeriodBars))
+              .values,
+          hasLength(90));
+      expect(tester.getSize(_key('analytics-chart')).width, 348);
+      expect(tester.takeException(), isNull);
+      expect(errors, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  for (final size in const <Size>[Size(390, 844), Size(1440, 900)]) {
+    testWidgets(
+        'switched off stands under its title, inside the margins: $size',
+        (tester) async {
+      final errors =
+          await pumpFigures(tester, api: FiguresApi(), on: false, size: size);
+      expect(errors, isEmpty);
+      final l10n = figuresWords(tester);
+      expect(
+        find.byWidgetPredicate((w) =>
+            w is KubusSquareTitle && w.title == l10n.analyticsFiguresTitle),
+        findsOneWidget,
+      );
+      expect(find.byType(KubusEmptyState), findsOneWidget);
+      final cube = tester.getRect(_key('kubus-empty-open-cube'));
+      final words = tester.getRect(find
+          .text(l10n.analyticsBlockedDisabledDescription, findRichText: true));
+      for (final rect in <Rect>[cube, words]) {
+        expect(rect.left, greaterThanOrEqualTo(21));
+        expect(rect.right, lessThanOrEqualTo(size.width - 21));
+      }
+      expect(find.text(l10n.analyticsBlockedOpenSettings), findsOneWidget);
+      expect(find.byTooltip(l10n.commonShare), findsNothing);
+    });
+  }
+
+  testWidgets('under a page with its own head there is no second title',
+      (tester) async {
+    await pumpFigures(
+      tester,
+      api: FiguresApi(filled: true),
+      child: const _Host(),
+    );
+    final l10n = figuresWords(tester);
+    expect(
+      find.byWidgetPredicate((w) =>
+          w is KubusSquareTitle && w.title == l10n.analyticsFiguresTitle),
+      findsNothing,
+    );
+    // The host's own Back, and no second one.
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
+    expect(find.byTooltip(l10n.commonShare), findsOneWidget);
+    expect(_key('analytics-chart'), findsOneWidget);
+  });
+}
+
+class _Host extends StatelessWidget {
+  const _Host();
+
+  @override
+  Widget build(BuildContext context) => const KubusPage(
+        title: 'Studio',
+        place: KubusPlace.studio,
+        slivers: <Widget>[
+          SliverFillRemaining(
+            child: UnifiedAnalyticsScreen(
+              presetKind: AnalyticsPresetKind.profile,
+              embedded: true,
+            ),
+          ),
+        ],
+      );
+}

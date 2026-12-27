@@ -538,8 +538,6 @@
   "analyticsMetricArchiveObjectsCreatedDescription": "Digital editions connected to artworks.",
   "analyticsMetricKub8RecognitionLabel": "KUB8 from badges",
   "analyticsMetricKub8RecognitionDescription": "Sum of the KUB8 rewards defined on badges this profile has unlocked. Not income or sales.",
-  "analyticsPresetArtistSubtitle": "Artwork reach, community response, AR activity, and recognition.",
-  "analyticsPresetInstitutionSubtitle": "Visitor reach, hosted programs, exhibitions, and recognition.",
   "analyticsExportNoDataToast": "No analytics data available to export.",
   "analyticsExportFailedToast": "Unable to export analytics.",
   "collectiblesLoadFailed": "Failed to load digital editions: {error}",
@@ -2729,62 +2727,17 @@
   "artworkCreatorLiveWorkspaceSubtitle": "The artwork is live and can still be refined from this workspace.",
   "artistStudioCreateOptionCollectionTitle": "Create collection",
   "artistStudioCreateOptionCollectionSubtitle": "Curate a set of artworks into a collection.",
-  "collectionCreatorTitle": "Create collection",
   "collectionCreatorNameRequiredError": "Collection name is required",
   "collectionCreatorCreateFailed": "Failed to create collection.",
   "collectionCreatorCreateFailedWithError": "Failed to create collection. Please try again.",
-  "collectionCreatorShellDraftSubtitle": "Shape the collection, then save it to unlock collaboration.",
-  "collectionCreatorShellSavedSubtitle": "Collection saved. Keep curating or invite collaborators in-context.",
-  "collectionCreatorReadyBasicsLabel": "Basics complete",
-  "collectionCreatorReadyBasicsDescription": "Name and description are filled in.",
-  "collectionCreatorReadyCoverLabel": "Cover image added",
-  "collectionCreatorReadyCoverComplete": "Collection cover is ready.",
-  "collectionCreatorReadyCoverPending": "Optional, but strongly recommended on desktop.",
-  "collectionCreatorReadySelectionLabel": "Artwork selection ready",
-  "collectionCreatorReadySelectionComplete": "{count} artwork(s) selected.",
-  "@collectionCreatorReadySelectionComplete": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "collectionCreatorReadySelectionPending": "Choose artworks to anchor the collection.",
-  "collectionCreatorReadyVisibilityLabel": "Visibility chosen",
-  "collectionCreatorReadyVisibilityPublic": "Public collection visible to everyone.",
-  "collectionCreatorReadyVisibilityPrivate": "Private collection is still available to collaborators.",
-  "collectionCreatorStatusSavedSubtitle": "Saved collection",
-  "collectionCreatorStatusDraftSubtitle": "Draft in progress",
-  "collectionCreatorSummaryIdLabel": "Collection ID",
-  "collectionCreatorSummaryNotCreatedYet": "Not created yet",
-  "collectionCreatorSummarySelectedArtworksLabel": "Selected artworks",
-  "collectionCreatorSummaryVisibilityLabel": "Visibility",
-  "collectionCreatorReadinessTitle": "Readiness",
-  "collectionCreatorReadinessSubtitle": "A quick sanity check before saving.",
-  "collectionCreatorQuickActionsTitle": "Quick actions",
-  "collectionCreatorQuickActionsSubtitle": "Keep the workflow in this creator.",
-  "collectionCreatorQuickActionUpdate": "Update collection",
   "collectionCreatorQuickActionSave": "Save collection",
   "collectionCreatorQuickActionOpen": "Open collection",
-  "collectionCreatorCollaborationReadySubtitle": "Invite co-curators without leaving the workspace.",
-  "collectionCreatorCollaborationLockedSubtitle": "Save once to unlock collaboration.",
-  "collectionCreatorCollaborationLockedMessage": "Once saved, collaborators can be invited here so curation stays in context.",
-  "collectionCreatorSavedInfoBox": "Collection saved. Collaboration is available from the sidebar, and you can keep refining the selection below.",
   "collectionCreatorPartialSuccessToast": "The collection may have been created, but it could not be resolved locally yet. Refresh your collections before adding artworks.",
-  "collectionCreatorPartialSuccessInfoBox": "The server accepted the collection, but no collection ID was returned. Check your collections or refresh before attaching artworks.",
-  "collectionCreatorPartialSuccessArtworkAttachmentInfo": "Selected artworks were not attached because the collection ID is not available yet.",
+  "collectionCreatorPartialSuccessInfoBox": "Your collection may be saved already. Look in your collections before you save again.",
+  "collectionCreatorPartialSuccessArtworkAttachmentInfo": "The works you chose were not added to it yet.",
   "collectionCreatorPartialSuccessArtworkAttachmentFailedToast": "Collection saved, but selected artworks could not be attached. Open the collection and try adding them again.",
-  "collectionCreatorConnectWalletLabel": "Connect a wallet to load and curate your artwork library inside this collection creator.",
-  "collectionCreatorArtworkLibraryLoadingLabel": "Your artwork library is still loading. If the backend is slow, you can keep editing the collection basics and come back here.",
-  "collectionCreatorArtworkLibraryPlaceholderLabel": "Load your artwork library to select pieces for this collection. This keeps the first open lighter and avoids unnecessary API calls.",
-  "collectionCreatorLoadingLibraryLabel": "Loading library…",
-  "collectionCreatorLoadArtworkLibraryLabel": "Load artwork library",
-  "collectionCreatorArtworkSelectedLabel": "Selected",
-  "collectionCreatorArtworkAddLabel": "Add",
   "collectionCreatorNoArtworksAvailable": "No artworks available matching your search.",
   "collectionCreatorSearchArtworksLabel": "Search",
-  "collectionCreatorSearchArtworksHint": "Find artworks by title or description...",
-  "collectionCreatorAddArtworksTitle": "Add artworks to your collection",
   "collectionDetailLoadFailedMessage": "Failed to load collection details. Please try again.",
   "collectionDetailNoArtworksYet": "No artworks yet.",
   "collectionDetailAddArtwork": "Add Artwork",
@@ -2814,7 +2767,7 @@
   "collectionSettingsDangerZone": "Danger Zone",
   "collectionSettingsDeleteTitle": "Delete Collection",
   "collectionSettingsDeleteWarning": "Once you delete a collection, there is no going back. This action cannot be undone.",
-  "collectionSettingsDeleteButton": "Delete Collection",
+  "collectionSettingsDeleteButton": "Delete collection",
   "collectionSettingsSavedToast": "Collection settings saved for \"{name}\"",
   "collectionSettingsSaveFailedToast": "Failed to save collection settings. Please try again.",
   "@collectionSettingsSavedToast": {
@@ -4003,7 +3956,7 @@
   "artistStudioPromoteComingSoon": "Promotion tools are coming soon.",
   "artistStudioTabGallery": "Gallery",
   "artistStudioTabExhibitions": "Exhibitions",
-  "artistStudioTabAnalytics": "Analytics",
+  "artistStudioTabAnalytics": "Figures",
   "artistStudioUnlocksAfterDaoApprovalToast": "Artist Studio unlocks once your application is approved.",
   "artistStudioLockedTitle": "Artist Studio is locked",
   "artistStudioLockedDescription": "Apply as an artist to unlock tools for publishing, showcasing and tracking your work.",
@@ -4198,94 +4151,27 @@
       "wallet": {}
     }
   },
-  "marketplaceConnectWalletTitle": "Wallet connection",
-  "marketplaceConnectWalletDescription": "Connect a Solana wallet to view digital editions linked to your account.",
-  "marketplaceSettingsShowArOnlyTitle": "Show AR-only collections",
-  "marketplaceSettingsShowArOnlyDescription": "Filter collections that require AR interaction.",
-  "marketplaceFeaturedTab": "Featured",
+  "marketplaceConnectWalletDescription": "Connect a wallet to see your editions.",
   "marketplaceTrendingTab": "Trending",
-  "marketplaceMyListingsTab": "My listings",
-  "marketplaceFeaturedCollectionsTitle": "Featured collections",
-  "marketplaceFeaturedCollectionsSubtitle": "Curated digital editions and AR-ready series from the community.",
-  "marketplaceNoMintedNftsTitle": "No digital editions available yet",
-  "marketplaceNoMintedNftsDescription": "Listings appear once an artwork has a digital edition.",
-  "marketplaceTrendingThisWeekTitle": "Active this week",
-  "marketplaceTrendingThisWeekSubtitle": "Digital editions with recent community attention.",
-  "marketplaceNoTrendingNftsTitle": "No active digital editions yet",
-  "marketplaceNoTrendingNftsDescription": "Check back later as digital edition activity grows.",
-  "marketplaceMyCollectionTitle": "My digital editions",
-  "marketplaceMyCollectionCount": "{count} digital editions",
-  "@marketplaceMyCollectionCount": {
-    "placeholders": {
-      "count": {}
-    }
-  },
-  "marketplaceListedForSaleTitle": "Available listing",
-  "marketplaceListNftForSaleTitle": "List digital edition",
+  "marketplaceListNftForSaleTitle": "Offer for sale",
   "marketplacePriceKub8Label": "Price (KUB8)",
   "marketplaceDetailCollectionLabel": "Collection",
   "marketplaceDetailArtworkLabel": "Artwork",
-  "marketplaceTokenIdLabel": "Token ID",
-  "marketplaceMintedLabel": "Issued as digital edition",
   "marketplaceTotalSupplyLabel": "Total supply",
   "marketplaceRarityLabel": "Rarity",
-  "marketplaceOwnedNftStatus": "Owned digital edition",
-  "marketplaceOwnedNftListedStatus": "Owned digital edition, listed",
-  "marketplaceEmptyCollectionTitle": "No digital editions yet",
-  "marketplaceEmptyCollectionDescription": "Create digital editions from artworks and keep them here.",
-  "marketplaceExploreArArtButton": "Explore art map",
-  "marketplaceListForSaleButton": "List digital edition",
+  "marketplaceListForSaleButton": "Offer for sale",
   "marketplaceListForSaleSuccessToast": "Listed for sale.",
   "marketplaceListForSaleFailedToast": "Unable to list this digital edition right now.",
-  "marketplaceRemoveFromSaleTitle": "Remove from sale",
-  "marketplaceRemoveFromSaleConfirmBody": "Remove this digital edition from listings?",
+  "marketplaceRemoveFromSaleTitle": "Take off sale",
+  "marketplaceRemoveFromSaleConfirmBody": "This edition will no longer be offered for sale.",
   "marketplaceRemoveFromSaleSuccessToast": "Digital edition removed from listing.",
-  "marketplaceMintConnectWalletTitle": "Wallet required for digital editions",
-  "marketplaceMintConnectWalletDescription": "Connect a wallet only if you want to create digital editions from artworks.",
-  "marketplaceMintSuccessTitle": "Digital edition created",
-  "marketplaceMintSuccessDescription": "Your digital edition is ready. You can view it in your wallet.",
-  "marketplaceViewInWalletButton": "View in wallet",
-  "marketplaceMintFailedTitle": "Creation failed",
-  "marketplaceMintFailedDescription": "The digital edition could not be created right now. Please try again.",
   "marketplaceArBadgeLabel": "AR",
   "marketplaceListedForLabel": "Listed for",
-  "marketplaceOwnedLabel": "Owned",
-  "marketplacePropertiesTitle": "Properties",
-  "marketplaceSoldOutBadgeLabel": "SOLD OUT",
-  "marketplaceCardActionListed": "Listed",
-  "marketplaceCardActionMint": "Create edition",
-  "marketplaceCardActionView": "View",
-  "marketplaceNftArtworkStatus": "Digital edition artwork",
-  "marketplaceNftArtworkStatusArEnabled": "Digital edition artwork - AR enabled",
-  "marketplaceMintUnavailableLabel": "Edition creation unavailable",
   "marketplaceSoldOutLabel": "Sold out",
   "marketplacePrimarySoldOutLabel": "Primary sold out",
   "@marketplacePrimarySoldOutLabel": {
     "description": "Primary edition supply is fully issued, shown beside an active resale listing so the listing is not called sold out."
   },
-  "marketplaceMintNftButtonLabel": "Create digital edition",
-  "marketplaceArRequiredTitle": "Location visit required",
-  "marketplaceArRequiredDescription": "This digital edition requires interaction with the artwork’s location. Visit the artwork and use the AR scanner if the artist enabled it.",
-  "marketplaceGoToArButton": "Go to AR",
-  "marketplaceMintDialogTitle": "Create digital edition",
-  "marketplaceMintConfirmCollectionDescription": "You are creating a digital edition from the \"{collection}\" collection.",
-  "@marketplaceMintConfirmCollectionDescription": {
-    "placeholders": {
-      "collection": {}
-    }
-  },
-  "marketplaceMintPriceLabel": "Edition price:",
-  "marketplaceConfirmMintButton": "Create digital edition",
-  "marketplaceTokenNumberLabel": "Token #{tokenId}",
-  "@marketplaceTokenNumberLabel": {
-    "placeholders": {
-      "tokenId": {
-        "type": "String"
-      }
-    }
-  },
-  "marketplaceHelpTooltip": "Marketplace help",
-  "marketplaceSettingsTooltip": "Marketplace settings",
   "marketplaceOpenSeriesDetailsSemantic": "Open details for {title}",
   "@marketplaceOpenSeriesDetailsSemantic": {
     "placeholders": {
@@ -4300,18 +4186,10 @@
     }
   },
   "marketplaceShareTooltip": "Share collection",
-  "marketplaceListForSaleTooltip": "List for sale",
-  "marketplaceRemoveFromSaleTooltip": "Remove from sale",
   "marketplaceRemoveFromSaleFailedToast": "Unable to remove this digital edition from listing right now.",
-  "marketplaceValueNotListedLabel": "Not listed",
   "marketplaceValueLastSaleLabel": "Last sale",
   "marketplaceValueMintPriceLabel": "Edition price",
-  "marketplaceOwnedCollectionTitle": "Owned collection",
-  "marketplaceOwnedCollectionSubtitle": "Digital editions currently held by this wallet.",
-  "marketplaceListedForSaleSubtitle": "Digital editions currently visible to marketplace buyers.",
-  "marketplaceArOnlyFilterActiveLabel": "AR only",
-  "marketplaceArOnlyFilterInactiveLabel": "All editions",
-  "marketplaceListingDialogDescription": "Set a KUB8 sale price for {title}.",
+  "marketplaceListingDialogDescription": "{title} will show as for sale at this price in KUB8.",
   "@marketplaceListingDialogDescription": {
     "placeholders": {
       "title": {}
@@ -4321,7 +4199,6 @@
   "marketplacePriceInvalidError": "Enter a price greater than 0.",
   "marketplacePropertyMintTimestampLabel": "Issued at",
   "marketplacePropertyMintedByLabel": "Issued by",
-  "marketplaceNftCollectibleLabel": "Digital edition",
   "collectibleRarityCommon": "Common",
   "collectibleRarityUncommon": "Uncommon",
   "collectibleRarityRare": "Rare",
@@ -4346,45 +4223,17 @@
   "daoProposalTypeFeatureRequest": "Feature request",
   "daoProposalTypeGovernance": "Governance",
   "daoProposalTypeCommunity": "Community",
-  "daoProposalRequirementsTitle": "Proposal Requirements",
-  "daoProposalRequirementWalletConnected": "Wallet connection required to submit",
-  "daoProposalRequirementClearlyDefined": "Proposal must be clearly defined",
-  "daoProposalRequirementVotingPeriod": "Voting period: 3-14 days",
-  "daoProposalRequirementQuorumTargets": "Quorum targets are enforced by DAO config",
   "daoProposalFillRequiredFieldsToast": "Please fill in all required fields",
   "daoProposalWalletRequiredToast": "Connect a wallet to submit proposals.",
   "daoProposalSubmittedToast": "Proposal submitted to DAO",
   "daoProposalSubmitFailedToast": "Unable to submit proposal right now.",
-  "daoQuorumReached": "Quorum reached",
-  "daoQuorumPending": "Quorum pending",
   "daoVoteWalletRequiredToast": "Connect a wallet before voting.",
   "daoVoteSubmittedYesToast": "Vote Yes submitted",
   "daoVoteSubmittedNoToast": "Vote No submitted",
   "daoVoteSubmitFailedToast": "Unable to submit vote right now.",
-  "daoVoteYesButton": "Vote Yes",
-  "daoVoteNoButton": "Vote No",
-  "daoProposalVotesYesLabel": "Yes: {count}",
-  "@daoProposalVotesYesLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
-  "daoProposalVotesNoLabel": "No: {count}",
-  "@daoProposalVotesNoLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
-  "daoProposalVotesAbstainLabel": "Abstain: {count}",
-  "@daoProposalVotesAbstainLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
+  "daoVoteYesButton": "Vote yes",
+  "daoVoteNoButton": "Vote no",
   "daoVotingHistoryUnknownProposal": "Unknown Proposal",
-  "daoVoteChoiceYes": "Yes",
-  "daoVoteChoiceNo": "No",
-  "daoVoteChoiceAbstain": "Abstain",
   "daoVotingResultPassing": "Passing",
   "daoVotingResultNotPassing": "Not Passing",
   "daoVotingHistoryYourPowerLabel": "Your power: {power}",
@@ -4394,17 +4243,19 @@
     }
   },
   "daoVotingHistoryEmptyTitle": "No voting history yet",
-  "daoVotingHistoryEmptyDescription": "Cast your first vote on an active proposal",
-  "daoActiveProposalsEmptyTitle": "No active proposals",
-  "daoActiveProposalsEmptyDescription": "Submit a proposal or review to get governance moving.",
-  "daoTreasuryTitle": "DAO Treasury",
-  "daoTreasurySubtitle": "Community-controlled funds for platform development",
+  "governanceTreasuryLatestOnly": "Counted from the latest {count} records.",
+  "@governanceTreasuryLatestOnly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "daoTreasuryInflowLabel": "Inflow",
   "daoTreasuryOutflowLabel": "Outflow",
   "daoTreasuryProposalsLabel": "Proposals",
-  "daoRecentTransactionsTitle": "Recent Transactions",
+  "daoRecentTransactionsTitle": "Recent transactions",
   "daoRecentTransactionsEmptyTitle": "No recent transactions",
-  "daoRecentTransactionsEmptyDescription": "",
   "commonTimeAgoDays": "{count}d ago",
   "@commonTimeAgoDays": {
     "placeholders": {
@@ -4424,21 +4275,9 @@
     }
   },
   "daoTreasuryProposalsEmptyTitle": "No treasury proposals yet",
-  "daoTreasuryProposalsEmptyDescription": "Create a treasury request to allocate KUB8 to initiatives.",
-  "daoTreasuryProposalsTitle": "Treasury Proposals",
-  "daoCreateProposalButton": "Create proposal",
-  "daoVoteDelegationTitle": "Vote Delegation",
-  "daoVoteDelegationSubtitle": "Delegate your voting power to trusted community members",
-  "daoTopDelegatesTitle": "Top Delegates",
-  "daoTopDelegatesEmptyTitle": "No delegates yet",
+  "daoTreasuryProposalsTitle": "Treasury proposals",
   "daoTopDelegatesEmptyDescription": "No delegates have been registered yet.",
   "daoDelegateActiveLabel": "Active",
-  "daoTapToDelegateHint": "Tap to delegate",
-  "daoDelegationActionsTitle": "Delegation Actions",
-  "daoDelegationActionsSubtitle": "Choose how to use your voting power",
-  "daoDelegateToTrustedMembersButton": "Delegate to Trusted Members",
-  "daoSelfDelegateButton": "Self Delegate",
-  "daoRevokeButton": "Revoke",
   "daoDelegateVotingPowerDialogTitle": "Delegate Voting Power",
   "daoDelegateVotingPowerDialogBody": "Are you sure you want to delegate your {votingPower} voting power to {delegateName}?",
   "@daoDelegateVotingPowerDialogBody": {
@@ -4447,8 +4286,6 @@
       "delegateName": {}
     }
   },
-  "daoDelegationBenefitsTitle": "Delegation Benefits",
-  "daoDelegationBenefitsBody": "• Your delegate will vote on your behalf\n• You can revoke delegation anytime\n• Your voting power remains yours",
   "daoConfirmDelegationButton": "Confirm Delegation",
   "daoDelegationSuccessToast": "Voting power successfully delegated to {delegateName}",
   "@daoDelegationSuccessToast": {
@@ -4457,17 +4294,6 @@
     }
   },
   "daoDelegationFailedToast": "Unable to save the delegation. Try again.",
-  "daoViewDelegationDetailsAction": "View Details",
-  "daoDelegationActiveTitle": "Delegation Active",
-  "daoDelegationDetailDelegateLabel": "Delegate",
-  "daoDelegationDetailVotingPowerLabel": "Voting Power",
-  "daoDelegationDetailStatusLabel": "Status",
-  "daoDelegationDetailStartedLabel": "Started",
-  "daoDelegationStatusActive": "Active",
-  "daoDelegationStartedJustNow": "Just now",
-  "daoRevokeDelegationButton": "Revoke Delegation",
-  "daoDelegationRevokedToast": "Delegation revoked successfully",
-  "daoSelfDelegationEnabledToast": "Self-delegation enabled",
   "commonPost": "Post",
   "commonComments": "Comments",
   "postDetailRepliesTitle": "Replies",
@@ -5910,10 +5736,8 @@
   "communitySubjectSelectPrompt": "Link a subject",
   "communitySubjectRemoveTooltip": "Remove subject",
   "communitySubjectNoneLabel": "No subject",
-  "communitySubjectPickerTitle": "Select subject",
   "communitySubjectPickerSearchHint": "Search by name",
   "communitySubjectPickerSearchPrompt": "Start typing to search institutions",
-  "communitySubjectPickerLoadFailed": "Unable to load subjects.",
   "communitySubjectPickerEmptyArtwork": "No artworks found.",
   "communitySubjectPickerEmptyExhibition": "No exhibitions found.",
   "communitySubjectPickerEmptyCollection": "No collections found.",
@@ -6002,34 +5826,16 @@
   "daoHubAppBarTitle": "Community governance",
   "labsDaoSemanticLabel": "Community Governance",
   "labsMarketplaceSemanticLabel": "Digital Editions",
-  "daoHubHeaderSubtitle": "Experimental decision-making for artists, institutions, and cultural participation",
   "daoHubInfoDialogTitle": "How community governance works",
   "daoHubInfoDialogBody": "This lab gives the community a transparent way to propose, review, and discuss platform decisions. KUB8 records participation and recognition; it is not financial value.",
   "daoHubTabActiveProposals": "Proposals",
-  "daoHubTabVotingHistory": "Voting history",
-  "daoHubTabCreateProposal": "Create",
   "daoHubTabTreasury": "Treasury",
-  "daoHubTabDelegation": "Delegation",
-  "daoCreateProposalTitle": "Create new proposal",
-  "daoCreateProposalSubtitle": "Submit a proposal for governance review",
   "daoCreateProposalFieldTitleLabel": "Proposal title",
   "daoCreateProposalFieldTitleHint": "Enter a clear, descriptive title",
   "daoCreateProposalFieldDescriptionHint": "Provide detailed explanation of your proposal",
   "daoCreateProposalFieldVotingPeriodLabel": "Voting period (days)",
   "daoCreateProposalFieldVotingPeriodHint": "How many days should voting be open?",
   "daoCreateProposalSubmitButtonLabel": "Submit proposal",
-  "daoProposalCategoryPlatformUpdate": "Platform update",
-  "daoProposalCategoryNewFeature": "New feature",
-  "daoProposalCategoryPolicyChange": "Policy change",
-  "daoProposalCategoryTreasuryAllocation": "Treasury allocation",
-  "daoProposalCategoryCommunityInitiative": "Community initiative",
-  "daoProposalCategoryTechnicalImprovement": "Technical improvement",
-  "daoVoteResultPassed": "Passed",
-  "daoVoteResultFailed": "Not passed",
-  "daoVotingHistoryInfoDateLabel": "Date",
-  "daoVotingHistoryInfoYourVoteLabel": "Your vote",
-  "daoVotingHistoryInfoParticipationLabel": "Participation",
-  "daoVotingHistoryInfoYourVotingPowerLabel": "Your voting power",
   "desktopGovernanceSidebarOverviewTitle": "Research overview",
   "desktopGovernanceSidebarQuickActionsTitle": "Quick Actions",
   "desktopGovernanceQuickActionCreateProposalTitle": "Create proposal",
@@ -6223,11 +6029,6 @@
   "userProfileAchievementCategorySpecial": "Special",
   "userProfileAchievementCategoryStreetArt": "Street Art",
   "daoHubStatYourVotingPowerLabel": "Your voting power",
-  "daoHubStatActiveProposalsLabel": "Active proposals",
-  "daoHubStatTotalDelegatesLabel": "Total delegates",
-  "daoDelegationCurrentStatusTitle": "Your delegation status",
-  "daoDelegationDelegatorsLabel": "Delegators",
-  "daoDelegationSelfLabel": "Self",
   "commonDialogSemanticLabel": "Dialog",
   "commonFailedToLoadLabel": "Failed to load",
   "commonSubmit": "Submit",
@@ -6515,137 +6316,23 @@
   "groupFeedSignInToPostLabel": "Sign in to post.",
   "communityOfflinePosting": "You are offline. Your post stays here.",
   "groupFeedJoinToPostLabel": "Join this group to post.",
-  "analyticsDisabledTitle": "Analytics disabled",
-  "analyticsDisabledDescription": "This feature is currently turned off.",
-  "analyticsNoProfileSelectedTitle": "No profile selected",
-  "analyticsNoProfileSelectedDescription": "Missing wallet address.",
-  "analyticsPausedTitle": "Analytics paused",
-  "analyticsPausedDescription": "Enable analytics in Settings to load charts.",
-  "analyticsUnableToLoadTitle": "Unable to load",
-  "analyticsUnableToLoadDescription": "Please try again later.",
   "analyticsNoDataYetTitle": "No data yet",
-  "analyticsNoDataYetDescription": "This chart will populate as activity happens.",
-  "analyticsTimeframeLabel": "Timeframe",
-  "analyticsMetricLabel": "Metric",
-  "analyticsYourAnalyticsTitle": "Your analytics",
-  "analyticsPublicAnalyticsTitle": "Public analytics",
-  "analyticsPostsCreatedTitle": "Posts created",
   "analyticsMetricLikesReceivedLabel": "Likes received",
   "analyticsMetricViewsReceivedLabel": "Views received",
   "analyticsMetricEngagementLabel": "Engagement",
   "analyticsMetricViewsGivenLabel": "Views given",
-  "analyticsTabOverview": "Overview",
   "analyticsTabTrends": "Trends",
-  "analyticsTabInsights": "Insights",
-  "analyticsTabCompare": "Compare",
-  "analyticsHomeContextLabel": "Home",
-  "analyticsHomeSubtitle": "Unified personal analytics for reach, activity, and momentum across the app.",
-  "analyticsProfileSubtitle": "A single profile-focused analytics surface with public and owner-aware metrics.",
-  "analyticsCommunitySubtitle": "The same analytics system, configured around community posting and response signals.",
-  "analyticsShowFiltersAction": "Show filters",
-  "analyticsHideFiltersAction": "Hide filters",
   "analyticsThisPeriodLabel": "This period",
-  "analyticsVsPreviousPeriod": "vs previous {period}",
-  "@analyticsVsPreviousPeriod": {
-    "placeholders": {
-      "period": {}
-    }
-  },
   "analyticsChartOverTimeTitle": "{metric} over time",
   "@analyticsChartOverTimeTitle": {
     "placeholders": {
       "metric": {}
     }
   },
-  "analyticsSectionKeyMetrics": "Key metrics",
-  "analyticsSectionGoalProgress": "Goal progress",
-  "analyticsPercentComplete": "{percent} complete",
-  "@analyticsPercentComplete": {
-    "placeholders": {
-      "percent": {}
-    }
-  },
-  "analyticsTargetValue": "Target: {value}",
-  "@analyticsTargetValue": {
-    "placeholders": {
-      "value": {}
-    }
-  },
-  "analyticsSectionTrendAnalysis": "Trend analysis",
-  "analyticsTrendOverall": "Overall trend",
-  "analyticsTrendGrowthRate": "Growth rate",
-  "analyticsTrendVolatility": "Volatility",
-  "analyticsTrendMomentum": "Momentum",
-  "analyticsSectionSeasonalityPattern": "Seasonality pattern",
-  "analyticsNotEnoughDataTitle": "Not enough data",
-  "analyticsSeasonalityEmptyDescription": "Seasonality becomes available after more activity is recorded.",
-  "analyticsSectionGrowthProjections": "Growth projections",
-  "analyticsGrowthProjectionEmptyDescription": "Projections require enough historical data in the selected range.",
-  "analyticsSectionInsights": "Insights",
-  "analyticsInsightsEmptyTitle": "No insights yet",
-  "analyticsInsightsEmptyDescription": "Interact with the platform to start generating analytics.",
-  "analyticsSectionPerformanceBreakdown": "Performance breakdown",
-  "analyticsSectionRecommendations": "Recommendations",
-  "analyticsRecommendationsEmptyDescription": "Recommendations appear once enough analytics data is available.",
-  "analyticsSectionPeriodComparison": "Period comparison",
-  "analyticsComparisonsEmptyDescription": "Comparisons require enough analytics data.",
-  "analyticsSectionPeerAnalysis": "Peer analysis",
-  "analyticsPeerAnalysisEmptyDescription": "Peer benchmarking requires aggregate platform data.",
-  "analyticsSectionMarketPosition": "Market position",
-  "analyticsMarketPositionEmptyDescription": "Market position insights require aggregate platform data.",
-  "analyticsTrendStable": "Stable",
-  "analyticsTrendUpward": "Upward",
-  "analyticsTrendDownward": "Downward",
-  "analyticsVolatilityLow": "Low",
-  "analyticsVolatilityMedium": "Medium",
-  "analyticsVolatilityHigh": "High",
-  "analyticsMomentumStrong": "Strong",
-  "analyticsMomentumWeak": "Weak",
-  "analyticsKeyMetricHourlyAverage": "Hourly avg",
-  "analyticsKeyMetricDailyAverage": "Daily avg",
-  "analyticsKeyMetricPeakHour": "Peak hour",
-  "analyticsKeyMetricPeak": "Peak",
-  "analyticsKeyMetricConsistency": "Consistency",
-  "analyticsProjectionNext7Days": "Next 7 days",
-  "analyticsProjectionNext30Days": "Next 30 days",
-  "analyticsPeakBucket": "Peak bucket: {value}",
-  "@analyticsPeakBucket": {
-    "placeholders": {
-      "value": {}
-    }
-  },
-  "analyticsAveragePerBucket": "Average {metric} per {bucket}: {value}",
-  "@analyticsAveragePerBucket": {
-    "placeholders": {
-      "metric": {},
-      "bucket": {},
-      "value": {}
-    }
-  },
-  "analyticsConsistencyValue": "Consistency: {value}",
-  "@analyticsConsistencyValue": {
-    "placeholders": {
-      "value": {}
-    }
-  },
-  "analyticsPerformanceStability": "Stability",
-  "analyticsPerformanceGrowth": "Growth",
-  "analyticsPerformanceActivity": "Activity",
-  "analyticsRecommendationImproveConsistency": "Improve consistency",
-  "analyticsRecommendationConsistencyDescription": "Activity was recorded on {activeBuckets} of {totalBuckets} buckets.",
-  "@analyticsRecommendationConsistencyDescription": {
-    "placeholders": {
-      "activeBuckets": {},
-      "totalBuckets": {}
-    }
-  },
-  "analyticsRecommendationReverseDecline": "Reverse the decline",
-  "analyticsRecommendationReverseDeclineDescription": "This period is down vs the previous period.",
-  "analyticsRecommendationMaintainMomentum": "Maintain momentum",
-  "analyticsRecommendationMaintainMomentumDescription": "This period is up vs the previous period.",
+  "analyticsSectionInsights": "What stands out",
   "analyticsComparisonTotal": "Total",
-  "analyticsComparisonAveragePerHour": "Avg / hour",
-  "analyticsComparisonAveragePerDay": "Avg / day",
+  "analyticsComparisonAveragePerHour": "Average per hour",
+  "analyticsComparisonAveragePerDay": "Average per day",
   "analyticsSharePeriodValue": "Period: {period}",
   "@analyticsSharePeriodValue": {
     "placeholders": {
@@ -6658,15 +6345,7 @@
       "change": {}
     }
   },
-  "analyticsShareTrendValue": "Trend: {trend}",
-  "@analyticsShareTrendValue": {
-    "placeholders": {
-      "trend": {}
-    }
-  },
   "analyticsShareUnavailable": "Unable to share analytics on this device.",
-  "analyticsBucketHour": "hour",
-  "analyticsBucketDay": "day",
   "userProfileCollectionsDesktopSubtitle": "Curated sets of work",
   "userProfileNoCollectionsTitle": "No collections yet",
   "userProfileNoCollectionsDescription": "Your collections will appear here",
@@ -6697,31 +6376,11 @@
   "desktopProfileYourPostsTitle": "Your posts",
   "desktopProfileYourPostsSubtitle": "Content you've shared with the community",
   "commonUnknownArtist": "Unknown artist",
-  "daoAnalyticsTitle": "DAO Analytics",
-  "daoAnalyticsProposalsByTypeTitle": "Proposals by Type",
-  "daoAnalyticsProposalsByStatusTitle": "Proposals by Status",
-  "daoAnalyticsNoProposalsYetLabel": "No proposals yet.",
-  "daoTreasuryTotalLabel": "Total",
-  "daoTreasuryTotalValueLabel": "Total Treasury Value",
   "daoDelegationSelectDelegateTitle": "Select a Delegate",
-  "daoDelegationSelectDelegateSubtitle": "Choose a trusted community member to vote on your behalf",
-  "daoDelegationDelegatorsCountLabel": "{count, plural, =1{1 delegator} other{{count} delegators}}",
-  "@daoDelegationDelegatorsCountLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
   "daoDelegationParticipationRateLabel": "{percent}% participation",
   "@daoDelegationParticipationRateLabel": {
     "placeholders": {
       "percent": {}
-    }
-  },
-  "daoProposalVotesSupportSummaryLabel": "{totalVotes} votes · {supportPct}% support",
-  "@daoProposalVotesSupportSummaryLabel": {
-    "placeholders": {
-      "totalVotes": {},
-      "supportPct": {}
     }
   },
   "commonSearchHint": "Search…",
@@ -7172,7 +6831,7 @@
   "analyticsMetricFollowersLabel": "Followers",
   "analyticsMetricFollowersDescription": "People following this profile.",
   "analyticsMetricFollowingLabel": "Following",
-  "analyticsMetricFollowingDescription": "Profiles followed by this wallet.",
+  "analyticsMetricFollowingDescription": "Profiles this profile follows.",
   "analyticsMetricPostsLabel": "Posts",
   "analyticsMetricPostsDescription": "Community posts published by this profile.",
   "analyticsMetricCommentsLabel": "Comments",
@@ -7241,110 +6900,53 @@
   "analyticsMetricDaoRecentTransactionsDescription": "Recent DAO treasury and execution activity.",
   "analyticsPresetProfileTitle": "Profile analytics",
   "analyticsPresetProfileScopeLabel": "Profile",
-  "analyticsPresetProfileSubtitle": "Audience, publishing, and profile engagement.",
   "analyticsPresetCommunityTitle": "Community analytics",
   "analyticsPresetCommunityScopeLabel": "Community",
-  "analyticsPresetCommunitySubtitle": "Posting, conversation, and community response.",
   "analyticsPresetArtistTitle": "Artist analytics",
   "analyticsPresetArtistScopeLabel": "Artist studio",
   "analyticsPresetInstitutionTitle": "Institution analytics",
   "analyticsPresetInstitutionScopeLabel": "Institution hub",
   "analyticsPresetPlatformTitle": "Platform analytics",
   "analyticsPresetPlatformScopeLabel": "Platform",
-  "analyticsPresetPlatformSubtitle": "Admin-only platform health and usage.",
   "analyticsPresetDaoTitle": "DAO analytics",
   "analyticsPresetDaoScopeLabel": "DAO",
-  "analyticsPresetDaoSubtitle": "Governance proposals, voting, delegates, and treasury flow.",
   "analyticsScopePublicLabel": "Public",
   "analyticsScopePrivateLabel": "Private",
   "analyticsBlockedWalletRequiredTitle": "Connect your wallet",
-  "analyticsBlockedWalletRequiredDescription": "Analytics are available after a wallet is connected.",
-  "analyticsBlockedDisabledTitle": "Analytics disabled",
-  "analyticsBlockedDisabledDescription": "Enable analytics in Settings to view charts and insights.",
+  "analyticsBlockedWalletRequiredDescription": "Connect your wallet to see your figures.",
+  "analyticsBlockedDisabledTitle": "Figures switched off",
+  "analyticsBlockedDisabledDescription": "Your figures are switched off. Switch them on in Settings to see them.",
   "analyticsBlockedOpenSettings": "Open Settings",
   "analyticsProfileDisabledMessage": "Your figures are switched off. Switch them on to see how often your work is opened.",
-  "analyticsBlockedUnavailableTitle": "Analytics unavailable",
-  "analyticsBlockedUnavailableDescription": "Analytics are not available in this app build.",
-  "analyticsBlockedAdminRequiredTitle": "Admin analytics",
-  "analyticsBlockedAdminRequiredDescription": "Platform analytics require an admin session.",
-  "analyticsBlockedOwnerRequiredTitle": "Private analytics",
-  "analyticsBlockedOwnerRequiredDescription": "Use the wallet that owns this workspace.",
-  "analyticsBlockedPrivateOnlyTitle": "Private analytics",
-  "analyticsBlockedPrivateOnlyDescription": "This analytics workspace is available to its owner only.",
+  "analyticsBlockedUnavailableTitle": "Figures unavailable",
+  "analyticsBlockedUnavailableDescription": "This version of the app has no figures to show.",
+  "analyticsBlockedAdminRequiredTitle": "For administrators",
+  "analyticsBlockedAdminRequiredDescription": "Only an administrator can see figures for the whole platform.",
+  "analyticsBlockedOwnerRequiredTitle": "Private figures",
+  "analyticsBlockedOwnerRequiredDescription": "Only the owner of this page can see these figures.",
+  "analyticsBlockedPrivateOnlyTitle": "Private figures",
+  "analyticsBlockedPrivateOnlyDescription": "Only the owner can see these figures.",
   "analyticsBlockedArtistPendingTitle": "Artist review pending",
-  "analyticsBlockedArtistPendingDescription": "Artist analytics unlock after DAO approval.",
+  "analyticsBlockedArtistPendingDescription": "Your artist review is under way. Your figures open once it is approved.",
   "analyticsBlockedArtistRejectedTitle": "Artist review rejected",
-  "analyticsBlockedArtistRejectedDescription": "Submit an approved artist review before using artist analytics.",
+  "analyticsBlockedArtistRejectedDescription": "Your artist review was not approved. Your figures open after an approved review.",
   "analyticsBlockedArtistApprovalRequiredTitle": "Artist approval required",
-  "analyticsBlockedArtistApprovalRequiredDescription": "Apply for DAO artist review to unlock artist analytics.",
+  "analyticsBlockedArtistApprovalRequiredDescription": "Apply for artist review to see these figures.",
   "analyticsBlockedInstitutionPendingTitle": "Institution review pending",
-  "analyticsBlockedInstitutionPendingDescription": "Numbers open once your institution is approved.",
+  "analyticsBlockedInstitutionPendingDescription": "These figures open once your institution is approved.",
   "analyticsBlockedInstitutionRejectedTitle": "Institution review rejected",
-  "analyticsBlockedInstitutionRejectedDescription": "Submit an approved institution review before using analytics.",
+  "analyticsBlockedInstitutionRejectedDescription": "Your institution was not approved. These figures open after an approved review.",
   "analyticsBlockedInstitutionApprovalRequiredTitle": "Institution approval required",
-  "analyticsBlockedInstitutionApprovalRequiredDescription": "Apply for institution review to unlock these numbers.",
-  "analyticsNoMetricsTitle": "No supported metrics",
-  "analyticsNoMetricsDescription": "This analytics preset has no metrics for the current scope.",
-  "analyticsSeriesUnavailableTitle": "Series unavailable",
-  "analyticsSeriesUnavailableDescription": "This metric is available as a snapshot only.",
-  "analyticsLoadingLabel": "Loading analytics",
-  "analyticsRefreshingLabel": "Updating…",
+  "analyticsBlockedInstitutionApprovalRequiredDescription": "Apply for institution review to see these figures.",
+  "analyticsNoMetricsDescription": "There are no figures to show here.",
+  "analyticsSeriesUnavailableDescription": "There is no history over time for this figure.",
   "analyticsExportAction": "Export",
-  "analyticsTrendTitle": "{metric} trend",
-  "@analyticsTrendTitle": {
-    "placeholders": {
-      "metric": {}
-    }
-  },
-  "analyticsTrendComparedSubtitle": "{timeframe} compared with the previous period",
-  "@analyticsTrendComparedSubtitle": {
-    "placeholders": {
-      "timeframe": {}
-    }
-  },
-  "analyticsTrendErrorTitle": "Unable to load trend",
-  "analyticsTrendErrorDescription": "Try a different metric or timeframe.",
-  "analyticsSeriesCurrentLabel": "Current",
-  "analyticsSeriesPreviousLabel": "Previous",
-  "analyticsComparisonSectionTitle": "Comparison",
-  "analyticsComparisonsEmptyTitle": "No comparison yet",
+  "analyticsComparisonSectionTitle": "Compared with the period before",
   "analyticsBreakdownSectionTitle": "Breakdown",
   "analyticsPreviousValueLabel": "Previous: {value}",
   "@analyticsPreviousValueLabel": {
     "placeholders": {
       "value": {}
-    }
-  },
-  "analyticsComparisonAverageBucketLabel": "Average bucket",
-  "analyticsComparisonActivityCoverage": "Activity coverage",
-  "analyticsInsightActivePatternTitle": "Active {timeframe} pattern",
-  "@analyticsInsightActivePatternTitle": {
-    "placeholders": {
-      "timeframe": {}
-    }
-  },
-  "analyticsInsightActivePatternDescription": "{activeBuckets} of {totalBuckets} intervals recorded {metric}.",
-  "@analyticsInsightActivePatternDescription": {
-    "placeholders": {
-      "activeBuckets": {},
-      "totalBuckets": {},
-      "metric": {}
-    }
-  },
-  "analyticsInsightPeakTitle": "Peak interval",
-  "analyticsInsightPeakDescription": "The strongest interval reached {value}.",
-  "@analyticsInsightPeakDescription": {
-    "placeholders": {
-      "value": {}
-    }
-  },
-  "analyticsInsightMomentumUpTitle": "Momentum improved",
-  "analyticsInsightMomentumDownTitle": "Momentum softened",
-  "analyticsInsightMomentumDescription": "{metric} is {change} versus the previous period.",
-  "@analyticsInsightMomentumDescription": {
-    "placeholders": {
-      "metric": {},
-      "change": {}
     }
   },
   "analyticsShareMetricValue": "Metric: {metric}",
@@ -7366,15 +6968,6 @@
       "metric": {}
     }
   },
-  "analyticsCardSemanticsLabel": "{metric} analytics",
-  "@analyticsCardSemanticsLabel": {
-    "placeholders": {
-      "metric": {}
-    }
-  },
-  "analyticsFilterSheetTitle": "Analytics filters",
-  "analyticsFilterTimeframeSectionTitle": "Time period",
-  "analyticsFilterSummaryTooltip": "Adjust analytics filters",
   "analyticsTimeframeLabel24h": "Last 24 hours",
   "analyticsTimeframeLabel7d": "Last 7 days",
   "analyticsTimeframeLabel30d": "Last 30 days",
@@ -7504,8 +7097,6 @@
   "spatialQualityArchive": "Archival",
   "spatialViewerReset": "Reset view",
   "spatialViewerFullscreen": "Fullscreen",
-  "spatialViewerRetry": "Try again",
-  "spatialViewerUnavailable": "This spatial archive is currently unavailable.",
   "spatialViewerLoading": "Loading the 3D view…",
   "spatialViewerActivate": "Tap to interact",
   "spatialViewerDragHint": "Drag to look around",
@@ -7605,7 +7196,7 @@
   "spatialCaptureSaved": "Captured privately on this phone. Process it now or later from Spatial Library.",
   "spatialLibraryTitle": "Spatial Library",
   "spatialLibraryOpen": "Open library",
-  "spatialLibraryOnPhone": "3D recordings are saved on the phone that made them.",
+  "spatialLibraryOnPhone": "3D recordings stay on the phone that made them.",
   "spatialLibrarySignIn": "Sign in to see your recordings.",
   "spatialLibraryOtherAccount": "This phone also holds recordings of another account. Sign in with it to see them.",
   "spatialLibraryDeleteHeldWarning": "A recording of this is still open. Deleting also throws that recording away.",
@@ -7614,7 +7205,17 @@
   "spatialCaptureRecordGoneSave": "The record you were adding to is no longer on this phone. You can save what you recorded as a new recording.",
   "spatialCaptureRecordGoneRestart": "The pictures of this recording are no longer on this phone. Start again.",
   "spatialCaptureSaveAsNew": "Save as new recording",
-  "spatialLibraryEmpty": "Your private spatial captures will appear here.",
+  "spatialLibraryStorageSentence": "{raw} recorded, {finished} finished, {all} in all.",
+  "@spatialLibraryStorageSentence": {
+    "placeholders": {
+      "raw": {"type": "String"},
+      "finished": {"type": "String"},
+      "all": {"type": "String"}
+    }
+  },
+  "spatialLibraryFilterNoHit": "No recording fits this filter.",
+  "spatialLibraryFilterClear": "Clear the filter",
+  "spatialLibraryEmpty": "Nothing recorded yet.",
   "spatialLibraryFilterAll": "All",
   "spatialLibraryFilterCaptured": "Captured",
   "spatialLibraryFilterProcessing": "Processing",
@@ -7634,8 +7235,8 @@
   "spatialLibraryRawStorage": "Raw source",
   "spatialLibraryProcessedStorage": "Processed",
   "spatialLibraryTotalStorage": "Total",
-  "spatialLibraryNodeConnected": "Node connected",
-  "spatialLibraryNodeConnect": "Connect Node",
+  "spatialLibraryNodeConnected": "Your node is connected",
+  "spatialLibraryNodeConnect": "Connect your node",
   "spatialLibraryProcess": "Process",
   "spatialLibraryRetryUpload": "Retry upload",
   "spatialLibraryRetryProcessing": "Retry processing",
@@ -7645,7 +7246,12 @@
   "spatialLibraryDeleteRaw": "Delete raw capture",
   "spatialLibraryDeleteProcessed": "Delete local processed result",
   "spatialLibraryDeleteRecord": "Delete local record",
-  "spatialLibraryDeleteRecordWarning": "This removes the local record only. A published public archive will stay published.",
+  "spatialLibraryDeleteRecordWarning": "Deletes this record from this device: the raw capture, the processed result, the name and the note. Anything you published stays published.",
+  "spatialLibraryDeleteRawWarning": "Deletes the raw capture from this device. The processed result and the record stay. You cannot process or add to this capture again.",
+  "spatialLibraryDeleteProcessedWarning": "Deletes the processed result from this device. The raw capture and the record stay, so you can process it again.",
+  "spatialLibraryDeleteProcessedFinalWarning": "Deletes the processed result from this device. The raw capture is already deleted, so it cannot be made again. The record keeps its name and note.",
+  "spatialLibraryDeletePublishedStays": "What you published stays published.",
+  "spatialLibraryDepthLabel": "Depth",
   "spatialLibraryProcessorUnavailable": "No processor is available. Your private capture remains safely stored.",
   "spatialLibraryOperationFailed": "That action could not be completed. Your private source remains intact.",
   "arStatusTracking": "Tracking",
@@ -7701,7 +7307,7 @@
   "spatialLibrarySectionProcessing": "Processing",
   "spatialLibrarySectionArchive": "Archive",
   "spatialLibraryCoverage": "Coverage",
-  "spatialLibraryCoveragePercent": "{percent}% coverage",
+  "spatialLibraryCoveragePercent": "{percent}%",
   "@spatialLibraryCoveragePercent": {
     "placeholders": {
       "percent": {
@@ -7709,16 +7315,9 @@
       }
     }
   },
-  "spatialLibraryTrackedViews": "{count, plural, =1{1 tracked view} other{{count} tracked views}}",
-  "@spatialLibraryTrackedViews": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "spatialLibraryDepthAvailable": "Depth available",
-  "spatialLibraryDepthUnavailable": "No depth data",
+  "spatialLibraryTrackedViews": "Tracked views",
+  "spatialLibraryDepthAvailable": "Available",
+  "spatialLibraryDepthUnavailable": "Not recorded",
   "spatialLibraryRawSource": "Raw source",
   "spatialLibraryRawSourceDeleted": "Raw source deleted",
   "spatialLibraryContinueCapture": "Continue capture",
@@ -7816,13 +7415,6 @@
   "spatialArtworkCaptureCta": "Capture spatial data",
   "spatialViewOnMap": "View on map",
   "spatialCaptureAnotherOpen": "A capture for another artwork is still open. Finish or discard it before starting a new one.",
-  "collectionCreatorConnectWalletToLoad": "Connect a wallet to load and curate your artwork library in this creator.",
-  "collectionCreatorLoadingLibrary": "Loading library…",
-  "collectionCreatorLoadArtworkLibrary": "Load artwork library",
-  "collectionCreatorLibraryStillLoading": "Your artwork library is still loading. You can continue with the collection details and return here later.",
-  "collectionCreatorLoadBeforeSave": "Load your artwork library to select pieces for this collection.",
-  "collectionCreatorArtworkSelected": "Selected",
-  "collectionCreatorArtworkAdd": "Add",
   "walletHomeNoCollectiblesTitle": "No digital editions yet",
   "artworkCreatorOptionalExtensionsDescription": "Publish the artwork first, then add AR or spatial layers, attendance badges, or digital editions when they support the work.",
   "artworkCreatorCreateDigitalEdition": "Create digital edition",
@@ -8270,7 +7862,7 @@
       }
     }
   },
-  "daoQuorumRequirementLabel": "Quorum required: {percent}% of voting power",
+  "daoQuorumRequirementLabel": "Quorum: {percent}% of voting power",
   "@daoQuorumRequirementLabel": {
     "placeholders": {
       "percent": {
@@ -8278,8 +7870,6 @@
       }
     }
   },
-  "daoResultsNotion": "Results",
-  "daoNotEligibleTitle": "No voting power in this wallet",
   "daoNotEligibleBody": "Votes are weighted by the KUB8 in your wallet at the moment you vote. A wallet with no KUB8 cannot vote.",
   "daoTreasuryOnChainLabel": "On-chain treasury balance",
   "daoTreasuryLedgerLabel": "Recorded treasury movements",
@@ -8531,8 +8121,8 @@
   },
   "artistPortfolioSectionPublicArt": "Public art you added",
   "artistPortfolioSectionCollections": "Collections and exhibitions",
-  "artistPortfolioAuthoredUnsupported": "Authored artworks cannot be listed separately on this server yet.",
-  "artistPortfolioPublicArtUnsupported": "Added public art from artworks cannot be listed separately on this server yet. Your map contributions are still shown.",
+  "artistPortfolioAuthoredUnsupported": "Your own works cannot be shown here right now.",
+  "artistPortfolioPublicArtUnsupported": "Your added public art cannot be shown here right now. It is still on the map.",
   "artistPortfolioLoadMore": "Load more",
   "artistPortfolioPublicArtEmptyDescription": "Documented on the map. It stays credited to its artist.",
   "artistPortfolioCollectionsEmptyDescription": "Collections and exhibitions you create appear here.",
@@ -8746,11 +8336,11 @@
   "storeArtistReview": "Editors review every artist before they can publish original work.",
   "storeArtistApply": "Send your portfolio, medium and a short statement.",
   "storeStudioGallery": "Upload, organise and describe your artworks.",
-  "verificationStatusNotApplied": "NOT APPLIED",
-  "verificationStatusPending": "PENDING REVIEW",
-  "verificationStatusApproved": "VERIFIED",
-  "verificationStatusRejected": "NOT APPROVED",
-  "verificationStatusRevoked": "WITHDRAWN",
+  "verificationStatusNotApplied": "Not applied",
+  "verificationStatusPending": "Pending review",
+  "verificationStatusApproved": "Verified",
+  "verificationStatusRejected": "Not approved",
+  "verificationStatusRevoked": "Withdrawn",
   "verificationArtistDetailNotApplied": "Send your portfolio, medium and a short statement. A wallet is not needed.",
   "verificationArtistDetailPending": "Your application is waiting for a review. We will let you know when it is decided.",
   "verificationArtistDetailApproved": "You are a verified artist. The studio is ready.",
@@ -11703,5 +11293,253 @@
   "gangTipBothLastEntrySoon": "Last entry in twenty minutes. For Billy that's a sprint.",
   "gangTipBothJustOpened": "The door is open. Billy, act employed.",
   "savedItemsFactUntil": "Until {date}",
-  "@savedItemsFactUntil": { "placeholders": { "date": { "type": "String" } } }
+  "@savedItemsFactUntil": { "placeholders": { "date": { "type": "String" } } },
+  "governancePageTitle": "Govern",
+  "governanceProposeTitle": "Propose",
+  "governanceVoteRule": "One whole KUB8 is one vote. It is counted when you vote.",
+  "governanceOpenProposalsLabel": "Open proposals",
+  "governanceDelegatesLabel": "Delegates",
+  "governanceNewProposal": "New proposal",
+  "governanceDelegateAction": "Delegate",
+  "governanceYourVotes": "Your votes",
+  "governanceFiguresAction": "Figures",
+  "governanceNoOpenProposals": "No open proposals.",
+  "governanceWriteFirst": "Write the first one.",
+  "governanceEarlierProposals": "Earlier proposals",
+  "governanceCloses": "Closes",
+  "governanceClosed": "Closed",
+  "governanceTally": "{yes} yes, {no} no, {abstain} abstained",
+  "@governanceTally": {
+    "placeholders": {
+      "yes": {
+        "type": "int"
+      },
+      "no": {
+        "type": "int"
+      },
+      "abstain": {
+        "type": "int"
+      }
+    }
+  },
+  "governanceVotedYes": "You voted yes.",
+  "governanceVotedNo": "You voted no.",
+  "governanceVotedAbstain": "You abstained.",
+  "governanceChangeVote": "Change your vote",
+  "governanceVotesCast": "{count} votes cast",
+  "@governanceVotesCast": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "governanceTrustCount": "{count, plural, =1{1 person trusts them} other{{count} people trust them}}",
+  "@governanceTrustCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "governanceDelegateRecords": "Delegating records that you trust this person, with the KUB8 you hold now. Choosing someone else later replaces it.",
+  "governanceDelegateNoVote": "It does not vote for you. Each vote counts only the KUB8 of the wallet that casts it.",
+  "governanceTxTreasury": "Treasury movement",
+  "governanceTxExecution": "Proposal carried out",
+  "governanceTxReward": "Delegate reward",
+  "governanceRequireSigner": "A wallet that can sign",
+  "governanceRequireWords": "A title and a description",
+  "governanceRequirePeriod": "Voting stays open for {days, plural, =1{1 day} other{{days} days}}",
+  "@governanceRequirePeriod": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "governancePeriodTooShort": "Voting must stay open for at least one day.",
+  "governancePeriodEmptyHint": "Seven days if you leave it empty.",
+  "marketplacePageTitle": "Market",
+  "marketplaceSectionEditions": "Editions",
+  "marketplaceSectionMine": "Mine",
+  "marketplaceNotForSale": "Not for sale",
+  "marketplaceMadeOf": "{made} of {total} made",
+  "@marketplaceMadeOf": {
+    "placeholders": {
+      "made": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "marketplaceNumber": "No. {number}",
+  "@marketplaceNumber": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "marketplaceNumberLabel": "Number",
+  "marketplaceMadeLabel": "Made",
+  "marketplaceMadeOnLabel": "Made on",
+  "marketplaceEmpty": "No editions here yet.",
+  "marketplaceNothingMatches": "Nothing matches.",
+  "marketplaceClearFilter": "Clear the filter",
+  "marketplaceFilterTitle": "Sort and filter",
+  "marketplaceFilterAr": "Only works with AR",
+  "marketplaceFilterForSale": "Only for sale",
+  "marketplaceFilterMine": "Only mine",
+  "marketplaceOrderLabel": "Order",
+  "marketplaceOrderCount": "Number of editions",
+  "marketplaceOrderFewestLeft": "Fewest left",
+  "marketplaceOrderForSale": "For sale first",
+  "marketplaceViewWall": "Wall",
+  "marketplaceViewRows": "Rows",
+  "marketplaceYoursTitle": "Yours",
+  "marketplaceResultCount": "{count, plural, =1{1 edition} other{{count} editions}}",
+  "@marketplaceResultCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "marketplaceViewLabel": "View",
+  "collectionCreatorLede": "Curate works you made or added.",
+  "collectionCoverAdd": "Add a cover",
+  "collectionNameLabel": "Name",
+  "collectionAboutLabel": "About",
+  "collectionWorksChosen": "{count} chosen",
+  "@collectionWorksChosen": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "collectionWorksEmpty": "You have no works yet.",
+  "collectionWorksMakeOne": "Make a work",
+  "collectionWorksSignIn": "Sign in to choose your works.",
+  "collectionWorksConnectWallet": "Connect your wallet to add works.",
+  "collectionWorksAtOnce": "A tap adds or removes a work right away.",
+  "collectionSaveChanges": "Save changes",
+  "kubusNodeOperatorTitle": "Operator",
+  "kubusNodeAboutHardware": "Hardware",
+  "kubusNodeAboutComputeRewards": "Computing rewards",
+  "spatialLibraryWord": "Library",
+  "analyticsFiguresTitle": "Figures",
+  "analyticsAllFigures": "All figures",
+  "analyticsPeriodShort24h": "24 h",
+  "analyticsPeriodShort7d": "7 d",
+  "analyticsPeriodShort30d": "30 d",
+  "analyticsPeriodShort90d": "90 d",
+  "analyticsPeriodShort1y": "1 y",
+  "analyticsChangeOnPeriodBefore": "{change} on the period before",
+  "@analyticsChangeOnPeriodBefore": {
+    "placeholders": {
+      "change": { "type": "String" }
+    }
+  },
+  "analyticsNothingInPeriod": "Nothing yet in this period.",
+  "analyticsPeriodBeforeLabel": "The period before",
+  "analyticsChartReadout": "{date}: {value}, before that {previous}",
+  "@analyticsChartReadout": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "value": { "type": "String" },
+      "previous": { "type": "String" }
+    }
+  },
+  "analyticsChartSummary": "{metric}, {period}: {total} in total. The highest was {value} ({date}).",
+  "@analyticsChartSummary": {
+    "placeholders": {
+      "metric": { "type": "String" },
+      "period": { "type": "String" },
+      "total": { "type": "String" },
+      "value": { "type": "String" },
+      "date": { "type": "String" }
+    }
+  },
+  "analyticsFindingDaysTitle": "{metric} on {active} of {total} days",
+  "@analyticsFindingDaysTitle": {
+    "placeholders": {
+      "metric": { "type": "String" },
+      "active": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "analyticsFindingHoursTitle": "{metric} in {active} of {total} hours",
+  "@analyticsFindingHoursTitle": {
+    "placeholders": {
+      "metric": { "type": "String" },
+      "active": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "analyticsFindingWeeksTitle": "{metric} in {active} of {total} weeks",
+  "@analyticsFindingWeeksTitle": {
+    "placeholders": {
+      "metric": { "type": "String" },
+      "active": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "analyticsFindingRestBody": "{quiet, plural, =0{There was something in every one.} other{The others had none.}}",
+  "@analyticsFindingRestBody": {
+    "placeholders": {
+      "quiet": { "type": "int" }
+    }
+  },
+  "analyticsFindingPeakDay": "The busiest day had {value}",
+  "@analyticsFindingPeakDay": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "analyticsFindingPeakHour": "The busiest hour had {value}",
+  "@analyticsFindingPeakHour": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "analyticsFindingPeakWeek": "The busiest week had {value}",
+  "@analyticsFindingPeakWeek": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "analyticsFindingPeakBody": "That was {date}.",
+  "@analyticsFindingPeakBody": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "analyticsActiveDaysLabel": "Days with something",
+  "analyticsActiveHoursLabel": "Hours with something",
+  "analyticsActiveWeeksLabel": "Weeks with something",
+  "analyticsComparisonAveragePerWeek": "Average per week",
+  "analyticsBlockedOpenMap": "Open the map",
+  "securityPageTitle": "Security",
+  "securityGroupWallet": "Wallet",
+  "securityGroupAccountPasskeys": "Account passkeys",
+  "securityGroupThisDevice": "This device",
+  "securityLeadCannotSign": "This device cannot sign for your wallet yet.",
+  "securityLeadPhraseNotSaved": "Your recovery phrase is not saved yet.",
+  "securityLeadSavePhrase": "Save recovery phrase",
+  "securityLeadNoBackup": "Your wallet has no encrypted backup yet.",
+  "securityLeadMakeBackup": "Make a backup",
+  "securityLeadNoPin": "This device has no PIN yet.",
+  "securityLeadSetPin": "Set a PIN",
+  "securityLeadNothingMissing": "Nothing is missing.",
+  "securityStateNotRead": "This could not be read.",
+  "securityStateNoPasskey": "None yet.",
+  "securityStateNotAvailableHere": "Not available here.",
+  "securityStatePinSet": "A PIN is set.",
+  "securityStateNoPin": "No PIN is set.",
+  "securityStateBiometricsOn": "Biometric unlock is on.",
+  "securityStateAutoLockOff": "The app does not lock by itself on this device.",
+  "securityStateBiometricsOff": "Biometric unlock is off."
 }

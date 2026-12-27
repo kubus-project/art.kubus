@@ -1,6 +1,7 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
-import 'package:art_kubus/widgets/common/kubus_screen_header.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/verification/artist_verification_panel.dart';
 import 'package:art_kubus/widgets/verification/institution_verification_panel.dart';
 import 'package:flutter/material.dart';
@@ -33,60 +34,63 @@ Future<void> _openSheet(
   await tester.pumpAndSettle();
 }
 
-Future<void> _expectClosableFamilyHeader(
+/// On a phone the family sheet has its handle, one heading and a quiet way out;
+/// on a wide window it is the centred panel with a close cross.
+Future<void> _expectFamilySheet(
   WidgetTester tester,
-  String title,
+  Future<bool> Function(BuildContext) open,
+  String Function(AppLocalizations) titleOf,
 ) async {
-  final headerFinder = find.byType(KubusSheetHeader);
-  expect(headerFinder, findsOneWidget);
-  expect(find.text(title), findsOneWidget);
-  final header = tester.widget<KubusSheetHeader>(headerFinder);
-  expect(header.showHandle, isTrue);
-  expect(header.titleStyle?.fontSize, 21);
-  expect(header.subtitleStyle?.fontSize, 15);
-
-  final closeTooltip =
-      MaterialLocalizations.of(tester.element(headerFinder)).closeButtonTooltip;
-  final close = find.byTooltip(closeTooltip);
-  expect(close, findsOneWidget);
-  await tester.tap(close);
-  await tester.pumpAndSettle();
-  expect(find.byType(KubusSheetHeader), findsNothing);
+  addTearDown(tester.view.reset);
+  tester.view.devicePixelRatio = 1;
+  for (final size in const [Size(390, 844), Size(1440, 900)]) {
+    tester.view.physicalSize = size;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _openSheet(tester, open);
+    final phone = size.width < 900;
+    final context = tester.element(find.byType(Form).evaluate().isEmpty
+        ? find.byKey(const ValueKey('institution-directory-search'))
+        : find.byType(Form));
+    final l10n = AppLocalizations.of(context)!;
+    final title = find.text(titleOf(l10n));
+    expect(title, findsOneWidget);
+    expect(tester.widget<Text>(title).style?.fontSize,
+        KubusFamilyType.of(context).subheading.fontSize);
+    expect(
+        find.byType(BackdropGlassSheet), phone ? findsOneWidget : findsNothing);
+    expect(
+        find.byType(KubusAlertDialog), phone ? findsNothing : findsOneWidget);
+    if (phone) {
+      final cancel = find.text(l10n.commonCancel);
+      await tester.ensureVisible(cancel);
+      await tester.pumpAndSettle();
+      await tester.tap(cancel);
+    } else {
+      await tester.tap(
+          find.byTooltip(MaterialLocalizations.of(context).closeButtonTooltip));
+    }
+    await tester.pumpAndSettle();
+    expect(title, findsNothing);
+  }
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('artist application keeps a family title, handle and close',
-      (tester) async {
-    await _openSheet(tester, showArtistApplicationSheet);
-    final l10n =
-        AppLocalizations.of(tester.element(find.byType(KubusSheetHeader)))!;
+  testWidgets(
+      'the artist application is a family sheet with a way out',
+      (tester) => _expectFamilySheet(tester, showArtistApplicationSheet,
+          (l10n) => l10n.verificationArtistFormTitle));
 
-    await _expectClosableFamilyHeader(tester, l10n.verificationArtistFormTitle);
-  });
+  testWidgets(
+      'the institution directory is a family sheet with a way out',
+      (tester) => _expectFamilySheet(tester, showInstitutionDirectorySheet,
+          (l10n) => l10n.verificationInstitutionClaimTitle));
 
-  testWidgets('institution directory keeps a family title, handle and close',
-      (tester) async {
-    await _openSheet(tester, showInstitutionDirectorySheet);
-    final l10n =
-        AppLocalizations.of(tester.element(find.byType(KubusSheetHeader)))!;
-
-    await _expectClosableFamilyHeader(
-      tester,
-      l10n.verificationInstitutionClaimTitle,
-    );
-  });
-
-  testWidgets('institution request keeps a family title, handle and close',
-      (tester) async {
-    await _openSheet(tester, showInstitutionPresenceRequestSheet);
-    final l10n =
-        AppLocalizations.of(tester.element(find.byType(KubusSheetHeader)))!;
-
-    await _expectClosableFamilyHeader(
-      tester,
-      l10n.verificationInstitutionRequestTitle,
-    );
-  });
+  testWidgets(
+      'the institution request is a family sheet with a way out',
+      (tester) => _expectFamilySheet(
+          tester,
+          showInstitutionPresenceRequestSheet,
+          (l10n) => l10n.verificationInstitutionRequestTitle));
 }

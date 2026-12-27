@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../config/config.dart';
 import '../models/attestation.dart';
 import 'profile_provider.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../services/walking_location_service.dart';
 
 class AttendanceProximitySnapshot {
   final double lat;
@@ -16,6 +18,9 @@ class AttendanceProximitySnapshot {
   final int timestampMs;
   final DateTime observedAt;
 
+  /// Where the marker itself stands, so the distance can be measured again.
+  final LatLng? markerPosition;
+
   const AttendanceProximitySnapshot({
     required this.lat,
     required this.lng,
@@ -25,12 +30,18 @@ class AttendanceProximitySnapshot {
     required this.timestampMs,
     required this.observedAt,
     this.accuracyMeters,
+    this.markerPosition,
   });
 
   bool get withinRadius {
     if (!requiresProximity) return true;
     return distanceMeters <= activationRadiusMeters;
   }
+
+  /// The server refuses a position read more than a minute ago. A person who
+  /// stands still gets no new reading, however often the map reports them.
+  bool get isRecentReading =>
+      DateTime.now().millisecondsSinceEpoch - timestampMs < 40 * 1000;
 
   Map<String, dynamic> toClientLocationPayload() {
     return <String, dynamic>{
@@ -230,10 +241,25 @@ class AttendanceMarkerState {
     if (!hasFreshProximity) return false;
     return snapshot.withinRadius;
   }
+
+  /// Whether confirming is offered. Only the map reads the position, and it
+  /// rests while another page covers it, so somebody who stood at the marker a
+  /// moment ago keeps the offer: confirming measures the distance again first.
+  bool get canOfferConfirm {
+    if (canAttemptConfirm) return true;
+    final snapshot = proximity;
+    if (snapshot == null || !snapshot.withinRadius) return false;
+    if (snapshot.requiresProximity && snapshot.markerPosition == null) {
+      return false;
+    }
+    final age = DateTime.now().difference(snapshot.observedAt);
+    return age.inMinutes < 15;
+  }
 }
 
 class AttendanceProvider extends ChangeNotifier {
   final BackendApiService _api;
+  final Future<WalkingLocationAccessResult> Function() _readPosition;
   final Map<String, AttendanceMarkerState> _statesByMarkerId =
       <String, AttendanceMarkerState>{};
 
@@ -252,8 +278,14 @@ class AttendanceProvider extends ChangeNotifier {
   // returns it must not write into the state of the current one.
   int _identityEpoch = 0;
 
-  AttendanceProvider({BackendApiService? api})
-      : _api = api ?? BackendApiService() {
+  /// [readPosition] reads the position now and never asks for permission.
+  AttendanceProvider({
+    BackendApiService? api,
+    Future<WalkingLocationAccessResult> Function()? readPosition,
+  })  : _api = api ?? BackendApiService(),
+        _readPosition = readPosition ??
+            (() => GeolocatorWalkingLocationService.shared
+                .acquireLiveFix(requestPermission: false)) {
     AccountIdentity.addListener(_handleAccountIdentityChanged);
   }
 
@@ -336,6 +368,7 @@ class AttendanceProvider extends ChangeNotifier {
     required bool requiresProximity,
     double? accuracyMeters,
     int? timestampMs,
+    LatLng? markerPosition,
   }) {
     final id = markerId.trim();
     if (id.isEmpty) return;
@@ -350,6 +383,7 @@ class AttendanceProvider extends ChangeNotifier {
       accuracyMeters: accuracyMeters,
       timestampMs: timestampMs ?? DateTime.now().millisecondsSinceEpoch,
       observedAt: DateTime.now(),
+      markerPosition: markerPosition,
     );
 
     state.proximity = next;
@@ -367,6 +401,32 @@ class AttendanceProvider extends ChangeNotifier {
     if (shouldNotify) {
       notifyListeners();
     }
+  }
+
+  /// Measures the distance to the marker again from the position read now.
+  /// False when the position could not be read: the old measurement then stays
+  /// and is not good enough to confirm with.
+  Future<bool> _measureAgain(
+    String markerId,
+    AttendanceProximitySnapshot old,
+    LatLng marker,
+  ) async {
+    final epoch = _identityEpoch;
+    final fix = (await _readPosition()).fix;
+    if (fix == null || epoch != _identityEpoch) return false;
+    updateProximity(
+      markerId: markerId,
+      lat: fix.position.latitude,
+      lng: fix.position.longitude,
+      distanceMeters:
+          const Distance().as(LengthUnit.Meter, fix.position, marker),
+      activationRadiusMeters: old.activationRadiusMeters,
+      requiresProximity: old.requiresProximity,
+      accuracyMeters: fix.accuracyMeters,
+      timestampMs: fix.timestamp.millisecondsSinceEpoch,
+      markerPosition: marker,
+    );
+    return true;
   }
 
   Future<AttendanceChallengeDto?> ensureChallenge(String markerId) async {
@@ -429,14 +489,9 @@ class AttendanceProvider extends ChangeNotifier {
     final state = stateFor(id);
     if (state.isConfirming) return state.lastConfirm;
 
-    final snapshot = state.proximity;
-    if (snapshot == null) return null;
-
+    final known = state.proximity;
     // Client-side guard to avoid unnecessary requests when we know it's invalid.
-    if (snapshot.requiresProximity &&
-        (!state.hasFreshProximity || !snapshot.withinRadius)) {
-      return null;
-    }
+    if (known == null || !known.withinRadius) return null;
 
     final epoch = _identityEpoch;
 
@@ -445,6 +500,16 @@ class AttendanceProvider extends ChangeNotifier {
     if (hasListeners) notifyListeners();
 
     try {
+      final marker = known.markerPosition;
+      if (known.requiresProximity &&
+          !known.isRecentReading &&
+          marker != null &&
+          !await _measureAgain(id, known, marker)) {
+        return null;
+      }
+      final snapshot = state.proximity ?? known;
+      if (snapshot.requiresProximity && !state.canAttemptConfirm) return null;
+
       // The marker is reserved before challenge lookup yields. A second tap
       // returns above while this account owns the in-flight confirmation.
       final challenge = await ensureChallenge(id);

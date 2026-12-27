@@ -8,6 +8,7 @@ import '../../../utils/kubus_color_roles.dart';
 import '../../../widgets/glass_components.dart';
 import '../../../widgets/common/kubus_stat_card.dart';
 import '../../../widgets/common/kubus_screen_header.dart';
+import '../../../widgets/common/kubus_stock_icon.dart';
 
 /// Desktop content card.
 ///
@@ -361,7 +362,8 @@ class _DesktopActionButtonState extends State<DesktopActionButton> {
                               ? Colors.white
                               : themeProvider.accentColor),
                     )
-                  : Icon(widget.icon, size: KubusHeaderMetrics.actionIcon),
+                  : KubusStockIcon(widget.icon,
+                      size: KubusHeaderMetrics.actionIcon),
               label: Text(
                 widget.label,
                 style: KubusTextStyles.actionTileTitle,

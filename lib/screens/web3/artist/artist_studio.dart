@@ -9,9 +9,8 @@ import '../../../models/account_verification.dart';
 import '../../../models/portfolio_entry.dart';
 import '../../../models/promotion.dart';
 import '../../../models/user_profile.dart';
-import '../../../providers/config_provider.dart';
+import '../../../providers/exhibitions_provider.dart';
 import '../../../providers/account_verification_provider.dart';
-import '../../../providers/analytics_filters_provider.dart';
 import '../../../providers/collab_provider.dart';
 import '../../../providers/portfolio_provider.dart';
 import '../../../providers/profile_provider.dart';
@@ -239,13 +238,9 @@ class _ArtistStudioState extends State<ArtistStudio> {
           ),
         ),
       ] else if (exhibitionsEnabled && _selectedIndex == _exhibitionsIndex)
-        SliverFillRemaining(
-          hasScrollBody: true,
-          child: ExhibitionListScreen(
-            embedded: true,
-            canCreate: true,
-            onCreateExhibition: _openExhibitionCreator,
-          ),
+        // Studio has the title and the Exhibition cube; the section only lists.
+        const SliverToBoxAdapter(
+          child: ExhibitionListScreen(embedded: true, hosted: true),
         )
       else ...[
         if (_selectedIndex == _galleryIndex)
@@ -253,7 +248,6 @@ class _ArtistStudioState extends State<ArtistStudio> {
             child: InlineLoading(height: 4, borderRadius: BorderRadius.zero),
           )
         else ...[
-          SliverToBoxAdapter(child: _analyticsTimeframes(l10n)),
           SliverFillRemaining(
             hasScrollBody: true,
             child: const ArtistAnalytics(embedded: true),
@@ -267,13 +261,15 @@ class _ArtistStudioState extends State<ArtistStudio> {
       place: KubusPlace.studio,
       embedded: widget.embedded,
       onRefresh:
-          approved && _selectedIndex == _galleryIndex && portfolio != null
-              ? () {
-                  _promotionsLoadedFor = '';
-                  _loadPromotions(_accountKey(profile.currentUser) ?? '');
-                  return portfolio.refresh(force: true);
-                }
-              : null,
+          approved && exhibitionsEnabled && _selectedIndex == _exhibitionsIndex
+              ? _refreshExhibitions
+              : approved && _selectedIndex == _galleryIndex && portfolio != null
+                  ? () {
+                      _promotionsLoadedFor = '';
+                      _loadPromotions(_accountKey(profile.currentUser) ?? '');
+                      return portfolio.refresh(force: true);
+                    }
+                  : null,
       stair: cubes,
       actions: _actions(l10n, verification),
       side: [
@@ -514,58 +510,6 @@ class _ArtistStudioState extends State<ArtistStudio> {
     return Row(mainAxisSize: MainAxisSize.min, children: links);
   }
 
-  Widget _analyticsTimeframes(AppLocalizations l10n) {
-    final filters = Provider.of<AnalyticsFiltersProvider?>(context);
-    // With the numbers switched off there is no period to choose.
-    final shown = context.watch<ConfigProvider?>()?.enableAnalytics ?? true;
-    if (filters == null || !shown) return const SizedBox.shrink();
-    final labels = <String, String>{
-      '24h': l10n.analyticsTimeframeLabel24h,
-      '7d': l10n.analyticsTimeframeLabel7d,
-      '30d': l10n.analyticsTimeframeLabel30d,
-      '90d': l10n.analyticsTimeframeLabel90d,
-      '1y': l10n.analyticsTimeframeLabel1y,
-    };
-    final colors = KubusFamilyColors.of(context);
-    final type = KubusFamilyType.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpace.s21),
-      child: Wrap(
-        spacing: KubusSpace.s21,
-        runSpacing: KubusSpace.s8,
-        children: [
-          for (final timeframe in AnalyticsFiltersProvider.allowedTimeframes)
-            Semantics(
-              button: true,
-              selected: filters.artistTimeframe == timeframe,
-              child: InkWell(
-                key: ValueKey('studio-timeframe-$timeframe'),
-                onTap: () => filters.setArtistTimeframe(timeframe),
-                child: ConstrainedBox(
-                  constraints:
-                      const BoxConstraints(minWidth: 44, minHeight: 44),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: 1,
-                    child: Text(
-                      labels[timeframe] ?? timeframe,
-                      style: type.link.copyWith(
-                        color: colors.active,
-                        fontWeight: filters.artistTimeframe == timeframe
-                            ? FontWeight.w800
-                            : FontWeight.w500,
-                        decoration: TextDecoration.underline,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   Widget _statsRow(String accountId) {
     if (accountId.isEmpty) return const SizedBox.shrink();
     final stats = Provider.of<StatsProvider?>(context, listen: true);
@@ -634,6 +578,16 @@ class _ArtistStudioState extends State<ArtistStudio> {
         ],
       ),
     );
+  }
+
+  Future<void> _refreshExhibitions() async {
+    try {
+      await context
+          .read<ExhibitionsProvider>()
+          .loadExhibitions(mine: true, refresh: true);
+    } catch (_) {
+      // The provider keeps the failure and the section says it.
+    }
   }
 
   void _setSelectedIndex(int index) {

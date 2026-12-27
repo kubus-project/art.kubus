@@ -32,6 +32,7 @@ import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/profile/profile_edit_avatar_preview.dart';
 import 'package:art_kubus/screens/community/profile_cover_placement_screen.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
+import '../../../widgets/common/kubus_stock_icon.dart';
 
 /// Desktop profile edit screen - form layout with card sections
 /// Clean organized layout for editing profile information
@@ -583,7 +584,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.copy, size: 20),
+                  icon: const KubusStockIcon(Icons.copy, size: 20),
                   onPressed: () async {
                     final activeMessenger = ScaffoldMessenger.of(context);
                     await Clipboard.setData(

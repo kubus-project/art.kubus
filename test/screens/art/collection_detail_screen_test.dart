@@ -28,12 +28,16 @@ import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'dart:async';
 
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import '../../support/account_session_fixture.dart';
 import '../../support/island_harness.dart';
+
+Finder get _more => find.byWidgetPredicate(
+    (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.more);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -52,7 +56,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CreatorSubjectActionsButton), findsNothing);
-    expect(find.byIcon(Icons.more_horiz), findsNothing);
+    expect(_more, findsNothing);
     expect(find.byTooltip('Save'), findsOneWidget);
     expect(find.byTooltip('Share'), findsOneWidget);
     expect(find.byType(KubusPhoneIsland), findsOneWidget);
@@ -69,7 +73,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.more_horiz), findsNothing);
+    expect(_more, findsNothing);
     expect(find.byTooltip('Save'), findsOneWidget);
     expect(find.byTooltip('Share'), findsOneWidget);
   });
@@ -84,7 +88,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    final menu = find.byIcon(Icons.more_horiz);
+    final menu = _more;
     expect(menu, findsOneWidget);
     await tester.tap(menu);
     await tester.pumpAndSettle();

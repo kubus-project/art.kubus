@@ -4,6 +4,7 @@ import '../utils/kubus_color_roles.dart';
 import '../utils/kubus_family_tokens.dart';
 import 'common/kubus_flat_link.dart';
 import 'states/kubus_product_states.dart';
+import 'common/kubus_stock_icon.dart';
 
 /// The shared empty state: heading, one sentence and, only when the viewer
 /// can perform it, one action, on the ground (plan S4). With [flat], the phone
@@ -69,7 +70,7 @@ class EmptyStateCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Icon(icon, size: 32, color: roles.foregroundSubtle),
+                KubusStockIcon(icon, size: 32, color: roles.foregroundSubtle),
                 const SizedBox(height: KubusSpacing.sm),
                 Text(
                   title,

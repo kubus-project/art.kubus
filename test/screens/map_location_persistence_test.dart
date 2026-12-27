@@ -587,6 +587,7 @@ void main() {
     await tester.pump();
     expect(attendance.stateFor(marker.id).canAttemptConfirm, isTrue,
         reason: 'the page opened from the card offers the visit at once');
+    expect(attendance.proximityFor(marker.id)?.markerPosition, marker.position);
 
     state.debugCheckProximityForTest();
     final first = attendance.proximityFor(marker.id);

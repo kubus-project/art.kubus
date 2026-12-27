@@ -181,9 +181,8 @@ void main() {
         posterUrl: _poster,
       )));
       await _settle(tester);
-      expect(find.text('This spatial archive is currently unavailable.'),
-          findsOneWidget);
-      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text('This did not load.'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
       expect(_hasPoster(tester), isTrue);
     });
 
@@ -196,8 +195,7 @@ void main() {
         posterUrl: _poster,
       )));
       await _settle(tester);
-      expect(find.text('This spatial archive is currently unavailable.'),
-          findsOneWidget);
+      expect(find.text('This did not load.'), findsOneWidget);
       expect(_hasPoster(tester), isTrue);
     });
 

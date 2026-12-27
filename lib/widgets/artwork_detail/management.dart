@@ -388,14 +388,7 @@ extension _Management on _ArtworkDetailState {
           _ownedSurfaces.trackRoute(editor);
           return StatefulBuilder(
             builder: (context, setState) => KubusAlertDialog(
-              backgroundColor: Theme.of(context).colorScheme.surface,
-              title: Text(
-                l10n.artworkEditionSeriesDialogTitle,
-                style: KubusTypography.inter(
-                  fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
+              title: Text(l10n.artworkEditionSeriesDialogTitle),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -403,106 +396,58 @@ extension _Management on _ArtworkDetailState {
                   children: [
                     Text(
                       l10n.workEditionTest,
-                      style: KubusTypography.inter(
-                        fontSize: 14,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
+                      style: KubusFamilyType.of(context).body,
                     ),
-                    const SizedBox(height: 16),
-                    TextField(
+                    const SizedBox(height: KubusSpace.s13),
+                    CreatorTextBox(
                       controller: nameController,
-                      decoration: InputDecoration(
-                        labelText: l10n.artworkEditionSeriesNameLabel,
-                        labelStyle: KubusTypography.inter(),
-                        border: const OutlineInputBorder(),
-                      ),
-                      style: KubusTypography.inter(),
+                      label: l10n.artworkEditionSeriesNameLabel,
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
+                    const SizedBox(height: KubusSpace.s13),
+                    CreatorTextBox(
                       controller: descController,
-                      decoration: InputDecoration(
-                        labelText: l10n.commonDescription,
-                        labelStyle: KubusTypography.inter(),
-                        border: const OutlineInputBorder(),
-                      ),
-                      style: KubusTypography.inter(),
+                      label: l10n.commonDescription,
                       maxLines: 3,
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
+                    const SizedBox(height: KubusSpace.s13),
+                    CreatorTextBox(
                       controller: supplyController,
-                      decoration: InputDecoration(
-                        labelText: l10n.artworkEditionSizeLabel,
-                        labelStyle: KubusTypography.inter(),
-                        border: const OutlineInputBorder(),
-                      ),
-                      style: KubusTypography.inter(),
+                      label: l10n.artworkEditionSizeLabel,
                       keyboardType: TextInputType.number,
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
+                    const SizedBox(height: KubusSpace.s13),
+                    CreatorTextBox(
                       controller: priceController,
-                      decoration: InputDecoration(
-                        labelText: l10n.artworkEditionPriceLabel,
-                        labelStyle: KubusTypography.inter(),
-                        border: const OutlineInputBorder(),
-                      ),
-                      style: KubusTypography.inter(),
+                      label: l10n.artworkEditionPriceLabel,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
+                    const SizedBox(height: KubusSpace.s13),
+                    CreatorTextBox(
                       controller: royaltyController,
-                      decoration: InputDecoration(
-                        labelText: l10n.artworkEditionCreatorRoyaltyLabel,
-                        labelStyle: KubusTypography.inter(),
-                        border: const OutlineInputBorder(),
-                        helperText: l10n.artworkEditionCreatorRoyaltyHelp,
-                        helperStyle: KubusTypography.inter(fontSize: 12),
-                      ),
-                      style: KubusTypography.inter(),
+                      label: l10n.artworkEditionCreatorRoyaltyLabel,
+                      helper: l10n.artworkEditionCreatorRoyaltyHelp,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<CollectibleType>(
-                      isExpanded: true,
-                      initialValue: selectedType,
-                      decoration: InputDecoration(
-                        labelText: l10n.artworkEditionTypeLabel,
-                        labelStyle: KubusTypography.inter(),
-                        border: const OutlineInputBorder(),
-                      ),
-                      style: KubusTypography.inter(
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                      dropdownColor: Theme.of(context).colorScheme.surface,
-                      items: CollectibleType.values.map((type) {
-                        return DropdownMenuItem(
-                          value: type,
-                          child: Text(
-                            _collectibleTypeLabel(l10n, type),
-                            style: KubusTypography.inter(
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                      onChanged: (value) {
-                        if (value != null) {
-                          setState(() => selectedType = value);
-                        }
-                      },
+                    const SizedBox(height: KubusSpace.s13),
+                    CreatorChoice<CollectibleType>(
+                      label: l10n.artworkEditionTypeLabel,
+                      options: [
+                        for (final type in CollectibleType.values)
+                          (type, _collectibleTypeLabel(l10n, type)),
+                      ],
+                      selected: selectedType,
+                      onSelected: (value) =>
+                          setState(() => selectedType = value),
                     ),
                   ],
                 ),
               ),
               actions: [
-                if (invalid) Text(l10n.workEditionNumber),
+                if (invalid) KubusProblemLine(l10n.workEditionNumber),
                 TextButton(
                   onPressed: () => Navigator.pop(context),
                   child: Text(l10n.commonCancel),
@@ -543,10 +488,7 @@ extension _Management on _ArtworkDetailState {
                       ),
                     );
                   },
-                  child: Text(
-                    l10n.artworkEditionCreateAction,
-                    style: KubusTypography.inter(fontWeight: FontWeight.w600),
-                  ),
+                  child: Text(l10n.artworkEditionCreateAction),
                 ),
               ],
             ),
@@ -693,7 +635,7 @@ extension _Management on _ArtworkDetailState {
             SnackBar(
               content: Row(
                 children: [
-                  const Icon(Icons.check_circle),
+                  const KubusStockIcon(Icons.check_circle),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(

@@ -9,8 +9,11 @@ import 'package:video_player/video_player.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_problem_line.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../inline_loading.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// `m:ss`, or `h:mm:ss` from one hour up. Negative values read as zero.
 String formatCommunityVideoTime(Duration value) {
@@ -613,7 +616,6 @@ class CommunityVideoBusyIndicator extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: roles.surfaceOverlay,
-        borderRadius: BorderRadius.circular(KubusRadius.sm),
         border: Border.all(color: roles.ruleStrong, width: KubusSizes.hairline),
       ),
       child: const SizedBox(
@@ -623,7 +625,8 @@ class CommunityVideoBusyIndicator extends StatelessWidget {
           padding: EdgeInsets.all(KubusSpacing.sm + KubusSpacing.xs),
           child: InlineLoading(
             expand: true,
-            shape: BoxShape.circle,
+            shape: BoxShape.rectangle,
+            borderRadius: BorderRadius.zero,
             tileSize: 4,
           ),
         ),
@@ -1047,24 +1050,20 @@ class _SliderPainter extends CustomPainter {
     final cy = size.height / 2;
     final left = inset;
     final span = math.max(1.0, size.width - inset * 2);
-    final radius = Radius.circular(KubusRadius.xs / 2);
-
-    RRect bar(double from, double to) => RRect.fromLTRBR(
+    Rect bar(double from, double to) => Rect.fromLTRB(
           left + from * span,
           cy - thickness / 2,
           left + to * span,
           cy + thickness / 2,
-          radius,
         );
 
     if (focusRing) {
-      canvas.drawRRect(
-        RRect.fromLTRBR(
+      canvas.drawRect(
+        Rect.fromLTRB(
           left - 4,
           cy - handle / 2 - 4,
           left + span + 4,
           cy + handle / 2 + 4,
-          Radius.circular(KubusRadius.control),
         ),
         Paint()
           ..style = PaintingStyle.stroke
@@ -1072,19 +1071,21 @@ class _SliderPainter extends CustomPainter {
           ..color = focusColor,
       );
     }
-    canvas.drawRRect(bar(0, 1), Paint()..color = trackColor);
+    canvas.drawRect(bar(0, 1), Paint()..color = trackColor);
     if (buffered > 0) {
-      canvas.drawRRect(bar(0, buffered), Paint()..color = bufferedColor);
+      canvas.drawRect(bar(0, buffered), Paint()..color = bufferedColor);
     }
     final played = value.clamp(0.0, 1.0);
     if (played > 0) {
-      canvas.drawRRect(bar(0, played), Paint()..color = playedColor);
+      canvas.drawRect(bar(0, played), Paint()..color = playedColor);
     }
     if (enabled) {
       final centre = Offset(left + played * span, cy);
-      final r = emphasised ? handle / 2 : handle / 2 - 1;
-      canvas.drawCircle(centre, r + 2, Paint()..color = handleRing);
-      canvas.drawCircle(centre, r, Paint()..color = playedColor);
+      final side = emphasised ? handle : handle - 2;
+      Rect square(double size) =>
+          Rect.fromCenter(center: centre, width: size, height: size);
+      canvas.drawRect(square(side + 4), Paint()..color = handleRing);
+      canvas.drawRect(square(side), Paint()..color = playedColor);
     }
   }
 
@@ -1178,7 +1179,7 @@ class CommunityVideoControlButton extends StatelessWidget {
       excludeFromSemantics: true,
       child: IconButton(
         onPressed: onPressed,
-        icon: Icon(
+        icon: KubusStockIcon(
           icon,
           size: KubusSizes.mediaControlIcon,
           semanticLabel: tooltip,
@@ -1193,9 +1194,7 @@ class CommunityVideoControlButton extends StatelessWidget {
           minimumSize: const Size.square(KubusSizes.mediaControlTarget),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(KubusRadius.control),
-          ),
+          shape: const RoundedRectangleBorder(),
         ).copyWith(
           side: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.focused)
@@ -1229,7 +1228,7 @@ class CommunityVideoLargeButton extends StatelessWidget {
       excludeFromSemantics: true,
       child: IconButton(
         onPressed: onPressed,
-        icon: Icon(
+        icon: KubusStockIcon(
           icon,
           size: KubusSizes.mediaPlayLargeIcon,
           semanticLabel: tooltip,
@@ -1245,7 +1244,6 @@ class CommunityVideoLargeButton extends StatelessWidget {
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: EdgeInsets.zero,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(KubusRadius.sm),
             side: BorderSide(color: roles.ruleStrong),
           ),
         ).copyWith(
@@ -1271,41 +1269,13 @@ class CommunityVideoErrorBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
     final l10n = AppLocalizations.of(context)!;
     return Padding(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.videocam_off_outlined, color: roles.error, size: 32),
-          const SizedBox(height: KubusSpacing.xs),
-          Text(
-            l10n.communityMediaVideoUnavailable,
-            textAlign: TextAlign.center,
-            style: KubusTypography.textTheme.bodySmall!.copyWith(
-              color: roles.foregroundMuted,
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          TextButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: Text(l10n.communityMediaVideoRetry),
-            style: TextButton.styleFrom(
-              foregroundColor: roles.active,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(KubusRadius.control),
-              ),
-            ).copyWith(
-              side: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.focused)
-                    ? BorderSide(color: roles.focus, width: 2)
-                    : null,
-              ),
-            ),
-          ),
-        ],
+      padding: const EdgeInsets.all(KubusSpace.s13),
+      child: KubusProblemLine(
+        l10n.communityMediaVideoUnavailable,
+        retryLabel: l10n.communityMediaVideoRetry,
+        onRetry: onRetry,
       ),
     );
   }

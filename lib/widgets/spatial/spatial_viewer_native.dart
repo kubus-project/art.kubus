@@ -15,6 +15,7 @@ import '../../utils/node_state_presentation.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_account_watch.dart';
 import '../common/kubus_icon.dart';
+import '../common/kubus_problem_line.dart';
 import '../common/kubus_pressable.dart';
 import '../home/home_parts.dart';
 import '../inline_loading.dart';
@@ -261,24 +262,16 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
       );
     }
     if (_error != null) {
-      return DefaultTextStyle.merge(
-        style: KubusFamilyType.of(context).body,
-        child: _PosterBackdrop(
-          poster: widget.posterUrl,
+      return _PosterBackdrop(
+        poster: widget.posterUrl,
+        child: ColoredBox(
+          color: KubusFamilyColors.of(context).ground,
           child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(l10n.spatialViewerUnavailable,
-                    textAlign: TextAlign.center),
-                const SizedBox(height: 12),
-                HomeLink(
-                  l10n.spatialViewerRetry,
-                  () => unawaited(_initialize(_selectedVariant)),
-                  start: true,
-                ),
-              ],
+            padding: const EdgeInsets.all(KubusSpace.s21),
+            child: KubusProblemLine(
+              l10n.commonDidNotLoad,
+              retryLabel: l10n.commonRetry,
+              onRetry: () => unawaited(_initialize(_selectedVariant)),
             ),
           ),
         ),

@@ -7,6 +7,7 @@ import '../../l10n/app_localizations.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/institution_saved_action.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// The shared 48 dp save control for institution headers and other detail
 /// surfaces. The state is owned by [SavedItemsProvider].
@@ -81,7 +82,8 @@ class _InstitutionSaveButtonState extends State<InstitutionSaveButton> {
           ),
           padding: EdgeInsets.zero,
           color: isSaved ? scheme.primary : scheme.onSurfaceVariant,
-          icon: Icon(isSaved ? Icons.bookmark : Icons.bookmark_border),
+          icon:
+              KubusStockIcon(isSaved ? Icons.bookmark : Icons.bookmark_border),
         ),
       ),
     );

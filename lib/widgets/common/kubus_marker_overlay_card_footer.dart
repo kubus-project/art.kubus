@@ -179,35 +179,35 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                           }
                         },
                         itemBuilder: (context) => <PopupMenuEntry<Object>>[
-                          ...overflowActions
-                              .map((action) => PopupMenuItem<Object>(
-                                    value: action,
-                                    child: Semantics(
-                                      label: action.semanticsLabel ??
-                                          action.tooltip ??
-                                          action.label,
-                                      button: true,
-                                      child: ExcludeSemantics(
-                                        child: Row(
-                                          children: [
-                                            if (_actionGlyph(action)
-                                                case final glyph?)
-                                              KubusIcon(glyph, size: 20)
-                                            else
-                                              Icon(action.icon, size: 20),
-                                            const SizedBox(width: 12),
-                                            Flexible(
-                                              child: Text(
-                                                action.tooltip ?? action.label,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                          ],
+                          ...overflowActions.map((action) =>
+                              PopupMenuItem<Object>(
+                                value: action,
+                                child: Semantics(
+                                  label: action.semanticsLabel ??
+                                      action.tooltip ??
+                                      action.label,
+                                  button: true,
+                                  child: ExcludeSemantics(
+                                    child: Row(
+                                      children: [
+                                        if (_actionGlyph(action)
+                                            case final glyph?)
+                                          KubusIcon(glyph, size: 20)
+                                        else
+                                          KubusStockIcon(action.icon, size: 20),
+                                        const SizedBox(width: 12),
+                                        Flexible(
+                                          child: Text(
+                                            action.tooltip ?? action.label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ),
-                                  )),
+                                  ),
+                                ),
+                              )),
                           if (creditValues.isNotEmpty)
                             PopupMenuItem<Object>(
                               value: 'marker_attribution',

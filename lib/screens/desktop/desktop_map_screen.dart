@@ -1055,6 +1055,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                   requiresProximity: marker.requiresProximity,
                   accuracyMeters: _userLocationAccuracyMeters,
                   timestampMs: _userLocationTimestampMs,
+                  markerPosition: marker.position,
                 );
           }
         }
@@ -4154,6 +4155,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             requiresProximity: selectedMarker.requiresProximity,
             accuracyMeters: _userLocationAccuracyMeters,
             timestampMs: _userLocationTimestampMs,
+            markerPosition: selectedMarker.position,
           );
     }
     return result;
@@ -4491,7 +4493,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               ),
             MarkerInfoDetailAction(
               icon: isSaved ? Icons.bookmark : Icons.bookmark_border,
-              glyph: KubusGlyph.save,
+              glyph: KubusGlyph.bookmark(isSaved),
               label: '',
               tooltip: isSaved ? l10n.commonSavedToast : l10n.commonSave,
               isToggle: true,
@@ -4516,7 +4518,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               icon: artwork.isLikedByCurrentUser
                   ? Icons.favorite
                   : Icons.favorite_border,
-              glyph: KubusGlyph.like,
+              glyph: KubusGlyph.heart(artwork.isLikedByCurrentUser),
               label: artwork.reportedLikesCount == null
                   ? ''
                   : artwork.likesCount.toString(),
@@ -6484,6 +6486,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             requiresProximity: marker.requiresProximity,
             accuracyMeters: _userLocationAccuracyMeters,
             timestampMs: _userLocationTimestampMs,
+            markerPosition: marker.position,
           );
     }
   }

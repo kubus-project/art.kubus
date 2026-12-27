@@ -17,6 +17,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/node_state_presentation.dart';
 import '../common/kubus_icon.dart';
+import '../common/kubus_problem_line.dart';
 import '../home/home_parts.dart';
 import '../inline_loading.dart';
 import '../kubus_button.dart';
@@ -584,12 +585,12 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
               ),
       SpatialWebLoadStatus.failed => _Notice(
           poster: widget.posterUrl,
-          icon: KubusGlyph.ar,
-          message: l10n.spatialViewerUnavailable,
           // Nothing to retry for a record with no viewable variant: no button.
-          action: _session.canRetry
-              ? HomeLink(l10n.spatialViewerRetry, _retry, start: true)
-              : null,
+          action: KubusProblemLine(
+            l10n.commonDidNotLoad,
+            retryLabel: l10n.commonRetry,
+            onRetry: _session.canRetry ? _retry : null,
+          ),
         ),
     };
     return Semantics(
@@ -713,7 +714,7 @@ class _ActivateOverlay extends StatelessWidget {
 /// Poster, loading and failure surface drawn over the (hidden) iframe.
 class _Notice extends StatelessWidget {
   const _Notice({
-    required this.message,
+    this.message,
     this.poster,
     this.icon,
     this.busy = false,
@@ -722,7 +723,9 @@ class _Notice extends StatelessWidget {
 
   final String? poster;
   final KubusGlyph? icon;
-  final String message;
+
+  /// Null where [action] says it all.
+  final String? message;
   final bool busy;
   final Widget? action;
 
@@ -751,12 +754,14 @@ class _Notice extends StatelessWidget {
                     const InlineLoading(height: 4, tileSize: 2)
                   else if (icon != null)
                     KubusIcon(icon!, size: 40, color: scheme.onSurfaceVariant),
-                  const SizedBox(height: 12),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: type.body.copyWith(color: scheme.onSurfaceVariant),
-                  ),
+                  if (message != null) ...<Widget>[
+                    const SizedBox(height: 12),
+                    Text(
+                      message!,
+                      textAlign: TextAlign.center,
+                      style: type.body.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
                   if (action != null) ...<Widget>[
                     const SizedBox(height: 12),
                     action!,

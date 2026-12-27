@@ -419,7 +419,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
             EdgeInsets.only(left: grid.readingX - 12, right: grid.gutter - 12),
         child: Row(children: [
           action(
-              KubusGlyph.save,
+              KubusGlyph.bookmark(saved),
               saved ? l10n.commonSavedToast : l10n.commonSave,
               () => unawaited(_toggleCollectionSaved(collection)),
               color: saved ? colors.active : null),
@@ -590,7 +590,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                           onPressed: () =>
                               unawaited(_toggleCollectionSaved(collection)),
                           label: label,
-                          glyph: KubusGlyph.save,
+                          glyph: KubusGlyph.bookmark(saved),
                           isFullWidth: true,
                           form: true,
                           horizontalPadding: KubusSpace.s8,

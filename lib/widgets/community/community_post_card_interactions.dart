@@ -150,7 +150,7 @@ class _InteractionButtonState extends State<_InteractionButton> {
       child: widget.glyph != null
           ? KubusIcon(widget.glyph!,
               color: finalColor, size: _InteractionButton._iconSize)
-          : Icon(
+          : KubusStockIcon(
               icon,
               color: finalColor,
               size: _InteractionButton._iconSize,

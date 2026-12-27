@@ -9,6 +9,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/wallet_utils.dart';
 import '../avatar_widget.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// The one drawing of an account's artist / institution / verified marks.
 ///
@@ -116,19 +117,19 @@ class KubusAvatarRoleBadge extends StatelessWidget {
                         ? Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
+                              KubusStockIcon(
                                 Icons.brush_rounded,
                                 color: foreground,
                                 size: glyph,
                               ),
-                              Icon(
+                              KubusStockIcon(
                                 Icons.account_balance_rounded,
                                 color: foreground,
                                 size: glyph,
                               ),
                             ],
                           )
-                        : Icon(
+                        : KubusStockIcon(
                             isInstitution
                                 ? Icons.account_balance_rounded
                                 : isArtist
@@ -152,7 +153,7 @@ class KubusAvatarRoleBadge extends StatelessWidget {
                             width: KubusSizes.hairline,
                           ),
                         ),
-                        child: Icon(
+                        child: KubusStockIcon(
                           Icons.check_rounded,
                           size: check,
                           color: roles.onActive,

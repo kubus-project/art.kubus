@@ -5,6 +5,9 @@ import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 
+/// A floating label is drawn at three quarters of its size: 20 reads as 15.
+const TextStyle _floatingLabel = TextStyle(fontSize: 20);
+
 enum WalletRecoveryFallbackChoice {
   recoveryPassword,
   recoveryPhrase,
@@ -86,7 +89,6 @@ class _WalletBackupPasswordDialogState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
 
     return KubusAlertDialog(
       title: Text(widget.title),
@@ -94,13 +96,11 @@ class _WalletBackupPasswordDialogState
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
               widget.description,
-              style: TextStyle(
-                color: scheme.onSurface.withValues(alpha: 0.78),
-                height: 1.35,
-              ),
+              style: KubusFamilyType.of(context).body,
             ),
             const SizedBox(height: KubusSpacing.md),
             TextFormField(
@@ -112,6 +112,7 @@ class _WalletBackupPasswordDialogState
                 labelText: widget.confirm
                     ? l10n.walletBackupRecoveryPasswordLabel
                     : l10n.commonPassword,
+                floatingLabelStyle: _floatingLabel,
               ),
               validator: (value) {
                 final password = (value ?? '').trim();
@@ -129,6 +130,7 @@ class _WalletBackupPasswordDialogState
                 obscureText: true,
                 decoration: InputDecoration(
                   labelText: l10n.commonConfirmPassword,
+                  floatingLabelStyle: _floatingLabel,
                 ),
                 validator: (value) {
                   if ((value ?? '') != _firstController.text) {
@@ -153,7 +155,7 @@ class _WalletBackupPasswordDialogState
                     Expanded(
                       child: Text(
                         widget.incorrectPasswordMessage!,
-                        style: TextStyle(color: scheme.onSurface),
+                        style: KubusFamilyType.of(context).body,
                       ),
                     ),
                   ],
@@ -229,7 +231,6 @@ Future<WalletRecoveryFallbackChoice?> showWalletRecoveryFallbackChoicePrompt({
     context: context,
     builder: (dialogContext) {
       final l10n = AppLocalizations.of(dialogContext)!;
-      final scheme = Theme.of(dialogContext).colorScheme;
 
       Widget choiceButton({
         required Widget child,
@@ -289,27 +290,18 @@ Future<WalletRecoveryFallbackChoice?> showWalletRecoveryFallbackChoicePrompt({
           children: <Widget>[
             Text(
               description,
-              style: TextStyle(
-                color: scheme.onSurface.withValues(alpha: 0.78),
-                height: 1.35,
-              ),
+              style: KubusFamilyType.of(dialogContext).body,
             ),
             const SizedBox(height: KubusSpacing.sm),
             Text(
               l10n.walletRecoveryReadOnlyDescription,
-              style: TextStyle(
-                color: scheme.onSurface.withValues(alpha: 0.66),
-                height: 1.35,
-              ),
+              style: KubusFamilyType.of(dialogContext).body,
             ),
             if (showRecoveryPhrase) ...<Widget>[
               const SizedBox(height: KubusSpacing.sm),
               Text(
                 l10n.walletRecoveryPhraseMustMatchDescription,
-                style: TextStyle(
-                  color: scheme.onSurface.withValues(alpha: 0.66),
-                  height: 1.35,
-                ),
+                style: KubusFamilyType.of(dialogContext).body,
               ),
             ],
             const SizedBox(height: KubusSpacing.md),
@@ -367,7 +359,6 @@ class _WalletRecoveryPhraseDialogState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
 
     return KubusAlertDialog(
       title: Text(l10n.walletRecoveryImportPhraseAction),
@@ -379,10 +370,7 @@ class _WalletRecoveryPhraseDialogState
           children: <Widget>[
             Text(
               l10n.walletRecoveryPhraseMustMatchDescription,
-              style: TextStyle(
-                color: scheme.onSurface.withValues(alpha: 0.78),
-                height: 1.35,
-              ),
+              style: KubusFamilyType.of(context).body,
             ),
             const SizedBox(height: KubusSpacing.md),
             TextFormField(
@@ -395,6 +383,7 @@ class _WalletRecoveryPhraseDialogState
               maxLines: 4,
               decoration: InputDecoration(
                 labelText: l10n.walletRecoveryPhraseLabel,
+                floatingLabelStyle: _floatingLabel,
                 hintText: l10n.connectWalletImportHint,
               ),
               validator: (value) {
@@ -502,7 +491,6 @@ class _WalletBackupTextDialogState extends State<_WalletBackupTextDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
 
     return KubusAlertDialog(
       title: Text(widget.title),
@@ -510,19 +498,20 @@ class _WalletBackupTextDialogState extends State<_WalletBackupTextDialog> {
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
               widget.description,
-              style: TextStyle(
-                color: scheme.onSurface.withValues(alpha: 0.78),
-                height: 1.35,
-              ),
+              style: KubusFamilyType.of(context).body,
             ),
             const SizedBox(height: KubusSpacing.md),
             TextFormField(
               controller: _controller,
               autofocus: true,
-              decoration: InputDecoration(labelText: widget.label),
+              decoration: InputDecoration(
+                labelText: widget.label,
+                floatingLabelStyle: _floatingLabel,
+              ),
               validator: (value) {
                 final trimmed = (value ?? '').trim();
                 if (trimmed.isEmpty) {

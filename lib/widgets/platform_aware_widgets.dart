@@ -5,6 +5,7 @@ import '../utils/kubus_color_roles.dart';
 import '../utils/design_tokens.dart';
 import 'glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import 'common/kubus_stock_icon.dart';
 
 /// A helper widget that shows platform-aware buttons and features
 class PlatformAwareFeatureButton extends StatelessWidget {
@@ -71,7 +72,7 @@ class PlatformAwareFeatureButton extends StatelessWidget {
               onPressed: isSupported
                   ? onPressed
                   : () => _showUnsupportedMessage(context, platformProvider),
-              icon: Icon(
+              icon: KubusStockIcon(
                 icon,
                 color: isSupported
                     ? Colors.white
@@ -265,7 +266,7 @@ class PlatformDebugWidget extends StatelessWidget {
                           final roles = KubusColorRoles.of(context);
                           return Row(
                             children: [
-                              Icon(
+                              KubusStockIcon(
                                 entry.value ? Icons.check : Icons.close,
                                 color: entry.value
                                     ? roles.positiveAction

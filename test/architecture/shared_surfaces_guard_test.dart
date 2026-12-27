@@ -98,10 +98,6 @@ void main() {
         1,
         'text or mark of a failed or invalid state'
       ),
-      'lib/screens/settings/availability_node_operator_screen.dart': (
-        1,
-        'state of a node that does not answer'
-      ),
       'lib/screens/settings/settings_preferences.dart': (
         1,
         'text or mark of a failed or invalid state'
@@ -117,14 +113,6 @@ void main() {
       'lib/screens/spatial/artwork_spatial_mask_review_screen.dart': (
         1,
         'mark of a mask not yet decided'
-      ),
-      'lib/screens/web3/dao/governance_hub.dart': (
-        5,
-        'toast tone: the notice maps this background to its error square; a requirement not met'
-      ),
-      'lib/screens/web3/institution/institution_claim_sheet.dart': (
-        1,
-        'text or mark of a failed or invalid state'
       ),
       'lib/screens/web3/institution/institution_detail_screen.dart': (
         1,
@@ -167,14 +155,6 @@ void main() {
         1,
         'default accent of a pressed action, not a destructive one'
       ),
-      'lib/widgets/map/dialogs/street_art_claims_dialog.dart': (
-        1,
-        'text or mark of a failed or invalid state'
-      ),
-      'lib/widgets/verification/institution_verification_panel.dart': (
-        1,
-        'text or mark of a failed or invalid state'
-      ),
     };
     final error = RegExp(r'\b(colorScheme|scheme|cs)\s*\.\s*(error|onError)\b');
     expect({
@@ -191,10 +171,6 @@ void main() {
     // Public reading, the guest and sign-in gates, and surfaces that already
     // close themselves with the session: how many, and why.
     const open = <String, (int, String)>{
-      'lib/features/analytics/widgets/analytics_filter_sheet.dart': (
-        1,
-        'filters of a chart, nothing is written'
-      ),
       'lib/widgets/artwork_gallery_view.dart': (
         1,
         'public pictures of an artwork'

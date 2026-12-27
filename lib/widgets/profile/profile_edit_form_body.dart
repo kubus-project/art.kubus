@@ -9,6 +9,7 @@ import '../common/kubus_square_button.dart';
 import '../forms/kubus_form.dart';
 import '../inline_loading.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// Privacy switches edited on the profile form.
 enum ProfilePrivacyField {
@@ -170,7 +171,7 @@ class ProfileEditFormBody extends StatelessWidget {
         hintText: l10n.profileEditUsernameHint,
         required: true,
         autofillHints: const [AutofillHints.username],
-        prefixIcon: const Icon(Icons.alternate_email, size: 20),
+        prefixIcon: const KubusStockIcon(Icons.alternate_email, size: 20),
         validator: (value) =>
             ProfileEditFormUtils.validateUsername(l10n, value),
       ),
@@ -204,7 +205,7 @@ class ProfileEditFormBody extends StatelessWidget {
         label: l10n.profileEditSocialTwitterLabel,
         controller: c.twitter,
         hintText: l10n.profileEditSocialHandleHint,
-        prefixIcon: const Icon(Icons.alternate_email, size: 20),
+        prefixIcon: const KubusStockIcon(Icons.alternate_email, size: 20),
       ),
       KubusFormTextField(
         flat: true,
@@ -212,7 +213,7 @@ class ProfileEditFormBody extends StatelessWidget {
         label: l10n.profileEditSocialInstagramLabel,
         controller: c.instagram,
         hintText: l10n.profileEditSocialHandleHint,
-        prefixIcon: const Icon(Icons.alternate_email, size: 20),
+        prefixIcon: const KubusStockIcon(Icons.alternate_email, size: 20),
       ),
       KubusFormTextField(
         flat: true,
@@ -221,7 +222,7 @@ class ProfileEditFormBody extends StatelessWidget {
         controller: c.website,
         kind: KubusFieldKind.url,
         hintText: l10n.profileEditSocialWebsiteHint,
-        prefixIcon: const Icon(Icons.language, size: 20),
+        prefixIcon: const KubusStockIcon(Icons.language, size: 20),
         validator: (value) => ProfileEditFormUtils.validateWebsite(l10n, value),
       ),
     ];

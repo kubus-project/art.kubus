@@ -30,6 +30,7 @@ import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/profile/profile_edit_avatar_preview.dart';
 import 'package:art_kubus/screens/community/profile_cover_placement_screen.dart';
 import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/common/kubus_stock_icon.dart';
 
 class ProfileEditScreen extends StatefulWidget implements KubusIslandAware {
   const ProfileEditScreen({super.key, this.isOnboarding = false});
@@ -445,7 +446,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.copy, size: 20),
+                  icon: const KubusStockIcon(Icons.copy, size: 20),
                   onPressed: () async {
                     final activeMessenger = ScaffoldMessenger.of(context);
                     await Clipboard.setData(

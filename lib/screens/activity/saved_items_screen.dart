@@ -1626,7 +1626,7 @@ class _SavedItemTile extends StatelessWidget {
     ];
     final remove = IconButton(
       // Saved is the bookmark in the active colour, as on the artwork page.
-      icon: KubusIcon(KubusGlyph.save,
+      icon: KubusIcon(KubusGlyph.saved,
           color: KubusFamilyColors.of(context).active),
       onPressed: onRemove,
       tooltip: l10n.commonRemove,
@@ -2360,7 +2360,7 @@ class _SavedDesktopTile extends StatelessWidget {
               constraints: const BoxConstraints.tightFor(width: 44, height: 44),
               tooltip: removeLabel,
               onPressed: onRemove,
-              icon: KubusIcon(KubusGlyph.save, color: colors.active),
+              icon: KubusIcon(KubusGlyph.saved, color: colors.active),
             ),
           ],
         ),

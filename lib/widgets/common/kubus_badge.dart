@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
+import 'kubus_stock_icon.dart';
 
 enum KubusBadgeVariant {
   /// Neutral descriptive tag (category, metadata).
@@ -64,7 +65,8 @@ class KubusBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: KubusSizes.trailingChevron, color: foreground),
+            KubusStockIcon(icon,
+                size: KubusSizes.trailingChevron, color: foreground),
             const SizedBox(width: KubusSpacing.xs),
           ],
           // Flexible, not a bare Text: a Wrap hands its children the row's

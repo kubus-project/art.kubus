@@ -18,27 +18,33 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     final controller = TextEditingController();
     List<Map<String, dynamic>> results = <Map<String, dynamic>>[];
     bool isLoading = false;
-    String? errorMessage;
+    bool searchFailed = false;
     Timer? debounce;
 
     final selection = await showKubusDialog<String>(
       context: context,
-      builder: (dialogContext) {
-        final l10n = AppLocalizations.of(dialogContext)!;
-        return StatefulBuilder(
+      // Disposed with the dialog, not when the choice returns: the field is
+      // still on screen while the dialog leaves.
+      builder: (dialogContext) => KubusDisposedWithSheet(
+        onDispose: () {
+          debounce?.cancel();
+          controller.dispose();
+        },
+        child: StatefulBuilder(
           builder: (context, setDialogState) {
+            final l10n = AppLocalizations.of(context)!;
             Future<void> runSearch(String query) async {
               if (query.length < 2) {
                 setDialogState(() {
                   results = <Map<String, dynamic>>[];
                   isLoading = false;
-                  errorMessage = null;
+                  searchFailed = false;
                 });
                 return;
               }
               setDialogState(() {
                 isLoading = true;
-                errorMessage = null;
+                searchFailed = false;
               });
               try {
                 final response = await _backendApi.search(
@@ -51,10 +57,6 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                 setDialogState(() {
                   results = parsed;
                   isLoading = false;
-                  errorMessage = parsed.isEmpty
-                      ? AppLocalizations.of(context)!
-                          .desktopCommunitySearchNoResults
-                      : null;
                 });
               } catch (e) {
                 debugPrint('Mention picker search failed: $e');
@@ -62,23 +64,15 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                 setDialogState(() {
                   isLoading = false;
                   results = <Map<String, dynamic>>[];
-                  errorMessage = AppLocalizations.of(context)!
-                      .desktopCommunitySearchFailedTryAgain;
+                  searchFailed = true;
                 });
               }
             }
 
+            final type = KubusFamilyType.of(context);
+            final colors = KubusFamilyColors.of(context);
             return KubusAlertDialog(
-              backgroundColor: Theme.of(context).colorScheme.surface,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(KubusRadius.lg)),
-              title: Text(
-                AppLocalizations.of(context)!
-                    .desktopCommunityMentionDialogTitle,
-                style: KubusTextStyles.sectionTitle.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
+              title: Text(l10n.desktopCommunityMentionDialogTitle),
               content: SizedBox(
                 width: 420,
                 child: Column(
@@ -87,30 +81,30 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                     TextField(
                       controller: controller,
                       autofocus: true,
-                      style: KubusTypography.inter(
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                      cursorColor: Theme.of(context).colorScheme.onSurface,
+                      style: type.body,
                       decoration: InputDecoration(
-                        hintText: AppLocalizations.of(context)!
-                            .desktopCommunitySearchPeopleHint,
-                        prefixIcon: Icon(
-                          Icons.search,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.72),
+                        hintText: l10n.desktopCommunitySearchPeopleHint,
+                        prefixIcon: const SizedBox.square(
+                          dimension: 44,
+                          child: Center(
+                            child: KubusIcon(KubusGlyph.search, size: 20),
+                          ),
+                        ),
+                        prefixIconConstraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
                         ),
                         suffixIcon: controller.text.isEmpty
                             ? null
                             : IconButton(
-                                icon: const Icon(Icons.clear),
-                                color: Theme.of(context).colorScheme.onSurface,
+                                tooltip: l10n.commonClear,
+                                icon:
+                                    const KubusIcon(KubusGlyph.close, size: 18),
                                 onPressed: () {
                                   controller.clear();
                                   setDialogState(() {
                                     results = <Map<String, dynamic>>[];
-                                    errorMessage = null;
+                                    searchFailed = false;
                                   });
                                 },
                               ),
@@ -122,7 +116,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                           setDialogState(() {
                             results = <Map<String, dynamic>>[];
                             isLoading = false;
-                            errorMessage = null;
+                            searchFailed = false;
                           });
                           return;
                         }
@@ -131,34 +125,35 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                         });
                       },
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: KubusSpace.s13),
                     SizedBox(
                       height: 260,
                       child: isLoading
-                          ? const Center(child: InlineLoading(tileSize: 4))
+                          ? const Center(
+                              child:
+                                  InlineLoading.square(size: 24, tileSize: 4))
                           : results.isEmpty
-                              ? Center(
-                                  child: Text(
-                                    controller.text.trim().length < 2
-                                        ? AppLocalizations.of(context)!
-                                            .desktopCommunitySearchMinCharsHint
-                                        : (errorMessage ??
-                                            AppLocalizations.of(context)!
-                                                .desktopCommunitySearchNoResults),
-                                    style: KubusTextStyles.sectionSubtitle
-                                        .copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface
-                                          .withValues(alpha: 0.6),
-                                    ),
-                                    textAlign: TextAlign.center,
-                                  ),
+                              ? Align(
+                                  alignment: AlignmentDirectional.topStart,
+                                  child: searchFailed
+                                      ? KubusProblemLine(
+                                          l10n.desktopCommunitySearchFailedTryAgain,
+                                          retryLabel: l10n.commonRetry,
+                                          onRetry: () => unawaited(
+                                            runSearch(controller.text.trim()),
+                                          ),
+                                        )
+                                      : Text(
+                                          controller.text.trim().length < 2
+                                              ? l10n
+                                                  .desktopCommunitySearchMinCharsHint
+                                              : l10n
+                                                  .desktopCommunitySearchNoResults,
+                                          style: type.body,
+                                        ),
                                 )
-                              : ListView.separated(
+                              : ListView.builder(
                                   itemCount: results.length,
-                                  separatorBuilder: (_, __) =>
-                                      const SizedBox(height: KubusSpace.s8),
                                   itemBuilder: (_, index) {
                                     final profile = results[index];
                                     final wallet = (profile['wallet_address'] ??
@@ -183,9 +178,6 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                                       );
                                     }
 
-                                    final type = KubusFamilyType.of(context);
-                                    final colors =
-                                        KubusFamilyColors.of(context);
                                     return KubusPressable(
                                       label: [
                                         profileIdentity.label,
@@ -194,9 +186,14 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                                       ].join(', '),
                                       onPressed: selectProfile,
                                       focusGap: 0,
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          minHeight: KubusSpace.s55,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          border: Border(
+                                            top: BorderSide(
+                                              color: colors.offset,
+                                              width: 2,
+                                            ),
+                                          ),
                                         ),
                                         child: Padding(
                                           padding: const EdgeInsets.symmetric(
@@ -210,6 +207,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                                                   layout:
                                                       ProfileIdentityLayout.row,
                                                   avatarRadius: KubusSpace.s21,
+                                                  cornerRadiusFactor: 0,
                                                   allowFabricatedFallback: true,
                                                   titleStyle: type.rowTitle,
                                                   subtitleStyle:
@@ -220,11 +218,8 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                                               ),
                                               const SizedBox(
                                                   width: KubusSpace.s13),
-                                              Icon(
-                                                Icons.person_add_alt_1_outlined,
-                                                size: 18,
-                                                color: colors.secondary,
-                                              ),
+                                              const KubusIcon(KubusGlyph.add,
+                                                  size: 20),
                                             ],
                                           ),
                                         ),
@@ -252,12 +247,10 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
               ],
             );
           },
-        );
-      },
+        ),
+      ),
     );
 
-    debounce?.cancel();
-    controller.dispose();
     final sanitized = _sanitizeHandle(selection ?? '');
     return sanitized.isEmpty ? null : sanitized;
   }

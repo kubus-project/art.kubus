@@ -1009,7 +1009,7 @@ class _EventSave extends StatelessWidget {
         child: SizedBox.square(
             dimension: 48,
             child: Center(
-                child: KubusIcon(KubusGlyph.save,
+                child: KubusIcon(KubusGlyph.bookmark(saved),
                     color:
                         saved ? KubusFamilyColors.of(context).active : null))));
   }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import 'kubus_icon.dart';
+import 'kubus_stock_icon.dart';
 
 /// A text link of the family's flat surfaces (the phone Feed): no border, fill
 /// or radius (contract 12), the label at the Control size in the active
@@ -63,7 +64,7 @@ class KubusFlatLink extends StatelessWidget {
             style: style,
             icon: glyph != null
                 ? KubusIcon(glyph!, size: 18, color: color ?? roles.active)
-                : Icon(icon, size: 18),
+                : KubusStockIcon(icon, size: 18),
             label: text,
           );
   }

@@ -53,7 +53,7 @@ void main() {
       .cast<String, String>();
 
   test('the app carries the whole approved set and nothing else', () {
-    expect(paths, hasLength(101));
+    expect(paths, hasLength(109));
     expect(paths, contains('invite'));
     expect(KubusGlyph.values.map((glyph) => glyph.name), paths.keys);
   });

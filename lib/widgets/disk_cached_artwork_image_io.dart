@@ -6,6 +6,7 @@ import 'inline_loading.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import '../utils/media_url_resolver.dart';
+import 'common/kubus_stock_icon.dart';
 
 class _KubusArtworkCacheManager {
   const _KubusArtworkCacheManager._();
@@ -104,7 +105,7 @@ class _DiskCachedArtworkImageState extends State<DiskCachedArtworkImage> {
             excludeFromSemantics: widget.excludeFromSemantics,
             errorBuilder: (_, __, ___) => Center(
               child: _withFallbackSemantics(
-                Icon(Icons.image_not_supported, color: errorColor),
+                KubusStockIcon(Icons.image_not_supported, color: errorColor),
                 resolvedSemanticLabel,
               ),
             ),
@@ -123,7 +124,7 @@ class _DiskCachedArtworkImageState extends State<DiskCachedArtworkImage> {
         if (networkUrl == null) {
           return Center(
             child: _withFallbackSemantics(
-              Icon(Icons.image_not_supported, color: errorColor),
+              KubusStockIcon(Icons.image_not_supported, color: errorColor),
               resolvedSemanticLabel,
             ),
           );
@@ -135,7 +136,7 @@ class _DiskCachedArtworkImageState extends State<DiskCachedArtworkImage> {
           excludeFromSemantics: widget.excludeFromSemantics,
           errorBuilder: (_, __, ___) => Center(
             child: _withFallbackSemantics(
-              Icon(Icons.image_not_supported, color: errorColor),
+              KubusStockIcon(Icons.image_not_supported, color: errorColor),
               resolvedSemanticLabel,
             ),
           ),

@@ -27,6 +27,7 @@ import '../dashboard/kubus_dashboard_chrome.dart';
 import '../states/kubus_product_states.dart';
 import '../../widgets/kubus_snackbar.dart';
 import '../../widgets/common/kubus_account_watch.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// Shows the dynamic promotion builder sheet
 Future<void> showPromotionBuilderSheet({
@@ -1078,7 +1079,7 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
           ),
           if (canCancel && !_cancelling)
             IconButton(
-              icon: const Icon(Icons.cancel_outlined),
+              icon: const KubusStockIcon(Icons.cancel_outlined),
               tooltip:
                   AppLocalizations.of(context)!.promotionBuilderCancelTooltip,
               onPressed: _cancelRequest,

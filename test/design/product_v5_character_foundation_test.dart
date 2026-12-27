@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/common/kubus_stock_icon.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/desktop/components/desktop_widgets.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
@@ -134,7 +135,8 @@ void main() {
       for (final entry in {...expected, 'hero': (52.0, 26.0)}.entries) {
         final tile = find.byKey(ValueKey(entry.key));
         expect(tester.getSize(tile), Size.square(entry.value.$1));
-        final glyph = find.descendant(of: tile, matching: find.byType(Icon));
+        final glyph =
+            find.descendant(of: tile, matching: find.byType(KubusStockIcon));
         expect(tester.getSize(glyph), Size.square(entry.value.$2));
       }
     });
@@ -157,7 +159,8 @@ void main() {
           accent.withValues(alpha: KubusContextIcon.fillAlpha));
       expect(decoration.boxShadow, isNull);
       expect((decoration.border! as Border).top.width, KubusSizes.hairline);
-      expect(tester.widget<Icon>(find.byIcon(Icons.bolt)).color, accent);
+      expect(
+          tester.widget<KubusStockIcon>(find.byIcon(Icons.bolt)).color, accent);
     });
   });
 

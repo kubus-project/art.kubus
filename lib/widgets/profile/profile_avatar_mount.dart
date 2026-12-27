@@ -4,6 +4,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../avatar_widget.dart';
 import '../identity/kubus_identity_avatar.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// Keeps the avatar bare while adding its role mark, presence and optional
 /// owner edit action in the avatar's own square.
@@ -91,7 +92,7 @@ class ProfileAvatarMount extends StatelessWidget {
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(KubusSpacing.xs),
-                      child: Icon(
+                      child: KubusStockIcon(
                         Icons.edit_outlined,
                         size: KubusSpacing.md,
                         color: roles.onActive,

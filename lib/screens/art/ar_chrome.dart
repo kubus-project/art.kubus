@@ -8,6 +8,7 @@ import '../../widgets/common/kubus_offset_block.dart';
 import '../../widgets/common/kubus_pressable.dart';
 import '../../widgets/common/kubus_square_button.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/common/kubus_stock_icon.dart';
 
 /// One entry in the mode bar.
 @immutable
@@ -572,7 +573,7 @@ class ArModeDock extends StatelessWidget {
             if (glyph != null)
               KubusIcon(glyph, size: 22, color: foreground)
             else
-              Icon(mode.icon, size: 22, color: foreground),
+              KubusStockIcon(mode.icon, size: 22, color: foreground),
             if (showLabel) ...[
               const SizedBox(width: KubusSpace.s8),
               Text(
@@ -625,7 +626,7 @@ class ArControlsRegion extends StatelessWidget {
         color: colors.ground,
         alignment: Alignment.center,
         child: glyph == null
-            ? Icon(
+            ? KubusStockIcon(
                 item.icon,
                 size: 22,
                 color: item.onPressed == null ? colors.secondary : colors.ink,

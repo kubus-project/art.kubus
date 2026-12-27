@@ -4,6 +4,7 @@ import '../../utils/design_tokens.dart';
 import 'kubus_family_brand.dart';
 import '../artist_badge.dart';
 import '../institution_badge.dart';
+import 'kubus_stock_icon.dart';
 
 enum KubusHeaderKind { screen, section }
 
@@ -304,7 +305,7 @@ class KubusSectionHeader extends StatelessWidget {
                 color: resolvedIconColor.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(KubusRadius.sm),
               ),
-              child: Icon(
+              child: KubusStockIcon(
                 icon,
                 color: resolvedIconColor,
                 size: KubusHeaderMetrics.actionIcon,

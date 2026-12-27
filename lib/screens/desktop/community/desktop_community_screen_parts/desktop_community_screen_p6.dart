@@ -108,22 +108,13 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
       builder: (context) {
         final l10n = AppLocalizations.of(context)!;
         return KubusAlertDialog(
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          title: Text(
-            l10n.desktopCommunityTagLocationDialogTitle,
-            style: KubusTextStyles.sectionTitle.copyWith(
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
+          title: Text(l10n.desktopCommunityTagLocationDialogTitle),
           content: TextField(
             controller: controller,
             decoration: InputDecoration(
               hintText: l10n.desktopCommunityLocationSearchHint,
             ),
-            style: KubusTypography.inter(
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-            cursorColor: Theme.of(context).colorScheme.onSurface,
+            style: KubusFamilyType.of(context).body,
             autofocus: true,
           ),
           actions: [
@@ -149,46 +140,34 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
 
   void _showEmojiPicker() {
     const emojis = ['🎨', '🔥', '✨', '🛰️', '🖼️', '🌐', '💫', '🚀'];
-    showAccountModalBottomSheet(
+    unawaited(showKubusSheet<void>(
       context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(KubusRadius.lg),
-        ),
-      ),
-      builder: (context) => Padding(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: emojis.map((emoji) {
-            return GestureDetector(
-              onTap: () {
+      title:
+          AppLocalizations.of(context)!.desktopCommunityComposerAddEmojiTooltip,
+      builder: (sheetContext) => Wrap(
+        spacing: KubusSpace.s13,
+        runSpacing: KubusSpace.s13,
+        children: [
+          for (final emoji in emojis)
+            KubusPressable(
+              label: emoji,
+              onPressed: () {
                 _composeController.text = '${_composeController.text}$emoji';
-                Navigator.pop(context);
+                Navigator.pop(sheetContext);
               },
-              child: Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(KubusRadius.md),
-                ),
+              child: SizedBox.square(
+                dimension: KubusSpace.s55,
                 child: Center(
                   child: Text(
                     emoji,
-                    style: TextStyle(
-                      fontSize: KubusChromeMetrics.heroTitle - KubusSpacing.xxs,
-                    ),
+                    style: KubusFamilyType.of(sheetContext).subheading,
                   ),
                 ),
               ),
-            );
-          }).toList(),
-        ),
+            ),
+        ],
       ),
-    );
+    ));
   }
 
   Widget _buildCategorySelector() {
@@ -399,6 +378,13 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     final selection = await CommunitySubjectPicker.pick(
       context,
       initialType: hub.draft.subjectType,
+      current: resolveCommunityDraftSubjectPreview(
+        draft: hub.draft,
+        providerPreview: switch (communityDraftSubjectRef(hub.draft)) {
+          null => null,
+          final ref => subjectProvider.previewFor(ref),
+        },
+      ),
     );
     if (selection == null || !fence.isCurrent || !mounted) return;
     if (selection.cleared) {
@@ -502,33 +488,10 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
       builder: (context) {
         final l10n = AppLocalizations.of(context)!;
         return KubusAlertDialog(
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(KubusRadius.lg),
-          ),
-          title: Row(
-            children: [
-              Icon(Icons.view_in_ar,
-                  color: Theme.of(context).colorScheme.onSurface),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l10n.desktopCommunityArAttachmentsTitle,
-                  style: KubusTextStyles.sectionTitle.copyWith(
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          title: Text(l10n.desktopCommunityArAttachmentsTitle),
           content: Text(
             l10n.desktopCommunityArAttachmentsBody,
-            style: KubusTextStyles.detailBody.copyWith(
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.8),
-            ),
+            style: KubusFamilyType.of(context).body,
           ),
           actions: [
             TextButton(

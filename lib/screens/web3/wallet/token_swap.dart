@@ -31,6 +31,7 @@ import '../../../widgets/common/kubus_sheet.dart';
 import '../../../widgets/kubus_button.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
+import '../../../widgets/common/kubus_stock_icon.dart';
 
 class TokenSwap extends StatefulWidget {
   const TokenSwap({super.key});
@@ -1066,7 +1067,7 @@ class _TokenSwapState extends State<TokenSwap> {
                     token.balanceText,
                   )),
                   trailing: token.contractAddress == currentMint
-                      ? Icon(Icons.check,
+                      ? KubusStockIcon(Icons.check,
                           color: Theme.of(context).colorScheme.primary)
                       : null,
                   onTap: () => Navigator.pop(context, token.contractAddress),

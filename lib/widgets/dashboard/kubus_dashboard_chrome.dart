@@ -4,6 +4,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_atmosphere.dart';
 import '../inline_loading.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// PRODUCT v5 chrome for the advanced dashboards (Artist Studio, Institution
 /// Hub, DAO). Flat surfaces, hairline rules, a structural notion line, and
@@ -399,7 +400,7 @@ class _DashboardTabButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               ExcludeSemantics(
-                child: Icon(tab.icon, size: 20, color: foreground),
+                child: KubusStockIcon(tab.icon, size: 20, color: foreground),
               ),
               const SizedBox(height: KubusSpacing.xxs),
               Text(
@@ -461,7 +462,8 @@ class KubusNoticeBanner extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ExcludeSemantics(child: Icon(icon, size: 20, color: color)),
+            ExcludeSemantics(
+                child: KubusStockIcon(icon, size: 20, color: color)),
             const SizedBox(width: KubusSpacing.sm + KubusSpacing.xs),
             Expanded(
               child: Column(

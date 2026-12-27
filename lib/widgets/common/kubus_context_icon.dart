@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import 'kubus_stock_icon.dart';
 
 /// Size steps for [KubusContextIcon]. Pick one; never hand-roll geometry.
 enum KubusContextIconSize {
@@ -86,7 +87,7 @@ class KubusContextIcon extends StatelessWidget {
         border: KubusBorders.contextTile(accent, selected: selected),
       ),
       alignment: Alignment.center,
-      child: Icon(icon, size: size.glyph, color: accent),
+      child: KubusStockIcon(icon, size: size.glyph, color: accent),
     );
 
     if (semanticLabel == null) {

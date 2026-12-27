@@ -896,6 +896,50 @@ void main() {
       expect(tester.widget<KubusPressable>(part('visit')).onPressed, isNull);
     });
 
+    testWidgets('the visit stays while the map rests, and says what it found',
+        (tester) async {
+      final provider = await showWork(tester, size);
+      final l10n = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))))!;
+      void seen(double metres, Duration ago) {
+        provider.visit.updateProximity(
+            markerId: marker,
+            lat: 46.051,
+            lng: 14.5088,
+            distanceMeters: metres + 100,
+            activationRadiusMeters: 50,
+            requiresProximity: true);
+        provider.visit.stateFor(marker).proximity = AttendanceProximitySnapshot(
+            lat: 46.051,
+            lng: 14.5088,
+            distanceMeters: metres,
+            activationRadiusMeters: 50,
+            requiresProximity: true,
+            timestampMs: DateTime.now().subtract(ago).millisecondsSinceEpoch,
+            observedAt: DateTime.now().subtract(ago),
+            markerPosition: const LatLng(46.051, 14.5088));
+        provider.visit.notifyListeners();
+      }
+
+      seen(10, const Duration(minutes: 5));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(part('visit'), findsOneWidget);
+      final gate = Completer<void>();
+      provider.visit.confirmBarrier = gate;
+      tester.widget<KubusButton>(part('visit')).onPressed!();
+      await tester.pump();
+      // Read again meanwhile: the person has walked on.
+      seen(400, Duration.zero);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.workVisitCloser), findsOneWidget);
+      expect(find.text(l10n.workVisitFailed), findsNothing);
+
+      seen(10, const Duration(minutes: 16));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(part('visit'), findsNothing);
+    });
+
     testWidgets('visit ignores a second tap and shows the first result $size',
         (tester) async {
       final provider = await showWork(tester, size);

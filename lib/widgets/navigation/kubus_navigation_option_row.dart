@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../common/kubus_badge.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// Compact shared row used by every destination provider in navigation sheets.
 class KubusNavigationOptionRow extends StatelessWidget {
@@ -45,7 +46,7 @@ class KubusNavigationOptionRow extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Icon(
+                  KubusStockIcon(
                     icon,
                     size: KubusSizes.navigationOptionIcon,
                     color: scheme.onSurfaceVariant,
@@ -76,7 +77,7 @@ class KubusNavigationOptionRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: KubusSpacing.sm),
-                  Icon(
+                  KubusStockIcon(
                     trailingIcon,
                     size: KubusSizes.trailingChevron,
                     color: scheme.onSurfaceVariant,

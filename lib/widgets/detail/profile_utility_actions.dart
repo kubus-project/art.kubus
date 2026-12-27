@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// A single profile utility action (Share, Analytics, More, Close, Back).
 ///
@@ -136,7 +137,7 @@ class ProfileUtilityActions extends StatelessWidget {
               verticalOffset: tooltipVerticalOffset,
               child: IconButton(
                 onPressed: action.onPressed,
-                icon: Icon(action.icon),
+                icon: KubusStockIcon(action.icon),
                 style: style,
               ),
             ),

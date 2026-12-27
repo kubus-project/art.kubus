@@ -3,14 +3,18 @@ import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/collectible.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/collectibles_provider.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/navigation_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_marketplace_screen.dart';
 import 'package:art_kubus/screens/web3/marketplace/marketplace.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
+import 'package:art_kubus/widgets/marketplace/edition_views.dart';
 import 'package:art_kubus/widgets/marketplace/marketplace_listing_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -158,6 +162,9 @@ Widget _app(
       ChangeNotifierProvider(create: (_) => NavigationProvider()),
       ChangeNotifierProvider(create: (_) => Web3Provider()),
       ChangeNotifierProvider(create: (_) => WalletProvider(deferInit: true)),
+      // The phone's island reads these.
+      ChangeNotifierProvider(create: (_) => NotificationProvider()),
+      ChangeNotifierProvider(create: (_) => CollabProvider()),
       ChangeNotifierProvider<ProfileProvider>(create: (_) => ProfileProvider()),
     ],
     child: MaterialApp(
@@ -189,8 +196,7 @@ void main() {
 
   testWidgets(
       'listing separates the cultural object from the economic listing: '
-      'creator byline, then value source, amount + unit and state',
-      (tester) async {
+      'maker, then price in KUB8 or Not for sale', (tester) async {
     final artworks = ArtworkProvider();
     final provider = await _seed(artworks);
     final entries = provider.getFeaturedMarketplaceEntries();
@@ -200,20 +206,8 @@ void main() {
 
     await tester.pumpWidget(_app(
       Scaffold(
-        body: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 200,
-              height: 380,
-              child: MarketplaceListingCard(entry: listed, onOpen: () {}),
-            ),
-            SizedBox(
-              width: 200,
-              height: 380,
-              child: MarketplaceListingCard(entry: quiet, onOpen: () {}),
-            ),
-          ],
+        body: SingleChildScrollView(
+          child: EditionWall(entries: [listed, quiet], onOpen: (_) {}),
         ),
       ),
       collectibles: provider,
@@ -222,20 +216,19 @@ void main() {
     await tester.pump();
 
     // Cultural layer: creator is the artwork's artist, not a wallet.
-    expect(find.text('by Ana Kovač'), findsOneWidget);
+    expect(find.text('Ana Kovač'), findsOneWidget);
     expect(find.textContaining('collector-wallet'), findsNothing);
     expect(find.textContaining('creator-wallet'), findsNothing);
 
     // Economic layer: the listed edition says it is a listing price.
-    expect(find.text('Listed for'), findsOneWidget);
     expect(find.text('55 KUB8'), findsOneWidget);
-    expect(find.text('FOR SALE'), findsOneWidget);
     expect(
       find.bySemanticsLabel('Listed for: 55 KUB8. For sale'),
       findsOneWidget,
     );
+    expect(find.text('1 of 10 made'), findsOneWidget);
     // The unlisted series never claims to be for sale.
-    expect(find.text('NOT LISTED'), findsOneWidget);
+    expect(find.text('Not for sale'), findsOneWidget);
 
     // No rarity gradients or glass behind the art.
     final decorations = tester
@@ -258,14 +251,14 @@ void main() {
         _app(const Marketplace(), collectibles: provider, artworks: artworks));
     await _frames(tester);
 
-    await tester.tap(find.text('My listings').last);
+    await tester.tap(find.text('Mine'));
     await _frames(tester);
     final l10n = AppLocalizations.of(tester.element(find.byType(Marketplace)))!;
-    expect(find.text(l10n.marketplaceConnectWalletTitle), findsOneWidget);
+    expect(find.text(l10n.marketplaceConnectWalletDescription), findsOneWidget);
     expect(find.text('55 KUB8'), findsNothing);
   });
 
-  testWidgets('load failure is classified with retry, never the raw string',
+  testWidgets('a failed list says so once with Retry, never the raw string',
       (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -275,8 +268,10 @@ void main() {
       collectibles: _FailingCollectibles(),
     ));
     await _frames(tester);
-    expect(find.text("You're offline"), findsOneWidget);
+    expect(find.byType(KubusProblemLine), findsOneWidget);
+    expect(find.textContaining('This did not load.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('No editions here yet.'), findsNothing);
     expect(find.textContaining('SocketException'), findsNothing);
   });
 
@@ -289,7 +284,7 @@ void main() {
         _app(const Marketplace(), collectibles: CollectiblesProvider()));
     await _frames(tester);
     final l10n = AppLocalizations.of(tester.element(find.byType(Marketplace)))!;
-    expect(find.text(l10n.marketplaceNoMintedNftsTitle), findsOneWidget);
+    expect(find.text(l10n.marketplaceEmpty), findsOneWidget);
     expect(find.text('Retry'), findsNothing);
   });
 
@@ -341,11 +336,10 @@ void main() {
       final artworks = ArtworkProvider();
       final entry = (await _seedSupplyMatrix(artworks))['available']!;
       await _pumpSummary(tester, entry, artworks);
-      expect(find.text('NOT LISTED'), findsOneWidget);
-      expect(find.text('1/5'), findsOneWidget);
-      expect(find.text('SOLD OUT'), findsNothing);
-      expect(find.text('FOR SALE'), findsNothing);
-      expect(find.text('Listed for'), findsNothing);
+      expect(find.text('Not for sale'), findsOneWidget);
+      expect(find.text('1 of 5 made'), findsOneWidget);
+      expect(find.text('Sold out'), findsNothing);
+      expect(find.textContaining('KUB8'), findsNothing);
     });
 
     testWidgets('primary sold out, no resale: SOLD OUT, nothing for sale',
@@ -353,11 +347,10 @@ void main() {
       final artworks = ArtworkProvider();
       final entry = (await _seedSupplyMatrix(artworks))['soldout']!;
       await _pumpSummary(tester, entry, artworks);
-      expect(find.text('SOLD OUT'), findsOneWidget);
-      expect(find.text('1/1'), findsOneWidget);
-      expect(find.text('FOR SALE'), findsNothing);
-      expect(find.text('Listed for'), findsNothing);
-      expect(find.text('PRIMARY SOLD OUT'), findsNothing);
+      expect(find.text('Sold out'), findsOneWidget);
+      expect(find.text('1 of 1 made'), findsOneWidget);
+      expect(find.textContaining('KUB8'), findsNothing);
+      expect(find.text('Primary sold out'), findsNothing);
     });
 
     testWidgets(
@@ -369,13 +362,11 @@ void main() {
       final handle = tester.ensureSemantics();
       await _pumpSummary(tester, entry, artworks);
 
-      expect(find.text('Listed for'), findsOneWidget);
       expect(find.text('55 KUB8'), findsOneWidget);
-      expect(find.text('FOR SALE'), findsOneWidget);
-      expect(find.text('PRIMARY SOLD OUT'), findsOneWidget);
-      expect(find.text('1/1'), findsOneWidget);
-      // The old contradiction: SOLD OUT beside "Listed for 55 KUB8".
-      expect(find.text('SOLD OUT'), findsNothing);
+      expect(find.text('Primary sold out'), findsOneWidget);
+      expect(find.text('1 of 1 made'), findsOneWidget);
+      // The old contradiction: Sold out beside a price of 55 KUB8.
+      expect(find.text('Sold out'), findsNothing);
       expect(
         find.bySemanticsLabel(
           'Listed for: 55 KUB8. For sale. Primary sold out',
@@ -390,11 +381,9 @@ void main() {
       final artworks = ArtworkProvider();
       final entry = (await _seedSupplyMatrix(artworks))['available-resale']!;
       await _pumpSummary(tester, entry, artworks);
-      expect(find.text('Listed for'), findsOneWidget);
       expect(find.text('40 KUB8'), findsOneWidget);
-      expect(find.text('FOR SALE'), findsOneWidget);
-      expect(find.text('PRIMARY SOLD OUT'), findsNothing);
-      expect(find.text('SOLD OUT'), findsNothing);
+      expect(find.text('Primary sold out'), findsNothing);
+      expect(find.text('Sold out'), findsNothing);
     });
 
     testWidgets('state labels are pure functions of the two real flags',
@@ -409,9 +398,9 @@ void main() {
       String? primary(String id) =>
           marketplacePrimarySupplyLabel(l10n, entries[id]!);
 
-      expect(state('available'), l10n.marketplaceValueNotListedLabel);
+      expect(state('available'), l10n.marketplaceNotForSale);
       expect(primary('available'), isNull);
-      expect(state('soldout'), l10n.marketplaceSoldOutBadgeLabel);
+      expect(state('soldout'), l10n.marketplaceSoldOutLabel);
       expect(primary('soldout'), isNull);
       expect(state('soldout-resale'), l10n.commonForSale);
       expect(primary('soldout-resale'), l10n.marketplacePrimarySoldOutLabel);

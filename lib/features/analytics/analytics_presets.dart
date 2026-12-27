@@ -1,5 +1,3 @@
-import 'package:flutter/material.dart';
-
 import '../../l10n/app_localizations.dart';
 import '../../providers/analytics_filters_provider.dart';
 import 'analytics_entity_registry.dart';
@@ -26,7 +24,6 @@ class AnalyticsPreset {
     required this.kind,
     required this.contextKey,
     required this.entityType,
-    required this.icon,
     required this.metricIds,
     required this.overviewMetricIds,
     required this.defaultMetricId,
@@ -41,7 +38,6 @@ class AnalyticsPreset {
   final AnalyticsPresetKind kind;
   final String contextKey;
   final AnalyticsEntityType entityType;
-  final IconData icon;
   final List<String> metricIds;
   final List<String> overviewMetricIds;
   final String defaultMetricId;
@@ -109,23 +105,6 @@ class AnalyticsPreset {
         return l10n.analyticsPresetPlatformScopeLabel;
     }
   }
-
-  String localizedSubtitle(AppLocalizations l10n) {
-    switch (kind) {
-      case AnalyticsPresetKind.profile:
-        return l10n.analyticsPresetProfileSubtitle;
-      case AnalyticsPresetKind.artist:
-        return l10n.analyticsPresetArtistSubtitle;
-      case AnalyticsPresetKind.institution:
-        return l10n.analyticsPresetInstitutionSubtitle;
-      case AnalyticsPresetKind.community:
-        return l10n.analyticsPresetCommunitySubtitle;
-      case AnalyticsPresetKind.dao:
-        return l10n.analyticsPresetDaoSubtitle;
-      case AnalyticsPresetKind.platform:
-        return l10n.analyticsPresetPlatformSubtitle;
-    }
-  }
 }
 
 class AnalyticsPresets {
@@ -135,7 +114,6 @@ class AnalyticsPresets {
     kind: AnalyticsPresetKind.profile,
     contextKey: AnalyticsFiltersProvider.profileContextKey,
     entityType: AnalyticsEntityType.user,
-    icon: Icons.person_outline,
     defaultMetricId: 'viewsReceived',
     overviewMetricIds: <String>[
       'viewsReceived',
@@ -162,7 +140,6 @@ class AnalyticsPresets {
     kind: AnalyticsPresetKind.community,
     contextKey: AnalyticsFiltersProvider.communityContextKey,
     entityType: AnalyticsEntityType.user,
-    icon: Icons.forum_outlined,
     defaultMetricId: 'posts',
     overviewMetricIds: <String>[
       'posts',
@@ -186,7 +163,6 @@ class AnalyticsPresets {
     kind: AnalyticsPresetKind.artist,
     contextKey: AnalyticsFiltersProvider.artistContextKey,
     entityType: AnalyticsEntityType.user,
-    icon: Icons.palette_outlined,
     defaultMetricId: 'viewsReceived',
     overviewMetricIds: <String>[
       'viewsReceived',
@@ -213,7 +189,6 @@ class AnalyticsPresets {
     kind: AnalyticsPresetKind.institution,
     contextKey: AnalyticsFiltersProvider.institutionContextKey,
     entityType: AnalyticsEntityType.user,
-    icon: Icons.account_balance_outlined,
     defaultMetricId: 'viewsReceived',
     defaultGroupBy: AnalyticsGroupBy.targetType,
     overviewMetricIds: <String>[
@@ -240,7 +215,6 @@ class AnalyticsPresets {
     kind: AnalyticsPresetKind.platform,
     contextKey: 'platform',
     entityType: AnalyticsEntityType.platform,
-    icon: Icons.admin_panel_settings_outlined,
     defaultMetricId: 'views',
     overviewMetricIds: <String>[
       'users',
@@ -262,7 +236,6 @@ class AnalyticsPresets {
     kind: AnalyticsPresetKind.dao,
     contextKey: AnalyticsFiltersProvider.daoContextKey,
     entityType: AnalyticsEntityType.dao,
-    icon: Icons.how_to_vote_outlined,
     defaultMetricId: 'daoTotalProposals',
     overviewMetricIds: <String>[
       'daoTotalProposals',

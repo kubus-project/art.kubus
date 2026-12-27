@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../utils/design_tokens.dart';
+import '../../widgets/common/kubus_stock_icon.dart';
 
 class ExhibitionFormField extends StatelessWidget {
   const ExhibitionFormField(
@@ -82,7 +83,7 @@ class ExhibitionFormField extends StatelessWidget {
                             style: IconButton.styleFrom(
                                 tapTargetSize:
                                     MaterialTapTargetSize.shrinkWrap),
-                            icon: const Icon(Icons.close, size: 18),
+                            icon: const KubusStockIcon(Icons.close, size: 18),
                             constraints: const BoxConstraints.tightFor(
                                 width: 44, height: 44)),
                     ])))),

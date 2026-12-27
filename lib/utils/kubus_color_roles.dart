@@ -6,7 +6,7 @@ import 'design_tokens.dart';
 ///
 /// Usage:
 ///   final roles = KubusColorRoles.of(context);
-///   Icon(Icons.favorite, color: roles.likeAction);
+///   KubusIcon(KubusGlyph.like, color: roles.likeAction);
 ///   Chip(backgroundColor: roles.tagChipBackground);
 @immutable
 class KubusColorRoles extends ThemeExtension<KubusColorRoles> {

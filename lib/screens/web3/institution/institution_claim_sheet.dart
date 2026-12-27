@@ -4,9 +4,13 @@ import 'package:flutter/material.dart';
 import '../../../models/institution.dart';
 import '../../../models/institution_claim.dart';
 import '../../../services/backend_api_service.dart';
-import '../../../utils/design_tokens.dart';
-import '../../../widgets/common/keyboard_inset_padding.dart';
-import '../../../widgets/inline_loading.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../../widgets/common/kubus_family_brand.dart';
+import '../../../widgets/common/kubus_sheet.dart';
+import '../../../widgets/common/kubus_flat_link.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
+import '../../../widgets/creator/flat/creator_fields.dart';
+import '../../../widgets/kubus_button.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
 
 /// How the claim sheet ended when it was closed by a decision.
@@ -36,11 +40,17 @@ Future<InstitutionClaimSheetResult?> showInstitutionClaimSheet(
   required Institution institution,
   InstitutionClaimSubmit? submit,
 }) {
-  return showAccountModalBottomSheet<InstitutionClaimSheetResult>(
+  final title = AppLocalizations.of(context)!
+      .institutionClaimSheetTitle(institution.name.trim());
+  return showKubusSheet<InstitutionClaimSheetResult>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
+    title: title,
+    titleContent: Builder(
+      builder: (context) => KubusFamilyBrandText(
+        title,
+        style: KubusFamilyType.of(context).subheading,
+      ),
+    ),
     builder: (sheetContext) => InstitutionClaimSheet(
       institution: institution,
       submit: submit,
@@ -135,131 +145,81 @@ class _InstitutionClaimSheetState extends State<InstitutionClaimSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final name = widget.institution.name.trim();
+    final type = KubusFamilyType.of(context);
 
-    return KeyboardInsetPadding(
-      child: Container(
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(KubusRadius.xl),
-            topRight: Radius.circular(KubusRadius.xl),
-          ),
-        ),
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(KubusSpacing.lg),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        l10n.institutionClaimSheetTitle(name),
-                        style: KubusTextStyles.detailSectionTitle.copyWith(
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    Text(
-                      l10n.institutionClaimSheetIntro,
-                      style: KubusTextStyles.detailBody.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.75),
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.md),
-                    TextFormField(
-                      key: const ValueKey('institution-claim-title'),
-                      controller: _titleController,
-                      enabled: !_sending,
-                      maxLength: 255,
-                      textInputAction: TextInputAction.next,
-                      decoration: InputDecoration(
-                        labelText: l10n.institutionClaimTitleLabel,
-                        counterText: '',
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    TextFormField(
-                      key: const ValueKey('institution-claim-message'),
-                      controller: _messageController,
-                      enabled: !_sending,
-                      minLines: 3,
-                      maxLines: 6,
-                      maxLength: 4000,
-                      textInputAction: TextInputAction.newline,
-                      keyboardType: TextInputType.multiline,
-                      decoration: InputDecoration(
-                        labelText: l10n.institutionClaimMessageLabel,
-                        alignLabelWithHint: true,
-                        counterText: '',
-                      ),
-                      validator: (value) => (value?.trim().length ?? 0) <
-                              kInstitutionClaimMessageMinLength
-                          ? l10n.institutionClaimMessageMinError(
-                              kInstitutionClaimMessageMinLength)
-                          : null,
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    TextFormField(
-                      key: const ValueKey('institution-claim-evidence'),
-                      controller: _evidenceController,
-                      enabled: !_sending,
-                      keyboardType: TextInputType.url,
-                      textInputAction: TextInputAction.done,
-                      decoration: InputDecoration(
-                        labelText: l10n.institutionClaimEvidenceLabel,
-                      ),
-                      validator: (value) => _validateEvidence(value, l10n),
-                      onFieldSubmitted: (_) => _send(),
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: KubusSpacing.sm),
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          _error!,
-                          key: const ValueKey('institution-claim-error'),
-                          style: KubusTextStyles.detailBody.copyWith(
-                            color: scheme.error,
-                          ),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: KubusSpacing.md),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: _sending
-                              ? null
-                              : () => Navigator.of(context).pop(),
-                          child: Text(l10n.commonCancel),
-                        ),
-                        const SizedBox(width: KubusSpacing.sm),
-                        FilledButton(
-                          key: const ValueKey('institution-claim-submit'),
-                          onPressed: _sending ? null : _send,
-                          child: _sending
-                              ? const InlineLoading(width: 18, height: 18)
-                              : Text(l10n.institutionClaimSubmit),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+    return Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          KubusFamilyBrandText(
+            l10n.institutionClaimSheetIntro,
+            style: type.body.copyWith(
+              color: KubusFamilyColors.of(context).secondary,
             ),
           ),
-        ),
+          const SizedBox(height: KubusSpace.s21),
+          CreatorTextBox(
+            key: const ValueKey('institution-claim-title'),
+            controller: _titleController,
+            enabled: !_sending,
+            maxLength: 255,
+            textInputAction: TextInputAction.next,
+            label: l10n.institutionClaimTitleLabel,
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          CreatorTextBox(
+            key: const ValueKey('institution-claim-message'),
+            controller: _messageController,
+            enabled: !_sending,
+            maxLines: 4,
+            maxLength: 4000,
+            textInputAction: TextInputAction.newline,
+            keyboardType: TextInputType.multiline,
+            label: l10n.institutionClaimMessageLabel,
+            validator: (value) =>
+                (value?.trim().length ?? 0) < kInstitutionClaimMessageMinLength
+                    ? l10n.institutionClaimMessageMinError(
+                        kInstitutionClaimMessageMinLength)
+                    : null,
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          CreatorTextBox(
+            key: const ValueKey('institution-claim-evidence'),
+            controller: _evidenceController,
+            enabled: !_sending,
+            keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.done,
+            label: l10n.institutionClaimEvidenceLabel,
+            validator: (value) => _validateEvidence(value, l10n),
+            onSubmitted: (_) => _send(),
+          ),
+          const SizedBox(height: KubusSpace.s34),
+          if (_error != null) ...[
+            KubusProblemLine(
+              _error!,
+              key: const ValueKey('institution-claim-error'),
+            ),
+            const SizedBox(height: KubusSpace.s13),
+          ],
+          KubusButton(
+            key: const ValueKey('institution-claim-submit'),
+            form: true,
+            isFullWidth: true,
+            isLoading: _sending,
+            onPressed: _sending ? null : _send,
+            label: l10n.institutionClaimSubmit,
+          ),
+          const SizedBox(height: KubusSpace.s8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: KubusFlatLink(
+              onPressed: _sending ? null : () => Navigator.of(context).pop(),
+              label: l10n.commonCancel,
+            ),
+          ),
+        ],
       ),
     );
   }

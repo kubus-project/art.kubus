@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../providers/spatial_library_provider.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_family_brand.dart';
-import '../../widgets/kubus_kit.dart';
-import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/common/kubus_sheet.dart';
 
 /// What the user picked in the processing sheet.
 enum SpatialProcessorChoice {
@@ -53,11 +53,9 @@ class SpatialProcessSheet extends StatelessWidget {
     required SpatialOwnNodeReachability ownNode,
     required bool providersAvailableNow,
   }) =>
-      showAccountModalBottomSheet<SpatialProcessorChoice>(
+      showKubusSheet<SpatialProcessorChoice>(
         context: context,
-        useSafeArea: true,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
+        title: AppLocalizations.of(context)!.spatialProcessTitle,
         builder: (_) => SpatialProcessSheet(
           ownNode: ownNode,
           providersAvailableNow: providersAvailableNow,
@@ -67,25 +65,33 @@ class SpatialProcessSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final roles = KubusColorRoles.of(context);
-    return BackdropGlassSheet(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(l10n.spatialProcessTitle, style: KubusTextStyles.sheetTitle),
-          const SizedBox(height: KubusSpacing.md),
-          _ProcessorOption(
-            icon: Icons.computer_rounded,
-            accent: roles.statTeal,
-            title: l10n.spatialProcessLocalTitle,
-            body: l10n.spatialProcessOwnNodeSubtitle,
-            // The connection note is the whole difference between LAN and
-            // remote: same Node, same data, different route. Unpaired is
-            // not a disabled state — it is an invitation to pair, reachable
-            // from the exact moment the user needs a processor.
-            note: switch (ownNode) {
+    final type = KubusFamilyType.of(context);
+    final secondary = KubusFamilyColors.of(context).secondary;
+    final unpaired = ownNode == SpatialOwnNodeReachability.unpaired;
+
+    // What it is, and under it how it stands right now.
+    Widget words(String body, String? note) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            KubusFamilyBrandText(body, style: type.body),
+            if (note != null)
+              Text(note, style: type.small.copyWith(color: secondary)),
+          ],
+        );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        KubusOptionRow(
+          label: l10n.spatialProcessLocalTitle,
+          // The connection note is the whole difference between LAN and
+          // remote: same Node, same data, different route. Unpaired is not a
+          // disabled state: it is an invitation to pair, reachable from the
+          // exact moment the user needs a processor.
+          subtitle: words(
+            l10n.spatialProcessOwnNodeSubtitle,
+            switch (ownNode) {
               SpatialOwnNodeReachability.localNetwork =>
                 l10n.spatialProcessOwnNodeLocal,
               SpatialOwnNodeReachability.remote =>
@@ -93,104 +99,29 @@ class SpatialProcessSheet extends StatelessWidget {
               SpatialOwnNodeReachability.unpaired =>
                 l10n.spatialProcessOwnNodeUnpaired,
             },
-            noteColor: ownNode == SpatialOwnNodeReachability.unpaired
-                ? scheme.onSurfaceVariant
-                : null,
-            enabled: true,
-            onTap: () => Navigator.of(context).pop(
-              ownNode == SpatialOwnNodeReachability.unpaired
-                  ? SpatialProcessorChoice.connectOwnNode
-                  : SpatialProcessorChoice.ownNode,
-            ),
           ),
-          const SizedBox(height: KubusSpacing.sm),
-          _ProcessorOption(
-            icon: Icons.hub_rounded,
-            accent: roles.statBlue,
-            title: l10n.spatialProcessNetworkTitle,
-            body: l10n.spatialProcessNetworkSubtitle,
-            note: ownNode == SpatialOwnNodeReachability.unpaired
+          onTap: () => Navigator.of(context).pop(
+            unpaired
+                ? SpatialProcessorChoice.connectOwnNode
+                : SpatialProcessorChoice.ownNode,
+          ),
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        KubusOptionRow(
+          label: l10n.spatialProcessNetworkTitle,
+          subtitle: words(
+            l10n.spatialProcessNetworkSubtitle,
+            unpaired
                 ? l10n.spatialProcessOwnNodeUnpaired
                 : providersAvailableNow
                     ? null
                     : l10n.spatialProcessNoProviderNow,
-            noteColor: ownNode == SpatialOwnNodeReachability.unpaired ||
-                    !providersAvailableNow
-                ? scheme.onSurfaceVariant
-                : null,
-            enabled: true,
-            onTap: () => Navigator.of(context).pop(
-              SpatialProcessorChoice.kubusNetwork,
-            ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProcessorOption extends StatelessWidget {
-  const _ProcessorOption({
-    required this.icon,
-    required this.accent,
-    required this.title,
-    required this.body,
-    required this.enabled,
-    required this.onTap,
-    this.note,
-    this.noteColor,
-  });
-
-  final IconData icon;
-  final Color accent;
-  final String title;
-  final String body;
-  final String? note;
-  final Color? noteColor;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Opacity(
-      opacity: enabled ? 1 : 0.5,
-      child: LiquidGlassCard(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        onTap: enabled ? onTap : null,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Icon(icon, color: accent),
-            const SizedBox(width: KubusSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  KubusFamilyBrandText(title,
-                      style: KubusTextStyles.detailCardTitle),
-                  const SizedBox(height: KubusSpacing.xxs),
-                  KubusFamilyBrandText(
-                    body,
-                    style: KubusTextStyles.detailCaption.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  if (note != null) ...<Widget>[
-                    const SizedBox(height: KubusSpacing.xs),
-                    Text(
-                      note!,
-                      style: KubusTextStyles.detailCaption.copyWith(
-                        color: noteColor ?? accent,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
+          onTap: () => Navigator.of(context).pop(
+            SpatialProcessorChoice.kubusNetwork,
+          ),
         ),
-      ),
+      ],
     );
   }
 }

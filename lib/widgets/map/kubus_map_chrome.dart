@@ -9,6 +9,7 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_map_tokens.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// Geometry shared by the compact map control rail and its Nearby sheet.
 /// [viewportHeight] is the actual Stack extent; [reservedBottom] is shared by
@@ -243,7 +244,7 @@ class _KubusMapChromeIconButtonState extends State<KubusMapChromeIconButton> {
                   ),
                 ),
                 child: Center(
-                  child: Icon(
+                  child: KubusStockIcon(
                     widget.icon,
                     size: KubusHeaderMetrics.actionIcon,
                     color: iconColor,
@@ -389,7 +390,7 @@ class KubusMapAttributionControl extends StatelessWidget {
                         ),
                         const SizedBox(
                             width: KubusSpacing.xs + KubusSpacing.xxs),
-                        Icon(
+                        KubusStockIcon(
                           Icons.info_outline,
                           size: 18,
                           color: roles.foreground,

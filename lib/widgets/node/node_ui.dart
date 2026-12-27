@@ -377,6 +377,44 @@ class NodeButton extends StatelessWidget {
   }
 }
 
+/// One square of a small set of numbers, such as how many jobs at once.
+class NodeChoice extends StatelessWidget {
+  const NodeChoice(
+      {super.key,
+      required this.label,
+      required this.selected,
+      required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          width: 48,
+          constraints: const BoxConstraints(minHeight: 48),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: selected ? colors.ink : colors.offset,
+              width: 2,
+            ),
+          ),
+          child: Text(label, style: type.control),
+        ),
+      ),
+    );
+  }
+}
+
 /// What stands over the camera: Back at the top, what to do at the bottom and
 /// the way in without a camera. Flat family ground, square, no glass.
 class NodeScannerChrome extends StatelessWidget {

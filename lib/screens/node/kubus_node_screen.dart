@@ -46,6 +46,63 @@ class KubusNodeScreen extends StatefulWidget implements KubusIslandAware {
   State<KubusNodeScreen> createState() => _KubusNodeScreenState();
 }
 
+/// What the Node is for and what it asks of a computer. The Node page and the
+/// operator page both open it from their "About the node" action.
+void showKubusNodeAbout(BuildContext context) {
+  final l10n = AppLocalizations.of(context)!;
+  showKubusDialog<void>(
+    context: context,
+    builder: (dialogContext) => KubusAlertDialog(
+      scrollable: true,
+      title: Text(l10n.kubusNodeAbout),
+      content: Builder(builder: (context) {
+        final type = KubusFamilyType.of(context);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (index, (lead, body)) in [
+              (l10n.kubusNodeArchive, l10n.kubusNodeAboutArchiveBody),
+              (l10n.kubusNodeAboutCaptures, l10n.kubusNodeAboutCapturesBody),
+              (
+                l10n.kubusNodeAboutPublishing,
+                l10n.kubusNodeAboutPublishingBody
+              ),
+              (l10n.kubusNodeRemoteHeading, l10n.kubusNodeAboutGpuBody),
+              // Rewards name KUB8, so they belong to web3 builds.
+              if (AppConfig.web3Enabled)
+                (l10n.kubusNodeAboutRewards, l10n.kubusNodeAboutRewardsBody),
+              (l10n.kubusNodeAboutHardware, l10n.kubusNodeHardwareGuide),
+              if (AppConfig.web3Enabled)
+                (
+                  l10n.kubusNodeAboutComputeRewards,
+                  l10n.kubusNodeComputeRewardGuide
+                ),
+            ].indexed)
+              Padding(
+                padding: EdgeInsets.only(top: index == 0 ? 0 : KubusSpace.s13),
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: '$lead. ', style: type.smallStrong),
+                    KubusFamilyBrandText.span(body),
+                  ]),
+                  key: ValueKey<String>('node_about_$index'),
+                  style: type.body,
+                ),
+              ),
+          ],
+        );
+      }),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Where the page is wide enough for two columns of content.
 const double _twoColumns = 720;
 
@@ -157,60 +214,7 @@ class _KubusNodeScreenState extends State<KubusNodeScreen> {
         icon: KubusIcon(glyph, color: KubusFamilyColors.of(context).ink),
       );
 
-  void _showAbout() {
-    showKubusDialog<void>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        scrollable: true,
-        title: Text(_l10n.kubusNodeAbout),
-        content: Builder(builder: (context) {
-          final type = KubusFamilyType.of(context);
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (index, (lead, body)) in [
-                (_l10n.kubusNodeArchive, _l10n.kubusNodeAboutArchiveBody),
-                (
-                  _l10n.kubusNodeAboutCaptures,
-                  _l10n.kubusNodeAboutCapturesBody
-                ),
-                (
-                  _l10n.kubusNodeAboutPublishing,
-                  _l10n.kubusNodeAboutPublishingBody
-                ),
-                (_l10n.kubusNodeRemoteHeading, _l10n.kubusNodeAboutGpuBody),
-                // Rewards name KUB8, so they belong to web3 builds.
-                if (AppConfig.web3Enabled)
-                  (
-                    _l10n.kubusNodeAboutRewards,
-                    _l10n.kubusNodeAboutRewardsBody
-                  ),
-              ].indexed)
-                Padding(
-                  padding:
-                      EdgeInsets.only(top: index == 0 ? 0 : KubusSpace.s13),
-                  child: Text.rich(
-                    TextSpan(children: [
-                      TextSpan(text: '$lead. ', style: type.smallStrong),
-                      KubusFamilyBrandText.span(body),
-                    ]),
-                    key: ValueKey<String>('node_about_$index'),
-                    style: type.body,
-                  ),
-                ),
-            ],
-          );
-        }),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(MaterialLocalizations.of(context).closeButtonLabel),
-          ),
-        ],
-      ),
-    );
-  }
+  void _showAbout() => showKubusNodeAbout(context);
 
   void _openSettings() {
     Navigator.of(context).push(
@@ -954,7 +958,7 @@ class _ComputeState extends State<_Compute> {
               children: [
                 // The node's own value stands even when it is none of these.
                 for (final choice in {1, 2, 4, jobs}.toList()..sort())
-                  _Choice(
+                  NodeChoice(
                     label: '$choice',
                     selected: choice == jobs,
                     onTap: ready && choice != jobs
@@ -966,40 +970,6 @@ class _ComputeState extends State<_Compute> {
           ],
         ],
       ],
-    );
-  }
-}
-
-class _Choice extends StatelessWidget {
-  const _Choice(
-      {required this.label, required this.selected, required this.onTap});
-
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final type = KubusFamilyType.of(context);
-    final colors = KubusFamilyColors.of(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          width: 48,
-          constraints: const BoxConstraints(minHeight: 48),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: selected ? colors.ink : colors.offset,
-              width: 2,
-            ),
-          ),
-          child: Text(label, style: type.control),
-        ),
-      ),
     );
   }
 }

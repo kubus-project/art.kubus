@@ -737,7 +737,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                 ? null
                 : () => unawaited(_toggleEventSaved(event)),
             label: saved ? l10n.commonSavedToast : l10n.commonSave,
-            glyph: KubusGlyph.save,
+            glyph: KubusGlyph.bookmark(saved),
             backgroundColor: saved ? colors.active : null,
             foregroundColor:
                 saved ? AppColorUtils.onColor(colors.active) : null,

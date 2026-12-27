@@ -1569,11 +1569,7 @@ class _WalletHomeState extends State<WalletHome>
   }
 
   void _openBackupProtection() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => const WalletBackupProtectionScreen(),
-      ),
-    );
+    unawaited(openWalletBackupProtection(context));
   }
 
   void _openReceiveScreen() {

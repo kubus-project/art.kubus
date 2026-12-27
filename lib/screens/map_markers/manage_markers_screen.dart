@@ -11,6 +11,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/creator/flat/creator_list_row.dart';
 import '../../widgets/creator/flat/unsaved_guard.dart';
@@ -352,9 +353,10 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
       }
 
       if (provider.readFailed && provider.markers.isEmpty) {
-        return HomeMessage(
+        return KubusProblemLine(
           l10n.commonDidNotLoad,
-          retry: () => unawaited(provider.refresh(force: true)),
+          retryLabel: l10n.commonRetry,
+          onRetry: () => unawaited(provider.refresh(force: true)),
         );
       }
 
@@ -386,9 +388,10 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (provider.readFailed) ...[
-            HomeMessage(
+            KubusProblemLine(
               l10n.commonDidNotLoad,
-              retry: () => unawaited(provider.refresh(force: true)),
+              retryLabel: l10n.commonRetry,
+              onRetry: () => unawaited(provider.refresh(force: true)),
             ),
             const SizedBox(height: KubusSpace.s21),
           ],

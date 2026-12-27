@@ -4,6 +4,7 @@ import '../../utils/kubus_color_roles.dart';
 import '../common/artwork_cover_fallback.dart';
 import '../common/programme_cover_fallback.dart';
 import 'kubus_search_result.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// The drawing or kind glyph used when a search record has no working image.
 class KubusSearchResultFallback extends StatelessWidget {
@@ -40,7 +41,7 @@ class KubusSearchResultFallback extends StatelessWidget {
       case KubusSearchResultKind.post:
       case KubusSearchResultKind.screen:
         return Center(
-          child: Icon(
+          child: KubusStockIcon(
             result.icon,
             color: KubusColorRoles.of(context).foregroundMuted,
             size: 20,

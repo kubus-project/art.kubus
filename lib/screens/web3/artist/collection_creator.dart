@@ -1,36 +1,40 @@
-import 'package:flutter/material.dart';
-import '../../../widgets/inline_loading.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:provider/provider.dart';
-
 import 'dart:async';
 import 'dart:typed_data';
 
-import '../../../config/config.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
 import '../../../models/artwork.dart';
-import '../../../providers/collections_provider.dart';
 import '../../../providers/artwork_provider.dart';
+import '../../../providers/collections_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/web3provider.dart';
-import '../../../widgets/disk_cached_artwork_image.dart';
 import '../../../utils/artwork_author_key.dart';
+import '../../../utils/artwork_authorship.dart';
 import '../../../utils/creator_shell_navigation.dart';
-import '../../../utils/kubus_color_roles.dart';
-import '../../../utils/design_tokens.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../../utils/media_url_resolver.dart';
 import '../../../utils/wallet_utils.dart';
-import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import 'package:art_kubus/widgets/creator/creator_kit.dart';
-import '../../desktop/desktop_shell.dart';
-import 'package:art_kubus/widgets/artwork_creator_byline.dart';
-import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
-import 'package:art_kubus/widgets/glass_components.dart';
+import '../../../widgets/common/kubus_cached_image.dart';
+import '../../../widgets/creator/creator_kit.dart'
+    show CreatorDescriptionTextField;
+import '../../../widgets/creator/flat/collection_page.dart';
+import '../../../widgets/creator/flat/collection_works.dart';
+import '../../../widgets/creator/flat/creator_fields.dart';
+import '../../../widgets/creator/flat/unsaved_guard.dart';
+import '../../../widgets/disk_cached_artwork_image.dart';
+import '../../../widgets/navigation/kubus_island.dart';
+import '../../art/collection_settings_screen.dart';
 
-class CollectionCreator extends StatefulWidget {
+/// Making a collection. After the first save on desktop the same page goes on
+/// as the collection's own, so a second save changes it.
+class CollectionCreator extends StatefulWidget implements KubusIslandAware {
   final void Function(String collectionId)? onCreated;
 
-  /// When `true` the screen omits its own Scaffold / AppBar because the
-  /// surrounding shell (e.g. [DesktopSubScreen]) already provides one.
+  /// When `true` the desktop shell hosts the creator.
   final bool embedded;
 
   const CollectionCreator({
@@ -44,20 +48,24 @@ class CollectionCreator extends StatefulWidget {
 }
 
 class _CollectionCreatorState extends State<CollectionCreator> {
-  final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
+  final _searchController = TextEditingController();
+  final _nameKey = GlobalKey();
   bool _isPublic = true;
   bool _isSubmitting = false;
+
+  /// Set just before the page closes itself, so that nothing is asked.
+  bool _leaving = false;
+  String? _nameProblem;
+  String? _aboutProblem;
 
   Uint8List? _coverBytes;
   String? _coverFileName;
 
   // --- Artwork selection state ---
   final Set<String> _selectedArtworkIds = <String>{};
-  String _artworkSearchQuery = '';
   bool _artworksLoading = false;
-  bool _artworkLibraryLoadRequested = false;
   String? _authorScopeKey;
   int _authorLoadGeneration = 0;
   String _lastPrefetchedArtworkSignature = '';
@@ -69,6 +77,7 @@ class _CollectionCreatorState extends State<CollectionCreator> {
     _authorLoadGeneration++;
     _nameController.dispose();
     _descriptionController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -76,10 +85,7 @@ class _CollectionCreatorState extends State<CollectionCreator> {
     final loadGeneration = ++_authorLoadGeneration;
     final scopeKey = authorKey.cacheKey;
     final artworkProvider = context.read<ArtworkProvider>();
-    setState(() {
-      _artworkLibraryLoadRequested = true;
-      _artworksLoading = true;
-    });
+    setState(() => _artworksLoading = true);
     try {
       await artworkProvider.loadArtworksForAuthor(authorKey);
       if (!mounted ||
@@ -90,7 +96,7 @@ class _CollectionCreatorState extends State<CollectionCreator> {
       final loaded = artworkProvider.artworksForAuthor(authorKey);
       _prefetchArtworkImages(loaded);
     } catch (_) {
-      // Non-fatal; artworks list will be empty.
+      // The provider keeps the failure; the page says it.
     } finally {
       if (mounted &&
           loadGeneration == _authorLoadGeneration &&
@@ -118,12 +124,18 @@ class _CollectionCreatorState extends State<CollectionCreator> {
     if (_authorScopeKey != null) {
       _authorLoadGeneration++;
       _selectedArtworkIds.clear();
-      _artworkSearchQuery = '';
+      _searchController.clear();
       _artworksLoading = false;
-      _artworkLibraryLoadRequested = false;
       _lastPrefetchedArtworkSignature = '';
     }
     _authorScopeKey = nextScopeKey;
+    if (authorKey == null) return;
+    // The library opens with the page.
+    _artworksLoading = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _authorScopeKey != nextScopeKey) return;
+      unawaited(_loadArtworksForAuthor(authorKey));
+    });
   }
 
   void _prefetchArtworkImages(List<Artwork> artworks) {
@@ -179,9 +191,24 @@ class _CollectionCreatorState extends State<CollectionCreator> {
     final profileProvider = context.read<ProfileProvider>();
     final web3Provider = context.read<Web3Provider>();
 
-    if (!_formKey.currentState!.validate()) {
-      return;
+    final nameProblem = _nameController.text.trim().isEmpty
+        ? l10n.collectionCreatorNameRequiredError
+        : null;
+    final aboutProblem = _descriptionController.text.length >
+            CreatorDescriptionTextField.maxDescriptionLength
+        ? l10n.creatorDescriptionTooLongError
+        : null;
+    setState(() {
+      _nameProblem = nameProblem;
+      _aboutProblem = aboutProblem;
+    });
+    if (nameProblem != null) {
+      final target = _nameKey.currentContext;
+      if (target != null) {
+        unawaited(Scrollable.ensureVisible(target, alignment: 0.2));
+      }
     }
+    if (nameProblem != null || aboutProblem != null) return;
 
     setState(() => _isSubmitting = true);
 
@@ -306,6 +333,11 @@ class _CollectionCreatorState extends State<CollectionCreator> {
         );
       }
 
+      // Everything is stored: let the guard stand down before the page goes.
+      setState(() => _leaving = true);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+
       widget.onCreated?.call(collectionId);
 
       if (widget.onCreated == null) {
@@ -323,11 +355,33 @@ class _CollectionCreatorState extends State<CollectionCreator> {
     }
   }
 
+  List<CollectionWork> _works(List<Artwork> artworks) => [
+        for (final artwork in artworks)
+          CollectionWork(
+            id: artwork.id,
+            title: artwork.title,
+            artist: artwork.recordedArtist,
+            imageUrl: MediaUrlResolver.resolveDisplayUrl(artwork.imageUrl),
+            cacheVersion: KubusCachedImage.versionTokenFromDate(
+              artwork.mediaVersionDate,
+            ),
+            about: artwork.description,
+          ),
+      ];
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final studioAccent = KubusColorRoles.of(context).web3ArtistStudioAccent;
-    final shellScope = DesktopShellScope.of(context);
+    final createdId = _createdCollectionId;
+    if (createdId != null) {
+      return CollectionSettingsScreen(
+        collectionIndex: -1,
+        collectionName: _nameController.text.trim(),
+        collectionId: createdId,
+        embedded: widget.embedded,
+      );
+    }
+
     final profileProvider = context.watch<ProfileProvider>();
     final web3Provider = context.watch<Web3Provider>();
     final walletAddress = WalletUtils.coalesce(
@@ -341,778 +395,95 @@ class _CollectionCreatorState extends State<CollectionCreator> {
       profileId: profileProvider.currentUser?.id,
     );
     final artworkProvider = context.watch<ArtworkProvider>();
-    final authorArtworks = authorKey == null
+    final artworks = authorKey == null
         ? const <Artwork>[]
         : artworkProvider.artworksForAuthor(authorKey);
-    if (authorArtworks.isNotEmpty) _prefetchArtworkImages(authorArtworks);
+    if (artworks.isNotEmpty) _prefetchArtworkImages(artworks);
+    final failed = authorKey != null &&
+        (authorKey.isWallet
+            ? artworkProvider.walletArtworksReadFailed(authorKey.wallet)
+            : artworkProvider.authorListErrorFor(authorKey) != null);
 
-    final formBody = Form(
-      key: _formKey,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          KubusSpacing.md,
-          KubusSpacing.md,
-          KubusSpacing.md,
-          KubusSpacing.lg,
-        ),
-        children: [
-          if (_partialSuccessWithoutId) ...[
-            CreatorInfoBox(
-              text: _selectedArtworkIds.isEmpty
-                  ? l10n.collectionCreatorPartialSuccessInfoBox
-                  : '${l10n.collectionCreatorPartialSuccessInfoBox} ${l10n.collectionCreatorPartialSuccessArtworkAttachmentInfo}',
-              icon: Icons.info_outline,
-              accentColor: Theme.of(context).colorScheme.tertiary,
-            ),
-            const CreatorSectionSpacing(),
-          ] else if (_createdCollectionId != null) ...[
-            CreatorInfoBox(
-              text: l10n.collectionCreatorSavedInfoBox,
-              icon: Icons.check_circle_outline,
-              accentColor: studioAccent,
-            ),
-            const CreatorSectionSpacing(),
-          ],
-          // --- Basics section ---
-          CreatorSection(
-            title: l10n.collectionSettingsBasicInfo,
-            children: [
-              CreatorTextField(
-                controller: _nameController,
-                label: l10n.collectionSettingsName,
-                hint: l10n.collectionSettingsNameHint,
-                textInputAction: TextInputAction.next,
-                accentColor: studioAccent,
-                validator: (value) {
-                  final v = (value ?? '').trim();
-                  if (v.isEmpty) return l10n.collectionCreatorNameRequiredError;
-                  return null;
-                },
-              ),
-              const CreatorFieldSpacing(),
-              CreatorDescriptionTextField(
-                controller: _descriptionController,
-                label: l10n.collectionSettingsDescriptionLabel,
-                hint: l10n.collectionSettingsDescriptionHint,
-                accentColor: studioAccent,
-                enabled: !_isSubmitting,
-                validator: (value) {
-                  if ((value ?? '').length >
-                      CreatorDescriptionTextField.maxDescriptionLength) {
-                    return l10n.creatorDescriptionTooLongError;
-                  }
-                  return null;
-                },
-              ),
-            ],
-          ),
-
-          const CreatorSectionSpacing(),
-
-          // --- Cover Image section ---
-          CreatorSection(
-            title: l10n.commonCoverImage,
-            children: [
-              CreatorCoverImagePicker(
-                imageBytes: _coverBytes,
-                uploadLabel: l10n.commonUpload,
-                changeLabel: l10n.commonChangeCover,
-                removeTooltip: l10n.commonRemove,
-                onPick: _pickCoverImage,
-                onRemove: () => setState(() {
-                  _coverBytes = null;
-                  _coverFileName = null;
-                }),
-                enabled: !_isSubmitting,
-              ),
-            ],
-          ),
-
-          const CreatorSectionSpacing(),
-
-          // --- Add existing artworks section ---
-          _buildArtworkSelectionSection(
-            l10n,
-            studioAccent,
-            authorKey,
-            authorArtworks,
-          ),
-
-          const CreatorSectionSpacing(),
-
-          // --- Visibility toggle ---
-          CreatorSwitchTile(
-            title: l10n.collectionSettingsPublic,
-            subtitle: l10n.collectionSettingsPublicSubtitle,
-            value: _isPublic,
-            onChanged:
-                _isSubmitting ? null : (v) => setState(() => _isPublic = v),
-            activeColor: studioAccent,
-          ),
-
-          const CreatorSectionSpacing(),
-
-          // --- Create button ---
-          CreatorFooterActions(
-            primaryLabel: l10n.commonCreate,
-            onPrimary: _submit,
-            primaryLoading: _isSubmitting,
-            accentColor: studioAccent,
-          ),
-        ],
-      ),
-    );
-
-    if (widget.embedded) {
-      return DesktopCreatorShell(
-        title: l10n.collectionCreatorTitle,
-        subtitle: _createdCollectionId == null
-            ? l10n.collectionCreatorShellDraftSubtitle
-            : l10n.collectionCreatorShellSavedSubtitle,
-        onBack: shellScope?.popScreen,
-        headerBadge: CreatorStatusBadge(
-          label: _createdCollectionId == null
-              ? l10n.commonDraft
-              : l10n.commonSavedToast,
-          contextType: DesktopCreatorContextType.collection,
-          semantic: DesktopCreatorSectionSemantic.status,
-        ),
-        mainContent: formBody,
-        sidebar: _buildDesktopSidebar(l10n),
-      );
-    }
-
-    return CreatorScaffold(
-      title: l10n.collectionCreatorTitle,
-      body: formBody,
-    );
-  }
-
-  Widget _buildDesktopSidebar(AppLocalizations l10n) {
-    final scheme = Theme.of(context).colorScheme;
-    final createdId = _createdCollectionId ?? '';
-    final created = createdId.isNotEmpty;
-    final selectedCount = _selectedArtworkIds.length;
-    final hasCover = _coverBytes != null;
-    final hasBasics = _nameController.text.trim().isNotEmpty &&
-        _descriptionController.text.trim().isNotEmpty;
-    const contextType = DesktopCreatorContextType.collection;
-
-    final readyItems = <DesktopCreatorReadinessItem>[
-      DesktopCreatorReadinessItem(
-        label: l10n.collectionCreatorReadyBasicsLabel,
-        description: l10n.collectionCreatorReadyBasicsDescription,
-        complete: hasBasics,
-        icon: Icons.subject_outlined,
-      ),
-      DesktopCreatorReadinessItem(
-        label: l10n.collectionCreatorReadyCoverLabel,
-        description: hasCover
-            ? l10n.collectionCreatorReadyCoverComplete
-            : l10n.collectionCreatorReadyCoverPending,
-        complete: hasCover,
-        icon: Icons.image_outlined,
-      ),
-      DesktopCreatorReadinessItem(
-        label: l10n.collectionCreatorReadySelectionLabel,
-        description: selectedCount > 0
-            ? l10n.collectionCreatorReadySelectionComplete(selectedCount)
-            : l10n.collectionCreatorReadySelectionPending,
-        complete: selectedCount > 0,
-        icon: Icons.collections_bookmark_outlined,
-      ),
-      DesktopCreatorReadinessItem(
-        label: l10n.collectionCreatorReadyVisibilityLabel,
-        description: _isPublic
-            ? l10n.collectionCreatorReadyVisibilityPublic
-            : l10n.collectionCreatorReadyVisibilityPrivate,
-        complete: true,
-        icon: _isPublic ? Icons.public_outlined : Icons.lock_outline,
-      ),
-    ];
-
-    return ListView(
-      padding: EdgeInsets.zero,
-      children: [
-        DesktopCreatorSidebarSection(
-          title: l10n.commonStatus,
-          subtitle: created
-              ? l10n.collectionCreatorStatusSavedSubtitle
-              : l10n.collectionCreatorStatusDraftSubtitle,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CreatorStatusBadge(
-                label: created ? l10n.commonSavedToast : l10n.commonDraft,
-                contextType: contextType,
-                semantic: DesktopCreatorSectionSemantic.status,
-              ),
-              const SizedBox(height: KubusSpacing.sm),
-              DesktopCreatorSummaryRow(
-                label: l10n.collectionCreatorSummaryIdLabel,
-                value: created
-                    ? createdId
-                    : l10n.collectionCreatorSummaryNotCreatedYet,
-                valueColor: created
-                    ? scheme.onSurface
-                    : scheme.onSurface.withValues(alpha: 0.6),
-              ),
-              DesktopCreatorSummaryRow(
-                label: l10n.collectionCreatorSummarySelectedArtworksLabel,
-                value: '$selectedCount',
-                icon: Icons.collections_outlined,
-              ),
-              DesktopCreatorSummaryRow(
-                label: l10n.collectionCreatorSummaryVisibilityLabel,
-                value: _isPublic ? l10n.commonPublic : l10n.commonPrivate,
-                icon: _isPublic ? Icons.public_outlined : Icons.lock_outline,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.md),
-        DesktopCreatorSidebarSection(
-          title: l10n.collectionCreatorReadinessTitle,
-          subtitle: l10n.collectionCreatorReadinessSubtitle,
-          child: DesktopCreatorReadinessChecklist(
-            items: readyItems,
-            contextType: contextType,
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.md),
-        DesktopCreatorSidebarSection(
-          title: l10n.collectionCreatorQuickActionsTitle,
-          subtitle: l10n.collectionCreatorQuickActionsSubtitle,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ElevatedButton.icon(
-                onPressed: _isSubmitting ? null : _submit,
-                icon: Icon(
-                    created ? Icons.refresh_outlined : Icons.save_outlined),
-                label: Text(created
-                    ? l10n.collectionCreatorQuickActionUpdate
-                    : l10n.collectionCreatorQuickActionSave),
-              ),
-              if (created) ...[
-                const SizedBox(height: KubusSpacing.sm),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    if (createdId.isEmpty) return;
-                    unawaited(
-                      CreatorShellNavigation.openCollectionDetailWorkspace(
-                        context,
-                        collectionId: createdId,
-                        collectionName: _nameController.text.trim(),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.open_in_new_outlined),
-                  label: Text(l10n.collectionCreatorQuickActionOpen),
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.md),
-        DesktopCreatorSidebarSection(
-          title: l10n.collectionCreatorSummarySelectedArtworksLabel,
-          subtitle: l10n.collectionCreatorAddArtworksTitle,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DesktopCreatorSummaryRow(
-                label: l10n.collectionCreatorSummarySelectedArtworksLabel,
-                value: '$selectedCount',
-                icon: Icons.collections_outlined,
-              ),
-              DesktopCreatorSummaryRow(
-                label: l10n.commonCoverImage,
-                value: hasCover
-                    ? l10n.collectionCreatorReadyCoverComplete
-                    : l10n.collectionCreatorReadyCoverPending,
-                icon: Icons.image_outlined,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.md),
-        DesktopCreatorCollaborationSection(
-          title: l10n.collectionSettingsCollaboration,
-          subtitle: created
-              ? l10n.collectionCreatorCollaborationReadySubtitle
-              : l10n.collectionCreatorCollaborationLockedSubtitle,
-          entityType: 'collections',
-          entityId: createdId,
-          enabled: created && AppConfig.isFeatureEnabled('collabInvites'),
-          lockedMessage: l10n.collectionCreatorCollaborationLockedMessage,
-          contextType: contextType,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildArtworkSelectionSection(
-    AppLocalizations l10n,
-    Color accent,
-    ArtworkAuthorKey? authorKey,
-    List<Artwork> allArtworks,
-  ) {
-    final scheme = Theme.of(context).colorScheme;
-    final authorError = authorKey == null
-        ? null
-        : context.read<ArtworkProvider>().authorListErrorFor(authorKey);
-
-    // Filter artworks by search query.
-    final query = _artworkSearchQuery.toLowerCase().trim();
-    final filtered = query.isEmpty
-        ? allArtworks
-        : allArtworks
-            .where((a) =>
-                a.title.toLowerCase().contains(query) ||
-                a.description.toLowerCase().contains(query))
-            .toList();
-
-    return CreatorSection(
-      title: l10n.collectionCreatorAddArtworksTitle,
-      children: [
-        if (authorError != null) ...[
-          CreatorInfoBox(
-            text: l10n.commonNotAvailable,
-            icon: Icons.info_outline,
-            accentColor: accent,
-          ),
-          const CreatorFieldSpacing(),
-          OutlinedButton.icon(
-            onPressed: _artworksLoading || authorKey == null
+    return ListenableBuilder(
+      listenable: Listenable.merge([_nameController, _descriptionController]),
+      builder: (context, _) => CreatorUnsavedGuard(
+        dirty: !_leaving &&
+            (_nameController.text.isNotEmpty ||
+                _descriptionController.text.isNotEmpty ||
+                _coverBytes != null ||
+                _selectedArtworkIds.isNotEmpty ||
+                !_isPublic),
+        busy: _isSubmitting && !_leaving,
+        child: CollectionPage(
+          lede: l10n.collectionCreatorLede,
+          cover: CollectionCover(
+            recordId: 'new-collection',
+            bytes: _coverBytes,
+            onPick: _isSubmitting ? null : _pickCoverImage,
+            onRemove: _coverBytes == null || _isSubmitting
                 ? null
-                : () => unawaited(_loadArtworksForAuthor(authorKey)),
-            icon: const Icon(Icons.refresh),
-            label: Text(l10n.commonRetry),
+                : () => setState(() {
+                      _coverBytes = null;
+                      _coverFileName = null;
+                    }),
           ),
-        ],
-        // Search field
-        CreatorSearchField(
-          hint: l10n.collectionCreatorSearchArtworksHint,
-          accentColor: accent,
+          nameController: _nameController,
+          aboutController: _descriptionController,
+          nameKey: _nameKey,
+          nameProblem:
+              _nameController.text.trim().isEmpty ? _nameProblem : null,
+          aboutProblem: _aboutProblem,
           enabled: !_isSubmitting,
-          onChanged: (v) => setState(() => _artworkSearchQuery = v),
-        ),
-
-        const CreatorFieldSpacing(),
-
-        if (authorKey == null) ...[
-          CreatorInfoBox(
-            text: l10n.collectionCreatorConnectWalletLabel,
-            icon: Icons.account_balance_wallet_outlined,
-            accentColor: accent,
-          ),
-          const CreatorFieldSpacing(),
-        ] else if (allArtworks.isEmpty) ...[
-          CreatorInfoBox(
-            text: authorError != null
-                ? l10n.commonNotAvailable
-                : _artworkLibraryLoadRequested
-                    ? l10n.collectionCreatorArtworkLibraryLoadingLabel
-                    : l10n.collectionCreatorArtworkLibraryPlaceholderLabel,
-            icon: Icons.collections_bookmark_outlined,
-            accentColor: accent,
-          ),
-          const CreatorFieldSpacing(),
-          OutlinedButton.icon(
-            onPressed: _artworksLoading
+          isPublic: _isPublic,
+          onPublicChanged: (value) => setState(() => _isPublic = value),
+          works: CollectionWorksData(
+            works: _works(artworks),
+            chosen: _selectedArtworkIds,
+            search: _searchController,
+            loading: _artworksLoading && artworks.isEmpty,
+            failed: failed && !_artworksLoading,
+            onRetry: authorKey == null
                 ? null
                 : () => unawaited(_loadArtworksForAuthor(authorKey)),
-            icon: Icon(_artworksLoading
-                ? Icons.hourglass_bottom_outlined
-                : Icons.download_outlined),
-            label: Text(
-              _artworksLoading
-                  ? l10n.collectionCreatorLoadingLibraryLabel
-                  : authorError != null
-                      ? l10n.commonRetry
-                      : l10n.collectionCreatorLoadArtworkLibraryLabel,
-            ),
-          ),
-        ],
-
-        // Selected artworks chips
-        if (_selectedArtworkIds.isNotEmpty) ...[
-          Wrap(
-            spacing: KubusSpacing.sm,
-            runSpacing: KubusSpacing.xs,
-            children: _selectedArtworkIds.map((id) {
-              final artwork = allArtworks
-                  .where((a) => a.id == id)
-                  .cast<dynamic>()
-                  .firstOrNull;
-              final title = artwork?.title ?? id;
-              return Chip(
-                label: Text(
-                  title is String ? title : id,
-                  style: KubusTextStyles.detailLabel,
-                ),
-                deleteIcon:
-                    Icon(Icons.close, size: 16, color: scheme.onSurface),
-                onDeleted: () => setState(() => _selectedArtworkIds.remove(id)),
-                backgroundColor: accent.withValues(alpha: 0.12),
-                side: BorderSide(color: accent.withValues(alpha: 0.3)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(KubusRadius.sm),
-                ),
-              );
-            }).toList(),
-          ),
-          const CreatorFieldSpacing(),
-        ],
-
-        if (_artworksLoading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: KubusSpacing.md),
-            child: Center(child: InlineLoading(tileSize: 4)),
-          )
-        else if (allArtworks.isNotEmpty && filtered.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: KubusSpacing.md),
-            child: Center(
-              child: Text(
-                l10n.collectionCreatorNoArtworksAvailable,
-                style: KubusTextStyles.detailCaption.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.5),
-                ),
+            unavailable: authorKey == null ? l10n.collectionWorksSignIn : null,
+            unavailableAction: l10n.commonSignIn,
+            onUnavailableAction: authorKey == null
+                ? () => Navigator.of(context).pushNamed('/sign-in')
+                : null,
+            onToggle: _isSubmitting
+                ? null
+                : (id) => setState(() {
+                      if (!_selectedArtworkIds.remove(id)) {
+                        _selectedArtworkIds.add(id);
+                      }
+                    }),
+            onMakeOne: () => unawaited(
+              CreatorShellNavigation.openArtworkCreatorWorkspace(
+                context,
+                overShell: true,
               ),
             ),
-          )
-        else if (allArtworks.isNotEmpty) ...[
-          const CreatorFieldSpacing(),
-          _buildArtworkGallery(filtered, accent),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildArtworkGallery(List<Artwork> artworks, Color accent) {
-    final scheme = Theme.of(context).colorScheme;
-
-    if (artworks.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isWide = constraints.maxWidth >= 720;
-        final columns = constraints.maxWidth >= 1100
-            ? 3
-            : (constraints.maxWidth >= 760 ? 2 : 1);
-
-        if (!isWide) {
-          return Column(
-            children: artworks
-                .map((artwork) => Padding(
-                      padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-                      child: _buildArtworkSelectionCard(
-                        artwork: artwork,
-                        accent: accent,
-                        scheme: scheme,
-                        compact: true,
-                      ),
-                    ))
-                .toList(growable: false),
-          );
-        }
-
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: artworks.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            mainAxisExtent: 260,
-            crossAxisSpacing: KubusSpacing.md,
-            mainAxisSpacing: KubusSpacing.md,
           ),
-          itemBuilder: (context, index) {
-            return _buildArtworkSelectionCard(
-              artwork: artworks[index],
-              accent: accent,
-              scheme: scheme,
-              compact: false,
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildArtworkSelectionCard({
-    required Artwork artwork,
-    required Color accent,
-    required ColorScheme scheme,
-    required bool compact,
-  }) {
-    final isSelected = _selectedArtworkIds.contains(artwork.id);
-    final dpr = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1.0;
-    final thumbCacheSize = compact
-        ? (72 * dpr).clamp(96.0, 320.0).round()
-        : (180 * dpr).clamp(180.0, 640.0).round();
-
-    return LiquidGlassCard(
-      borderRadius: BorderRadius.circular(KubusRadius.lg),
-      backgroundColor: isSelected
-          ? accent.withValues(alpha: 0.10)
-          : scheme.surface.withValues(alpha: 0.72),
-      showBorder: true,
-      onTap: _isSubmitting
-          ? null
-          : () {
-              setState(() {
-                if (isSelected) {
-                  _selectedArtworkIds.remove(artwork.id);
-                } else {
-                  _selectedArtworkIds.add(artwork.id);
-                }
-              });
-            },
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: _isSubmitting
-              ? null
-              : () {
-                  setState(() {
-                    if (isSelected) {
-                      _selectedArtworkIds.remove(artwork.id);
-                    } else {
-                      _selectedArtworkIds.add(artwork.id);
-                    }
-                  });
-                },
-          borderRadius: BorderRadius.circular(KubusRadius.lg),
-          child: Padding(
-            padding: const EdgeInsets.all(KubusSpacing.md),
-            child: compact
-                ? Row(
-                    children: [
-                      _buildArtworkThumb(
-                          artwork, thumbCacheSize, accent, scheme),
-                      const SizedBox(width: KubusSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    artwork.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: KubusTextStyles.detailCardTitle,
-                                  ),
-                                ),
-                                Checkbox(
-                                  value: isSelected,
-                                  activeColor: accent,
-                                  onChanged: _isSubmitting
-                                      ? null
-                                      : (checked) {
-                                          setState(() {
-                                            if (checked == true) {
-                                              _selectedArtworkIds
-                                                  .add(artwork.id);
-                                            } else {
-                                              _selectedArtworkIds
-                                                  .remove(artwork.id);
-                                            }
-                                          });
-                                        },
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: KubusSpacing.xs),
-                            ArtworkCreatorByline(
-                              artwork: artwork,
-                              includeByPrefix: false,
-                              showUsername: false,
-                              linkToProfile: false,
-                              maxLines: 2,
-                              style: KubusTextStyles.detailCaption.copyWith(
-                                color: scheme.onSurface.withValues(alpha: 0.7),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Stack(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(KubusRadius.md),
-                            child: SizedBox(
-                              height: 150,
-                              width: double.infinity,
-                              child: KubusCachedImage(
-                                imageUrl: artwork.imageUrl,
-                                fit: BoxFit.cover,
-                                cacheWidth: thumbCacheSize,
-                                cacheHeight: thumbCacheSize,
-                                maxDisplayWidth: thumbCacheSize,
-                                cacheVersion:
-                                    KubusCachedImage.versionTokenFromDate(
-                                  artwork.mediaVersionDate,
-                                ),
-                                iconSize: 28,
-                                errorBuilder: (_, __, ___) => Container(
-                                  color: scheme.surfaceContainerHighest,
-                                  child: Icon(
-                                    Icons.image_outlined,
-                                    size: 28,
-                                    color:
-                                        scheme.onSurface.withValues(alpha: 0.3),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            top: 8,
-                            right: 8,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: scheme.surface.withValues(alpha: 0.82),
-                                borderRadius:
-                                    BorderRadius.circular(KubusRadius.xl),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? accent
-                                      : scheme.outline.withValues(alpha: 0.12),
-                                ),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: KubusSpacing.sm,
-                                  vertical: KubusSpacing.xs,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      isSelected
-                                          ? Icons.check_circle
-                                          : Icons.add_circle_outline,
-                                      size: 16,
-                                      color: isSelected
-                                          ? accent
-                                          : scheme.onSurface,
-                                    ),
-                                    const SizedBox(width: KubusSpacing.xs),
-                                    Builder(
-                                      builder: (context) {
-                                        final l10nLocal =
-                                            AppLocalizations.of(context)!;
-                                        final labelText = isSelected
-                                            ? l10nLocal
-                                                .collectionCreatorArtworkSelectedLabel
-                                            : l10nLocal
-                                                .collectionCreatorArtworkAddLabel;
-                                        return Text(
-                                          labelText,
-                                          style: KubusTextStyles.detailLabel
-                                              .copyWith(
-                                            color: isSelected
-                                                ? accent
-                                                : scheme.onSurface,
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: KubusSpacing.sm),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              artwork.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: KubusTextStyles.detailCardTitle,
-                            ),
-                          ),
-                          Checkbox(
-                            value: isSelected,
-                            activeColor: accent,
-                            onChanged: _isSubmitting
-                                ? null
-                                : (checked) {
-                                    setState(() {
-                                      if (checked == true) {
-                                        _selectedArtworkIds.add(artwork.id);
-                                      } else {
-                                        _selectedArtworkIds.remove(artwork.id);
-                                      }
-                                    });
-                                  },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: KubusSpacing.xxs),
-                      ArtworkCreatorByline(
-                        artwork: artwork,
-                        includeByPrefix: false,
-                        showUsername: false,
-                        linkToProfile: false,
-                        maxLines: 2,
-                        style: KubusTextStyles.detailCaption.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.7),
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildArtworkThumb(
-    Artwork artwork,
-    int cacheWidth,
-    Color accent,
-    ColorScheme scheme,
-  ) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(KubusRadius.md),
-      child: SizedBox(
-        width: 74,
-        height: 74,
-        child: KubusCachedImage(
-          imageUrl: artwork.imageUrl,
-          fit: BoxFit.cover,
-          cacheWidth: cacheWidth,
-          cacheHeight: cacheWidth,
-          maxDisplayWidth: cacheWidth,
-          cacheVersion: KubusCachedImage.versionTokenFromDate(
-            artwork.mediaVersionDate,
-          ),
-          iconSize: 24,
-          errorBuilder: (_, __, ___) => Container(
-            color: scheme.surfaceContainerHighest,
-            child: Icon(
-              Icons.image_outlined,
-              size: 24,
-              color: scheme.onSurface.withValues(alpha: 0.3),
+          foot: [
+            if (_partialSuccessWithoutId) ...[
+              CreatorProblem(
+                _selectedArtworkIds.isEmpty
+                    ? l10n.collectionCreatorPartialSuccessInfoBox
+                    : '${l10n.collectionCreatorPartialSuccessInfoBox} '
+                        '${l10n.collectionCreatorPartialSuccessArtworkAttachmentInfo}',
+              ),
+              const SizedBox(height: KubusSpace.s13),
+            ],
+            CollectionActions(
+              action: CreatorButton(
+                key: const Key('collection_save'),
+                label: l10n.collectionCreatorQuickActionSave,
+                busy: _isSubmitting,
+                minWidth: 204,
+                onPressed: () => unawaited(_submit()),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
