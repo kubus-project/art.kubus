@@ -33,6 +33,7 @@ import '../../../widgets/navigation/kubus_place.dart';
 import '../../../widgets/states/kubus_product_states.dart';
 import '../../../widgets/kubus_snackbar.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
+import '../../../widgets/common/kubus_stock_icon.dart';
 
 class EventManager extends StatefulWidget
     with DesktopPageHead
@@ -359,7 +360,7 @@ class _EventManagerState extends State<EventManager> {
                                   ),
                                   child: Row(
                                     children: [
-                                      Icon(
+                                      KubusStockIcon(
                                         action.icon,
                                         color: action.isDestructive
                                             ? roles.destructive
