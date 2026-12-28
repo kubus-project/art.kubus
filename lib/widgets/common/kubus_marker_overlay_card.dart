@@ -238,6 +238,7 @@ class KubusMarkerOverlayCard extends StatelessWidget {
       hasLinkedSubtitle: (linkedSubjectSubtitle ?? '').trim().isNotEmpty,
       hasByline: artwork != null || _makerName != null,
       hasPlace: (placeText ?? '').trim().isNotEmpty,
+      kindLines: (distanceText?.trim().isNotEmpty ?? false) ? 2 : 1,
       secondaryActionRows: actions.isEmpty ? 0 : 1,
       isInstitution: _isInstitutionCard,
       hasPager: stackCount > 1,

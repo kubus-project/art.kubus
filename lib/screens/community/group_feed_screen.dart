@@ -1115,6 +1115,11 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       desktopFeed: !phone,
       accentColor: themeProvider.accentColor,
       onOpenPostDetail: _openPostDetail,
+      onOpenPostMedia: (target, selection) => _openPostDetail(
+        target,
+        initialMediaIndex: selection.index,
+        initialMediaUrl: selection.url,
+      ),
       onOpenProfileIdentity: (identity) =>
           openProfileIdentity(context, identity),
       onToggleLike: () => _toggleLike(post),
@@ -1144,8 +1149,12 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     );
   }
 
-  void _openPostDetail(CommunityPost post,
-      {PostDetailInitialAction? initialAction}) {
+  void _openPostDetail(
+    CommunityPost post, {
+    PostDetailInitialAction? initialAction,
+    int initialMediaIndex = 0,
+    String? initialMediaUrl,
+  }) {
     final hub = Provider.of<CommunityHubProvider>(context, listen: false);
     final groupId = post.groupId ?? _group.id;
     Navigator.push(
@@ -1154,6 +1163,8 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         builder: (_) => PostDetailScreen(
           post: post,
           initialAction: initialAction,
+          initialMediaIndex: initialMediaIndex,
+          initialMediaUrl: initialMediaUrl,
           isPrivateGroupPost: !_group.isPublic,
           onClose: () {
             Navigator.of(context).maybePop();

@@ -46,7 +46,7 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Sign in'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Create a free account to start a chat'), findsOneWidget);
+    expect(find.text('Start a chat'), findsOneWidget);
     expect(find.text('Not now'), findsOneWidget);
 
     await tester.tap(find.text('Not now'));
@@ -64,14 +64,14 @@ void main() {
     await tester.tap(find.text("Share what you found"));
     await tester.pumpAndSettle();
 
-    expect(find.text('Create a free account to write a post'), findsOneWidget);
+    expect(find.text('Write a post'), findsOneWidget);
     expect(find.text('Not now'), findsOneWidget);
 
     await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();
 
     // Dismissing the gate leaves the composer collapsed.
-    expect(find.text('Create a free account to write a post'), findsNothing);
+    expect(find.text('Write a post'), findsNothing);
     expect(find.text("Share what you found"), findsOneWidget);
   });
 
@@ -87,13 +87,13 @@ void main() {
     await tester.tap(find.byTooltip('New post'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Create a free account to write a post'), findsOneWidget);
+    expect(find.text('Write a post'), findsOneWidget);
     expect(find.text('Not now'), findsOneWidget);
 
     await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Create a free account to write a post'), findsNothing);
+    expect(find.text('Write a post'), findsNothing);
     // The mobile feed starts session work on a timer; let it finish so the
     // test does not end with a pending timer.
     for (var i = 0; i < 5; i++) {

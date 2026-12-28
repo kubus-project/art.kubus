@@ -28,6 +28,7 @@ class ShareDeepLinkNavigation {
     BuildContext context,
     ShareDeepLinkTarget target, {
     bool ensureShell = true,
+    bool fromOutside = false,
   }) async {
     if (!AppConfig.allowsDestination(target)) {
       return;
@@ -54,8 +55,10 @@ class ShareDeepLinkNavigation {
       return;
     }
 
-    // Mobile/tablet: keep the MainApp shell visible by selecting a sensible tab
-    // before opening detail routes. Marker deep links are handled in-place.
+    // Phone and tablet: a link from outside the app gets a sensible tab beneath
+    // it. Something opened inside the app stands on the tab it was opened from,
+    // so Back returns there. Markers always live on the map.
+    final entersApp = fromOutside || !ensureShell;
     MainTabProvider? tabs;
     MapDeepLinkProvider? mapIntents;
     try {
@@ -101,7 +104,7 @@ class ShareDeepLinkNavigation {
 
     switch (target.type) {
       case ShareEntityType.post:
-        tabs?.setIndex(2);
+        if (entersApp) tabs?.setIndex(2);
         await PostDetailScreen.openById(context, target.id);
         return;
       case ShareEntityType.artwork:
@@ -113,7 +116,7 @@ class ShareDeepLinkNavigation {
         );
         return;
       case ShareEntityType.profile:
-        tabs?.setIndex(2);
+        if (entersApp) tabs?.setIndex(2);
         await UserProfileNavigation.open(
           context,
           userId: target.id,
@@ -122,7 +125,7 @@ class ShareDeepLinkNavigation {
         );
         return;
       case ShareEntityType.event:
-        tabs?.setIndex(3);
+        if (entersApp) tabs?.setIndex(3);
         final route = MaterialPageRoute<void>(
           builder: (_) => EventDetailScreen(eventId: target.id),
           settings: publicEntryRoute == null
@@ -135,7 +138,7 @@ class ShareDeepLinkNavigation {
         await Navigator.of(context).push(route);
         return;
       case ShareEntityType.exhibition:
-        tabs?.setIndex(3);
+        if (entersApp) tabs?.setIndex(3);
         final route = MaterialPageRoute<void>(
           builder: (_) => ExhibitionDetailScreen(
             exhibitionId: target.id,
@@ -155,7 +158,7 @@ class ShareDeepLinkNavigation {
         await Navigator.of(context).push(route);
         return;
       case ShareEntityType.collection:
-        tabs?.setIndex(3);
+        if (entersApp) tabs?.setIndex(3);
         final route = MaterialPageRoute<void>(
           builder: (_) => CollectionDetailScreen(collectionId: target.id),
           settings: publicEntryRoute == null
@@ -181,7 +184,7 @@ class ShareDeepLinkNavigation {
             routeName: publicEntryRoute);
         return;
       case ShareEntityType.institution:
-        tabs?.setIndex(3);
+        if (entersApp) tabs?.setIndex(3);
         await _openInstitution(
           context,
           target.id,

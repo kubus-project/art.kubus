@@ -15,6 +15,7 @@ import 'package:art_kubus/screens/web3/marketplace/marketplace.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/marketplace/edition_views.dart';
+import 'package:art_kubus/widgets/marketplace/edition_controls.dart';
 import 'package:art_kubus/widgets/marketplace/marketplace_listing_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -192,6 +193,36 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'Marketplace_onboarding_completed': true,
     });
+  });
+
+  test('Fewest left sorts unknown supply after editions with known supply',
+      () async {
+    final works = ArtworkProvider();
+    addTearDown(works.dispose);
+    final known = (await _seedSupplyMatrix(works))['available']!;
+    final unknown = MarketplaceArtworkEntry(
+      artwork: _artwork('unknown-supply', 'Unknown supply', 'Ana Kovač'),
+      series: null,
+      collectibles: const <Collectible>[],
+      coverUrl: null,
+      displayValue: null,
+      hasMintedProof: false,
+      isListed: false,
+      requiresArInteraction: false,
+    );
+
+    final sorted = const EditionFilter(order: EditionOrder.fewestLeft).apply(
+      <MarketplaceArtworkEntry>[unknown, known],
+      isMine: (_) => false,
+    );
+    expect(sorted, <MarketplaceArtworkEntry>[known, unknown]);
+  });
+
+  test('the newest marketplace activity is named Recent in both languages', () {
+    expect(lookupAppLocalizations(const Locale('en')).marketplaceTrendingTab,
+        'Recent');
+    expect(lookupAppLocalizations(const Locale('sl')).marketplaceTrendingTab,
+        'Zadnje');
   });
 
   testWidgets(

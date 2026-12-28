@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import 'browser_entry_router.dart';
 import 'public_entry_navigation.dart';
 
 /// Keeps the browser URL describing the page that is actually visible.
@@ -26,7 +27,7 @@ import 'public_entry_navigation.dart';
 /// own stack, not the Navigator), so they [PublicEntryNavigation.claim] their
 /// URL while they are the top screen; the topmost visible claim wins over the
 /// named page beneath it.
-class UrlCoherenceObserver extends NavigatorObserver {
+class UrlCoherenceObserver extends NavigatorObserver implements BrowserSteps {
   UrlCoherenceObserver({
     bool? enabled,
     void Function(String url)? report,
@@ -34,6 +35,7 @@ class UrlCoherenceObserver extends NavigatorObserver {
     void Function(String url)? reportShellForward,
     void Function(String url)? reportShellBack,
     void Function(String url)? reportReplace,
+    void Function(String? url, int steps)? reportSteps,
     PublicEntryNavigation? entityUrls,
     String? Function()? currentBrowserUrl,
   })  : _enabled = enabled ?? kIsWeb,
@@ -42,6 +44,7 @@ class UrlCoherenceObserver extends NavigatorObserver {
         _reportShellForward = reportShellForward,
         _reportShellBack = reportShellBack,
         _reportReplace = reportReplace,
+        _reportSteps = reportSteps,
         _entityUrls = entityUrls ?? PublicEntryNavigation.instance,
         _currentBrowserUrl =
             currentBrowserUrl ?? (kIsWeb ? _browserUrl : _noBrowserUrl) {
@@ -60,6 +63,11 @@ class UrlCoherenceObserver extends NavigatorObserver {
   /// Reports a correction nobody navigated to (an unresolvable entry dropped):
   /// it must replace the current history entry. Falls back to [_report].
   final void Function(String url)? _reportReplace;
+
+  /// Reports how many things without an address of their own stand open above
+  /// the page the address names; Back closes them one by one. The url is given
+  /// only when the browser stands on another address than that page.
+  final void Function(String? url, int steps)? _reportSteps;
   final PublicEntryNavigation _entityUrls;
   final String? Function() _currentBrowserUrl;
 
@@ -72,6 +80,92 @@ class UrlCoherenceObserver extends NavigatorObserver {
   bool _pushedSinceSync = false;
   bool _replacedSinceSync = false;
   ShellRouteNavigation? _pendingShellNavigation;
+
+  /// The address and its route as last settled with no cover on the page.
+  String? _addressUrl;
+  Route<dynamic>? _addressRoute;
+
+  /// The route whose page names the address now.
+  Route<dynamic>? get _desiredRoute {
+    final claimed = _entityUrls.visibleAddressRoute;
+    if (claimed != null) return claimed;
+    if (_entityUrls.pendingEntryUrl != null) return _stack.lastOrNull;
+    for (var i = _stack.length - 1; i >= 0; i--) {
+      final route = _stack[i];
+      if (route is PageRoute<dynamic> &&
+          (route.settings.name?.trim().isNotEmpty ?? false)) {
+        return route;
+      }
+    }
+    return null;
+  }
+
+  /// What Back closes before it leaves the page [address] names: the pages,
+  /// sheets, dialogs and menus above it, and what is open inside each of them.
+  /// A record shown inside a page ([claimed]) is itself that page's top step.
+  int _stepsAbove(Route<dynamic>? address, {required bool claimed}) {
+    final from = address == null ? -1 : _stack.indexOf(address);
+    if (from < 0) return 0;
+    var steps = claimed ? 0 : _entityUrls.openBackStepsOn(address!);
+    for (var i = from + 1; i < _stack.length; i++) {
+      steps += 1 + _entityUrls.openBackStepsOn(_stack[i]);
+    }
+    return steps;
+  }
+
+  @override
+  int get openSteps {
+    if (_topPageIsCovered) {
+      return _stepsAbove(_addressRoute, claimed: _addressClaimed);
+    }
+    if (_entityUrls.pendingEntryUrl != null) return 0;
+    return _stepsAbove(_desiredRoute,
+        claimed: _entityUrls.visibleAddressRoute != null);
+  }
+
+  bool _addressClaimed = false;
+
+  /// The steps of the last address that stay open under the page [next] names.
+  int _stepsKeptUnder(Route<dynamic>? next) {
+    final from = _addressRoute == null ? -1 : _stack.indexOf(_addressRoute!);
+    final to = next == null ? -1 : _stack.indexOf(next);
+    if (from < 0 || to < from) return 0;
+    if (to == from) return _entityUrls.openBackStepsOn(_stack[to]);
+    var steps = _addressClaimed ? 0 : _entityUrls.openBackStepsOn(_stack[from]);
+    for (var i = from + 1; i < to; i++) {
+      steps += 1 + _entityUrls.openBackStepsOn(_stack[i]);
+    }
+    return steps;
+  }
+
+  @override
+  int get keptSteps => _stepsKeptUnder(_desiredRoute);
+
+  @override
+  int get openCount =>
+      _stack.length +
+      _stack.fold(0, (sum, route) => sum + _entityUrls.openBackStepsOn(route));
+
+  @override
+  bool shows(Uri uri, int steps) {
+    if (_topPageIsCovered) {
+      return _addressUrl == uri.toString() && openSteps <= steps;
+    }
+    return desiredUrl == uri.toString() && openSteps <= steps;
+  }
+
+  @override
+  bool get takesBack =>
+      _stack.isNotEmpty && _entityUrls.backIsTakenOn(_stack.last);
+
+  @override
+  bool showsAddress(Uri uri) => _entityUrls.restorePageAddress(uri);
+
+  @override
+  void openPlace(String name) => _entityUrls.openShellPlace?.call(name);
+
+  @override
+  void refresh() => _schedule();
 
   /// The URL the observer believes the address bar currently shows.
   @visibleForTesting
@@ -106,7 +200,9 @@ class UrlCoherenceObserver extends NavigatorObserver {
   /// Dialogs, sheets and popups are not pages: they cannot change the address
   /// and must not force a frame on a hot path, unless a change waited for them.
   void _coverChanged() {
-    if (_syncAfterCover && !_topPageIsCovered) _schedule();
+    if ((_syncAfterCover && !_topPageIsCovered) || _reportSteps != null) {
+      _schedule();
+    }
   }
 
   void dispose() {
@@ -117,7 +213,7 @@ class UrlCoherenceObserver extends NavigatorObserver {
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     _entityUrls.routeStack.changed();
     _stack.add(route);
-    if (route is! PageRoute<dynamic>) return;
+    if (route is! PageRoute<dynamic>) return _coverChanged();
     _pushedSinceSync = true;
     if (_enabled) _entityUrls.pageOpened(route.settings.name);
     _schedule();
@@ -171,11 +267,13 @@ class UrlCoherenceObserver extends NavigatorObserver {
     // claim is deliberately superseded.
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
-      if (!_syncUnlessCovered()) return;
+      if (!_syncUnlessCovered()) return _syncSteps();
       _pushedSinceSync = false;
       _replacedSinceSync = false;
-      SchedulerBinding.instance
-          .addPostFrameCallback((_) => _syncUnlessCovered());
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _syncUnlessCovered();
+        _syncSteps();
+      });
       SchedulerBinding.instance.ensureVisualUpdate();
     });
     SchedulerBinding.instance.ensureVisualUpdate();
@@ -189,7 +287,26 @@ class UrlCoherenceObserver extends NavigatorObserver {
     return true;
   }
 
+  void _syncSteps() {
+    final report = _reportSteps;
+    if (report == null) return;
+    final current = _currentBrowserUrl();
+    final away = _topPageIsCovered &&
+        _addressUrl != null &&
+        current != null &&
+        current != _addressUrl;
+    report(away ? _addressUrl : null, openSteps);
+  }
+
   void _sync() {
+    final route = _desiredRoute;
+    _syncAddress();
+    _addressUrl = desiredUrl;
+    _addressRoute = route;
+    _addressClaimed = _entityUrls.visibleAddressRoute != null;
+  }
+
+  void _syncAddress() {
     final latestShellNavigation = _entityUrls.takeShellRouteNavigation();
     if (latestShellNavigation != null) {
       _pendingShellNavigation = latestShellNavigation;

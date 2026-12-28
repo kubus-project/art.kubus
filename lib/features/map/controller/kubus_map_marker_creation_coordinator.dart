@@ -7,6 +7,7 @@ import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
 import '../../../models/map_marker_subject.dart';
 import '../../../services/map_marker_service.dart';
+import '../../../services/telemetry/telemetry_uuid.dart';
 import '../../../utils/grid_utils.dart';
 import '../../../widgets/map_marker_dialog.dart';
 import '../shared/map_screen_shared_helpers.dart';
@@ -137,6 +138,20 @@ class KubusMapMarkerCreationCoordinator {
   final KubusStreetArtArtworkRollback _artworkRollback;
   final KubusMarkerPersister _markerPersister;
 
+  /// The street work of a draft whose marker was not written. The work stays on
+  /// the server, so sending the same draft again places it instead of adding a
+  /// second one.
+  ({
+    Object draft,
+    String coverUrl,
+    Artwork artwork,
+    LatLng position,
+  })? _unplaced;
+
+  /// The last submission without a marker. Its nonce finds a marker that was
+  /// written although its answer never arrived.
+  ({Object draft, String nonce})? _unanswered;
+
   Future<KubusMapMarkerCreationOutcome> createMarker({
     required LatLng position,
     required double currentZoom,
@@ -158,12 +173,57 @@ class KubusMapMarkerCreationCoordinator {
     var markerPersistenceAttempted = false;
 
     try {
-      String? coverImageUrl;
-      if (KubusMapMarkerCreationHelpers.shouldUploadStreetArtCover(
-        markerType: form.markerType,
-        subjectType: form.subjectType,
-        coverImageBytes: form.coverImageBytes,
-      )) {
+      final requestedPosition = form.positionOverride ?? position;
+      final gridCell = GridUtils.gridCellForZoom(
+        requestedPosition,
+        currentZoom,
+      );
+      final resolvedCategory = form.category.isNotEmpty
+          ? form.category
+          : form.subject?.type.defaultCategory ??
+              form.subjectType.defaultCategory;
+      final Object draft = (
+        (walletAddress ?? '').trim(),
+        form.title,
+        form.description,
+        resolvedCategory,
+        requestedPosition,
+        form.coverImageBytes,
+        form.isPublic,
+        form.artistName,
+        form.imageAuthor,
+        form.imageLicense,
+        form.authoredBySelf,
+      );
+      final unplaced = _unplaced?.draft == draft &&
+              KubusMapMarkerCreationHelpers.shouldCreateStreetArtArtwork(
+                markerType: form.markerType,
+                subjectType: form.subjectType,
+                linkedArtwork: form.linkedArtwork,
+              )
+          ? _unplaced
+          : null;
+      final snappedPosition = unplaced?.position ??
+          snapToVisibleGrid?.call(requestedPosition, currentZoom) ??
+          gridCell.center;
+      final Object submission = (
+        draft,
+        form.subjectType,
+        form.subject?.id,
+        form.linkedArtwork?.id,
+      );
+      final nonce = _unanswered?.draft == submission
+          ? _unanswered!.nonce
+          : TelemetryUuid.v4();
+      _unanswered = (draft: submission, nonce: nonce);
+
+      String? coverImageUrl = unplaced?.coverUrl;
+      if (unplaced == null &&
+          KubusMapMarkerCreationHelpers.shouldUploadStreetArtCover(
+            markerType: form.markerType,
+            subjectType: form.subjectType,
+            coverImageBytes: form.coverImageBytes,
+          )) {
         coverImageUrl = await _coverUploader(
           fileBytes: form.coverImageBytes!,
           fileName: form.coverImageFileName,
@@ -177,19 +237,6 @@ class KubusMapMarkerCreationCoordinator {
         }
       }
       if (left()) return abandoned;
-
-      final requestedPosition = form.positionOverride ?? position;
-      final gridCell = GridUtils.gridCellForZoom(
-        requestedPosition,
-        currentZoom,
-      );
-      final snappedPosition =
-          snapToVisibleGrid?.call(requestedPosition, currentZoom) ??
-              gridCell.center;
-      final resolvedCategory = form.category.isNotEmpty
-          ? form.category
-          : form.subject?.type.defaultCategory ??
-              form.subjectType.defaultCategory;
 
       var linkedArtwork = form.linkedArtwork;
       if (KubusMapMarkerCreationHelpers.shouldCreateStreetArtArtwork(
@@ -213,24 +260,36 @@ class KubusMapMarkerCreationCoordinator {
           throw StateError(messages.imageLicenseRequired);
         }
 
-        createdStreetArtArtwork = await _artworkCreator(
-          title: form.title,
-          description: form.description,
-          coverImageUrl: coverImageUrl,
-          walletAddress: normalizedWallet,
-          category: resolvedCategory,
-          position: snappedPosition,
-          isPublic: form.isPublic,
-          artistName: form.artistName,
-          imageAuthor: normalizedAuthor,
-          imageLicense: normalizedLicense,
-          authoredBySelf: form.authoredBySelf,
-        );
+        createdStreetArtArtwork = unplaced?.artwork ??
+            await _artworkCreator(
+              title: form.title,
+              description: form.description,
+              coverImageUrl: coverImageUrl,
+              walletAddress: normalizedWallet,
+              category: resolvedCategory,
+              position: snappedPosition,
+              isPublic: form.isPublic,
+              artistName: form.artistName,
+              imageAuthor: normalizedAuthor,
+              imageLicense: normalizedLicense,
+              authoredBySelf: form.authoredBySelf,
+            );
+        // A marker may already have been asked for: never taken back.
+        if (unplaced != null) markerPersistenceAttempted = true;
         linkedArtwork = createdStreetArtArtwork;
         if (left()) return abandoned;
       }
 
       markerPersistenceAttempted = true;
+      final unwritten = createdStreetArtArtwork;
+      _unplaced = unwritten == null
+          ? null
+          : (
+              draft: draft,
+              coverUrl: coverImageUrl!,
+              artwork: unwritten,
+              position: snappedPosition,
+            );
       final marker = await _markerPersister(
         location: snappedPosition,
         title: form.title,
@@ -255,6 +314,7 @@ class KubusMapMarkerCreationCoordinator {
             'v': gridCell.vIndex,
           },
           'createdFrom': _source,
+          'clientNonce': nonce,
           'subjectType': form.subjectType.name,
           'subjectLabel': form.subjectType.label,
           if (form.subject != null) ...<String, dynamic>{
@@ -297,6 +357,8 @@ class KubusMapMarkerCreationCoordinator {
       }
 
       final persistedStreetArtArtwork = createdStreetArtArtwork;
+      _unplaced = null;
+      _unanswered = null;
       if (left()) return abandoned;
       // A persisted marker may already reference the artwork. From this point
       // onward, no local/provider failure may roll that artwork back.

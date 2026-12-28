@@ -1755,12 +1755,6 @@ abstract class AppLocalizations {
   /// **'Claim this institution'**
   String get activationGateClaimInstitutionTitle;
 
-  /// No description provided for @activationGateGenericTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create a free account to {action}'**
-  String activationGateGenericTitle(String action);
-
   /// No description provided for @activationGateBody.
   ///
   /// In en, this message translates to:
@@ -1770,7 +1764,7 @@ abstract class AppLocalizations {
   /// No description provided for @activationGateKeepBrowsingHint.
   ///
   /// In en, this message translates to:
-  /// **'The public map stays open. An account only adds your own collection.'**
+  /// **'The public map stays open.'**
   String get activationGateKeepBrowsingHint;
 
   /// No description provided for @activationGateContinueWithGoogle.
@@ -8950,6 +8944,12 @@ abstract class AppLocalizations {
   /// **'Discovery path'**
   String get mapDiscoveryPathTitle;
 
+  /// No description provided for @mapTaskProgressCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{completed} of {total}'**
+  String mapTaskProgressCount(int completed, int total);
+
   /// No description provided for @mapDiscoveryPathIdleSubtitle.
   ///
   /// In en, this message translates to:
@@ -9049,13 +9049,13 @@ abstract class AppLocalizations {
   /// Tooltip for the Isometric View toggle when it is currently OFF (enables isometric view).
   ///
   /// In en, this message translates to:
-  /// **'Enable isometric view'**
+  /// **'Tilt the map'**
   String get mapIsometricViewEnableTooltip;
 
   /// Tooltip for the Isometric View toggle when it is currently ON (disables isometric view).
   ///
   /// In en, this message translates to:
-  /// **'Disable isometric view'**
+  /// **'Flatten the map'**
   String get mapIsometricViewDisableTooltip;
 
   /// Tooltip for the button that resets the map bearing/rotation to north (0 degrees).
@@ -9166,6 +9166,12 @@ abstract class AppLocalizations {
   /// **'Tap to jump back to your location and keep following you.'**
   String get mapTutorialStepRecenterBody;
 
+  /// Body text for the last step of the phone map guide: the bar at the top edge opens the family header.
+  ///
+  /// In en, this message translates to:
+  /// **'Pull this bar down, or tap it, to visit the other kubus sites.'**
+  String get mapTutorialStepFamilyBody;
+
   /// Title for the search step of the interactive map tutorial (desktop).
   ///
   /// In en, this message translates to:
@@ -9219,6 +9225,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A marker already exists here.'**
   String get mapMarkerDuplicateToast;
+
+  /// No description provided for @mapMarkerNearbyExisting.
+  ///
+  /// In en, this message translates to:
+  /// **'Already on the map: {title}'**
+  String mapMarkerNearbyExisting(String title);
 
   /// No description provided for @mapDistanceHere.
   ///
@@ -12321,6 +12333,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Address copied to clipboard!'**
   String get walletHomeAddressCopiedToast;
+
+  /// No description provided for @walletCopyUnavailableToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not copy. Select the text to copy it.'**
+  String get walletCopyUnavailableToast;
 
   /// No description provided for @walletHomeActionSend.
   ///
@@ -16876,7 +16894,7 @@ abstract class AppLocalizations {
   /// No description provided for @marketplaceTrendingTab.
   ///
   /// In en, this message translates to:
-  /// **'Trending'**
+  /// **'Recent'**
   String get marketplaceTrendingTab;
 
   /// No description provided for @marketplaceListNftForSaleTitle.
@@ -17532,7 +17550,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityPostRepostsCount.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 repost} other{{count} reposts}}'**
+  /// **'{count, plural, =1{1 share} other{{count} shares}}'**
   String communityPostRepostsCount(num count);
 
   /// No description provided for @commonDistanceKmAway.
@@ -18950,12 +18968,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This video cannot be played here.'**
   String get communityMediaVideoUnavailable;
-
-  /// 0.8.2 community video poster: shown on a video that has no still preview
-  ///
-  /// In en, this message translates to:
-  /// **'Preview unavailable'**
-  String get communityMediaVideoPreviewUnavailable;
 
   /// 0.8.2 community media video player
   ///

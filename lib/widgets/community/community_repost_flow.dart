@@ -5,20 +5,20 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../community/community_interactions.dart';
+import '../../community/community_post_media.dart';
 import '../../community/community_post_text_limits.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/community_interactions_provider.dart';
 import '../../providers/community_session.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../../utils/media_url_resolver.dart';
 import '../common/kubus_account_watch.dart';
-import '../common/kubus_icon.dart';
 import '../common/kubus_problem_line.dart';
 import '../common/kubus_send_hold.dart';
 import '../community/community_composer_character_counter.dart';
 import '../community/community_composer_controls.dart';
 import '../community/community_composer_layout.dart';
+import '../community/community_post_media_carousel.dart';
 import '../profile_identity_summary.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_sheet.dart';
@@ -251,10 +251,7 @@ class _CommunityWriteRepostPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final quoted = post.originalPost ?? post;
     final type = KubusFamilyType.of(context);
-    final rawImage = quoted.imageUrl ??
-        (quoted.mediaUrls.isNotEmpty ? quoted.mediaUrls.first : null);
-    final imageUrl =
-        rawImage == null ? null : MediaUrlResolver.resolveDisplayUrl(rawImage);
+    final compactMediaUrls = communityPostPreviewMediaUrls(quoted);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -280,18 +277,20 @@ class _CommunityWriteRepostPreview extends StatelessWidget {
           maxLines: 5,
           overflow: TextOverflow.ellipsis,
         ),
-        if (imageUrl != null) ...[
+        if (compactMediaUrls.isNotEmpty) ...[
           const SizedBox(height: KubusSpace.s13),
-          Image.network(
-            imageUrl,
-            fit: BoxFit.cover,
-            height: 120,
-            width: double.infinity,
-            errorBuilder: (_, __, ___) => ColoredBox(
-              color: KubusFamilyColors.of(context).offset,
-              child: const SizedBox(
-                height: 120,
-                child: Center(child: KubusIcon(KubusGlyph.artwork, size: 24)),
+          LayoutBuilder(
+            builder: (context, constraints) => SizedBox(
+              height: 120,
+              width: double.infinity,
+              child: CommunityPostMediaCarousel(
+                mediaUrls: compactMediaUrls,
+                compact: true,
+                squareCorners: true,
+                compactAspectRatio:
+                    constraints.maxWidth.isFinite && constraints.maxWidth > 0
+                        ? constraints.maxWidth / 120
+                        : 16 / 9,
               ),
             ),
           ),

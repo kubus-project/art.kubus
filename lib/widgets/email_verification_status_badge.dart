@@ -6,7 +6,13 @@ import 'package:flutter/material.dart';
 /// Says in the profile's quiet status line that the address is not verified
 /// yet. A fact about the account, not an alarm.
 class EmailVerificationStatusBadge extends StatefulWidget {
-  const EmailVerificationStatusBadge({super.key});
+  const EmailVerificationStatusBadge({
+    super.key,
+    this.padding = EdgeInsets.zero,
+  });
+
+  /// Room around the words; it takes none while there is nothing to say.
+  final EdgeInsetsGeometry padding;
 
   @override
   State<EmailVerificationStatusBadge> createState() =>
@@ -49,9 +55,12 @@ class _EmailVerificationStatusBadgeState
       return const SizedBox.shrink();
     }
 
-    return Text(
-      AppLocalizations.of(context)!.authEmailNotVerifiedBadge,
-      style: KubusFamilyType.of(context).small,
+    return Padding(
+      padding: widget.padding,
+      child: Text(
+        AppLocalizations.of(context)!.authEmailNotVerifiedBadge,
+        style: KubusFamilyType.of(context).small,
+      ),
     );
   }
 }

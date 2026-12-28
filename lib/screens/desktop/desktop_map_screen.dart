@@ -89,6 +89,8 @@ import '../../widgets/artwork_creator_byline.dart';
 import '../../widgets/art_map_view.dart';
 import '../../widgets/map_marker_dialog.dart';
 import '../../widgets/map/panels/kubus_create_marker_panel.dart';
+import '../../widgets/map/panels/kubus_marker_form_content.dart'
+    show MarkerFormLeave;
 import '../../widgets/map_overlay_blocker.dart';
 import '../../widgets/map/navigation/kubus_walking_navigation_panel.dart';
 import '../../widgets/map/navigation/kubus_walking_navigation_binding.dart';
@@ -309,6 +311,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   late final MapDataCoordinator _mapDataCoordinator;
   late final NearbyArtController _nearbyArtController;
   List<PublicVenueProjection> _programmeVenues = const [];
+  bool _programmeReadHasSettled = false;
+  bool _programmeReadInFlight = false;
+  int? _settledNearbyCount;
+  bool _nearbyCountSnapshotScheduled = false;
   // What each venue's programme looks like on its institution marker (see
   // public_programme_flags.dart). Applied to the loaded markers only inside
   // the visible-marker computation; the loaded marker list itself is not
@@ -443,7 +449,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       final noLocation = _filterState.scope == KubusMapScope.nearMe &&
           _userLocation == null &&
           _locationFailure != null;
-      if (_overviewController.isActive || noLocation) _viewListStale = true;
+      if (_overviewController.isActive || noLocation) {
+        _viewListStale = true;
+        // The number of the city left behind says nothing about the next one.
+        _settledNearbyCount = null;
+      }
       final hasRead =
           _hasReadMarkers && (!_viewListStale || _overviewController.isActive);
       // No read is made while the server is away: whatever still waits for
@@ -761,6 +771,14 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
   @override
   void receiveMapRequest(MapShellRequest request) {
+    // The map keeps a place being added while another one is open: a request
+    // for the map asks before it takes that away.
+    if (_markerFormLeave.isOpen) {
+      unawaited(_leaveMarkerForm().then((left) {
+        if (left && mounted) receiveMapRequest(request);
+      }));
+      return;
+    }
     final walking = request.walking;
     if (walking != null &&
         !AppConfig.isFeatureEnabled('mapWalkingNavigation')) {
@@ -877,16 +895,28 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _programmeViewportLoader = PublicProgrammeViewportLoader(
       fetch: (bounds, read) =>
           (debugProgrammeFetchForTest ?? _fetchProgrammeVenues)(bounds, read),
-      onLoading: () => _setProgrammeVenues(const []),
+      onLoading: () {
+        _programmeReadInFlight = true;
+        if (_isNearbyPanelOpen) _safeSetState(() {});
+      },
       onLoaded: (venues) {
+        _programmeReadInFlight = false;
+        _programmeReadHasSettled = true;
         _setProgrammeVenues(venues);
         _programmeFlagsTracker.update(venues);
+        _refreshNearbyCountSnapshotIfSettled();
+        if (_isNearbyPanelOpen) _safeSetState(() {});
       },
       onFailure: (error) {
+        _programmeReadInFlight = false;
+        _programmeReadHasSettled = true;
         AppConfig.debugPrint(
           'DesktopMapScreen: nearby programme read failed: $error',
         );
         _programmeFlagsTracker.recordFailure();
+        // The works and places that were read are counted all the same.
+        _refreshNearbyCountSnapshotIfSettled();
+        if (_isNearbyPanelOpen) _safeSetState(() {});
       },
     );
     final fallbackService = PublicFallbackService();
@@ -931,6 +961,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     // Shared UI state mirror (selection/tutorial/etc). Not yet used by the UI;
     // this is a no-behavior-change bridge for incremental refactors.
     _mapUiStateCoordinator = MapUiStateCoordinator();
+    _mapUiStateCoordinator.state.addListener(_tellOpenPanel);
     _mapViewPreferencesController = MapViewPreferencesController();
     _mapViewPreferencesController.addListener(_handleMapViewPreferencesChanged);
     _mapTutorialCoordinator = MapTutorialCoordinator(
@@ -983,6 +1014,16 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       },
       onSelectionChanged: (state) {
         if (!mounted) return;
+        final creating = _mapUiStateCoordinator.value.contextSurface ==
+            MapContextSurface.createMarker;
+        if (creating && state.selectedMarker != null) {
+          // A place found late, after somebody began adding one, does not take
+          // their form.
+          scheduleMicrotask(() {
+            if (mounted) _kubusMapController.dismissSelection();
+          });
+          return;
+        }
         _sessionMemory?.rememberSelection(state.selectedMarker);
         final prevSelection = _mapUiStateCoordinator.value.markerSelection;
         final prevToken = prevSelection.selectionToken;
@@ -1003,7 +1044,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           // right gutter and survives a marker tap, keeping both its list
           // scroll offset and the anchor its distances are measured from.
           final keepNearbyRail =
-              _rightSidebarContent == _RightSidebarContent.nearby;
+              _rightSidebarContent == _RightSidebarContent.nearby || creating;
           _safeSetState(() {
             _selectedArtwork = null;
             _selectedExhibition = null;
@@ -1337,6 +1378,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     // Shell pages share a Navigator route. A covered map also has to
     // pause polling, location, programme work and its URL claim.
     _shellVisible = TickerMode.valuesOf(context).enabled;
+    _claimPanelStep();
     final route = ModalRoute.of(context);
     if (route is PageRoute<dynamic>) {
       if (_subscribedRoute != route) {
@@ -2070,6 +2112,50 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     }
   }
 
+  void _scheduleNearbyCountSnapshot() {
+    if (_nearbyCountSnapshotScheduled) return;
+    _nearbyCountSnapshotScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _nearbyCountSnapshotScheduled = false;
+      _refreshNearbyCountSnapshotIfSettled();
+    });
+  }
+
+  void _refreshNearbyCountSnapshotIfSettled() {
+    if (!mounted ||
+        !_programmeReadHasSettled ||
+        _programmeReadInFlight ||
+        _isLoadingMarkers ||
+        !_hasReadMarkers ||
+        _viewListStale ||
+        _overviewController.isActive) {
+      return;
+    }
+    final provider = context.read<ArtworkProvider>();
+    if (!provider.hasLoadedArtworks && !provider.artworksReadFailed) {
+      // Nobody else may be reading the list: a sign-out forgets it.
+      unawaited(provider.loadArtworks());
+      return;
+    }
+    final allArtworks = provider.artworks;
+    final base = _nearbyBasePosition;
+    final visible = nearbyResults(
+      artworks: _nearArtworks(_getFilteredArtworks(
+        allArtworks,
+        basePositionOverride: base,
+      )),
+      allArtworks: allArtworks,
+      markers: _nearMarkers,
+      programmeVenues: _nearVenues,
+      filterState: _filterState,
+      searchQuery: _mapSearchController.state.query,
+      basePosition: base,
+    );
+    if (_settledNearbyCount == visible.count) return;
+    _settledNearbyCount = visible.count;
+    _safeSetState(() {});
+  }
+
   int _programmeVenuesRebuilds = 0;
 
   /// How often a programme read rebuilt the screen. For tests.
@@ -2145,7 +2231,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         _filterLoading = loading;
         _filterRequestFailed = failed;
         _hasReadMarkers = !loading && !failed;
+        // No map view in a test asks for the programme.
+        _programmeReadHasSettled |= _hasReadMarkers;
         _publishMarkerRead();
+        _scheduleNearbyCountSnapshot();
       });
 
   @visibleForTesting
@@ -2181,6 +2270,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   /// is scheduled, sent, retried or redrawn until the map is visible again.
   void _suspendProgramme() {
     _programmeViewportLoader.suspend();
+    _programmeReadInFlight = false;
     _programmeFlagsTracker.suspend();
   }
 
@@ -2239,6 +2329,41 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     DesktopShellScope.of(context)?.closeFunctionsPanel();
   }
 
+  /// Whether a panel without an address of its own stands open over the map.
+  /// A selected marker has one, so it is not such a step.
+  bool get _panelIsOpen =>
+      _shellVisible &&
+      switch (_mapUiStateCoordinator.value.contextSurface) {
+        MapContextSurface.searchResults ||
+        MapContextSurface.filters ||
+        MapContextSurface.nearby ||
+        MapContextSurface.discovery ||
+        MapContextSurface.createMarker =>
+          true,
+        _ => false,
+      };
+
+  Object? _panelStep;
+  bool _panelWasOpen = false;
+
+  void _tellOpenPanel() {
+    final open = _panelIsOpen;
+    if (open == _panelWasOpen) return;
+    _panelWasOpen = open;
+    PublicEntryNavigation.instance.visibilityChanged();
+  }
+
+  void _claimPanelStep() {
+    _panelStep ??= PublicEntryNavigation.instance.claimBackStep(
+      ModalRoute.of(context),
+      () => mounted && _panelIsOpen,
+      takesBack: () =>
+          mounted &&
+          _shellVisible &&
+          _mapUiStateCoordinator.value.contextSurface != MapContextSurface.none,
+    );
+  }
+
   bool _handleMapContextBack() {
     FocusManager.instance.primaryFocus?.unfocus();
     switch (_mapUiStateCoordinator.value.contextSurface) {
@@ -2266,7 +2391,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           _selectedMarkerInfo = null;
         });
       case MapContextSurface.createMarker:
-        _finishDesktopMarkerCreation();
+        unawaited(_leaveMarkerForm());
       case MapContextSurface.discovery:
         if (!_mapUiStateCoordinator.restoreSuspendedSurface()) {
           _mapUiStateCoordinator.closeSurface(MapContextSurface.discovery);
@@ -2370,6 +2495,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       unawaited(_syncMapMarkersSafe(themeProvider: themeProvider));
     });
   }
+
+  /// Somebody is adding a place: a search that answers late opens nothing.
+  bool get _addingPlace =>
+      !mounted ||
+      _mapUiStateCoordinator.value.contextSurface ==
+          MapContextSurface.createMarker;
 
   Future<bool> _openMarkerById(String markerId) async {
     final id = markerId.trim();
@@ -2575,6 +2706,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   }
 
   void _handleMapIdentityChanged() {
+    // Saved and found works differ between accounts, and so does the count.
+    _settledNearbyCount = null;
+    _scheduleNearbyCountSnapshot();
     final owner = _refusedMapEntryAccountKey;
     if (owner != null && owner != AccountIdentity.accountKey) {
       _forgetRefusedMapEntry();
@@ -3575,6 +3709,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _programmeFlagsTracker.dispose();
     PublicFallbackService().removeListener(_handlePublicFallbackModeChanged);
     PublicEntryNavigation.instance.release(_publicMarkerUrlClaim);
+    PublicEntryNavigation.instance.releaseBackStep(_panelStep);
     _publicMarkerUrlClaim = null;
     _publicMarkerUrlClaimId = null;
     _recenter.dispose();
@@ -3643,6 +3778,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _mapCameraController.dispose();
     _markerVisualSyncCoordinator.dispose();
     _mapDataCoordinator.dispose();
+    _mapUiStateCoordinator.state.removeListener(_tellOpenPanel);
     _mapUiStateCoordinator.dispose();
     _mapTargetCoordinator.dispose();
     LargeCanvasHold.holders.removeListener(_handleLargeCanvasHold);
@@ -5123,7 +5259,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           showCreate: AppConfig.markerWritesEnabled,
           onCreateMarker: () {
             if (_isCreateMarkerPanelOpen) {
-              _handleMarkerFormCancel();
+              unawaited(_leaveMarkerForm());
               return;
             }
             final target = _pendingMarkerLocation ?? _effectiveCenter;
@@ -5156,11 +5292,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
   Widget _buildDiscoveryCard(TaskProvider taskProvider) {
     final activeProgress = taskProvider.getActiveTaskProgress();
-    final overall = taskProvider.getOverallProgress();
 
     return KubusMapDiscoveryCardHelpers.build(
       activeProgress: activeProgress,
-      overallProgress: overall,
       expanded: _isDiscoveryExpanded,
       onToggleExpanded: () {
         if (_isDiscoveryExpanded) {
@@ -5181,7 +5315,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       buildTaskRow: _buildTaskProgressRow,
       expansionDirection: KubusDiscoveryExpansionDirection.upward,
       titleStyle: KubusFamilyType.of(context).smallStrong,
-      percentStyle: KubusFamilyType.of(context).small,
       glassPadding: _isDiscoveryExpanded
           ? const EdgeInsets.all(KubusSpacing.md)
           : const EdgeInsets.symmetric(
@@ -5219,6 +5352,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       );
     }
     // Default: nearby art panel
+    if (artworkProvider.hasLoadedArtworks ||
+        artworkProvider.artworksReadFailed) {
+      _scheduleNearbyCountSnapshot();
+    }
     final nearbyBasePosition = _nearbyBasePosition;
     final filteredArtworks = _getFilteredArtworks(
       artworkProvider.artworks,
@@ -5244,13 +5381,25 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   Widget _buildCreateMarkerSidebar() {
     final subjectData = _createMarkerSubjectData;
     if (subjectData == null) return const SizedBox.shrink();
+    final targetPosition = _createMarkerPosition ?? _effectiveCenter;
+    ArtMarker? nearbyRecord;
+    var nearestDistance = double.infinity;
+    for (final marker in _artMarkers) {
+      final title = marker.name.trim();
+      if (title.isEmpty) continue;
+      final distance = _calculateDistance(targetPosition, marker.position);
+      if (distance <= 30 && distance < nearestDistance) {
+        nearbyRecord = marker;
+        nearestDistance = distance;
+      }
+    }
 
     return KubusCreateMarkerPanel(
       key: const ValueKey<String>('kubus_create_marker_panel_desktop'),
       subjectData: subjectData,
       onRefreshSubjects: ({bool force = false}) =>
           _refreshMarkerSubjectData(force: force),
-      initialPosition: _createMarkerPosition ?? _effectiveCenter,
+      initialPosition: targetPosition,
       allowManualPosition: true,
       mapCenter: _effectiveCenter,
       onUseMapCenter: () {
@@ -5267,8 +5416,16 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           .where((marker) => (marker.artworkId ?? '').trim().isNotEmpty)
           .map((marker) => marker.artworkId!.trim())
           .toSet(),
+      nearbyRecordTitle: nearbyRecord?.name.trim(),
+      onOpenNearbyRecord: nearbyRecord == null
+          ? null
+          : () {
+              _handleMarkerFormCancel();
+              _handleMarkerTap(nearbyRecord!);
+            },
       onSubmit: _handleMarkerFormSubmit,
       onCancel: _handleMarkerFormCancel,
+      leave: _markerFormLeave,
     );
   }
 
@@ -5295,12 +5452,18 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         tone: KubusSnackBarTone.success,
       );
       await _loadMarkersForCurrentView(force: true);
-    } else {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.mapMarkerCreateFailedToast)),
-        tone: KubusSnackBarTone.error,
-      );
     }
+  }
+
+  final MarkerFormLeave _markerFormLeave = MarkerFormLeave();
+
+  /// Back and Escape: the form is asked before what was written goes.
+  Future<bool> _leaveMarkerForm() async {
+    if (!await _markerFormLeave.mayLeave() || !mounted) return false;
+    _finishDesktopMarkerCreation();
+    // The panel lets go of its question when it is taken down.
+    await WidgetsBinding.instance.endOfFrame;
+    return true;
   }
 
   void _handleMarkerFormCancel() {
@@ -5340,6 +5503,13 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             allArtworks: context.read<ArtworkProvider>().artworks,
             markers: _nearMarkers,
             programmeVenues: _nearVenues,
+            countKnown: _settledNearbyCount != null &&
+                markerRead != MapMarkerRead.overview &&
+                markerRead != MapMarkerRead.noLocation,
+            displayCount: _settledNearbyCount,
+            resultsLoading: !_programmeReadHasSettled ||
+                _programmeReadInFlight ||
+                markerRead == MapMarkerRead.reading,
             filterState: _filterState,
             searchQuery: _mapSearchController.state.query,
             basePosition: base,
@@ -5643,7 +5813,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       final markerId = result.markerId?.trim() ?? '';
       if (markerId.isNotEmpty) {
         final opened = await _openMarkerById(markerId);
-        if (opened) return;
+        if (opened || _addingPlace) return;
       }
 
       final openedBySelection = await _openMarkerBySelection(
@@ -5654,7 +5824,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         preferredLabel: result.label,
         preferredPosition: result.position,
       );
-      if (openedBySelection) return;
+      if (openedBySelection || _addingPlace) return;
 
       final institutionId = result.id?.trim() ?? '';
       final profileTargetId = InstitutionNavigation.resolveProfileTargetId(
@@ -5688,7 +5858,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     final markerId = result.markerId?.trim() ?? '';
     if (markerId.isNotEmpty) {
       final opened = await _openMarkerById(markerId);
-      if (opened) return;
+      if (opened || _addingPlace) return;
     }
 
     await _openMarkerBySelection(
@@ -5739,6 +5909,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       crowdPagerCandidates: _computeVisibleMarkers(forCrowdPager: true),
       removedCrowdPagerMemberIds: removedCrowdPagerMemberIds,
     );
+    _refreshNearbyCountSnapshotIfSettled();
   }
 
   List<ArtMarker> _computeVisibleMarkers({
@@ -5858,6 +6029,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   @visibleForTesting
   Future<void> debugReadViewForTest(GeoBounds bounds, LatLng centre) {
     debugVisibleBoundsForTest = bounds;
+    // No map view in a test asks for the programme.
+    _programmeReadHasSettled = true;
     return _loadMarkers(
         center: centre, bounds: bounds, force: true, zoomBucket: 13);
   }
@@ -5886,6 +6059,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _viewListStale = false;
     _safeSetState(() => _artMarkers = List<ArtMarker>.of(markers));
     _hasReadMarkers = true;
+    // No map view in a test asks for the programme.
+    _programmeReadHasSettled = true;
     _publishMarkerRead();
     _applyVisibleMarkers();
   }
@@ -6398,7 +6573,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             _askAgainForMovedView();
           }
         }
-        if (requestId == _markerRequestId) _publishMarkerRead();
+        if (requestId == _markerRequestId) {
+          _publishMarkerRead();
+          _refreshNearbyCountSnapshotIfSettled();
+        }
         if (mounted &&
             requestId == _markerRequestId &&
             _mapUiStateCoordinator.value.contextSurface ==
@@ -7794,6 +7972,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                             : MarkerSubjectType.misc;
 
     if (!_mapUiStateCoordinator.beginCreateMarker()) return;
+    _mapTargetCoordinator.cancel();
     _createMarkerAccountStillCurrent = accountStillCurrent;
     _kubusMapController.dismissSelection();
     _safeSetState(() {
@@ -7844,10 +8023,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     final marker = outcome.marker;
     if (marker == null) {
       final error = outcome.error;
-      if (error is StateError && mounted) {
-        final messenger = ScaffoldMessenger.of(context);
-        messenger.showKubusSnackBar(
-          SnackBar(content: Text(error.message)),
+      if (mounted) {
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(
+              content: Text(error is StateError
+                  ? error.message
+                  : l10n.mapMarkerCreateFailedToast)),
           tone: KubusSnackBarTone.error,
         );
       }

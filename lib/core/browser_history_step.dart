@@ -6,9 +6,10 @@
 import 'browser_history_step_stub.dart'
     if (dart.library.html) 'browser_history_step_web.dart' as impl;
 
-/// Moves the browser one entry back, as the Back button does. A no-op off the
-/// web.
-void stepBrowserHistoryBack() => impl.stepBrowserHistoryBack();
+/// Moves the browser [count] entries back, as the Back button does. A no-op off
+/// the web.
+void stepBrowserHistoryBack([int count = 1]) =>
+    impl.stepBrowserHistoryBack(count);
 
 /// The `history.state` stored for the current browser entry, which survives a
 /// reload. Null off the web and when the entry has no state.

@@ -17,6 +17,8 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
     required this.artworkCount,
     this.countKnown = true,
     this.showTools = true,
+    this.showGrid = true,
+    this.availableSorts,
     required this.discoveryProgress,
     required this.viewportScope,
     required this.radiusKm,
@@ -42,6 +44,8 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
   /// nothing to order or narrow, and the sentence of the state below stands
   /// under the word.
   final bool showTools;
+  final bool showGrid;
+  final List<KubusNearbyArtSort>? availableSorts;
   final double? discoveryProgress;
   final bool viewportScope;
   final double radiusKm;
@@ -73,6 +77,7 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
     final order = sort == KubusNearbyArtSort.nearest
         ? l10n.mapSortNearest
         : sort.label(l10n);
+    final sorts = availableSorts ?? KubusNearbyArtSort.values;
     final tools = Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 9,
@@ -96,30 +101,32 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
               !viewportScope &&
               MediaQuery.textScalerOf(context).scale(17) <= 17)
             const SizedBox(width: 32),
-          MapSquare(
-              useGrid
-                  ? l10n.mapShowListViewTooltip
-                  : l10n.mapShowGridViewTooltip,
-              useGrid ? KubusGlyph.layers : KubusGlyph.list,
-              onToggleGrid),
-          PopupMenuButton<KubusNearbyArtSort>(
-              tooltip: l10n.mapSortResultsTooltip,
-              onSelected: onSortChanged,
-              initialValue: sort,
-              itemBuilder: (context) => [
-                    for (final s in KubusNearbyArtSort.values)
-                      PopupMenuItem(
-                          value: s, child: Text(s.label(l10n), style: t.body))
-                  ],
-              child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 5,
-                      children: [
-                        Flexible(child: Text(order, style: t.smallStrong)),
-                        const KubusIcon(KubusGlyph.chevron, size: 14)
-                      ]))),
+          if (showGrid)
+            MapSquare(
+                useGrid
+                    ? l10n.mapShowListViewTooltip
+                    : l10n.mapShowGridViewTooltip,
+                useGrid ? KubusGlyph.layers : KubusGlyph.list,
+                onToggleGrid),
+          if (sorts.length > 1)
+            PopupMenuButton<KubusNearbyArtSort>(
+                tooltip: l10n.mapSortResultsTooltip,
+                onSelected: onSortChanged,
+                initialValue: sort,
+                itemBuilder: (context) => [
+                      for (final s in sorts)
+                        PopupMenuItem(
+                            value: s, child: Text(s.label(l10n), style: t.body))
+                    ],
+                child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 5,
+                        children: [
+                          Flexible(child: Text(order, style: t.smallStrong)),
+                          const KubusIcon(KubusGlyph.chevron, size: 14)
+                        ]))),
         ]);
     final narrow = MediaQuery.sizeOf(context).width < 390;
     final large = MediaQuery.textScalerOf(context).scale(17) > 22;
@@ -148,7 +155,11 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                 button: true,
                 label: l10n.commonCollapse,
                 onTap: onExpand,
-                child: GestureDetector(onTap: onExpand, child: word)));
+                child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: onExpand,
+                    child: word)));
     return Padding(
         key: measurementKey,
         padding: const EdgeInsets.symmetric(horizontal: 21),
@@ -176,7 +187,7 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                   Positioned(top: 234, left: 0, right: 0, child: tools)
                 ]));
           }
-          if (box.maxWidth >= 340 &&
+          if (box.maxWidth >= 318 &&
               mobile &&
               showTools &&
               !l10n.localeName.startsWith('sl') &&
@@ -188,7 +199,10 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                 height: 190,
                 child: Stack(children: [
                   Positioned(top: 3, left: 0, right: 0, child: title),
-                  Positioned(top: 13, left: 0, child: count),
+                  // The number stands in the word's corner and leaves its
+                  // taps to the word.
+                  Positioned(
+                      top: 13, left: 0, child: IgnorePointer(child: count)),
                   Positioned(top: 92, left: 129, right: 0, child: tools)
                 ]));
           }

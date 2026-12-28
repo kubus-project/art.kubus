@@ -38,12 +38,17 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
     required this.markers,
     required this.basePosition,
     required this.markerRead,
+    this.countKnown,
+    this.displayCount,
+    this.resultsLoading,
     required this.onRetry,
     required this.location,
     required this.viewportScope,
     required this.radiusKm,
     required this.titleKey,
     required this.headerMeasurementKey,
+    required this.expandedHeaderKey,
+    required this.firstRowKey,
     required this.collapsedHeight,
     required this.discoveryProgress,
     required this.sort,
@@ -67,12 +72,17 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
   final List<ArtMarker> markers;
   final LatLng? basePosition;
   final MapMarkerRead markerRead;
+  final bool? countKnown;
+  final int? displayCount;
+  final bool? resultsLoading;
   final VoidCallback? onRetry;
   final MapLocationProblem? location;
   final bool viewportScope;
   final double radiusKm;
   final Key? titleKey;
   final Key? headerMeasurementKey;
+  final Key? expandedHeaderKey;
+  final Key? firstRowKey;
   final double? collapsedHeight;
   final double? discoveryProgress;
   final KubusNearbyArtSort sort;
@@ -91,12 +101,16 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
   /// Works, programme and places in the chosen order. A row without a value
   /// for that order (a place or a programme by views, a programme by date)
   /// follows the rows that have one, by distance.
-  List<_NearRow> _ordered(List<_NearRow> rows) {
+  List<_NearRow> _ordered(
+    List<_NearRow> rows, {
+    KubusNearbyArtSort? by,
+  }) {
+    final orderBy = by ?? sort;
     final indexed = rows.indexed.toList();
     int byDistance(_NearRow a, _NearRow b) =>
         (a.metres ?? 0).compareTo(b.metres ?? 0);
     int compare(_NearRow a, _NearRow b) {
-      switch (sort) {
+      switch (orderBy) {
         case KubusNearbyArtSort.nearest:
           return byDistance(a, b);
         case KubusNearbyArtSort.newest:
@@ -238,9 +252,11 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
   /// One sliver per run: in the grid view neighbouring works share a grid,
   /// every other row keeps its own full width, and the order stays.
   List<Widget> _sections(BuildContext context, List<_NearRow> rows,
-      {required List<ArtMarker> markers, required bool isMobile}) {
+      {required List<ArtMarker> markers,
+      required bool isMobile,
+      required bool showGrid}) {
     final runs = <List<_NearRow>>[];
-    bool cell(_NearRow row) => useGrid && row.work != null;
+    bool cell(_NearRow row) => showGrid && row.work != null;
     for (final row in rows) {
       if (runs.isEmpty || cell(runs.last.first) != cell(row)) runs.add([]);
       runs.last.add(row);
@@ -256,13 +272,17 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                 final artwork = run[index].work!;
                 final marker =
                     controller.findMarkerForArtwork(artwork, markers);
-                return KubusNearbyArtArtworkGridItem(
+                final item = KubusNearbyArtArtworkGridItem(
                   key: ValueKey<String>('nearby-art-${artwork.id}'),
                   artwork: artwork,
                   distanceText: _distanceText(context, artwork),
                   accentColor: _subjectColorFor(context, artwork, marker),
                   onTap: () => _handlePrimaryTap(artwork, artwork.position),
                 );
+                return identical(run[index], rows.first) && firstRowKey != null
+                    ? SizeChangedLayoutNotifier(
+                        child: KeyedSubtree(key: firstRowKey, child: item))
+                    : item;
               }, childCount: run.length),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 mainAxisExtent:
@@ -280,8 +300,15 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
             sliver: SliverList.separated(
               itemCount: run.length,
               separatorBuilder: (_, __) => const SizedBox(height: 13),
-              itemBuilder: (context, index) => _row(context, run[index],
-                  markers: markers, isMobile: isMobile),
+              itemBuilder: (context, index) {
+                final row = run[index];
+                final item =
+                    _row(context, row, markers: markers, isMobile: isMobile);
+                return identical(row, rows.first) && firstRowKey != null
+                    ? SizeChangedLayoutNotifier(
+                        child: KeyedSubtree(key: firstRowKey, child: item))
+                    : item;
+              },
             ),
           ),
     ];
@@ -309,7 +336,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
     final base = basePosition;
     double? metres(LatLng to) =>
         base == null ? null : controller.distanceMeters(from: base, to: to);
-    final rows = _ordered([
+    final unsortedRows = <_NearRow>[
       for (final artwork in works)
         _NearRow(
             work: artwork,
@@ -327,7 +354,38 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
             place: place,
             metres: metres(place.position),
             date: place.createdAt),
-    ]);
+    ];
+    bool sameOrder(List<_NearRow> first, List<_NearRow> second) {
+      if (first.length != second.length) return false;
+      for (var index = 0; index < first.length; index++) {
+        if (!identical(first[index], second[index])) return false;
+      }
+      return true;
+    }
+
+    final nearestRows = _ordered(unsortedRows, by: KubusNearbyArtSort.nearest);
+    final availableSorts = <KubusNearbyArtSort>[KubusNearbyArtSort.nearest];
+    for (final candidate in <KubusNearbyArtSort>[
+      KubusNearbyArtSort.newest,
+      KubusNearbyArtSort.popular,
+    ]) {
+      if (unsortedRows.length > 1 &&
+          !sameOrder(nearestRows, _ordered(unsortedRows, by: candidate))) {
+        availableSorts.add(candidate);
+      }
+    }
+    final effectiveSort =
+        availableSorts.contains(sort) ? sort : KubusNearbyArtSort.nearest;
+    final rows = _ordered(unsortedRows, by: effectiveSort);
+    final showGrid = works.length > 1;
+    final effectiveGrid = useGrid && showGrid;
+    final knownCount = countKnown ??
+        (results.count > 0 || isMobile && markerRead == MapMarkerRead.done);
+    final shownCount = displayCount ?? results.count;
+    final loading = (resultsLoading ?? markerRead == MapMarkerRead.reading) &&
+        markerRead != MapMarkerRead.failed &&
+        markerRead != MapMarkerRead.overview &&
+        markerRead != MapMarkerRead.noLocation;
 
     return LayoutBuilder(builder: (context, box) {
       final peek = isMobile &&
@@ -337,8 +395,10 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                       collapsedHeight ?? 0) +
                   12;
       // With nothing in it the desktop panel ends under its words.
-      final fit =
-          !isMobile && markerRead == MapMarkerRead.done && results.count == 0;
+      final fit = !isMobile &&
+          !loading &&
+          markerRead == MapMarkerRead.done &&
+          results.count == 0;
       final panel = Stack(clipBehavior: Clip.none, children: [
 // Keep the collapsed measurement valid when the viewport changes mid-drag.
         if (!peek &&
@@ -353,7 +413,9 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                   child: SizeChangedLayoutNotifier(
                       child: MapNearbyPeek(
                           key: headerMeasurementKey,
-                          count: results.count,
+                          count: shownCount,
+                          countKnown: knownCount,
+                          loading: loading,
                           read: markerRead,
                           retry: onRetry,
                           expand: onExpand!)))),
@@ -372,41 +434,47 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                     child: SizeChangedLayoutNotifier(
                         child: MapNearbyPeek(
                             key: headerMeasurementKey,
-                            count: results.count,
+                            count: shownCount,
+                            countKnown: knownCount,
+                            loading: loading,
                             read: markerRead,
                             retry: onRetry,
                             expand: onExpand!,
                             titleKey: titleKey)))
               else ...[
                 SliverToBoxAdapter(
-                  child: KubusNearbyArtPanelHeader(
-                    layout: layout,
-                    titleKey: titleKey,
-                    measurementKey:
-                        onExpand == null ? headerMeasurementKey : null,
-                    artworkCount: results.count,
-                    // No "0" while the read has not said so. On the desktop
-                    // the empty state says it once (R59/8).
-                    countKnown: results.count > 0 ||
-                        isMobile && markerRead == MapMarkerRead.done,
-                    // Discovery applies only to artworks, never event rows.
-                    discoveryProgress:
-                        !withheld && visibleProgrammeVenues.isEmpty
-                            ? discoveryProgress
-                            : null,
-                    viewportScope: viewportScope,
-                    radiusKm: radiusKm,
-                    useGrid: useGrid,
-                    sort: sort,
-                    accentColor: accentColor,
-                    onClose: onClose,
-                    onRadiusTap: onRadiusTap,
-                    onExpand: onExpand,
-                    onToggleGrid: onToggleGrid,
-                    onSortChanged: onSortChanged,
-                    showTools: markerRead != MapMarkerRead.noLocation &&
-                        !(markerRead == MapMarkerRead.failed &&
-                            results.count == 0),
+                  child: SizeChangedLayoutNotifier(
+                    child: KubusNearbyArtPanelHeader(
+                      layout: layout,
+                      titleKey: titleKey,
+                      measurementKey: onExpand == null
+                          ? headerMeasurementKey
+                          : expandedHeaderKey,
+                      artworkCount: shownCount,
+                      // No "0" while the read has not said so. On the desktop
+                      // the empty state says it once (R59/8).
+                      countKnown: knownCount,
+                      // Discovery applies only to artworks, never event rows.
+                      discoveryProgress:
+                          !withheld && visibleProgrammeVenues.isEmpty
+                              ? discoveryProgress
+                              : null,
+                      viewportScope: viewportScope,
+                      radiusKm: radiusKm,
+                      useGrid: effectiveGrid,
+                      showGrid: showGrid,
+                      availableSorts: availableSorts,
+                      sort: effectiveSort,
+                      accentColor: accentColor,
+                      onClose: onClose,
+                      onRadiusTap: onRadiusTap,
+                      onExpand: onExpand,
+                      onToggleGrid: onToggleGrid,
+                      onSortChanged: onSortChanged,
+                      showTools: markerRead != MapMarkerRead.noLocation &&
+                          !(markerRead == MapMarkerRead.failed &&
+                              results.count == 0),
+                    ),
                   ),
                 ),
                 // A reload with rows already on screen keeps them: a viewport change
@@ -419,28 +487,32 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                 else if (results.count == 0)
                   SliverFillRemaining(
                     hasScrollBody: false,
-                    child: switch (markerRead) {
-                      MapMarkerRead.reading =>
-                        const KubusNearbyArtLoadingState(),
-                      MapMarkerRead.failed =>
-                        KubusNearbyArtFailedState(retry: onRetry),
-                      MapMarkerRead.overview =>
-                        const KubusNearbyArtOverviewState(),
-                      MapMarkerRead.noLocation =>
-                        KubusNearbyArtNoLocationState(problem: location),
-                      MapMarkerRead.done =>
-                        KubusNearbyArtEmptyState(viewportScope: viewportScope),
-                    },
+                    child: loading
+                        ? const KubusNearbyArtLoadingState()
+                        : switch (markerRead) {
+                            MapMarkerRead.reading =>
+                              const KubusNearbyArtLoadingState(),
+                            MapMarkerRead.failed =>
+                              KubusNearbyArtFailedState(retry: onRetry),
+                            MapMarkerRead.overview =>
+                              const KubusNearbyArtOverviewState(),
+                            MapMarkerRead.noLocation =>
+                              KubusNearbyArtNoLocationState(problem: location),
+                            MapMarkerRead.done => KubusNearbyArtEmptyState(
+                                viewportScope: viewportScope),
+                          },
                   )
                 else ...[
-                  if (markerRead == MapMarkerRead.reading)
+                  if (loading)
                     const SliverToBoxAdapter(
                         child: KubusNearbyArtLoadingState()),
                   if (markerRead == MapMarkerRead.failed)
                     SliverToBoxAdapter(
                         child: KubusNearbyArtFailedState(retry: onRetry)),
                   ..._sections(context, rows,
-                      markers: viewMarkers, isMobile: isMobile),
+                      markers: viewMarkers,
+                      isMobile: isMobile,
+                      showGrid: effectiveGrid),
                 ],
                 if (isMobile)
                   // The sheet already stands above the island.

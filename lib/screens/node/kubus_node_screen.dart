@@ -767,9 +767,9 @@ class _Archive extends StatelessWidget {
     final other = repo == null || public == null
         ? null
         : (repo - public).clamp(0, double.infinity);
-    final used = public == null && private == null && repo == null
+    final used = public == null || private == null || repo == null
         ? null
-        : (public ?? 0) + (private ?? 0) + (other ?? 0);
+        : repo + private;
     final limit = max != null && max > 0 && used != null ? max : null;
 
     // Coverage only means something once the network has asked the node to

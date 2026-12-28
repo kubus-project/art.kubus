@@ -1,7 +1,9 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_registry.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -132,12 +134,38 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('leaves after four seconds unless it must persist',
+    testWidgets('stands on the same edge beside the desktop menu',
+        (tester) async {
+      _view(tester, const Size(1440, 900));
+      // The shell gives its messenger surfaces the width right of the menu.
+      await tester.pumpWidget(_app(Builder(builder: (context) {
+        DesktopShellRegistry.instance.register(context);
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+              padding:
+                  EdgeInsets.only(left: KubusIslandMetrics.uprightInset(1440))),
+          child: const Scaffold(body: _body),
+        );
+      })));
+      await _show(tester);
+      final box = tester.getRect(find.byKey(_notice));
+      expect(box.left, closeTo(KubusGrid.forWidth(1440).readingX, 0.5));
+      expect(box.width, closeTo(390, 0.5));
+    });
+
+    testWidgets('leaves after four seconds, eight with a button',
         (tester) async {
       _view(tester, const Size(390, 844));
       await tester.pumpWidget(_app(const Scaffold(body: _body)));
       await _show(tester,
           action: SnackBarAction(label: 'Retry', onPressed: () {}));
+      await tester.pump(const Duration(seconds: 7));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Saved.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved.'), findsNothing);
+      await _show(tester);
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(find.text('Saved.'), findsNothing);

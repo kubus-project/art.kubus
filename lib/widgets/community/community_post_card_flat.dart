@@ -108,23 +108,37 @@ class _FlatPostCard extends StatelessWidget {
                       ? KubusSpacing.xs
                       : KubusSpacing.sm,
             ),
-            child: _OpenPostSurface(
-              flat: true,
-              onTap: () => card.onOpenPostDetail(post),
-              child: Container(
-                padding: desktop ? const EdgeInsets.only(top: 8) : null,
-                constraints:
-                    desktop ? const BoxConstraints(minHeight: 48) : null,
-                alignment: desktop ? AlignmentDirectional.topStart : null,
-                child: CommunityPostCaption(
-                  text: post.content,
-                  hasMedia: hasMedia,
-                  initiallyExpanded: card.expandCaption,
-                  style: captionStyle,
-                  flat: true,
-                ),
-              ),
-            ),
+            child: card.flatPostDetail
+                ? Container(
+                    padding: desktop ? const EdgeInsets.only(top: 8) : null,
+                    constraints:
+                        desktop ? const BoxConstraints(minHeight: 48) : null,
+                    alignment: desktop ? AlignmentDirectional.topStart : null,
+                    child: CommunityPostCaption(
+                      text: post.content,
+                      hasMedia: hasMedia,
+                      initiallyExpanded: card.expandCaption,
+                      style: captionStyle,
+                      flat: true,
+                    ),
+                  )
+                : _OpenPostSurface(
+                    flat: true,
+                    onTap: () => card.onOpenPostDetail(post),
+                    child: Container(
+                      padding: desktop ? const EdgeInsets.only(top: 8) : null,
+                      constraints:
+                          desktop ? const BoxConstraints(minHeight: 48) : null,
+                      alignment: desktop ? AlignmentDirectional.topStart : null,
+                      child: CommunityPostCaption(
+                        text: post.content,
+                        hasMedia: hasMedia,
+                        initiallyExpanded: card.expandCaption,
+                        style: captionStyle,
+                        flat: true,
+                      ),
+                    ),
+                  ),
           )
         : const SizedBox.shrink();
 
@@ -156,6 +170,7 @@ class _FlatPostCard extends StatelessWidget {
           builder: (context, constraints) => CommunityPostMediaCarousel(
             key: ValueKey<String>('media-${post.id}'),
             mediaUrls: mediaUrls,
+            initialIndex: card.initialMediaIndex,
             stageAspectRatio: card.groupFeed
                 ? (desktop ? 4 / 5 : kCommunityMediaStageAspect)
                 : card.desktopPostDetail
@@ -168,7 +183,7 @@ class _FlatPostCard extends StatelessWidget {
                                 ? 4 / 5
                                 : 1,
             squareCorners: true,
-            onOpenMedia: () => card.onOpenPostDetail(post),
+            onOpenMedia: card.mediaOpeningFor(context, post),
           ),
         ),
         if (desktop) ...[actions, caption],
@@ -205,6 +220,8 @@ class _FlatPostCard extends StatelessWidget {
             post: post.originalPost!,
             accentColor: card.accentColor,
             onOpenPostDetail: card.onOpenPostDetail,
+            onOpenPostMedia:
+                card.quotedMediaOpeningFor(context, post.originalPost!),
             onOpenProfileIdentity: card.onOpenProfileIdentity,
             flat: true,
           ),
@@ -219,11 +236,19 @@ class _FlatPostCard extends StatelessWidget {
           flat: true,
           excludeSubjectKey: event?.ref.key,
           resolvedPreviews: previews,
-          onTagTap: card.onTagTap,
-          onMentionTap: card.onMentionTap,
-          onOpenLocation: card.onOpenLocation,
-          onOpenGroup: card.onOpenGroup,
-          onOpenSubject: card.onOpenSubject,
+          onTagTap: card.onTagTap ??
+              (tag) => CommunityPostNavigation.openTag(context, tag),
+          onMentionTap: card.onMentionTap ??
+              (mention) =>
+                  CommunityPostNavigation.openMention(context, mention),
+          onOpenLocation: card.onOpenLocation ??
+              (location) =>
+                  CommunityPostNavigation.openLocation(context, location),
+          onOpenGroup: card.onOpenGroup ??
+              (group) => CommunityPostNavigation.openGroup(context, group),
+          onOpenSubject: card.onOpenSubject ??
+              (preview) =>
+                  CommunityPostNavigation.openSubject(context, preview),
         ),
       if (!isRepost && !hasMedia && (desktop || event == null)) actions,
       if (card.inlineComments != null) ...[
@@ -336,8 +361,6 @@ class _ProfilePostRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final post = card.post;
-    final l10n = AppLocalizations.of(context);
-    final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
     final isRepost = post.postType == 'repost';
     final event = this.event;
@@ -357,37 +380,7 @@ class _ProfilePostRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                key: ValueKey<String>('community-post-author-${post.id}'),
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: KubusSpace.s8,
-                      children: [
-                        Text(
-                          post.authorIdentityData.label,
-                          style: type.rowTitle,
-                        ),
-                        Text(
-                          _timeAgo(context, post.timestamp, l10n),
-                          key: const ValueKey<String>('flat_post_context'),
-                          style: type.small,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (card.onMoreOptions != null)
-                    IconButton(
-                      onPressed: card.onMoreOptions,
-                      tooltip:
-                          MaterialLocalizations.of(context).showMenuTooltip,
-                      icon: KubusIcon(KubusGlyph.more, color: colors.ink),
-                    ),
-                ],
-              ),
+              _FlatPostHeader(card: card),
               if (post.feedPin.isPinned || post.promotion.isPromoted)
                 _FlatPostNotes(
                   post: post,
@@ -422,20 +415,23 @@ class _ProfilePostRow extends StatelessWidget {
                   mediaUrls: mediaUrls,
                   stageAspectRatio: 554 / 380,
                   squareCorners: true,
-                  onOpenMedia: () => card.onOpenPostDetail(post),
+                  initialIndex: card.initialMediaIndex,
+                  onOpenMedia: card.mediaOpeningFor(context, post),
                 ),
               ],
               if (event != null)
                 _FlatOpenEventLink(
-                  onTap: card.onOpenSubject == null
-                      ? null
-                      : () => card.onOpenSubject!(event),
+                  onTap: () => (card.onOpenSubject ??
+                      (preview) => CommunityPostNavigation.openSubject(
+                          context, preview))(event),
                 ),
               if (isRepost && post.originalPost != null)
                 _RepostInnerCard(
                   post: post.originalPost!,
                   accentColor: card.accentColor,
                   onOpenPostDetail: card.onOpenPostDetail,
+                  onOpenPostMedia:
+                      card.quotedMediaOpeningFor(context, post.originalPost!),
                   onOpenProfileIdentity: card.onOpenProfileIdentity,
                   flat: true,
                 ),
@@ -446,11 +442,20 @@ class _ProfilePostRow extends StatelessWidget {
                   flat: true,
                   excludeSubjectKey: event?.ref.key,
                   resolvedPreviews: previews,
-                  onTagTap: card.onTagTap,
-                  onMentionTap: card.onMentionTap,
-                  onOpenLocation: card.onOpenLocation,
-                  onOpenGroup: card.onOpenGroup,
-                  onOpenSubject: card.onOpenSubject,
+                  onTagTap: card.onTagTap ??
+                      (tag) => CommunityPostNavigation.openTag(context, tag),
+                  onMentionTap: card.onMentionTap ??
+                      (mention) =>
+                          CommunityPostNavigation.openMention(context, mention),
+                  onOpenLocation: card.onOpenLocation ??
+                      (location) => CommunityPostNavigation.openLocation(
+                          context, location),
+                  onOpenGroup: card.onOpenGroup ??
+                      (group) =>
+                          CommunityPostNavigation.openGroup(context, group),
+                  onOpenSubject: card.onOpenSubject ??
+                      (preview) =>
+                          CommunityPostNavigation.openSubject(context, preview),
                 ),
               if (post.likeCount > 0 ||
                   post.commentCount > 0 ||
@@ -622,7 +627,10 @@ class _FlatPostHeader extends StatelessWidget {
         Expanded(
           child: _FlatPostAuthor(
               post: post,
-              onTap: openAuthorProfile,
+              // On their own profile the head of a post opens the post.
+              onTap: card.profileRow
+                  ? () => card.onOpenPostDetail(post)
+                  : openAuthorProfile,
               desktop: card.desktopFeed ||
                   card.desktopPostDetail ||
                   card.desktopPostOpening,
@@ -692,62 +700,62 @@ class _FlatPostAuthor extends StatelessWidget {
       height: 1.25,
       color: roles.foregroundMuted,
     );
+    final contextText = LayoutBuilder(
+      builder: (context, constraints) {
+        final split = prefix.isNotEmpty &&
+            TextPainter.computeWidth(
+                  text: TextSpan(
+                    text: contextLine,
+                    style:
+                        DefaultTextStyle.of(context).style.merge(contextStyle),
+                  ),
+                  textDirection: Directionality.of(context),
+                  textScaler: MediaQuery.textScalerOf(context),
+                  locale: Localizations.localeOf(context),
+                ) >
+                constraints.maxWidth;
+        return Text(
+          split ? '$prefix\n$when' : contextLine,
+          key: const ValueKey<String>('flat_post_context'),
+          semanticsLabel: contextSemantics,
+          style: contextStyle,
+        );
+      },
+    );
+    final avatar = KubusIdentityAvatar.fromIdentity(
+      identity,
+      radius: large ? 27.5 : 17,
+      allowFabricatedFallback: true,
+      fetchMissingAvatar: false,
+      // Avatars are squares (contract 12).
+      cornerRadiusFactor: 0,
+      speakInitials: false,
+    );
+    final label = Text(
+      identity.label,
+      maxLines: desktop ? null : 1,
+      overflow: desktop ? TextOverflow.visible : TextOverflow.ellipsis,
+      style: KubusTypography.content(
+        fontSize: desktop ? 17 : 15,
+        fontWeight: FontWeight.w800,
+        height: 1.25,
+        color: roles.foreground,
+      ),
+    );
+
     return KubusFlatTap(
       onTap: onTap,
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: large ? 55 : 48),
         child: Row(
           children: [
-            KubusIdentityAvatar.fromIdentity(
-              identity,
-              radius: large ? 27.5 : 17,
-              allowFabricatedFallback: true,
-              fetchMissingAvatar: false,
-              // Avatars are squares (contract 12).
-              cornerRadiusFactor: 0,
-              speakInitials: false,
-            ),
+            avatar,
             const SizedBox(width: 13),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    identity.label,
-                    maxLines: desktop ? null : 1,
-                    overflow:
-                        desktop ? TextOverflow.visible : TextOverflow.ellipsis,
-                    style: KubusTypography.content(
-                      fontSize: desktop ? 17 : 15,
-                      fontWeight: FontWeight.w800,
-                      height: 1.25,
-                      color: roles.foreground,
-                    ),
-                  ),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final split = prefix.isNotEmpty &&
-                          TextPainter.computeWidth(
-                                text: TextSpan(
-                                    text: contextLine,
-                                    style: DefaultTextStyle.of(context)
-                                        .style
-                                        .merge(contextStyle)),
-                                textDirection: Directionality.of(context),
-                                textScaler: MediaQuery.textScalerOf(context),
-                                locale: Localizations.localeOf(context),
-                              ) >
-                              constraints.maxWidth;
-                      return Text(
-                        split ? '$prefix\n$when' : contextLine,
-                        key: const ValueKey<String>('flat_post_context'),
-                        semanticsLabel: contextSemantics,
-                        style: contextStyle,
-                      );
-                    },
-                  ),
-                ],
+                children: [label, contextText],
               ),
             ),
           ],

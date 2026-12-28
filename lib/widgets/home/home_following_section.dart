@@ -13,6 +13,7 @@ import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/share/share_deep_link_parser.dart';
 import '../../services/share/share_types.dart';
+import '../../utils/community_post_navigation.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../../utils/share_deep_link_navigation.dart';
@@ -21,6 +22,7 @@ import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/programme_cover_fallback.dart';
 import '../community/community_post_card.dart';
+import '../community/community_post_media_carousel.dart';
 import '../navigation/kubus_island.dart';
 import 'home_flow.dart';
 import 'home_panels.dart';
@@ -566,6 +568,9 @@ class _PostsColumn extends StatelessWidget {
                   post: post,
                   accentColor: context.watch<ThemeProvider>().accentColor,
                   onOpenPostDetail: (item) => _openPost(context, item),
+                  onOpenPostMedia: (item, media) =>
+                      CommunityPostNavigation.openPost(context, item,
+                          media: media),
                   onToggleLike: () =>
                       _openPost(context, post, PostDetailInitialAction.like),
                   onOpenComments: () =>
@@ -599,46 +604,16 @@ String? _usableAuthorLabel(CommunityPost post) {
   return label;
 }
 
-class _PostEntry extends StatelessWidget {
-  const _PostEntry({super.key, required this.post, required this.open});
+/// Who wrote a post and when: the portrait, the name and the age, on both post
+/// lists of Home. Opens the profile when there is one.
+class HomePostAuthor extends StatelessWidget {
+  const HomePostAuthor(this.post, {super.key});
   final CommunityPost post;
-  final VoidCallback open;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final identity = post.authorIdentityData;
-    final original = post.postType == 'repost' ? post.originalPost : null;
-    final originalLabel =
-        original == null ? null : _usableAuthorLabel(original);
-    final repostLine = post.postType == 'repost'
-        ? originalLabel == null
-            ? l10n.homeFollowRepost
-            : l10n.homeFollowRepostOf(originalLabel)
-        : null;
-    // The reposter's own words when they wrote any, otherwise the original's.
-    final ownWords = post.content.trim();
-    final words = ownWords.isNotEmpty ? post.content : original?.content ?? '';
-    final hasWords = words.trim().isNotEmpty;
-    final preview = communityPostPreviewImageUrl(post) ??
-        (original == null ? null : communityPostPreviewImageUrl(original));
-    final hasCounts =
-        post.likeCount > 0 || post.commentCount > 0 || post.shareCount > 0;
-    final counts = [
-      if (post.likeCount > 0) l10n.communityPostLikesCount(post.likeCount),
-      if (post.commentCount > 0) l10n.commonCommentsCount(post.commentCount),
-      if (post.shareCount > 0) l10n.communityPostRepostsCount(post.shareCount),
-    ];
-    // The post target is named by its author first, then the words, then the
-    // counts; a repost adds its line.
-    final targetLabel = [
-      identity.label,
-      if (repostLine != null) repostLine,
-      hasWords ? words.trim() : l10n.commonPost,
-      ...counts,
-    ].join(', ');
-    final routable = identity.canOpenProfile;
     final author = Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -661,6 +636,68 @@ class _PostEntry extends StatelessWidget {
             ]),
           ),
         ]);
+    if (!identity.canOpenProfile) return ExcludeSemantics(child: author);
+    return KeyedSubtree(
+      key: ValueKey('home-follow-post-author-${post.id}'),
+      child: KubusFlatTap(
+        onTap: () => openProfileIdentity(context, identity),
+        child: author,
+      ),
+    );
+  }
+}
+
+/// The words of a post on Home and, for a repost, whose post it was.
+({String words, String? repostLine}) homePostWords(
+    BuildContext context, CommunityPost post) {
+  final l10n = AppLocalizations.of(context)!;
+  final original = post.postType == 'repost' ? post.originalPost : null;
+  final originalLabel = original == null ? null : _usableAuthorLabel(original);
+  // The reposter's own words when they wrote any, otherwise the original's.
+  final words =
+      post.content.trim().isNotEmpty ? post.content : original?.content ?? '';
+  return (
+    words: words,
+    repostLine: post.postType != 'repost'
+        ? null
+        : originalLabel == null
+            ? l10n.homeFollowRepost
+            : l10n.homeFollowRepostOf(originalLabel),
+  );
+}
+
+class _PostEntry extends StatelessWidget {
+  const _PostEntry({super.key, required this.post, required this.open});
+  final CommunityPost post;
+  final VoidCallback open;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    final identity = post.authorIdentityData;
+    final original = post.postType == 'repost' ? post.originalPost : null;
+    final (:words, :repostLine) = homePostWords(context, post);
+    final hasWords = words.trim().isNotEmpty;
+    final ownMedia = communityPostMediaUrls(post);
+    final previewPost =
+        ownMedia.isNotEmpty || original == null ? post : original;
+    final compactMedia = communityPostPreviewMediaUrls(previewPost);
+    final hasCounts =
+        post.likeCount > 0 || post.commentCount > 0 || post.shareCount > 0;
+    final counts = [
+      if (post.likeCount > 0) l10n.communityPostLikesCount(post.likeCount),
+      if (post.commentCount > 0) l10n.commonCommentsCount(post.commentCount),
+      if (post.shareCount > 0) l10n.communityPostRepostsCount(post.shareCount),
+    ];
+    // The post target is named by its author first, then the words, then the
+    // counts; a repost adds its line.
+    final targetLabel = [
+      identity.label,
+      if (repostLine != null) repostLine,
+      hasWords ? words.trim() : l10n.commonPost,
+      ...counts,
+    ].join(', ');
     return KubusFlatTap.around(
       onTap: open,
       child: Semantics(
@@ -671,16 +708,7 @@ class _PostEntry extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: KubusSpace.s8,
               children: [
-                if (routable)
-                  KeyedSubtree(
-                    key: ValueKey('home-follow-post-author-${post.id}'),
-                    child: KubusFlatTap(
-                      onTap: () => openProfileIdentity(context, identity),
-                      child: author,
-                    ),
-                  )
-                else
-                  ExcludeSemantics(child: author),
+                HomePostAuthor(post),
                 if (repostLine != null)
                   ExcludeSemantics(
                     child: Text(repostLine,
@@ -704,10 +732,17 @@ class _PostEntry extends StatelessWidget {
               ],
             ),
           ),
-          if (preview != null) ...[
+          if (compactMedia.isNotEmpty) ...[
             const SizedBox(width: KubusSpace.s13),
             SizedBox.square(
-                dimension: KubusSpace.s55, child: HomePhoto(preview)),
+              dimension: KubusSpace.s55,
+              child: CommunityPostMediaCarousel(
+                mediaUrls: compactMedia,
+                compact: true,
+                squareCorners: true,
+                compactAspectRatio: 1,
+              ),
+            ),
           ],
         ]),
       ),

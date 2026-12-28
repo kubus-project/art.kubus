@@ -457,11 +457,10 @@ void main() {
     ]) {
       await tester.tap(opener);
       await tester.pumpAndSettle();
-      expect(
-          find.text('Create a free account to write a post'), findsOneWidget);
+      expect(find.text('Write a post'), findsOneWidget);
       await tester.tap(find.text('Not now'));
       await tester.pumpAndSettle();
-      expect(find.text('Create a free account to write a post'), findsNothing);
+      expect(find.text('Write a post'), findsNothing);
     }
     expect(errors, isEmpty);
     await tester.pumpWidget(const SizedBox());
@@ -1604,8 +1603,7 @@ void main() {
         await tester.tap(find.text(l10n.communityFeedComposerEntry));
         await _settleTabs(tester);
         // A guest meets the post gate, not the sheet of group/art options.
-        expect(
-            find.text('Create a free account to write a post'), findsOneWidget,
+        expect(find.text('Write a post'), findsOneWidget,
             reason: '$section: "Share what you found" is a post');
         expect(
             find.byKey(
@@ -1757,8 +1755,7 @@ void main() {
         expect(find.byType(CommunityPostCard), findsOneWidget);
         await tester.tap(find.text(l10n.communityFeedComposerEntry));
         await _settleTabs(tester);
-        expect(
-            find.text('Create a free account to write a post'), findsOneWidget);
+        expect(find.text('Write a post'), findsOneWidget);
         await tester.tap(find.text('Not now'));
         await _settleTabs(tester);
         expect(errors, isEmpty);
@@ -4942,7 +4939,7 @@ void main() {
 
     for (final brightness in Brightness.values) {
       testWidgets(
-          'review composer has one framed field with an inset avatar in $brightness',
+          'review composer has one framed field with inset words in $brightness',
           (tester) async {
         final errors = await _pumpCommunity(tester,
             size: const Size(1440, 1030),
@@ -4966,11 +4963,15 @@ void main() {
         expect(
             border.top.color, KubusFamilyColors.of(tester.element(entry)).ink);
         expect(tester.getRect(frame), field);
-        final avatar = find.descendant(
-            of: entry,
-            matching: find.byWidgetPredicate(
-                (w) => w is SizedBox && w.width == 34 && w.height == 34));
-        expect(tester.getTopLeft(avatar).dx - field.left, 8);
+        // A guest has no portrait here: the words start inside the frame.
+        expect(
+            find.descendant(
+                of: entry,
+                matching: find.byKey(const ValueKey<String>(
+                    'community-feed-composer-portrait'))),
+            findsNothing);
+        final words = find.descendant(of: entry, matching: find.byType(Text));
+        expect(tester.getTopLeft(words).dx - field.left, closeTo(13, .01));
         expect(find.descendant(of: entry, matching: find.byType(InkWell)),
             findsOneWidget);
         await tester.tapAt(field.bottomRight - const Offset(2, 2));

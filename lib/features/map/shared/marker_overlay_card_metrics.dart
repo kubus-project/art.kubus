@@ -109,6 +109,7 @@ class MarkerOverlayCardContentSpec {
     this.hasPlace = false,
     this.attributionLines = 0,
     this.titleLines = MarkerOverlayCardMetrics.headerTitleLines,
+    this.kindLines = 1,
   });
 
   final String description;
@@ -125,6 +126,9 @@ class MarkerOverlayCardContentSpec {
 
   /// Title lines the header renders within the available width.
   final int titleLines;
+
+  /// Kind and distance: two lines when the pair may not fit on one.
+  final int kindLines;
 
   final bool hasKicker;
   final bool hasLinkedTitle;
@@ -347,6 +351,8 @@ class MarkerOverlayCardMetrics {
     var height = headerTitleLineHeight *
         spec.titleLines.clamp(1, headerTitleLines) *
         scale;
+    // The kicker below is the first line of kind and distance.
+    height += (spec.kindLines - 1) * kindHeight * scale;
     if (spec.hasKicker) {
       height += (headerKickerHeight * scale) + headerKickerGap;
     }
@@ -516,7 +522,7 @@ class MarkerOverlayCardMetrics {
       textScale: scale,
     )) {
       final header = boardInset +
-          kindHeight +
+          spec.kindLines * kindHeight +
           kindGap +
           spec.titleLines * titleHeight +
           (spec.hasByline ? kindHeight : 0) +
@@ -743,6 +749,7 @@ class MarkerOverlayCardMetrics {
           !const ['', 'unknown']
               .contains((marker.artistName ?? '').trim().toLowerCase()),
       hasPlace: (placeLine(resolved.placeText, venueFactText) ?? '').isNotEmpty,
+      kindLines: (distanceText?.trim().isNotEmpty ?? false) ? 2 : 1,
       // `_buildFooter` always collapses the secondary actions onto one row:
       // one or two keep their labels, three or more become icon-only.
       secondaryActionRows: hasSecondaryActions ? 1 : 0,

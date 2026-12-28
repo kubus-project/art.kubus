@@ -5,8 +5,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../community/community_post_media.dart';
 import '../../l10n/app_localizations.dart';
-import '../../utils/design_tokens.dart';
-import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/viewport_visibility.dart';
 import 'community_video_autoplay.dart';
@@ -647,18 +646,16 @@ class _CommunityPostVideoSlideState extends State<CommunityPostVideoSlide>
       onTap: _failed ? null : _startPlayback,
       // Before the clip loads its shape is unknown, so there is no player to
       // frame yet. The still is the post's poster when it has one, and the
-      // neutral stage otherwise, labelled as an unavailable preview.
+      // neutral stage otherwise: the play button says what it is.
       child: _CommunityVideoStill(
         posterUrl: _failed ? null : _posterDisplayUrl(),
-        showUnavailable: !_failed && !_initializing,
-        unavailableLabel: l10n.communityMediaVideoPreviewUnavailable,
         child: content,
       ),
     );
   }
 
   /// The poster's display URL, or null when the post has none or it cannot be
-  /// resolved safely. Null means the unavailable preview, never a broken frame.
+  /// resolved safely. Null means the plain stage, never a broken frame.
   String? _posterDisplayUrl() {
     final reference = communityMediaPosterReference(widget.url);
     if (reference == null) return null;
@@ -667,20 +664,16 @@ class _CommunityPostVideoSlideState extends State<CommunityPostVideoSlide>
 }
 
 /// The still behind a video that has not started: the poster at its own shape
-/// (contain, so nothing is cropped), or the neutral stage with a label when
-/// there is no poster or it failed to load. The [child] is the play, busy or
+/// (contain, so nothing is cropped), or the grey stage when there is no poster
+/// or it failed to load. The [child] is the play, busy or
 /// retry control, centred over it.
 class _CommunityVideoStill extends StatefulWidget {
   const _CommunityVideoStill({
     required this.posterUrl,
-    required this.showUnavailable,
-    required this.unavailableLabel,
     required this.child,
   });
 
   final String? posterUrl;
-  final bool showUnavailable;
-  final String unavailableLabel;
   final Widget child;
 
   @override
@@ -706,12 +699,9 @@ class _CommunityVideoStillState extends State<_CommunityVideoStill> {
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
     final posterUrl = _posterFailed ? null : widget.posterUrl;
-    final unavailable =
-        widget.showUnavailable && (posterUrl == null || _posterFailed);
     return ColoredBox(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      color: KubusFamilyColors.of(context).offset,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -727,24 +717,7 @@ class _CommunityVideoStillState extends State<_CommunityVideoStill> {
                 return const SizedBox.shrink();
               },
             ),
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                widget.child,
-                if (unavailable) ...[
-                  const SizedBox(height: KubusSpacing.xs),
-                  Text(
-                    widget.unavailableLabel,
-                    textAlign: TextAlign.center,
-                    style: KubusTypography.textTheme.bodySmall!.copyWith(
-                      color: roles.foregroundMuted,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
+          Center(child: widget.child),
         ],
       ),
     );

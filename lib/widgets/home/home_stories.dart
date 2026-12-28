@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../community/community_timeline.dart';
 import '../../community/community_interactions.dart';
+import '../../community/community_post_media.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/event.dart';
 import '../../models/profile_identity_data.dart';
@@ -13,11 +14,15 @@ import '../../services/block_list_service.dart';
 import '../../services/share/share_deep_link_parser.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/community_post_navigation.dart';
 import '../../utils/share_deep_link_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../common/kubus_cube.dart';
-import '../common/kubus_family_brand.dart';
+import '../common/kubus_flat_tap.dart';
 import '../common/kubus_pressable.dart';
+import '../community/community_post_caption.dart';
+import '../community/community_post_card.dart';
+import '../community/community_post_media_carousel.dart';
 import 'home_flow.dart';
 import 'home_following_section.dart';
 import 'home_parts.dart';
@@ -857,7 +862,6 @@ class _HomeFeedState extends State<HomeFeed> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final type = KubusFamilyType.of(context);
     final following = context.watch<HomeFollowingProvider?>();
     final followingPosts = following?.posts;
     final followedIds = following?.isFollowingEnabled == true
@@ -891,24 +895,9 @@ class _HomeFeedState extends State<HomeFeed> {
             if (_blocksReady && posts.isNotEmpty)
               _HomeFeedPostList(
                 posts: posts,
-                itemBuilder: (context, post) => KubusPressable(
+                itemBuilder: (context, post) => _HomeFeedPost(
                   key: ValueKey<String>('post:${post.id}'),
-                  label: [post.authorName, post.content].join(', '),
-                  onPressed: () => _open(context, post),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: KubusSpace.s8,
-                    children: [
-                      if (post.imageUrl != null)
-                        AspectRatio(
-                          aspectRatio: 1,
-                          child: HomePhoto(post.imageUrl),
-                        ),
-                      KubusFamilyBrandText(post.authorName,
-                          style: type.rowTitle),
-                      KubusFamilyBrandText(post.content, style: type.body),
-                    ],
-                  ),
+                  post: post,
                 ),
               ),
             if (_blocksReady && snapshot.hasData && widget.data.postsMoreFailed)
@@ -929,6 +918,70 @@ class _HomeFeedState extends State<HomeFeed> {
           ],
         );
       },
+    );
+  }
+}
+
+/// A public post on Home: who wrote it, its pictures or film as Community
+/// shows them, then the words. The film plays here; everything else opens the
+/// post.
+class _HomeFeedPost extends StatelessWidget {
+  const _HomeFeedPost({super.key, required this.post});
+  final CommunityPost post;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    final original = post.postType == 'repost' ? post.originalPost : null;
+    final (:words, :repostLine) = homePostWords(context, post);
+    final hasWords = words.trim().isNotEmpty;
+    final own = communityPostMediaUrls(post);
+    final media = own.isEmpty && original != null
+        ? communityPostMediaUrls(original)
+        : own;
+    final hasCounts =
+        post.likeCount > 0 || post.commentCount > 0 || post.shareCount > 0;
+    void open() => _open(context, post);
+    return KubusFlatTap.around(
+      onTap: open,
+      child: Semantics(
+        label: [
+          post.authorIdentityData.label,
+          if (repostLine != null) repostLine,
+          hasWords ? words.trim() : l10n.commonPost,
+        ].join(', '),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: KubusSpace.s8,
+          children: [
+            HomePostAuthor(post),
+            if (repostLine != null)
+              ExcludeSemantics(child: Text(repostLine, style: type.small)),
+            if (media.isNotEmpty)
+              CommunityPostMediaCarousel(
+                key: ValueKey<String>('home-media-${post.id}'),
+                mediaUrls: media,
+                stageAspectRatio: 1,
+                squareCorners: true,
+                onOpenMedia: (selection) => CommunityPostNavigation.openPost(
+                  context,
+                  post,
+                  media: selection,
+                ),
+              ),
+            if (hasWords)
+              CommunityPostCaption(
+                text: words,
+                hasMedia: media.isNotEmpty,
+                style: type.body,
+                flat: true,
+              ),
+            if (hasCounts)
+              ExcludeSemantics(child: CommunityPostCard.counts(post)),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -171,6 +171,11 @@ class KubusMapPrimaryControls extends StatelessWidget {
   /// If null, uses the screen-matching defaults.
   final double? gap;
 
+  /// The whole column on a phone: three view controls, the add square, the two
+  /// zoom squares and the gaps between them. A map too short for it leaves the
+  /// zoom to the fingers.
+  static const double phoneHeight = 6 * 48 + 2 * 24;
+
   /// Square button size.
   ///
   /// If null, uses the 48px map chrome target on every platform.

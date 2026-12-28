@@ -346,6 +346,10 @@ class CommunityInteractionsProvider extends CommunitySession {
     });
   }
 
+  /// A like of this post is on its way; a second press waits for its answer.
+  bool isPostLikeUnderWay(String postId) =>
+      _pendingLikes.keys.any((post) => post.id == postId);
+
   Future<bool> togglePostLike(CommunityPost post) async {
     if (isDisposed) return false;
     final requestEpoch = session;

@@ -8,6 +8,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
+import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -30,6 +31,82 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     BackendApiService().resetCredentialStoreForTesting();
   });
+
+  for (final (surface, size) in <(ProfileSurface, Size)>[
+    (ProfileSurface.mobileOwner, const Size(390, 5000)),
+    (ProfileSurface.desktopOwner, const Size(1440, 5000)),
+  ]) {
+    testWidgets('$surface without a wallet shows the posts of the account',
+        (tester) async {
+      const accountId = '10000000-0000-4000-8000-000000000096';
+      // A wallet another account left on this device is nobody's here.
+      SharedPreferences.setMockInitialValues({
+        'wallet_address': ProfileFixtures.wallet,
+        'walletAddress': ProfileFixtures.wallet,
+      });
+      final asked = <Map<String, String>>[];
+      final paths = <String>[];
+      final api = BackendApiService();
+      api.setHttpClient(MockClient((request) async {
+        final posts = request.url.path.endsWith('/community/posts');
+        if (posts) asked.add(request.url.queryParameters);
+        paths.add(request.url.path);
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': [
+              if (posts && request.url.queryParameters['authorUserId'] != null)
+                {
+                  'id': 'post-1',
+                  'content': 'Written without a wallet',
+                  'authorUserId': accountId,
+                  'author': {'userId': accountId, 'displayName': 'Ana'},
+                  'createdAt': '2026-12-20T10:00:00Z',
+                },
+            ],
+          }),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      }));
+      addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
+      await pumpProfileSurface(
+        tester,
+        surface: surface,
+        user: ProfileFixtures.user(id: accountId, isArtist: true),
+        ownerWalletless: true,
+        size: size,
+      );
+      final words = find.text('Written without a wallet');
+      for (var i = 0; i < 20 && words.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(words, findsOneWidget);
+      expect(asked, isNotEmpty);
+      for (final query in asked) {
+        expect(query['authorUserId'], accountId);
+        expect(query.values, isNot(contains(ProfileFixtures.wallet)));
+      }
+
+      // Pulling down reads this account again, not the wallet left behind.
+      final again = tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator).first)
+          .onRefresh();
+      for (var i = 0; i < 30; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await again;
+      expect(paths.where((path) => path.contains(ProfileFixtures.wallet)),
+          isEmpty);
+      expect(paths, contains('/api/profiles/me'));
+    });
+  }
 
   for (final (surface, screenType, size, shown) in <(
     ProfileSurface,
@@ -97,8 +174,14 @@ void main() {
       expect(cards, findsNWidgets(shown));
       for (final card in tester.widgetList<CommunityPostCard>(cards)) {
         // R76: the one post card, in its profile row form.
+        expect(card.onToggleLike, isNotNull);
+        expect(card.onOpenComments, isNotNull);
+        expect(card.onRepost, isNotNull);
+        expect(card.onShare, isNotNull);
+        expect(card.onToggleBookmark, isNotNull);
         expect(card.profileRow, isTrue);
       }
+      expect(find.byType(KubusIdentityAvatar), findsNWidgets(shown));
       // The words stand on the title's edge; on desktop "Posts." is in the
       // word column and the words start where pictures start (R76).
       final title = find.byWidgetPredicate(

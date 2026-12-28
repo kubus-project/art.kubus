@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/shell_routes.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/keyboard_inset_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -212,8 +213,16 @@ class KubusPage extends StatefulWidget {
         uprightInset == 0;
     final keyboard = KeyboardInsetResolver.isKeyboardVisible(context);
 
-    void back() =>
-        (onBack ?? () => unawaited(Navigator.of(context).maybePop()))();
+    // A page may stand alone, as after a sign-in or a restored address: with
+    // nothing beneath it, Back leads into the app.
+    Future<void> leave() async {
+      final navigator = Navigator.of(context);
+      if (await navigator.maybePop() || !navigator.mounted) return;
+      unawaited(
+          navigator.pushNamedAndRemoveUntil(ShellRoutes.main, (_) => false));
+    }
+
+    void back() => (onBack ?? () => unawaited(leave()))();
     // The shell draws Back for a page inside it.
     final ownBack = showBack &&
         !isTab &&

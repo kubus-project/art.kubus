@@ -63,81 +63,113 @@ class HomeHeader extends StatelessWidget {
                   child: Text(name,
                       style: type.rowTitle,
                       maxLines: wide ? 1 : 2,
-                      overflow:
-                          wide ? TextOverflow.ellipsis : TextOverflow.clip,
+                      overflow: TextOverflow.ellipsis,
                       textAlign: wide ? TextAlign.end : TextAlign.start)),
               if (wide && photo != null) ...[
                 const SizedBox(width: KubusSpace.s13),
                 SizedBox.square(dimension: 48, child: photo)
               ]
             ])));
-    final scaler = MediaQuery.textScalerOf(context);
-    final available = wide
-        ? _homeHeaderSeparateIdentityWidth - 80
-        : MediaQuery.sizeOf(context).width - 220;
-    final measure = TextPainter(
-        text: TextSpan(text: name, style: type.rowTitle),
-        textDirection: Directionality.of(context),
-        textScaler: scaler,
-        maxLines: 2)
-      ..layout(maxWidth: available.clamp(1.0, double.infinity));
-    final separate = measure.didExceedMaxLines;
-    measure.dispose();
     final actions = [
       HomeSquare(KubusGlyph.bell, l.commonNotifications, notifications,
           unread: unread),
       HomeSquare(KubusGlyph.settings, l.settingsTitle, settings),
     ];
-    if (separate && !wide) {
-      return Padding(
-          padding: const EdgeInsets.fromLTRB(
-              KubusSpace.s21, KubusSpace.s8, KubusSpace.s8, KubusSpace.s8),
-          child: Column(children: [
-            identity,
-            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-              HomeSquare(KubusGlyph.search, l.homeBoardSearch, search),
-              ...actions
-            ])
-          ]));
-    }
-    return Padding(
-        padding: wide
-            ? const EdgeInsets.symmetric(vertical: KubusSpace.s8)
-            : const EdgeInsets.fromLTRB(
+    return LayoutBuilder(builder: (context, constraints) {
+      final innerWidth =
+          (constraints.maxWidth - (wide ? 0 : KubusSpace.s21 + KubusSpace.s8))
+              .clamp(1.0, double.infinity)
+              .toDouble();
+      final photoWidth = !wide && photo != null ? 34 + KubusSpace.s13 : 0.0;
+      final compactNameWidth = (innerWidth - 3 * 48 - photoWidth)
+          .clamp(1.0, double.infinity)
+          .toDouble();
+      final fullNameWidth =
+          (innerWidth - photoWidth).clamp(1.0, double.infinity).toDouble();
+      TextPainter measure(double width, {int? maxLines}) => TextPainter(
+            text: TextSpan(text: name, style: type.rowTitle),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: maxLines,
+          )..layout(maxWidth: width);
+
+      final compactMeasure = measure(compactNameWidth, maxLines: 2);
+      final longestWord = name
+          .split(RegExp(r'\s+'))
+          .where((word) => word.isNotEmpty)
+          .fold<double>(0, (widest, word) {
+        final wordPainter = TextPainter(
+          text: TextSpan(text: word, style: type.rowTitle),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        final wordWidth = wordPainter.width;
+        wordPainter.dispose();
+        return wordWidth > widest ? wordWidth : widest;
+      });
+      final separate = !wide &&
+          (compactMeasure.didExceedMaxLines ||
+              longestWord > compactNameWidth && longestWord <= fullNameWidth);
+      compactMeasure.dispose();
+      final wideIdentityMeasure = wide
+          ? measure(
+              _homeHeaderSeparateIdentityWidth - (photo == null ? 0 : 61),
+              maxLines: 2,
+            )
+          : null;
+      final wideSeparate = wideIdentityMeasure?.didExceedMaxLines ?? false;
+      wideIdentityMeasure?.dispose();
+      if (separate) {
+        return Padding(
+            padding: const EdgeInsets.fromLTRB(
                 KubusSpace.s21, KubusSpace.s8, KubusSpace.s8, KubusSpace.s8),
-        child: Row(children: [
-          if (wide) ...[
-            Expanded(
-                child: KubusPressable(
-                    label: l.homeBoardSearch,
-                    onPressed: search,
-                    child: KubusOffsetBlock(
-                        child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: KubusSpace.s13),
-                            child: ConstrainedBox(
-                                constraints:
-                                    const BoxConstraints(minHeight: 48),
-                                child: Row(children: [
-                                  const KubusIcon(KubusGlyph.search),
-                                  const SizedBox(width: KubusSpace.s13),
-                                  Expanded(
-                                      child: Text(l.homeBoardSearch,
-                                          style: type.body))
-                                ])))))),
-            const SizedBox(width: KubusSpace.s21)
-          ] else ...[
-            Expanded(child: identity),
-            HomeSquare(KubusGlyph.search, l.homeBoardSearch, search)
-          ],
-          ...actions,
-          if (wide)
-            SizedBox(
-                width: separate
-                    ? _homeHeaderSeparateIdentityWidth
-                    : _homeHeaderCompactIdentityWidth,
-                child: identity)
-        ]));
+            child: Column(children: [
+              identity,
+              Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                HomeSquare(KubusGlyph.search, l.homeBoardSearch, search),
+                ...actions
+              ])
+            ]));
+      }
+      return Padding(
+          padding: wide
+              ? const EdgeInsets.symmetric(vertical: KubusSpace.s8)
+              : const EdgeInsets.fromLTRB(
+                  KubusSpace.s21, KubusSpace.s8, KubusSpace.s8, KubusSpace.s8),
+          child: Row(children: [
+            if (wide) ...[
+              Expanded(
+                  child: KubusPressable(
+                      label: l.homeBoardSearch,
+                      onPressed: search,
+                      child: KubusOffsetBlock(
+                          child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: KubusSpace.s13),
+                              child: ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(minHeight: 48),
+                                  child: Row(children: [
+                                    const KubusIcon(KubusGlyph.search),
+                                    const SizedBox(width: KubusSpace.s13),
+                                    Expanded(
+                                        child: Text(l.homeBoardSearch,
+                                            style: type.body))
+                                  ])))))),
+              const SizedBox(width: KubusSpace.s21)
+            ] else ...[
+              Expanded(child: identity),
+              HomeSquare(KubusGlyph.search, l.homeBoardSearch, search)
+            ],
+            ...actions,
+            if (wide)
+              SizedBox(
+                  width: wideSeparate
+                      ? _homeHeaderSeparateIdentityWidth
+                      : _homeHeaderCompactIdentityWidth,
+                  child: identity)
+          ]));
+    });
   }
 }
 
@@ -164,7 +196,7 @@ class HomeWallet extends StatelessWidget {
                           style: type.small
                               .copyWith(fontWeight: FontWeight.w800))),
                   const SizedBox(width: KubusSpace.s8),
-                  KubusIcon(KubusGlyph.share,
+                  KubusIcon(KubusGlyph.copy,
                       size: 16, color: KubusFamilyColors.of(context).secondary),
                 ]))));
   }
@@ -178,8 +210,12 @@ class HomeChapter extends StatelessWidget {
       this.link,
       this.centered = false,
       this.columns = 8,
+      this.opens = false,
       this.headingFocusNode});
   final int columns;
+
+  /// The first word under the page's head.
+  final bool opens;
   final String title;
   final Widget child;
   final bool falls, centered;
@@ -196,6 +232,7 @@ class HomeChapter extends StatelessWidget {
         slant: falls ? KubusSlant.falling : KubusSlant.rising,
         stair: stair,
         underHighEnd: grid.isDesktop || separateLink ? null : link,
+        startsAtInk: opens && !grid.isDesktop,
         contentGap: grid.isDesktop ? homeNoSpacing : KubusSpace.s34,
         gutter: grid.isDesktop ? homeNoSpacing : grid.gutter,
         headingFocusNode: headingFocusNode);

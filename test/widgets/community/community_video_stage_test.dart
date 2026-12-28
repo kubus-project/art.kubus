@@ -170,7 +170,7 @@ void main() {
       expect(_stageHeight(tester), closeTo(_maximumStageHeight(700), 0.6));
     });
 
-    testWidgets('unavailable preview stays inside the capped desktop stage',
+    testWidgets('a film without a still stays inside the capped desktop stage',
         (tester) async {
       const unavailableUrl = 'https://example.test/uploads/portrait.mp4';
       CommunityPostVideoSlide.knownAspects[unavailableUrl] = 9 / 16;
@@ -185,8 +185,6 @@ void main() {
       final l10n = AppLocalizations.of(
         tester.element(find.byType(CommunityPostMediaCarousel)),
       )!;
-      expect(find.text(l10n.communityMediaVideoPreviewUnavailable),
-          findsOneWidget);
       expect(stage.height, lessThanOrEqualTo(_maximumStageHeight(700) + 0.6));
       expect(stage.height, lessThan(700));
       final play = tester.getRect(

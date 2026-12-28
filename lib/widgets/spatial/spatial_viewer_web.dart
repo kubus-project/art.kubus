@@ -545,9 +545,13 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final status = _session.status;
-    final inert = _pageScrolls && !_interactive;
+    final still = _pageScrolls && !_interactive;
     // Idempotent DOM write: the iframe takes gestures only while it is the
     // active viewer, otherwise they stay with Flutter (and the page scroll).
+    // A notice over it and a dialog in front of it need their own taps.
+    final covered = status != SpatialWebLoadStatus.ready ||
+        !(ModalRoute.isCurrentOf(context) ?? true);
+    final inert = still || covered;
     _iframe.style.pointerEvents = inert ? 'none' : 'auto';
     final overlay = switch (status) {
       SpatialWebLoadStatus.ready => null,
@@ -613,7 +617,7 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
                     ),
                   ),
                   if (overlay != null) Positioned.fill(child: overlay),
-                  if (status == SpatialWebLoadStatus.ready && inert)
+                  if (status == SpatialWebLoadStatus.ready && still)
                     Positioned.fill(
                       child: _ActivateOverlay(
                         label: l10n.spatialViewerActivate,

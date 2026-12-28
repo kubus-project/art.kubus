@@ -38,6 +38,7 @@ class KubusSquareTitle extends StatelessWidget {
     this.underHighEnd,
     this.underHighInset,
     this.underHighAtEnd = false,
+    this.startsAtInk = false,
     this.beside,
     this.stair = const <KubusCubeItem>[],
     this.evenStair = false,
@@ -94,6 +95,10 @@ class KubusSquareTitle extends StatelessWidget {
   /// high as the clearance from the word allows, its right edge on the
   /// content's or, on a wide column, 89 px past the word.
   final bool underHighAtEnd;
+
+  /// Leaves out the type's empty line above the high end, where the word
+  /// opens a page and nothing stands in its corners.
+  final bool startsAtInk;
 
   /// Data that belongs to the word, at the right edge and level with the middle
   /// of the ink.
@@ -202,6 +207,7 @@ class KubusSquareTitle extends StatelessWidget {
       desktopRoom: grid.isDesktop ? grid.titleWidth : null,
       underHighInset: underHighInset,
       underHighAtEnd: underHighAtEnd,
+      startsAtInk: startsAtInk,
       evenStair: evenStair,
       steps: steps,
       ink: colors.ink,
@@ -359,6 +365,7 @@ class _TitleLayout extends MultiChildRenderObjectWidget {
     required this.desktopRoom,
     required this.underHighInset,
     required this.underHighAtEnd,
+    required this.startsAtInk,
     required this.evenStair,
     required this.steps,
     required this.ink,
@@ -381,6 +388,7 @@ class _TitleLayout extends MultiChildRenderObjectWidget {
   final double? desktopRoom;
   final double? underHighInset;
   final bool underHighAtEnd;
+  final bool startsAtInk;
   final KubusStairSteps? steps;
   final bool evenStair;
   final Color ink;
@@ -548,7 +556,9 @@ class RenderKubusSquareTitle extends RenderBox
     final offsets = <RenderBox, Offset>{};
 
     // First everything above the word: it decides where the word starts.
-    var top = ramp.overshoot;
+    var top = _config.startsAtInk
+        ? -ramp.topAt(falling ? 0 : ramp.end)
+        : ramp.overshoot;
     void keepInkBelow(double limit, double x) =>
         top = math.max(top, limit - ramp.topAt(x));
 

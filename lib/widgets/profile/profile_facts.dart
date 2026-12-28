@@ -290,7 +290,6 @@ class ProfileFactsStatistics extends StatelessWidget {
               final available = constraints.maxWidth;
               double cellOf(int columns) =>
                   (available - KubusSpace.s13 * (columns - 1)) / columns;
-              final scale = scaler.scale(1);
               final natural =
                   widths.fold<double>(0, (sum, width) => sum + width);
               if (natural + KubusSpace.s13 * (counts.length - 1) <= available) {
@@ -306,11 +305,12 @@ class ProfileFactsStatistics extends StatelessWidget {
                   gap: math.max(KubusSpace.s13, gap),
                 );
               }
-              final half = cellOf(2);
-              final columns =
-                  half >= 160 * scale && widths.every((width) => width <= half)
-                      ? 2
-                      : 1;
+              // Four figures stand two and two; five as three and two. One
+              // column only when a figure or its word needs the whole line.
+              final columns = <int>[if (counts.length != 4) 3, 2].firstWhere(
+                (columns) => widths.every((width) => width <= cellOf(columns)),
+                orElse: () => 1,
+              );
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

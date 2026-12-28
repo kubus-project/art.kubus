@@ -20,6 +20,7 @@ import 'package:art_kubus/widgets/wallet/kubus_token_choice_row.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/wallet_transaction_card.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kubus_web3_runtime/qr_flutter.dart';
 import 'package:provider/provider.dart';
@@ -120,6 +121,37 @@ void main() {
       expect(find.text(l10n.receiveTokenSidebarShareAction), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('clipboard denial says so and exposes the full request text',
+      (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        throw PlatformException(code: 'clipboard-denied');
+      }
+      return null;
+    });
+    addTearDown(() =>
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+    await _pumpPage(
+      tester,
+      width: 390,
+      buildPage: (_) => const ReceiveTokenScreen(),
+    );
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ReceiveTokenScreen)),
+    )!;
+
+    await tester.ensureVisible(find.text(l10n.postDetailCopyLink));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.postDetailCopyLink));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.walletCopyUnavailableToast), findsOneWidget);
+    expect(find.text(l10n.shareLinkCopiedToast), findsNothing);
+    expect(find.byType(SelectableText), findsNWidgets(2));
   });
 
   testWidgets('balances that did not load are never called an empty wallet',

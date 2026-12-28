@@ -1288,13 +1288,14 @@ void _repairs() {
       await _close(tester);
     });
 
-    testWidgets('All under the events stands on the content line ${size.width}',
+    testWidgets('the link under the events stands on the line ${size.width}',
         (tester) async {
       _homeContent();
       final l = await _home(tester, size);
-      final all = find.descendant(
-          of: find.byType(HomeProgramme), matching: find.text(l.mapFilterAll));
-      expect(tester.getTopLeft(all).dx,
+      final onMap = find.descendant(
+          of: find.byType(HomeProgramme),
+          matching: find.text(l.homeBoardOnMap));
+      expect(tester.getTopLeft(onMap).dx,
           tester.getTopLeft(find.byType(HomeProgramme)).dx);
       await _close(tester);
     });

@@ -389,20 +389,17 @@ class _HomeProgrammeState extends State<HomeProgramme> {
                       ]);
                 })
         ]),
-      if (matches.length > 6 || widget.more != null)
+      if (matches.length > 6)
         HomeLink(
             all
                 ? l.commonClose
                 : tab == 0 && matches.length > 6
                     ? l.homeBoardAllWeek(matches.length)
                     : l.mapFilterAll,
-            matches.length > 6
-                ? () => setState(() => all = !all)
-                : widget.more!,
+            () => setState(() => all = !all),
             start: true),
-      // With six or fewer the line above already leads to all of them.
-      if (matches.length > 6 && widget.hasMore && widget.more != null)
-        HomeLink(l.mapFilterAll, widget.more!, start: true)
+      if (widget.more != null)
+        HomeLink(l.homeBoardOnMap, widget.more!, start: true)
     ]);
   }
 }

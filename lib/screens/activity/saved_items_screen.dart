@@ -770,6 +770,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     String? imageUrl = record.imageUrl;
     ProgrammeCoverKind? programme;
     var artworkImage = false;
+    var postFilmWithoutStill = false;
     Widget? drawing;
     switch (record.type) {
       case SavedItemType.artwork:
@@ -844,6 +845,10 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             MediaUrlResolver.resolveDisplayUrl(institution?.heroImageRef);
         break;
       case SavedItemType.communityPost:
+        imageUrl = communityMediaPreviewStill(<String?>[record.imageUrl]);
+        postFilmWithoutStill =
+            imageUrl == null && communityMediaUrlIsVideo(record.imageUrl ?? '');
+        break;
       case SavedItemType.artist:
       case SavedItemType.group:
       case SavedItemType.marker:
@@ -865,7 +870,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         programme: programme,
         drawing: drawing,
         recordId: record.id,
-        glyph: _savedGlyph(record.type),
+        glyph:
+            postFilmWithoutStill ? KubusGlyph.video : _savedGlyph(record.type),
         onOpen: _opensDesktopRecord(record.type)
             ? () => _openDesktopSavedRecord(record, title)
             : null,
@@ -1968,9 +1974,14 @@ class _PostSavedTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final previewUrl = post == null
-        ? record.imageUrl
-        : (communityPostPreviewImageUrl(post!) ?? record.imageUrl);
+        ? communityMediaPreviewStill(<String?>[record.imageUrl])
+        : (communityPostPreviewImageUrl(post!) ??
+            communityMediaPreviewStill(<String?>[record.imageUrl]));
     final imageUrl = MediaUrlResolver.resolveDisplayUrl(previewUrl);
+    final hasFilmWithoutStill = imageUrl == null &&
+        (post == null
+            ? communityMediaUrlIsVideo(record.imageUrl ?? '')
+            : communityPostMediaUrls(post!).any(communityMediaUrlIsVideo));
     final title = (record.title ?? '').trim().isNotEmpty
         ? record.title!.trim()
         : post != null && post!.authorName.trim().isNotEmpty
@@ -1987,7 +1998,7 @@ class _PostSavedTile extends StatelessWidget {
       onRemove: onRemove,
       leadingBuilder: (size) => _MediaThumbnail(
         imageUrl: imageUrl,
-        glyph: KubusGlyph.comment,
+        glyph: hasFilmWithoutStill ? KubusGlyph.video : KubusGlyph.community,
         avatarLabel: post?.authorName,
         size: size,
       ),

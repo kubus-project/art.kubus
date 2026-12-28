@@ -114,7 +114,7 @@ void main() {
         ),
         l10n.activationConfirmContinueCta,
       );
-      // The gate keeps the same generic line the Support sign-in prompt had.
+      // The gate names the action; its body speaks of the account.
       expect(
         ActivationCopy.gateTitle(
           l10n,
@@ -122,7 +122,7 @@ void main() {
           targetType: PendingActionTargetType.supportRequest,
           fallbackActionLabel: 'send a support request',
         ),
-        l10n.activationGateGenericTitle('send a support request'),
+        'Send a support request',
       );
     });
   });

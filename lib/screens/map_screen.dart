@@ -146,6 +146,7 @@ import '../widgets/map/navigation/kubus_walking_navigation_panel.dart';
 import '../widgets/map/navigation/kubus_walking_navigation_binding.dart';
 import '../widgets/map/map_family_chrome.dart';
 import '../widgets/map/map_world_chrome.dart';
+import '../widgets/navigation/kubus_family_header.dart';
 import '../widgets/navigation/kubus_island.dart';
 import '../utils/media_url_resolver.dart';
 import '../utils/kubus_family_tokens.dart';
@@ -278,6 +279,10 @@ class _MapScreenState extends State<MapScreen>
   late final MarkerVisualSyncCoordinator _markerVisualSyncCoordinator;
   late final NearbyArtController _nearbyArtController;
   List<PublicVenueProjection> _programmeVenues = const [];
+  bool _programmeReadHasSettled = false;
+  bool _programmeReadInFlight = false;
+  int? _settledNearbyCount;
+  bool _nearbyCountSnapshotScheduled = false;
   // What each venue's programme looks like on its institution marker (see
   // public_programme_flags.dart). Applied to the loaded markers only inside
   // the visible-marker computation; the loaded marker list itself is not
@@ -438,11 +443,13 @@ class _MapScreenState extends State<MapScreen>
   List<double> _nearbySheetSnapSizes = const <double>[
     _nearbySheetDefaultMin,
     0.24,
-    0.50,
+    KubusNearbyArtSheetExtentBounds.maxExtent,
   ];
   bool _nearbyGeometryMeasurementScheduled = false;
   Size? _pendingNearbyViewportSize;
   double _pendingNearbyReservedBottom = 0;
+  double? _nearbyExpandedHeaderHeight;
+  double? _nearbyFirstRowHeight;
   String? _lastNearbyGeometrySignature;
   bool _isSheetInteracting = false;
   // Prevent intermediate extent notifications from reopening Nearby while a
@@ -464,6 +471,9 @@ class _MapScreenState extends State<MapScreen>
       KubusNearbyArtSheetExtentBounds.maxExtent;
   double get _nearbySheetBlockingOnThreshold => _nearbySheetMinExtent + 0.02;
   double get _nearbySheetBlockingOffThreshold => _nearbySheetMinExtent + 0.008;
+  double get _nearbySheetMiddleExtent => _nearbySheetSnapSizes.length > 1
+      ? _nearbySheetSnapSizes[1]
+      : _nearbySheetMinExtent;
 
   double get _effectiveMarkerRadiusKm => _filterState.nearMeRadiusKm;
 
@@ -472,6 +482,8 @@ class _MapScreenState extends State<MapScreen>
   final GlobalKey _tutorialFilterButtonKey = GlobalKey();
   final GlobalKey _tutorialNearbyTitleKey = GlobalKey();
   final GlobalKey _nearbySheetHeaderKey = GlobalKey();
+  final GlobalKey _nearbyExpandedHeaderKey = GlobalKey();
+  final GlobalKey _nearbyFirstRowKey = GlobalKey();
   final GlobalKey _tutorialCenterButtonKey = GlobalKey();
   final GlobalKey _tutorialAddMarkerButtonKey = GlobalKey();
 
@@ -674,7 +686,11 @@ class _MapScreenState extends State<MapScreen>
       final noLocation = _filterState.scope == KubusMapScope.nearMe &&
           _currentPosition == null &&
           _locationFailure != null;
-      if (_overviewController.isActive || noLocation) _viewListStale = true;
+      if (_overviewController.isActive || noLocation) {
+        _viewListStale = true;
+        // The number of the city left behind says nothing about the next one.
+        _settledNearbyCount = null;
+      }
       final hasRead =
           _hasReadMarkers && (!_viewListStale || _overviewController.isActive);
       // No read is made while the server is away: whatever still waits for
@@ -932,16 +948,37 @@ class _MapScreenState extends State<MapScreen>
     _programmeViewportLoader = PublicProgrammeViewportLoader(
       fetch: (bounds, read) =>
           (debugProgrammeFetchForTest ?? _fetchProgrammeVenues)(bounds, read),
-      onLoading: () => _setProgrammeVenues(const []),
+      onLoading: () {
+        _programmeReadInFlight = true;
+        if (_mapUiStateCoordinator.value.contextSurface ==
+            MapContextSurface.nearby) {
+          _safeSetState(() {});
+        }
+      },
       onLoaded: (venues) {
+        _programmeReadInFlight = false;
+        _programmeReadHasSettled = true;
         _setProgrammeVenues(venues);
         _programmeFlagsTracker.update(venues);
+        _refreshNearbyCountSnapshotIfSettled();
+        if (_mapUiStateCoordinator.value.contextSurface ==
+            MapContextSurface.nearby) {
+          _safeSetState(() {});
+        }
       },
       onFailure: (error) {
+        _programmeReadInFlight = false;
+        _programmeReadHasSettled = true;
         AppConfig.debugPrint(
           'MapScreen: nearby programme read failed: $error',
         );
         _programmeFlagsTracker.recordFailure();
+        // The works and places that were read are counted all the same.
+        _refreshNearbyCountSnapshotIfSettled();
+        if (_mapUiStateCoordinator.value.contextSurface ==
+            MapContextSurface.nearby) {
+          _safeSetState(() {});
+        }
       },
     );
     final fallbackService = PublicFallbackService();
@@ -967,6 +1004,7 @@ class _MapScreenState extends State<MapScreen>
 
     // Shared dominant-surface and selection state for the mobile composition.
     _mapUiStateCoordinator = MapUiStateCoordinator();
+    _mapUiStateCoordinator.state.addListener(_tellOpenPanel);
     _mapViewPreferencesController = MapViewPreferencesController();
     _mapViewPreferencesController.addListener(_handleMapViewPreferencesChanged);
     _mapTutorialCoordinator = MapTutorialCoordinator(
@@ -1325,7 +1363,8 @@ class _MapScreenState extends State<MapScreen>
       // Initialize providers and calculate progress after build completes
       if (!mounted) return;
       final artworkProvider = context.read<ArtworkProvider>();
-      if (artworkProvider.artworks.isEmpty) {
+      // One work opened by its address is not the list the count needs.
+      if (!artworkProvider.hasLoadedArtworks) {
         _perf.recordFetch('artworks:load');
         artworkProvider.loadArtworks();
       }
@@ -1442,6 +1481,40 @@ class _MapScreenState extends State<MapScreen>
     unawaited(_collapseNearbySheetForSurfaceTransition());
   }
 
+  /// Whether a panel without an address of its own stands open over the map.
+  /// A selected marker has one, so it is not such a step.
+  bool get _panelIsOpen =>
+      _isMapTabVisible &&
+      switch (_mapUiStateCoordinator.value.contextSurface) {
+        MapContextSurface.searchResults ||
+        MapContextSurface.filters ||
+        MapContextSurface.nearby ||
+        MapContextSurface.discovery =>
+          true,
+        _ => false,
+      };
+
+  Object? _panelStep;
+  bool _panelWasOpen = false;
+
+  void _tellOpenPanel() {
+    final open = _panelIsOpen;
+    if (open == _panelWasOpen) return;
+    _panelWasOpen = open;
+    PublicEntryNavigation.instance.visibilityChanged();
+  }
+
+  void _claimPanelStep() {
+    _panelStep ??= PublicEntryNavigation.instance.claimBackStep(
+      ModalRoute.of(context),
+      () => mounted && _panelIsOpen,
+      takesBack: () =>
+          mounted &&
+          _isMapTabVisible &&
+          _mapUiStateCoordinator.value.contextSurface != MapContextSurface.none,
+    );
+  }
+
   bool _handleMapContextBack() {
     FocusManager.instance.primaryFocus?.unfocus();
     switch (_mapUiStateCoordinator.value.contextSurface) {
@@ -1540,6 +1613,7 @@ class _MapScreenState extends State<MapScreen>
       }
     } catch (_) {}
     _resolveInitialLocaleViewport();
+    _claimPanelStep();
     final initial = _walkingIntent;
     if (initial != null && !_walkingLocationPromptScheduled) {
       _walkingLocationPromptScheduled = true;
@@ -2015,6 +2089,9 @@ class _MapScreenState extends State<MapScreen>
   }
 
   void _handleMapIdentityChanged() {
+    // Saved and found works differ between accounts, and so does the count.
+    _settledNearbyCount = null;
+    _scheduleNearbyCountSnapshot();
     final owner = _refusedMapEntryAccountKey;
     if (owner != null && owner != AccountIdentity.accountKey) {
       _forgetRefusedMapEntry();
@@ -2646,7 +2723,7 @@ class _MapScreenState extends State<MapScreen>
               MapContextSurface.nearby,
               collapseNearby: false,
             );
-            unawaited(_moveNearbySheet(0.542));
+            unawaited(_moveNearbySheet(_nearbySheetMiddleExtent));
           },
         ),
       ),
@@ -2677,6 +2754,17 @@ class _MapScreenState extends State<MapScreen>
           onTargetTap: () => unawaited(_handleCenterOnMeTap()),
         ),
       ),
+      if (KubusFamilyPull.handleKeyOf(context) case final handle?)
+        MapTutorialStepBinding(
+          id: 'family',
+          isAnchorAvailable: () => handle.currentContext != null,
+          step: TutorialStepDefinition(
+            targetKey: handle,
+            title: l10n.familyTitle,
+            body: l10n.mapTutorialStepFamilyBody,
+            advanceOnTargetTap: false,
+          ),
+        ),
     ];
 
     return bindings;
@@ -2723,6 +2811,7 @@ class _MapScreenState extends State<MapScreen>
     _programmeFlagsTracker.dispose();
     PublicFallbackService().removeListener(_handlePublicFallbackModeChanged);
     PublicEntryNavigation.instance.release(_publicMarkerUrlClaim);
+    PublicEntryNavigation.instance.releaseBackStep(_panelStep);
     _publicMarkerUrlClaim = null;
     _publicMarkerUrlClaimId = null;
     _recenter.dispose();
@@ -2756,6 +2845,7 @@ class _MapScreenState extends State<MapScreen>
     _mapCameraController.dispose();
     _markerVisualSyncCoordinator.dispose();
     _mapDataCoordinator.dispose();
+    _mapUiStateCoordinator.state.removeListener(_tellOpenPanel);
     _mapUiStateCoordinator.dispose();
     _mapTargetCoordinator.dispose();
     _linkedSubjectCoordinator.dispose();
@@ -3529,7 +3619,10 @@ class _MapScreenState extends State<MapScreen>
             _askAgainForMovedView();
           }
         }
-        if (requestId == _markerRequestId) _publishMarkerRead();
+        if (requestId == _markerRequestId) {
+          _publishMarkerRead();
+          _refreshNearbyCountSnapshotIfSettled();
+        }
         if (mounted &&
             requestId == _markerRequestId &&
             _mapUiStateCoordinator.value.contextSurface ==
@@ -4141,38 +4234,9 @@ class _MapScreenState extends State<MapScreen>
   // Isometric overlay removed - grid is now integrated in tile provider
 
   Future<void> _handleCurrentLocationTap() async {
-    if (_currentPosition == null) {
-      await _promptForLocationThenCenter(reason: 'create_marker');
-      if (!mounted) return;
-      if (_currentPosition == null) return;
-    }
-
-    final currentPosition = _currentPosition!;
-
-    // Check if there's a nearby marker (within 30 meters)
-    ArtMarker? nearbyMarker;
-    double minDistance = double.infinity;
-
-    for (final marker in _artMarkers) {
-      final distance = _distanceCalculator.as(
-        LengthUnit.Meter,
-        currentPosition,
-        marker.position,
-      );
-
-      if (distance < 30 && distance < minDistance) {
-        nearbyMarker = marker;
-        minDistance = distance;
-      }
-    }
-
-    if (nearbyMarker != null) {
-      // Show marker info
-      _showArtMarkerDialog(nearbyMarker);
-    } else {
-      // Show create marker dialog
-      await _startMarkerCreationFlow();
-    }
+    await _startMarkerCreationFlow(
+      position: _currentPosition ?? _cameraCenter,
+    );
   }
 
   MarkerSubjectData _snapshotMarkerSubjectData() {
@@ -4237,6 +4301,7 @@ class _MapScreenState extends State<MapScreen>
     }
     targetPosition ??= _currentPosition;
     if (targetPosition == null) return;
+    final place = targetPosition;
 
     final refreshed = await _refreshMarkerSubjectData(force: true);
     if (!mounted || !accountStillCurrent()) return;
@@ -4300,10 +4365,27 @@ class _MapScreenState extends State<MapScreen>
                             ? MarkerSubjectType.institution
                             : MarkerSubjectType.misc;
 
+    ArtMarker? nearbyRecord;
+    var nearestDistance = double.infinity;
+    for (final marker in _artMarkers) {
+      final title = marker.name.trim();
+      if (title.isEmpty) continue;
+      final distance = _distanceCalculator.as(
+        LengthUnit.Meter,
+        targetPosition,
+        marker.position,
+      );
+      if (distance <= 30 && distance < nearestDistance) {
+        nearbyRecord = marker;
+        nearestDistance = distance;
+      }
+    }
+
     if (!_mapUiStateCoordinator.beginCreateMarker()) return;
     _kubusMapController.dismissSelection();
     unawaited(_collapseNearbySheetForSurfaceTransition());
     try {
+      var openNearbyRecord = false;
       final result = await MapMarkerDialog.show(
         context: context,
         subjectData: subjectData,
@@ -4311,40 +4393,40 @@ class _MapScreenState extends State<MapScreen>
             _refreshMarkerSubjectData(force: force),
         initialPosition: targetPosition,
         allowManualPosition: true,
-        mapCenter: position,
+        mapCenter: _cameraCenter,
         initialSubjectType: initialSubjectType,
         allowedSubjectTypes: allowedSubjectTypes,
         blockedArtworkIds: _artMarkers
             .where((marker) => (marker.artworkId ?? '').trim().isNotEmpty)
             .map((marker) => marker.artworkId!.trim())
             .toSet(),
-        beforeSubmit: () => ensureMarkerSignerReady(
+        nearbyRecordTitle: nearbyRecord?.name.trim(),
+        onOpenNearbyRecord:
+            nearbyRecord == null ? null : () => openNearbyRecord = true,
+        beforeSubmit: (notices) => ensureMarkerSignerReady(
           context,
           isAccountCurrent: accountStillCurrent,
+          messenger: notices,
+        ),
+        persist: (form, notices) => _createMarkerAtPosition(
+          place,
+          form,
+          isAccountCurrent: accountStillCurrent,
+          notices: notices,
         ),
       );
-      if (!mounted || result == null || !accountStillCurrent()) return;
-
-      final success = await _createMarkerAtPosition(
-        targetPosition,
-        result,
-        isAccountCurrent: accountStillCurrent,
-      );
-      if (!mounted || !accountStillCurrent() || success == null) return;
-
-      final messenger = ScaffoldMessenger.of(context);
-      if (success) {
-        messenger.showKubusSnackBar(
-          SnackBar(content: Text(l10n.mapMarkerCreatedToast)),
-          tone: KubusSnackBarTone.success,
-        );
-        await _loadArtMarkers(force: true);
-      } else {
-        messenger.showKubusSnackBar(
-          SnackBar(content: Text(l10n.mapMarkerCreateFailedToast)),
-          tone: KubusSnackBarTone.error,
-        );
+      if (!mounted || !accountStillCurrent()) return;
+      if (openNearbyRecord && nearbyRecord != null) {
+        _showArtMarkerDialog(nearbyRecord);
+        return;
       }
+      if (result == null) return;
+
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+        SnackBar(content: Text(l10n.mapMarkerCreatedToast)),
+        tone: KubusSnackBarTone.success,
+      );
+      await _loadArtMarkers(force: true);
     } finally {
       // MapMarkerDialog.show is account-bound and completes only after its
       // route has closed. Keep creation dominant through the write result.
@@ -4358,6 +4440,7 @@ class _MapScreenState extends State<MapScreen>
     LatLng position,
     MapMarkerFormResult form, {
     required bool Function() isAccountCurrent,
+    required ScaffoldMessengerState notices,
   }) async {
     if (!mounted || !isAccountCurrent()) return null;
 
@@ -4384,10 +4467,12 @@ class _MapScreenState extends State<MapScreen>
     final marker = outcome.marker;
     if (marker == null) {
       final error = outcome.error;
-      if (error is StateError && mounted) {
-        final messenger = ScaffoldMessenger.of(context);
-        messenger.showKubusSnackBar(
-          SnackBar(content: Text(error.message)),
+      if (notices.mounted) {
+        notices.showKubusSnackBar(
+          SnackBar(
+              content: Text(error is StateError
+                  ? error.message
+                  : l10n.mapMarkerCreateFailedToast)),
           tone: KubusSnackBarTone.error,
         );
       }
@@ -5064,6 +5149,10 @@ class _MapScreenState extends State<MapScreen>
     final taskProvider = Provider.of<TaskProvider>(context);
 
     final artworks = artworkProvider.artworks;
+    if (artworkProvider.hasLoadedArtworks ||
+        artworkProvider.artworksReadFailed) {
+      _scheduleNearbyCountSnapshot();
+    }
     final filteredArtworks = _filterArtworks(
       artworks,
       basePosition: _currentPosition,
@@ -5119,9 +5208,11 @@ class _MapScreenState extends State<MapScreen>
                     backdropDecision.strategy ==
                         KubusMapBackdropStrategy.nativeBackdropHost);
             return PopScope(
-              canPop: ui.contextSurface == MapContextSurface.none,
+              // The tabs share one route: a hidden map must not hold its Back.
+              canPop: ui.contextSurface == MapContextSurface.none ||
+                  !TickerMode.valuesOf(context).enabled,
               onPopInvokedWithResult: (didPop, _) {
-                if (!didPop) _handleMapContextBack();
+                if (!didPop && _isMapTabVisible) _handleMapContextBack();
               },
               child: KubusMapBackdropScope(
                 controller: _mapBackdropHostController,
@@ -5537,6 +5628,48 @@ class _MapScreenState extends State<MapScreen>
     }
   }
 
+  void _scheduleNearbyCountSnapshot() {
+    if (_nearbyCountSnapshotScheduled) return;
+    _nearbyCountSnapshotScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _nearbyCountSnapshotScheduled = false;
+      _refreshNearbyCountSnapshotIfSettled();
+    });
+  }
+
+  void _refreshNearbyCountSnapshotIfSettled() {
+    if (!mounted ||
+        !_programmeReadHasSettled ||
+        _programmeReadInFlight ||
+        _isLoadingMarkers ||
+        !_hasReadMarkers ||
+        _viewListStale ||
+        _overviewController.isActive) {
+      return;
+    }
+    final provider = context.read<ArtworkProvider>();
+    if (!provider.hasLoadedArtworks && !provider.artworksReadFailed) {
+      // Nobody else may be reading the list: a sign-out forgets it.
+      unawaited(provider.loadArtworks());
+      return;
+    }
+    final allArtworks = provider.artworks;
+    final base = _currentPosition ?? _cameraCenter;
+    final visible = nearbyResults(
+      artworks: _nearArtworks(
+          _filterArtworks(allArtworks, basePosition: _currentPosition)),
+      allArtworks: allArtworks,
+      markers: _nearMarkers,
+      programmeVenues: _nearVenues,
+      filterState: _filterState,
+      searchQuery: _mapSearchController.state.query,
+      basePosition: base,
+    );
+    if (_settledNearbyCount == visible.count) return;
+    _settledNearbyCount = visible.count;
+    _safeSetState(() {});
+  }
+
   int _programmeVenuesRebuilds = 0;
 
   /// How often a programme read rebuilt the screen. For tests.
@@ -5620,7 +5753,10 @@ class _MapScreenState extends State<MapScreen>
         _filterLoading = loading;
         _filterRequestFailed = failed;
         _hasReadMarkers = !loading && !failed;
+        // No map view in a test asks for the programme.
+        _programmeReadHasSettled |= _hasReadMarkers;
         _publishMarkerRead();
+        _scheduleNearbyCountSnapshot();
       });
 
   @visibleForTesting
@@ -5656,6 +5792,7 @@ class _MapScreenState extends State<MapScreen>
   /// is scheduled, sent, retried or redrawn until the map is visible again.
   void _suspendProgramme() {
     _programmeViewportLoader.suspend();
+    _programmeReadInFlight = false;
     _programmeFlagsTracker.suspend();
   }
 
@@ -6385,7 +6522,7 @@ class _MapScreenState extends State<MapScreen>
         ),
         onNearby: () {
           _mapUiStateCoordinator.clearSuspendedSurface();
-          _nearbySheetExtentBeforeMarker = 0.542;
+          _nearbySheetExtentBeforeMarker = _nearbySheetMiddleExtent;
           _dismissSelectedMarker();
         },
         fallbackFocusNode: _mapSearchFocusNode,
@@ -6653,9 +6790,11 @@ class _MapScreenState extends State<MapScreen>
                           math.max(0, box.maxHeight - bottom - sheetTop - 88)),
                   child: SingleChildScrollView(
                       clipBehavior: Clip.none,
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
+                      // Without it every tap here falls through to the map.
+                      child: MapOverlayBlocker(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
                             if (activeSurface == MapContextSurface.none) ...[
                               if (_notice case final notice?)
                                 _buildNotice(notice),
@@ -6671,7 +6810,7 @@ class _MapScreenState extends State<MapScreen>
                                   isOccluded: (plan) => plan.discoveryOccluded,
                                   child:
                                       _buildDiscoveryCard(theme, taskProvider))
-                          ]))))
+                          ])))))
       ]);
     }));
   }
@@ -7279,10 +7418,8 @@ class _MapScreenState extends State<MapScreen>
   Widget _buildDiscoveryCard(ThemeData theme, TaskProvider? taskProvider) {
     if (taskProvider == null) return const SizedBox.shrink();
     final activeProgress = taskProvider.getActiveTaskProgress();
-    final overall = taskProvider.getOverallProgress();
     return KubusMapDiscoveryCardHelpers.build(
       activeProgress: activeProgress,
-      overallProgress: overall,
       expanded: _mapUiStateCoordinator.value.contextSurface ==
           MapContextSurface.discovery,
       onToggleExpanded: () {
@@ -7300,7 +7437,6 @@ class _MapScreenState extends State<MapScreen>
       },
       buildTaskRow: _buildTaskProgressRow,
       titleStyle: KubusFamilyType.of(context).smallStrong,
-      percentStyle: KubusFamilyType.of(context).small,
       glassPadding: _mapUiStateCoordinator.value.contextSurface ==
               MapContextSurface.discovery
           ? const EdgeInsets.all(KubusSpacing.md)
@@ -7327,6 +7463,10 @@ class _MapScreenState extends State<MapScreen>
     final route = _isWalkingFocusedMode;
     final top = MediaQuery.paddingOf(context).top +
         (route ? 120 : 48 + MapSearchRow.height(context));
+    final restingRoom =
+        (viewportHeight - reservedBottom) * (1 - _nearbySheetMinExtent) -
+            top -
+            8;
     return ValueListenableBuilder<double>(
         valueListenable: _nearbySheetExtentNotifier,
         builder: (context, extent, _) {
@@ -7349,7 +7489,9 @@ class _MapScreenState extends State<MapScreen>
                               child: KubusMapPrimaryControls(
                                 showCreate:
                                     !route && AppConfig.markerWritesEnabled,
-                                showZoomControls: !route,
+                                showZoomControls: !route &&
+                                    restingRoom >=
+                                        KubusMapPrimaryControls.phoneHeight,
                                 controller: _kubusMapController,
                                 layout: KubusMapPrimaryControlsLayout
                                     .mobileRightRail,
@@ -7401,16 +7543,29 @@ class _MapScreenState extends State<MapScreen>
       final latestViewport = _pendingNearbyViewportSize;
       final headerObject =
           _nearbySheetHeaderKey.currentContext?.findRenderObject();
+      final expandedHeaderObject =
+          _nearbyExpandedHeaderKey.currentContext?.findRenderObject();
+      final firstRowObject =
+          _nearbyFirstRowKey.currentContext?.findRenderObject();
       if (latestViewport == null ||
           headerObject is! RenderBox ||
           !headerObject.hasSize) {
         return;
       }
 
+      if (expandedHeaderObject is RenderBox && expandedHeaderObject.hasSize) {
+        _nearbyExpandedHeaderHeight = expandedHeaderObject.size.height;
+      }
+      if (firstRowObject is RenderBox && firstRowObject.hasSize) {
+        _nearbyFirstRowHeight = firstRowObject.size.height;
+      }
+
       final media = MediaQuery.of(context);
       final locale = Localizations.maybeLocaleOf(context);
       final headerHeight = headerObject.size.height;
       final reservedBottom = _pendingNearbyReservedBottom;
+      final availableHeight =
+          math.max(0.0, latestViewport.height - reservedBottom);
       final signature = <Object?>[
         latestViewport.width,
         latestViewport.height,
@@ -7418,24 +7573,35 @@ class _MapScreenState extends State<MapScreen>
         media.textScaler,
         locale,
         headerHeight,
+        _nearbyExpandedHeaderHeight,
+        _nearbyFirstRowHeight,
       ].join(':');
       if (signature == _lastNearbyGeometrySignature) return;
       _lastNearbyGeometrySignature = signature;
 
       final bounds = KubusNearbyArtSheetExtentBounds(
-        availableHeight: math.max(0.0, latestViewport.height - reservedBottom),
+        availableHeight: availableHeight,
         headerHeight: headerHeight,
+        expandedHeaderHeight: _nearbyExpandedHeaderHeight,
+        firstRowHeight: _nearbyFirstRowHeight,
       );
-      if ((_nearbySheetMinExtent - bounds.minExtent).abs() < 0.0001) return;
+      final sameSnaps =
+          _nearbySheetSnapSizes.length == bounds.snapSizes.length &&
+              _nearbySheetSnapSizes.indexed.every((entry) =>
+                  (entry.$2 - bounds.snapSizes[entry.$1]).abs() < 0.0001);
+      final sameMinimum =
+          (_nearbySheetMinExtent - bounds.minExtent).abs() < 0.0001;
+      if (sameMinimum && sameSnaps) return;
 
       final previousMinimum = _nearbySheetMinExtent;
+      final previousMiddle = _nearbySheetMiddleExtent;
       final previousExtent = _sheetController.isAttached
           ? _sheetController.size
           : _nearbySheetExtentNotifier.value;
       final wasCollapsed = previousExtent <= previousMinimum + 0.0001;
+      final wasAtMiddle = (previousExtent - previousMiddle).abs() <= 0.012;
       _nearbySheetMinExtent = bounds.minExtent;
-      _nearbySheetMinHeight = bounds.minExtent *
-          math.max(0.0, latestViewport.height - reservedBottom);
+      _nearbySheetMinHeight = bounds.minExtent * availableHeight;
       _nearbySheetSnapSizes = bounds.snapSizes;
       _safeSetState(() {});
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -7448,6 +7614,11 @@ class _MapScreenState extends State<MapScreen>
             bounds.minExtent < previousMinimum &&
             extent > bounds.minExtent + 0.0001) {
           _sheetController.jumpTo(bounds.minExtent);
+          extent = _sheetController.size;
+        } else if (_sheetController.isAttached &&
+            wasAtMiddle &&
+            bounds.middleExtent > previousMiddle + 0.0001) {
+          _sheetController.jumpTo(bounds.middleExtent);
           extent = _sheetController.size;
         }
         _handleSheetExtentNotification(extent);
@@ -7495,6 +7666,13 @@ class _MapScreenState extends State<MapScreen>
                           allArtworks: context.read<ArtworkProvider>().artworks,
                           markers: _nearMarkers,
                           programmeVenues: _nearVenues,
+                          countKnown: _settledNearbyCount != null &&
+                              markerRead != MapMarkerRead.overview &&
+                              markerRead != MapMarkerRead.noLocation,
+                          displayCount: _settledNearbyCount,
+                          resultsLoading: !_programmeReadHasSettled ||
+                              _programmeReadInFlight ||
+                              markerRead == MapMarkerRead.reading,
                           filterState: _filterState,
                           searchQuery: _mapSearchController.state.query,
                           basePosition: base,
@@ -7506,6 +7684,8 @@ class _MapScreenState extends State<MapScreen>
                           radiusKm: _effectiveMarkerRadiusKm,
                           titleKey: _tutorialNearbyTitleKey,
                           headerMeasurementKey: _nearbySheetHeaderKey,
+                          expandedHeaderKey: _nearbyExpandedHeaderKey,
+                          firstRowKey: _nearbyFirstRowKey,
                           collapsedHeight: _nearbySheetMinHeight,
                           discoveryProgress: discoveryProgress,
                           onRadiusTap: _openMarkerRadiusDialog,
@@ -7522,7 +7702,8 @@ class _MapScreenState extends State<MapScreen>
                               MapContextSurface.nearby,
                               collapseNearby: false,
                             );
-                            unawaited(_moveNearbySheet(0.542));
+                            unawaited(
+                                _moveNearbySheet(_nearbySheetMiddleExtent));
                           },
                           scrollController: scrollController,
                           onInteractingChanged: _setSheetInteracting,
@@ -7582,6 +7763,7 @@ class _MapScreenState extends State<MapScreen>
       crowdPagerCandidates: _computeVisibleMarkers(forCrowdPager: true),
       removedCrowdPagerMemberIds: removedCrowdPagerMemberIds,
     );
+    _refreshNearbyCountSnapshotIfSettled();
   }
 
   List<ArtMarker> _computeVisibleMarkers({
@@ -7699,6 +7881,8 @@ class _MapScreenState extends State<MapScreen>
   @visibleForTesting
   Future<void> debugReadViewForTest(GeoBounds bounds, LatLng centre) {
     debugVisibleBoundsForTest = bounds;
+    // No map view in a test asks for the programme.
+    _programmeReadHasSettled = true;
     return _loadArtMarkers(
         center: centre, bounds: bounds, force: true, zoomBucket: 13);
   }
@@ -7733,6 +7917,8 @@ class _MapScreenState extends State<MapScreen>
     _viewListStale = false;
     _safeSetState(() => _artMarkers = List<ArtMarker>.of(markers));
     _hasReadMarkers = true;
+    // No map view in a test asks for the programme.
+    _programmeReadHasSettled = true;
     _publishMarkerRead();
     _applyVisibleMarkers();
   }

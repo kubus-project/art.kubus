@@ -18,6 +18,29 @@ import 'package:shared_preferences/shared_preferences.dart';
 const route =
     '/api/messages/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/messages/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/attachments/cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 void main() {
+  test('attachment type uses normalized MIME fields and only the URL path', () {
+    expect(
+      classifyMessageAttachment(<String, dynamic>{
+        'url': 'https://files.example.test/Portrait.JPEG?signature=video.mp4',
+        'mimeType': 'application/octet-stream',
+      }),
+      MessageAttachmentKind.image,
+    );
+    expect(
+      classifyMessageAttachment(<String, dynamic>{
+        'url': 'https://files.example.test/download?signature=1',
+        'content_type': ' VIDEO/MP4 ',
+      }),
+      MessageAttachmentKind.video,
+    );
+    expect(
+      classifyMessageAttachment(<String, dynamic>{
+        'url': 'https://files.example.test/document.pdf?type=image/png',
+      }),
+      MessageAttachmentKind.file,
+    );
+  });
+
   for (final width in [390.0, 1280.0]) {
     for (final locale in ['en', 'sl']) {
       for (final dark in [false, true]) {
@@ -86,4 +109,77 @@ void main() {
       }
     }
   }
+
+  testWidgets('a private file waits for Share before fetching its bytes',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = BackendApiService();
+    api.setAuthTokenForTesting('synthetic-only');
+    var requests = 0;
+    api.setHttpClient(MockClient((request) async {
+      requests++;
+      expect(request.headers['Authorization'], 'Bearer synthetic-only');
+      return http.Response.bytes(<int>[1, 2, 3], 200);
+    }));
+    addTearDown(() => api.setAuthTokenForTesting(null));
+
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: const Scaffold(
+        body: PrivateMessageAttachment(
+          url: route,
+          filename: 'private-document.pdf',
+          mimeType: 'application/pdf',
+          kind: MessageAttachmentKind.file,
+        ),
+      ),
+    ));
+    await tester.pump();
+    expect(requests, 0);
+
+    await tester.tap(find.text('Share'));
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+  });
+
+  testWidgets('a failed private photograph can be retried', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = BackendApiService();
+    api.setAuthTokenForTesting('synthetic-only');
+    var requests = 0;
+    api.setHttpClient(MockClient((request) async {
+      requests++;
+      if (requests == 1) return http.Response('unavailable', 503);
+      return http.Response.bytes(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO5q5nQAAAAASUVORK5CYII=',
+        ),
+        200,
+      );
+    }));
+    addTearDown(() => api.setAuthTokenForTesting(null));
+
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: const Scaffold(
+        body: PrivateMessageAttachment(
+          url: route,
+          filename: 'private-photo.png',
+          mimeType: 'image/png',
+          kind: MessageAttachmentKind.image,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Retry'), findsOneWidget);
+    expect(requests, 1);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(requests, 2);
+    expect(find.text('Retry'), findsNothing);
+    expect(find.byType(Image), findsOneWidget);
+  });
 }

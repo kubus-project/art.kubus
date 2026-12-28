@@ -147,7 +147,7 @@ void main() {
         BrowserEntryRoute.fromUri(venue, historyState: {'desktopShell': true}),
         restored,
         history: history,
-        stepBrowserBack: () => steps++);
+        stepBrowserBack: (_) => steps++);
     await _pumpDelegate(tester, delegate);
     delegate.reportVisibleBack(marker, desktopShell: true);
     expect(steps, 1);
@@ -168,7 +168,7 @@ void main() {
     final restored = <String>[];
     final delegate = _restoringDelegate(
         BrowserEntryRoute.fromUri(profile), restored,
-        history: history, stepBrowserBack: () => steps++);
+        history: history, stepBrowserBack: (_) => steps++);
     await _pumpDelegate(tester, delegate);
     delegate.reportVisibleBack(artwork, desktopShell: true);
     expect(steps, 1);
@@ -498,7 +498,7 @@ void main() {
       observers: const <NavigatorObserver>[],
       restoreRoute: (configuration, _) => restored.add(configuration),
       history: history,
-      stepBrowserBack: () => steps++,
+      stepBrowserBack: (_) => steps++,
     );
     final provider = StartupBrowserRouteInformationProvider(
       home,
@@ -558,7 +558,7 @@ void main() {
       observers: const <NavigatorObserver>[],
       restoreRoute: (configuration, _) {},
       history: history,
-      stepBrowserBack: () => steps++,
+      stepBrowserBack: (_) => steps++,
     );
     final provider = StartupBrowserRouteInformationProvider(
       entry,
@@ -626,7 +626,7 @@ void main() {
       observers: const <NavigatorObserver>[],
       restoreRoute: (configuration, _) {},
       history: history,
-      stepBrowserBack: () => steps++,
+      stepBrowserBack: (_) => steps++,
     );
     final provider = StartupBrowserRouteInformationProvider(
       entry,
@@ -674,7 +674,7 @@ void main() {
       collection,
       <String>[],
       history: history,
-      stepBrowserBack: () => steps++,
+      stepBrowserBack: (_) => steps++,
     );
     final provider = StartupBrowserRouteInformationProvider(
       collection,
@@ -724,7 +724,7 @@ void main() {
       artwork,
       <String>[],
       history: history,
-      stepBrowserBack: () {},
+      stepBrowserBack: (_) {},
     );
     final provider = StartupBrowserRouteInformationProvider(
       artwork,
@@ -1032,7 +1032,7 @@ void main() {
       artwork,
       <String>[],
       history: history,
-      stepBrowserBack: () => steps++,
+      stepBrowserBack: (_) => steps++,
     );
     final provider = StartupBrowserRouteInformationProvider(
       artwork,
@@ -1101,7 +1101,7 @@ void main() {
       entry,
       restored,
       history: history,
-      stepBrowserBack: () => steps++,
+      stepBrowserBack: (_) => steps++,
     );
     final provider = StartupBrowserRouteInformationProvider(
       entry,
@@ -1258,7 +1258,7 @@ BrowserEntryRouterDelegate _restoringDelegate(
   BrowserEntryRoute initial,
   List<String> restored, {
   BrowserHistoryMirror? history,
-  VoidCallback? stepBrowserBack,
+  void Function(int)? stepBrowserBack,
   BrowserLeaveQuestion? confirmLeave,
 }) =>
     BrowserEntryRouterDelegate(

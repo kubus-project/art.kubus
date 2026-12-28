@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/kubus_color_roles.dart';
 import '../common/artwork_cover_fallback.dart';
+import '../common/kubus_icon.dart';
 import '../common/programme_cover_fallback.dart';
 import 'kubus_search_result.dart';
 import '../common/kubus_stock_icon.dart';
@@ -38,11 +39,18 @@ class KubusSearchResultFallback extends StatelessWidget {
       case KubusSearchResultKind.profile:
       case KubusSearchResultKind.institution:
       case KubusSearchResultKind.marker:
-      case KubusSearchResultKind.post:
       case KubusSearchResultKind.screen:
         return Center(
           child: KubusStockIcon(
             result.icon,
+            color: KubusColorRoles.of(context).foregroundMuted,
+            size: 20,
+          ),
+        );
+      case KubusSearchResultKind.post:
+        return Center(
+          child: KubusIcon(
+            result.hasPostVideo ? KubusGlyph.video : KubusGlyph.community,
             color: KubusColorRoles.of(context).foregroundMuted,
             size: 20,
           ),

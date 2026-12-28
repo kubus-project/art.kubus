@@ -637,6 +637,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
     if (!AppConfig.web3Enabled) return null;
     final wallet = _currentUser?.walletAddress;
     if (wallet != null && wallet.isNotEmpty) return wallet;
+    // Known to have none: a wallet still stored here is another account's.
+    if (_currentUser != null) return null;
     final prefs = _prefs;
     if (prefs == null) return null;
     final stored = prefs.getString(PreferenceKeys.walletAddress) ??
@@ -2450,7 +2452,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
         ? explicit
         : _currentUser?.walletAddress;
 
-    if (resolved == null || resolved.trim().isEmpty) {
+    // An account without a wallet has none: one still stored on the device is
+    // another account's.
+    if (_currentUser == null && (resolved ?? '').trim().isEmpty) {
       try {
         final prefs = await _ensurePrefs();
         resolved = prefs.getString(PreferenceKeys.walletAddress) ??

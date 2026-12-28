@@ -753,10 +753,13 @@ class KubusMapTaskProgressRow {
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
     final pct = progress.progressPercentage;
+    final total = progress.total < 0 ? 0 : progress.total;
+    final completed = progress.completed.clamp(0, total).toInt();
     final accent = CategoryAccentColor.resolve(context, task.category);
 
-    final name = _taskName(AppLocalizations.of(context)!, task);
-    final percent = '${(pct * 100).round()}%';
+    final l10n = AppLocalizations.of(context)!;
+    final name = _taskName(l10n, task);
+    final count = l10n.mapTaskProgressCount(completed, total);
     final scaler = MediaQuery.textScalerOf(context);
     final meter = KubusMeterBar(
       progress: pct,
@@ -774,9 +777,8 @@ class KubusMapTaskProgressRow {
               textDirection: Directionality.of(context),
               textScaler: scaler,
             )..layout(maxWidth: width);
-        final value = measure(percent, double.infinity);
-        // A name that needs more than two lines beside its percent takes the
-        // whole width, the percent under it (R59/11).
+        final value = measure(count, double.infinity);
+        // A long task name gets the full width, with its count below it.
         final beside = measure(
             name,
             math.max(
@@ -800,7 +802,7 @@ class KubusMapTaskProgressRow {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(name, style: type.smallStrong),
-                  if (stacked) Text(percent, style: type.smallStrong),
+                  if (stacked) Text(count, style: type.smallStrong),
                   const SizedBox(height: 4),
                   meter,
                 ],
@@ -808,7 +810,7 @@ class KubusMapTaskProgressRow {
             ),
             if (!stacked) ...[
               const SizedBox(width: KubusSpace.s13),
-              Text(percent, style: type.smallStrong),
+              Text(count, style: type.smallStrong),
             ],
           ],
         );
@@ -822,12 +824,11 @@ class KubusMapDiscoveryCardHelpers {
 
   static Widget build({
     required Iterable<TaskProgress> activeProgress,
-    required double overallProgress,
     required bool expanded,
     required VoidCallback onToggleExpanded,
     required Widget Function(TaskProgress progress) buildTaskRow,
     required TextStyle? titleStyle,
-    required TextStyle? percentStyle,
+    TextStyle? percentStyle,
     required EdgeInsets glassPadding,
     BoxConstraints? constraints,
     bool enableMouseRegion = false,
@@ -845,8 +846,16 @@ class KubusMapDiscoveryCardHelpers {
             AppConfig.enableWeb3 || progress.taskId != 'web3_patron')
         .toList(growable: false);
     if (progressList.isEmpty) return const SizedBox.shrink();
-    final compactProgressLabel =
-        '${progressList.fold<int>(0, (sum, item) => sum + item.completed)}/${progressList.fold<int>(0, (sum, item) => sum + item.total)}';
+    final total = progressList.fold<int>(
+        0, (sum, item) => sum + (item.total < 0 ? 0 : item.total));
+    final completed = progressList.fold<int>(
+      0,
+      (sum, item) =>
+          sum +
+          item.completed.clamp(0, item.total < 0 ? 0 : item.total).toInt(),
+    );
+    final overallProgress = total == 0 ? 0.0 : completed / total;
+    final compactProgressLabel = '$completed/$total';
 
     // Always build keyed rows so the expanded area animates between a stable
     // child and zero height (instead of inserting/removing rows, which pops).

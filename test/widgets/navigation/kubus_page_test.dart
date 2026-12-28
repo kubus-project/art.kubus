@@ -1,4 +1,5 @@
 import 'package:art_kubus/core/mobile_shell_registry.dart';
+import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
@@ -92,6 +93,26 @@ void main() {
       }
     }
   }
+
+  testWidgets('Back on a page that stands alone leads into the app',
+      (tester) async {
+    // The page's own navigator holds nothing but the page.
+    await pumpWithIsland(
+      tester,
+      Navigator(
+        onGenerateRoute: (settings) => MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) =>
+              settings.name == ShellRoutes.main ? const Text('app') : _page(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(find.text('app'), findsOneWidget);
+    expect(back, findsNothing);
+  });
 
   testWidgets('the gesture bar and the notch are kept free', (tester) async {
     await pumpWithIsland(

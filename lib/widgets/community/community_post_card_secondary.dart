@@ -5,6 +5,7 @@ class _RepostInnerCard extends StatelessWidget {
     required this.post,
     required this.accentColor,
     required this.onOpenPostDetail,
+    this.onOpenPostMedia,
     this.onOpenProfileIdentity,
     this.flat = false,
   });
@@ -12,6 +13,7 @@ class _RepostInnerCard extends StatelessWidget {
   final CommunityPost post;
   final Color accentColor;
   final ValueChanged<CommunityPost> onOpenPostDetail;
+  final ValueChanged<CommunityPostMediaSelection>? onOpenPostMedia;
   final ValueChanged<ProfileIdentityData>? onOpenProfileIdentity;
 
   /// The phone Feed's quote: the same parts on the ground, set apart by its
@@ -87,7 +89,7 @@ class _RepostInnerCard extends StatelessWidget {
                 key: ValueKey<String>('quoted-media-${post.id}'),
                 mediaUrls: communityPostMediaUrls(post),
                 compact: true,
-                onOpenMedia: () => onOpenPostDetail(post),
+                onOpenMedia: onOpenPostMedia,
               ),
             ],
           ],
@@ -132,7 +134,7 @@ class _RepostInnerCard extends StatelessWidget {
                 mediaUrls: mediaUrls,
                 compact: true,
                 squareCorners: true,
-                onOpenMedia: () => onOpenPostDetail(post),
+                onOpenMedia: onOpenPostMedia,
               ),
             ],
           ],

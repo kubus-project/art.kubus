@@ -800,6 +800,8 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     }
     final hub = context.read<CommunityHubProvider>();
     _applyState(() {
+      // The covering composer lies over the inline one, which stays.
+      if (!_showComposeDialog) _isComposerExpanded = false;
       _showComposeDialog = false;
       _composerMedia.clear();
       _selectedLocation = null;

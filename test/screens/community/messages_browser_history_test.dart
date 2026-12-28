@@ -52,7 +52,8 @@ void main() {
         initialConfiguration: start,
         restoreCooldown: Duration.zero,
         history: history,
-        stepBrowserBack: () => steppedBack++,
+        stepBrowserBack: (count) => steppedBack += count,
+        steps: observer,
         observers: <NavigatorObserver>[observer],
         onGenerateRoute: (settings) => MaterialPageRoute<void>(
             settings: settings, builder: (_) => const MessagesScreen()),

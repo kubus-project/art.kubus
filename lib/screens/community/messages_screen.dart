@@ -385,18 +385,18 @@ class _MessagesScreenState extends State<MessagesScreen> {
       if (!mounted) return;
       final wanted = _threadOpen && _threadInPlace;
       if (wanted && _backEntry == null) {
-        late final LocalHistoryEntry entry;
-        entry = LocalHistoryEntry(
+        final route = ModalRoute.of(context);
+        if (route == null) return;
+        _backEntry = BackStepEntry.open(
+          route,
           impliesAppBarDismissal: false,
-          onRemove: () {
+          onRemove: (entry) {
             // Taken away by the layout, not by Back: the thread stays open.
             if (!identical(_backEntry, entry)) return;
             _backEntry = null;
             if (mounted && _threadOpen) _closeThread();
           },
         );
-        _backEntry = entry;
-        ModalRoute.of(context)?.addLocalHistoryEntry(entry);
       } else if (!wanted && _backEntry != null) {
         final entry = _backEntry!;
         _backEntry = null;
@@ -405,7 +405,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
     });
   }
 
-  /// The page asks for the list itself when it has a person and no list yet.
+  /// Asks for the list once, as soon as somebody is signed in.
   void _askForInbox(ProfileProvider? profile) {
     if (_askedForInbox || !(profile?.isSignedIn ?? false)) return;
     _askedForInbox = true;
@@ -1915,6 +1915,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   @override
   void dispose() {
     _hold();
+    _backEntry = null;
     PublicEntryNavigation.instance.releasePageAddress(_addressClaim);
     try {
       _chatProvider.removeListener(_onChatProviderChanged);

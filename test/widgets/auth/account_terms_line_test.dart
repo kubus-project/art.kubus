@@ -113,6 +113,11 @@ void main() {
           tester.getSize(find.byKey(ValueKey<String>(entry.$2))).height,
           44,
         );
+        expect(
+          tester.getSize(find.byKey(ValueKey<String>(entry.$2))).width,
+          greaterThanOrEqualTo(44),
+          reason: '${locale.languageCode}: $terms/$privacy press width',
+        );
       }
       semantics.dispose();
     });

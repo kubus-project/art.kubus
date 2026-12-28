@@ -14,21 +14,28 @@ class _FakeService extends ContentReportService {
     this.reports = const [],
     this.decisions = const [],
     this.loadOutcome,
+    this.failAfterFirstLoad = false,
     this.appealOutcome = ModerationActionOutcome.done,
   });
 
   final List<ReporterReport> reports;
   final List<DecisionAboutMe> decisions;
   final ModerationActionOutcome? loadOutcome;
+  final bool failAfterFirstLoad;
   ModerationActionOutcome appealOutcome;
   final List<String> calls = [];
+  int loadCalls = 0;
   Completer<void>? hold;
   Completer<ModerationActionOutcome>? appealHold;
 
   @override
   Future<ModerationLoadResult> load() async {
     await hold?.future;
-    final failure = loadOutcome;
+    final failure = loadOutcome ??
+        (failAfterFirstLoad && loadCalls > 0
+            ? ModerationActionOutcome.failed
+            : null);
+    loadCalls++;
     if (failure != null) return ModerationLoadResult.failed(failure);
     return ModerationLoadResult.loaded(
         ModerationOverview(reports: reports, decisions: decisions));
@@ -103,6 +110,16 @@ Future<void> _pump(
     supportedLocales: AppLocalizations.supportedLocales,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     home: MyReportsScreen(service: service),
+    routes: <String, WidgetBuilder>{
+      '/sign-in': (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Return to reports'),
+              ),
+            ),
+          ),
+    },
   ));
   await tester.pumpAndSettle();
 }
@@ -383,12 +400,22 @@ void main() {
     expect(find.text('Sent.'), findsNothing);
   });
 
-  testWidgets('a signed-out person is told to sign in', (tester) async {
+  testWidgets('a signed-out person can sign in and return to reports',
+      (tester) async {
     await _pump(tester,
         _FakeService(loadOutcome: ModerationActionOutcome.signInRequired));
     expect(find.text('Sign in to see your reports and decisions.'),
         findsOneWidget);
     expect(find.text('Retry'), findsNothing);
+    expect(find.text('Sign in'), findsOneWidget);
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Return to reports'), findsOneWidget);
+    await tester.tap(find.text('Return to reports'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to see your reports and decisions.'),
+        findsOneWidget);
+    expect(find.byType(MyReportsScreen), findsOneWidget);
   });
 
   testWidgets('a failed load is explained and can be retried', (tester) async {
@@ -397,6 +424,39 @@ void main() {
     expect(
         find.text('Could not load your reports. Try again.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
+  });
+
+  testWidgets('a failed refresh keeps same-account rows under its problem',
+      (tester) async {
+    final service = _FakeService(
+      decisions: [_decision()],
+      failAfterFirstLoad: true,
+    );
+    await _pump(tester, service);
+    await tester.tap(find.byKey(const ValueKey<String>('appeal-d1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('moderation-note')),
+      'Please review this again.',
+    );
+    await tester.pump();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('moderation-note-send')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+        find.text('Could not load your reports. Try again.'), findsOneWidget);
+    final problem = find.text('Could not load your reports. Try again.');
+    final retained = find.textContaining('Your post broke the posting rules.');
+    expect(retained, findsOneWidget);
+    expect(
+      tester.getTopLeft(retained).dy,
+      greaterThan(tester.getBottomLeft(problem).dy),
+    );
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('appeal-d1')), findsOneWidget);
+    expect(service.loadCalls, 2);
   });
 
   testWidgets('says what happened to the content itself', (tester) async {

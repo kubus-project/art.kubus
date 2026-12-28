@@ -399,6 +399,78 @@ void main() {
     );
   }
 
+  test('sending the same draft again places the work that already stands',
+      () async {
+    var covers = 0, works = 0, writes = 0;
+    final linked = <String?>[], nonces = <String?>[];
+    final places = <LatLng>[];
+    var snapped = snappedPosition;
+    final coordinator = KubusMapMarkerCreationCoordinator(
+      coverUploader: ({
+        required Uint8List fileBytes,
+        required String? fileName,
+        required String? fileType,
+        required String? walletAddress,
+        required String source,
+        required String debugLabel,
+      }) async {
+        covers++;
+        return 'https://cdn.example/cover.jpg';
+      },
+      artworkCreator: artworkCreator(artwork(), onRequest: (_, __) => works++),
+      markerPersister: ({
+        required LatLng location,
+        required String title,
+        required String description,
+        required ArtMarkerType type,
+        required String category,
+        required String? artworkId,
+        required Map<String, dynamic>? metadata,
+        required List<String> tags,
+        required bool isPublic,
+        required double scale,
+        required String? modelCID,
+        required String? modelURL,
+        required bool isActive,
+        required bool requiresProximity,
+        required double activationRadius,
+      }) async {
+        linked.add(artworkId);
+        nonces.add(metadata?['clientNonce'] as String?);
+        places.add(location);
+        return ++writes == 1 ? null : marker();
+      },
+    );
+    final draft = form();
+    Future<KubusMapMarkerCreationOutcome> send(MapMarkerFormResult form) =>
+        coordinator.createMarker(
+          position: snappedPosition,
+          currentZoom: 16,
+          form: form,
+          walletAddress: 'wallet-1',
+          messages: messages,
+          ingestMarker: (_) {},
+          upsertArtwork: (_) {},
+          linkExhibitionMarkers: (_, __) async {},
+          linkExhibitionArtworks: (_, __) async {},
+          snapToVisibleGrid: (_, __) => snapped,
+        );
+    expect((await send(draft)).succeeded, isFalse);
+    // The map behind the form moved on; the place stays where it was sent.
+    snapped = const LatLng(1, 1);
+    expect((await send(draft)).succeeded, isTrue);
+    expect((covers, works, writes), (1, 1, 2));
+    expect(linked.toSet(), hasLength(1));
+    expect(nonces.first, isNotEmpty);
+    expect(nonces.toSet(), hasLength(1));
+    expect(places.toSet(), {snappedPosition});
+    snapped = snappedPosition;
+    // Placed: the next one is a new work.
+    expect((await send(draft)).succeeded, isTrue);
+    expect(works, 2);
+    expect(nonces.toSet(), hasLength(2));
+  });
+
   test('the creator declaration reaches the street-art artwork request',
       () async {
     String? seenArtist;

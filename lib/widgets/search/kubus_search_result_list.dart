@@ -41,7 +41,7 @@ List<Widget> kubusSearchGroups(
       children
         ..add(const SizedBox(height: KubusSpace.s13))
         ..add(KubusSearchResultRow(
-          title: result.label,
+          title: result.displayLabel(l10n),
           detail: mixed
               ? result.subtitleText(l10n)
               : KubusSearchResultsOverlay.resultDetailText(l10n, result),

@@ -261,10 +261,14 @@ class MapNearbyPeek extends StatelessWidget {
       {super.key,
       required this.count,
       required this.expand,
+      this.countKnown,
+      this.loading,
       this.read = MapMarkerRead.done,
       this.retry,
       this.titleKey});
   final int count;
+  final bool? countKnown;
+  final bool? loading;
   final MapMarkerRead read;
   final VoidCallback? retry;
   final VoidCallback expand;
@@ -276,98 +280,139 @@ class MapNearbyPeek extends StatelessWidget {
     final l = AppLocalizations.of(context)!;
     final near = l.mapFilterNearby;
     final failed = read == MapMarkerRead.failed;
-    // Kept rows still make their count known while a refresh is in flight.
-    final countKnown = read == MapMarkerRead.done ||
-        (read == MapMarkerRead.reading && count > 0);
-    final unsaid = !countKnown;
+    // The map supplies a settled snapshot when records and programme reads
+    // have both completed. Direct callers retain the legacy marker-only rule.
+    // After a failed read the bar says so and offers the retry, never an old
+    // number.
+    final known = !failed &&
+        (countKnown ??
+            (read == MapMarkerRead.done ||
+                (read == MapMarkerRead.reading && count > 0)));
+    final isLoading = loading ?? read == MapMarkerRead.reading;
+    final unsaid = !known;
     // With no number to stand at its right end, the control ends at its word.
     final noLocation = read == MapMarkerRead.noLocation;
     final hugs = unsaid && (read == MapMarkerRead.overview || noLocation);
     final credits = l.mapCredits;
     final compact = MediaQuery.textScalerOf(context).scale(145) >
-        (MediaQuery.sizeOf(context).width - 55) / 2;
+        (MediaQuery.sizeOf(context).width - 55) * 2 / 3;
     return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 21),
-        child: Row(spacing: 13, children: [
-          Expanded(
-              // The retry words need the wider half.
-              flex: failed ? 3 : 1,
-              child: _hugged(
-                  hugs,
-                  KubusOffsetBlock(
-                      child: KubusPressable(
-                          key: titleKey,
-                          label: !unsaid
-                              ? l.mapCardNearbyCount(count)
-                              : failed
-                                  ? '$near: ${l.mapNearbyLoadFailed} '
-                                      '${l.commonRetry}'
-                                  : noLocation
-                                      ? '$near: ${l.mapLocationUnavailableToast}'
-                                      : read == MapMarkerRead.overview
-                                          ? '$near: ${l.mapGlobeOpen}'
-                                          : '$near: ${l.mapNearbyLooking}',
-                          onPressed: failed ? retry : expand,
-                          child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 55),
-                              child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 13),
-                                  child: Row(spacing: 13, children: [
-                                    if (!compact)
-                                      const KubusIcon(KubusGlyph.list),
-                                    Expanded(
-                                        child: failed
-                                            ? Wrap(
-                                                alignment:
-                                                    WrapAlignment.spaceBetween,
-                                                spacing: 13,
-                                                children: [
-                                                    Text(l.mapNearbyLoadFailed,
-                                                        style: type.control),
-                                                    Text(l.commonRetry,
-                                                        style: type.link.copyWith(
-                                                            decoration:
-                                                                TextDecoration
-                                                                    .underline,
-                                                            decorationColor:
-                                                                c.active)),
-                                                  ])
-                                            : Text(near, style: type.control)),
-                                    // The peek count is shown only when known.
-                                    if (!unsaid)
+        child: LayoutBuilder(builder: (context, box) {
+          // The smallest phones: the words need the room of the glyph.
+          final narrow = box.maxWidth < 300;
+          return Row(spacing: 13, children: [
+            _nearbyWidth(
+                failed: failed,
+                row: box.maxWidth,
+                child: _hugged(
+                    hugs,
+                    KubusOffsetBlock(
+                        child: KubusPressable(
+                            key: titleKey,
+                            label: !unsaid
+                                ? l.mapCardNearbyCount(count)
+                                : failed
+                                    ? '$near: ${l.mapNearbyLoadFailed} '
+                                        '${l.commonRetry}'
+                                    : noLocation
+                                        ? '$near: ${l.mapLocationUnavailableToast}'
+                                        : read == MapMarkerRead.overview
+                                            ? '$near: ${l.mapGlobeOpen}'
+                                            : isLoading
+                                                ? '$near: ${l.mapNearbyLooking}'
+                                                : near,
+                            onPressed: failed ? retry : expand,
+                            child: ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(minHeight: 55),
+                                child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 13),
+                                    child: Row(spacing: 13, children: [
                                       if (!compact)
-                                        Text('$count',
-                                            style: type.control
-                                                .copyWith(color: c.secondary))
-                                      else
-                                        const SizedBox.shrink()
-                                    else if (read == MapMarkerRead.reading)
-                                      const MapAfterDelay(
-                                          child: InlineLoading.square()),
-                                  ]))))))),
-          Expanded(
-              flex: failed ? 2 : 1,
-              child: KubusPressable(
-                  label: credits,
-                  onPressed: () =>
-                      unawaited(showKubusMapAttributionDialog(context)),
-                  child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 55),
-                      child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          spacing: 8,
-                          children: [
-                            KubusIcon(KubusGlyph.info,
-                                size: 16, color: c.secondary),
-                            Flexible(
-                                child: Text(credits,
-                                    style: type.small,
-                                    textAlign: TextAlign.end)),
-                          ])))),
-        ]));
+                                        const KubusIcon(KubusGlyph.list),
+                                      Expanded(
+                                          child: failed
+                                              ? Wrap(
+                                                  alignment: WrapAlignment
+                                                      .spaceBetween,
+                                                  spacing: 13,
+                                                  children: [
+                                                      Text(
+                                                          l.mapNearbyLoadFailed,
+                                                          style: type.control),
+                                                      Text(l.commonRetry,
+                                                          style: type.link.copyWith(
+                                                              decoration:
+                                                                  TextDecoration
+                                                                      .underline,
+                                                              decorationColor:
+                                                                  c.active)),
+                                                    ])
+                                              : Text(near,
+                                                  style: type.control,
+                                                  maxLines: 1,
+                                                  softWrap: false)),
+                                      // The peek count is shown only when known.
+                                      if (!unsaid)
+                                        if (!compact)
+                                          Text('$count',
+                                              style: type.control
+                                                  .copyWith(color: c.secondary))
+                                        else
+                                          const SizedBox.shrink()
+                                      else if (isLoading)
+                                        const MapAfterDelay(
+                                            child: InlineLoading.square()),
+                                    ]))))))),
+            Expanded(
+                flex: failed ? 2 : 1,
+                child: KubusPressable(
+                    label: credits,
+                    onPressed: () =>
+                        unawaited(showKubusMapAttributionDialog(context)),
+                    child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 55),
+                        // Paper under the words, as on the desktop map:
+                        // they read over any marker.
+                        child: Align(
+                            alignment: Alignment.centerRight,
+                            heightFactor: 1,
+                            child: ColoredBox(
+                                color: c.ground,
+                                child: Padding(
+                                    padding: EdgeInsets.symmetric(
+                                        horizontal: narrow ? 5 : 8,
+                                        vertical: 3),
+                                    child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        spacing: 5,
+                                        children: [
+                                          if (!narrow)
+                                            KubusIcon(KubusGlyph.info,
+                                                size: 16, color: c.secondary),
+                                          Flexible(
+                                              child: Text(credits,
+                                                  style: type.small,
+                                                  textAlign: TextAlign.end)),
+                                        ]))))))),
+          ]);
+        }));
   }
 }
+
+/// Half of the row, and more only when the word and its count need it: "Nearby
+/// 177" stays on one line on a 360 px phone. The retry words need the wider
+/// half.
+Widget _nearbyWidth(
+        {required bool failed, required double row, required Widget child}) =>
+    failed
+        ? Expanded(flex: 3, child: child)
+        : ConstrainedBox(
+            constraints:
+                BoxConstraints(minWidth: (row - 13) / 2, maxWidth: row * 2 / 3),
+            child: IntrinsicWidth(child: child));
 
 /// The control at its content's width, at the left of its half.
 Widget _hugged(bool hugs, Widget child) => hugs

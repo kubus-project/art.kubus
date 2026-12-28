@@ -252,6 +252,23 @@ void main() {
       expect(source, isNot(contains('bool _isCreateMarkerFlowActive')));
     });
 
+    test('red plus always enters marker creation from location or map centre',
+        () {
+      final start = source.indexOf('Future<void> _handleCurrentLocationTap()');
+      final end = source.indexOf(
+        'MarkerSubjectData _snapshotMarkerSubjectData()',
+        start,
+      );
+      expect(start, greaterThanOrEqualTo(0));
+      expect(end, greaterThan(start));
+      final handler = source.substring(start, end);
+
+      expect(handler, contains('_startMarkerCreationFlow('));
+      expect(handler, contains('_currentPosition ?? _cameraCenter'));
+      expect(handler, isNot(contains('nearbyMarker')));
+      expect(handler, isNot(contains('_showArtMarkerDialog(')));
+    });
+
     test('tutorial state is mirrored and background taps clear context', () {
       expect(
         source,

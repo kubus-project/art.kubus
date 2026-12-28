@@ -45,6 +45,16 @@ void main() {
   });
   tearDown(() => api.setHttpClient(http.Client()));
 
+  test('one full page of posts is never called the total', () {
+    expect(ownerPostsTotal(0, 7, complete: true), 0);
+    expect(ownerPostsTotal(3, null, complete: true), 3);
+    expect(ownerPostsTotal(20, null, complete: false), isNull);
+    expect(ownerPostsTotal(20, 64, complete: false), 64);
+    expect(ownerPostsTotal(5, 2, complete: true), 5);
+    // A figure smaller than what was read is no total either.
+    expect(ownerPostsTotal(20, 0, complete: false), isNull);
+  });
+
   testWidgets('a work shows its own picture, credited or not', (tester) async {
     await tester.pumpWidget(MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -501,8 +511,9 @@ void main() {
       expect(find.descendant(of: statistics, matching: find.text('Works')),
           findsOneWidget,
           reason: '$surface');
+      // The posts were read too, and there are none.
       expect(find.descendant(of: statistics, matching: find.text('0')),
-          findsOneWidget,
+          findsNWidgets(2),
           reason: '$surface');
       expectNoUnexpectedRenderErrors();
     }
@@ -538,7 +549,8 @@ void main() {
           of: statistics,
           matching: find.text('Posts'),
         ),
-        findsNothing,
+        // Read a moment ago and empty: a known 0.
+        findsOneWidget,
         reason: '$surface',
       );
       for (final label in const <String>['Followers', 'Following', 'Works']) {
@@ -548,7 +560,8 @@ void main() {
           reason: '$surface $label is a list link',
         );
       }
-      expect(find.text('0'), findsNothing, reason: '$surface');
+      // Only the posts, which were read; no other number is made up.
+      expect(find.text('0'), findsOneWidget, reason: '$surface');
       expectNoUnexpectedRenderErrors();
     }
 

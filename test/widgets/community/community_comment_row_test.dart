@@ -4,6 +4,7 @@ import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/community/community_comment_row.dart';
+import 'package:art_kubus/widgets/profile_identity_summary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -117,6 +118,39 @@ void main() {
       expect(time.right, lessThanOrEqualTo(320));
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('interactive comment identities keep a 44 px tap target',
+      (tester) async {
+    final opened = <String>[];
+    await _pump(
+      tester,
+      Column(
+        children: [
+          CommunityCommentRow(
+            comment: _comment(),
+            isReply: false,
+            timeLabel: '2h ago',
+            onOpenAuthor: () => opened.add('author'),
+          ),
+          CommunityCommentRow(
+            comment: _comment(parent: 'c1'),
+            isReply: true,
+            timeLabel: '1h ago',
+            onOpenAuthor: () => opened.add('reply-author'),
+          ),
+        ],
+      ),
+    );
+
+    final identities = find.byType(ProfileIdentitySummary);
+    expect(identities, findsNWidgets(2));
+    for (final identity in identities.evaluate()) {
+      expect(tester.getSize(find.byWidget(identity.widget)).height,
+          greaterThanOrEqualTo(44));
+    }
+    await tester.tap(find.text(_comment().authorName).first);
+    expect(opened, contains('author'));
   });
 
   testWidgets('no likes count is shown when a comment has no likes',

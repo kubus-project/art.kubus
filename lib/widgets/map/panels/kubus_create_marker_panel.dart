@@ -19,8 +19,11 @@ class KubusCreateMarkerPanel extends StatelessWidget {
     this.initialSubjectType = MarkerSubjectType.artwork,
     this.allowedSubjectTypes,
     this.blockedArtworkIds = const {},
+    this.nearbyRecordTitle,
+    this.onOpenNearbyRecord,
     required this.onSubmit,
     required this.onCancel,
+    this.leave,
   });
 
   final MarkerSubjectData subjectData;
@@ -32,8 +35,11 @@ class KubusCreateMarkerPanel extends StatelessWidget {
   final MarkerSubjectType initialSubjectType;
   final Set<MarkerSubjectType>? allowedSubjectTypes;
   final Set<String> blockedArtworkIds;
+  final String? nearbyRecordTitle;
+  final VoidCallback? onOpenNearbyRecord;
   final Future<void> Function(MapMarkerFormResult) onSubmit;
   final VoidCallback onCancel;
+  final MarkerFormLeave? leave;
 
   @override
   Widget build(BuildContext context) {
@@ -48,8 +54,11 @@ class KubusCreateMarkerPanel extends StatelessWidget {
         initialSubjectType: initialSubjectType,
         allowedSubjectTypes: allowedSubjectTypes,
         blockedArtworkIds: blockedArtworkIds,
+        nearbyRecordTitle: nearbyRecordTitle,
+        onOpenNearbyRecord: onOpenNearbyRecord,
         onSubmit: onSubmit,
         onCancel: onCancel,
+        leave: leave,
       ),
     );
   }

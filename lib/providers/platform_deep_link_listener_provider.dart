@@ -273,7 +273,7 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
       // Navigate immediately if the app is already running.
       final ctx =
           desktopShellContext ?? mobileShellContext ?? navigator!.context;
-      unawaited(ShareDeepLinkNavigation.open(ctx, target));
+      unawaited(ShareDeepLinkNavigation.open(ctx, target, fromOutside: true));
       return;
     }
 

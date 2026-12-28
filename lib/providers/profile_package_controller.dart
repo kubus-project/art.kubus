@@ -168,6 +168,8 @@ class ProfilePackageController extends ChangeNotifier {
   List<Map<String, dynamic>> _artistCollections = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _artistEvents = <Map<String, dynamic>>[];
   bool _postsLoadFailed = false;
+  static const int _postsPageSize = 20;
+  bool _postsReadSucceeded = false;
   bool _worksLoadFailed = false;
   bool _publicArtLoadFailed = false;
   bool _collectionsLoadFailed = false;
@@ -241,6 +243,7 @@ class ProfilePackageController extends ChangeNotifier {
     _artistCollections = <Map<String, dynamic>>[];
     _artistEvents = <Map<String, dynamic>>[];
     _postsLoadFailed = false;
+    _postsReadSucceeded = false;
     _worksLoadFailed = false;
     _publicArtLoadFailed = false;
     _collectionsLoadFailed = false;
@@ -269,7 +272,18 @@ class ProfilePackageController extends ChangeNotifier {
 
   bool get isLoadingCritical => _isLoadingCritical;
   bool get isLoadingExtended => _isLoadingExtended;
-  bool get postsLoadFailed => _postsLoadFailed;
+
+  /// The first page failed, not a further one: only reading it again helps.
+  bool get postsRefreshFailed => _postsLoadFailed;
+
+  bool get postsLoadFailed => _postsLoadFailed || _postsError != null;
+  bool get postsReadSucceeded => _postsReadSucceeded;
+  int get postsReadCount => _posts.length;
+
+  /// Whether the posts read so far are all there are: the last page was short
+  /// or empty. A full page may have more behind it.
+  bool get postsReadAll =>
+      isLastPage || _postsProgress.consumedCount % _postsPageSize != 0;
   bool get worksLoadFailed => _worksLoadFailed;
   bool get publicArtLoadFailed => _publicArtLoadFailed;
   bool get collectionsLoadFailed => _collectionsLoadFailed;
@@ -921,7 +935,7 @@ class ProfilePackageController extends ChangeNotifier {
     String? errorMessage,
   }) async {
     try {
-      const pageSize = 20;
+      const pageSize = _postsPageSize;
       final key = _postsAuthorKey;
       final wallet = key.wallet;
       final userId = key.userId;
@@ -948,6 +962,8 @@ class ProfilePackageController extends ChangeNotifier {
       final newFetchedCount = _recordFetchedPosts(fetched);
       _posts = uniquePosts;
       _postsLoading = false;
+      _postsLoadFailed = false;
+      _postsReadSucceeded = true;
       _postsProgress = _postsProgress.afterPage(
         succeeded: true,
         returnedCount: rawPageCount < 0 ? fetched.length : rawPageCount,
@@ -969,8 +985,8 @@ class ProfilePackageController extends ChangeNotifier {
       if (kDebugMode) {
         debugPrint('ProfilePackageController.loadPosts: $e');
       }
-      _posts = <CommunityPost>[];
       _postsLoading = false;
+      _postsLoadFailed = true;
       _postsError = errorMessage ?? e.toString();
       _notifyListenersSafe();
     }
@@ -1026,7 +1042,7 @@ class ProfilePackageController extends ChangeNotifier {
     String? errorMessage,
   }) async {
     try {
-      const pageSize = 20;
+      const pageSize = _postsPageSize;
       final key = _postsAuthorKey;
       final wallet = key.wallet;
       final userId = key.userId;
@@ -1970,6 +1986,7 @@ class ProfilePackageController extends ChangeNotifier {
       _loadPostsRequest = null;
       _loadMorePostsRequest = null;
       _posts = List<CommunityPost>.from(posts);
+      _postsReadSucceeded = true;
       _postsLoading = false;
       _postsError = null;
       _currentPage = 1;

@@ -103,6 +103,7 @@ import '../../widgets/community/community_repost_flow.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_distance_format.dart';
 import '../../utils/community_subject_navigation.dart';
+import '../../utils/community_post_navigation.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../../widgets/community/community_feed_header.dart';
@@ -238,7 +239,9 @@ class _CommunityPostComposerPageState
 }
 
 class CommunityScreen extends StatefulWidget {
-  const CommunityScreen({super.key});
+  const CommunityScreen({super.key, this.initialSearchQuery});
+
+  final String? initialSearchQuery;
 
   @override
   State<CommunityScreen> createState() => _CommunityScreenState();
@@ -408,6 +411,14 @@ class _CommunityScreenState extends State<CommunityScreen>
     _communitySearchController.addListener(
       _handleCommunitySearchControllerChanged,
     );
+    final initialSearchQuery = widget.initialSearchQuery?.trim() ?? '';
+    if (initialSearchQuery.isNotEmpty) {
+      _communitySearchVisible = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _communitySearchController.setQuery(context, initialSearchQuery);
+      });
+    }
     _activeFeed =
         isSignedIn ? CommunityFeedType.following : CommunityFeedType.discover;
     _startInitialCommunityLoad();
