@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/wallet.dart';
@@ -160,6 +161,7 @@ Future<List<String>> _pumped(Future<List<String>> Function() pump) async {
 void main() {
   testWidgets('wallet drawing coordinates match the 1440 desktop frame',
       (tester) async {
+    await tester.runAsync(QaFontLoader.ensureLoaded);
     final wallet = _WalletHomeProvider(walletAuthority: _readyAuthority());
     final errors = await _pumped(() => pumpProductSurface(
           tester,
@@ -201,6 +203,43 @@ void main() {
       );
       expect(tester.getTopLeft(cube).dx, closeTo(entry.value.dx, 1));
       expect(tester.getTopLeft(cube).dy, closeTo(entry.value.dy, 1));
+    }
+  });
+
+  testWidgets('a long title keeps clear of the balance beside it',
+      (tester) async {
+    await tester.runAsync(QaFontLoader.ensureLoaded);
+    for (final width in const <double>[1024, 1440, 2000]) {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final wallet = _WalletHomeProvider(walletAuthority: _readyAuthority());
+        final errors = await _pumped(() => pumpProductSurface(
+              tester,
+              child: const WalletHome(),
+              locale: locale,
+              size: Size(width, 980),
+              extraProviders: <SingleChildWidget>[
+                ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+              ],
+            ));
+        expect(errors, isEmpty);
+        final title =
+            tester.getRect(find.byKey(const Key('wallet_home_title')));
+        final label =
+            tester.getRect(find.byKey(const Key('wallet_home_kub8_label')));
+        final balance =
+            tester.getRect(find.byKey(const Key('wallet_home_kub8_balance')));
+        final name = '$locale at $width';
+        final word = KubusSquareTitle.rampOf(
+          tester.element(find.byKey(const Key('wallet_home_title'))),
+          AppLocalizations.of(tester.element(find.byType(WalletHome)))!
+              .walletHomeTitle,
+          slant: KubusSlant.rising,
+          room: double.infinity,
+        )!;
+        expect(label.left, greaterThan(title.left + word.width), reason: name);
+        expect(balance.left, greaterThan(title.left + word.width),
+            reason: name);
+      }
     }
   });
 

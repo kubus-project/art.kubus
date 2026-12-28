@@ -144,6 +144,9 @@ class KubusGrid {
   static const double tabletFrom = 761;
   static const double desktopFrom = 1024;
 
+  /// The columns grow no further; on a wider window the page is centred.
+  static const double widest = 1440;
+
   final double width;
   final int columns;
   final double gutter;

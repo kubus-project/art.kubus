@@ -865,6 +865,21 @@ class _WalletHomeState extends State<WalletHome>
             walletProvider.isBalanceVisible ? editionCount : '••••';
         final items =
             _walletActionItems(l10n, walletProvider, authority, swapEnabled);
+        // A long word reaches past the content's edge: the balance then
+        // starts after it instead of under it.
+        final word = KubusSquareTitle.rampOf(
+          context,
+          l10n.walletHomeTitle,
+          slant: KubusSlant.rising,
+          room: double.infinity,
+        );
+        final headInset = math.max(
+          0.0,
+          geometry.plateLeft +
+              (word?.width ?? 0) +
+              KubusSpace.s21 -
+              geometry.contentLeft,
+        );
         final belowDrawing = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -929,6 +944,7 @@ class _WalletHomeState extends State<WalletHome>
                             mainWidth: mainWidth,
                             scale: scale,
                             roles: roles,
+                            headInset: headInset,
                           ),
                         ),
                         Positioned(
@@ -1002,6 +1018,7 @@ class _WalletHomeState extends State<WalletHome>
     List<double>? numeralSizes,
     double? amountStartGap,
     double ruleHeight = 2,
+    double headInset = 0,
   }) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
@@ -1013,18 +1030,26 @@ class _WalletHomeState extends State<WalletHome>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text(
-          'KUB8',
-          key: const Key('wallet_home_kub8_label'),
-          style: labelStyle,
-        ),
-        SizedBox(height: 8 * scale),
-        _buildWalletBalanceNumeral(
-          kub8Balance,
-          mainWidth,
-          scale,
-          roles,
-          candidates: numeralSizes,
+        Padding(
+          padding: EdgeInsetsDirectional.only(start: headInset),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'KUB8',
+                key: const Key('wallet_home_kub8_label'),
+                style: labelStyle,
+              ),
+              SizedBox(height: 8 * scale),
+              _buildWalletBalanceNumeral(
+                kub8Balance,
+                math.max(0, mainWidth - headInset),
+                scale,
+                roles,
+                candidates: numeralSizes,
+              ),
+            ],
+          ),
         ),
         SizedBox(height: amountStartGap ?? 21 * scale),
         _buildRule(roles, height: ruleHeight),

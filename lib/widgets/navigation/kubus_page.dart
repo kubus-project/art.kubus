@@ -563,7 +563,25 @@ class _KubusPageState extends State<KubusPage> {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) =>
-            widget._build(context, constraints, _page, _content, _side),
+        builder: (context, constraints) {
+          Widget page(BoxConstraints box) =>
+              widget._build(context, box, _page, _content, _side);
+          // A page with a picture centres its own columns.
+          if (constraints.maxWidth <= KubusGrid.widest ||
+              widget.cover != null) {
+            return page(constraints);
+          }
+          return ColoredBox(
+            color: KubusFamilyColors.of(context).ground,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: KubusGrid.widest,
+                child: page(constraints.copyWith(
+                    minWidth: KubusGrid.widest, maxWidth: KubusGrid.widest)),
+              ),
+            ),
+          );
+        },
       );
 }

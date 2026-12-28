@@ -81,10 +81,12 @@ class MessagesScreen extends StatefulWidget
 
   final String? initialConversationId;
 
-  /// The page draws its own columns, so the shell hosts it across the whole
-  /// width and keeps Back on the rail.
+  /// The page draws its own columns and keeps Back on the rail.
   @override
   bool get ownsDesktopBack => true;
+
+  @override
+  bool get fillsWindow => false;
 
   @override
   State<MessagesScreen> createState() => _MessagesScreenState();

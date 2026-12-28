@@ -25,6 +25,7 @@ import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../features/web3/web3_entry_gate.dart';
 import 'desktop_home_screen.dart';
 import 'desktop_map_screen.dart';
@@ -116,7 +117,7 @@ class DesktopShellFrame extends StatelessWidget {
     this.fullWidth = false,
   });
 
-  static const maxWidth = 1440.0;
+  static const maxWidth = KubusGrid.widest;
 
   /// The page behind the wrappers the shell and its sub-screen put around it.
   static Widget? hostedPage(Widget? screen) => switch (screen) {
@@ -126,7 +127,14 @@ class DesktopShellFrame extends StatelessWidget {
         _ => screen,
       };
 
-  /// A full-bleed page takes the whole window, not the centred column.
+  /// A page that centres its own columns takes the whole window.
+  static bool fillsWindow(Widget? screen) {
+    final page = hostedPage(screen);
+    return page is DesktopMapScreen ||
+        usesRailBack(screen) && page is DesktopPageHead && page.fillsWindow;
+  }
+
+  /// The rail's square is this page's Back.
   static bool usesRailBack(Widget? screen) {
     final page = hostedPage(screen);
     return page is KubusIslandAware &&
@@ -1308,9 +1316,7 @@ class _DesktopShellState extends State<DesktopShell> {
                           ),
                         ),
                         DesktopShellFrame(
-                          fullWidth: DesktopShellFrame.hostedPage(topScreen)
-                                  is DesktopMapScreen ||
-                              DesktopShellFrame.usesRailBack(topScreen),
+                          fullWidth: DesktopShellFrame.fillsWindow(topScreen),
                           messengerPadding: messengerPadding,
                           island: _ordered(
                             1,

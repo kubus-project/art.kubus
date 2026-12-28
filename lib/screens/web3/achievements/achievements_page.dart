@@ -40,6 +40,9 @@ class AchievementsPage extends StatefulWidget
   @override
   bool get ownsDesktopBack => true;
 
+  @override
+  bool get fillsWindow => false;
+
   /// The device record of the badges this account has already seen.
   static const String seenKey = 'badges_seen_v1';
 

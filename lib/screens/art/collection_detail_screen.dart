@@ -59,6 +59,9 @@ class CollectionDetailScreen extends StatefulWidget
   @override
   bool get ownsDesktopBack => true;
 
+  @override
+  bool get fillsWindow => false;
+
   const CollectionDetailScreen({
     super.key,
     required this.collectionId,

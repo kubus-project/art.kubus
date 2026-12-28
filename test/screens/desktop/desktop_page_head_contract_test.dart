@@ -928,6 +928,19 @@ void main() {
     }
   });
 
+  test('a page that does not centre itself is held to the shared columns', () {
+    // On a wide window these stood at the left edge while every other page
+    // stood on the centred columns.
+    for (final page in const <Widget>[
+      AchievementsPage(),
+      MessagesScreen(),
+      CollectionDetailScreen(collectionId: 'collection'),
+    ]) {
+      expect(DesktopShellFrame.usesRailBack(page), isTrue, reason: '$page');
+      expect(DesktopShellFrame.fillsWindow(page), isFalse, reason: '$page');
+    }
+  });
+
   setUpAll(QaFontLoader.ensureLoaded);
   setUp(() {
     // A block list read left open by an earlier test would hold back the feed.

@@ -29,6 +29,10 @@ mixin DesktopPageHead on Widget {
   /// A full-bleed page positions Back itself and consumes the host callback.
   bool get ownsDesktopBack => false;
 
+  /// The page is given the whole window and keeps the centred columns itself.
+  /// Otherwise the shell holds it to them, so every page starts on one line.
+  bool get fillsWindow => ownsDesktopBack;
+
   /// The place this page belongs to, where that is a property of the record
   /// and not of where the reader came from. The rail then marks it, as the
   /// page's own island does on a phone.
