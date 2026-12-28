@@ -440,7 +440,10 @@ class _CommunityPostMediaCarouselState
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (communityMediaUrlIsVideo(first) &&
+              // A thumbnail names the film; a quote that opens its media keeps
+              // the film's own play control.
+              if (widget.onOpenMedia == null &&
+                  communityMediaUrlIsVideo(first) &&
                   communityMediaPosterReference(first) == null)
                 ColoredBox(
                   key: const ValueKey<String>('community-media-video-preview'),

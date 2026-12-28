@@ -936,10 +936,12 @@ class _HomeFeedPost extends StatelessWidget {
     final original = post.postType == 'repost' ? post.originalPost : null;
     final (:words, :repostLine) = homePostWords(context, post);
     final hasWords = words.trim().isNotEmpty;
-    final own = communityPostMediaUrls(post);
-    final media = own.isEmpty && original != null
-        ? communityPostMediaUrls(original)
-        : own;
+    // A repost without pictures of its own shows the original's, and a tapped
+    // picture opens the post it belongs to.
+    final mediaPost = original != null && communityPostMediaUrls(post).isEmpty
+        ? original
+        : post;
+    final media = communityPostMediaUrls(mediaPost);
     final hasCounts =
         post.likeCount > 0 || post.commentCount > 0 || post.shareCount > 0;
     void open() => _open(context, post);
@@ -966,7 +968,7 @@ class _HomeFeedPost extends StatelessWidget {
                 squareCorners: true,
                 onOpenMedia: (selection) => CommunityPostNavigation.openPost(
                   context,
-                  post,
+                  mediaPost,
                   media: selection,
                 ),
               ),

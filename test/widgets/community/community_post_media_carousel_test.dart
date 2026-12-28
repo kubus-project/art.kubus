@@ -224,6 +224,23 @@ void main() {
           findsOneWidget);
     });
 
+    testWidgets('a quoted posterless film can be played where it stands',
+        (tester) async {
+      await tester.pumpWidget(_harness(
+        CommunityPostMediaCarousel(
+          mediaUrls: const <String>['https://example.test/clip.mp4'],
+          compact: true,
+          onOpenMedia: (_) {},
+        ),
+      ));
+      await tester.pump();
+
+      expect(find.byTooltip(_l10n.communityMediaVideoPlay), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey<String>('community-media-video-preview')),
+          findsNothing);
+    });
+
     testWidgets(
         'a video item shows a play control and starts no player while autoplay is off',
         (tester) async {

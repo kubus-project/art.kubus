@@ -4,6 +4,8 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/block_list_service.dart';
+import 'package:art_kubus/screens/community/post_detail_screen.dart';
+import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +14,13 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/account_session_fixture.dart';
+
+class _Pushed extends NavigatorObserver {
+  Route<dynamic>? last;
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      last = route;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -104,6 +113,73 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hidden from this account'), findsOneWidget,
         reason: 'unblocking restores the already loaded Home post');
+  });
+
+  testWidgets("a repost's picture opens the original at that picture",
+      (tester) async {
+    AccountSessionFixture.start(accountId: 'home-repost-media');
+    BlockListService()
+        .setReadAccountSetOverrideForTesting((_) async => <String>{});
+    const pictures = [
+      'https://example.test/uploads/a.jpg',
+      'https://example.test/uploads/b.jpg',
+    ];
+    const author = <String, Object?>{'displayName': 'Visible author'};
+    api.setHttpClient(MockClient((request) async => http.Response(
+          jsonEncode(<String, Object?>{
+            'success': true,
+            'data': <Object?>[
+              if (request.url.path == '/api/community/posts')
+                <String, Object?>{
+                  'id': 'repost',
+                  'content': '',
+                  'postType': 'repost',
+                  'createdAt': '2026-12-10T07:00:00Z',
+                  'author': author,
+                  'originalPost': <String, Object?>{
+                    'id': 'original',
+                    'content': 'Two pictures',
+                    'createdAt': '2026-12-09T07:00:00Z',
+                    'author': author,
+                    'mediaUrls': pictures,
+                  },
+                },
+            ],
+          }),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        )));
+    final stories =
+        HomeStories(signedIn: true, wallet: '', backendApiService: api);
+    final pushed = _Pushed();
+    await tester.pumpWidget(MaterialApp(
+      navigatorObservers: [pushed],
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: HomeFeed(stories, () {}, stories.retryPosts),
+        ),
+      ),
+    ));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    final carousel = tester.widget<CommunityPostMediaCarousel>(
+        find.byType(CommunityPostMediaCarousel));
+    // One picture stands there when several per post are switched off.
+    final last = carousel.mediaUrls.length - 1;
+    final picture = carousel.mediaUrls[last];
+    expect(pictures, contains(picture));
+    carousel
+        .onOpenMedia!(CommunityPostMediaSelection(index: last, url: picture));
+
+    final screen = (pushed.last! as MaterialPageRoute<void>)
+        .builder(tester.element(find.byType(HomeFeed))) as PostDetailScreen;
+    expect(screen.post?.id, 'original');
+    expect(screen.initialMediaUrl, picture);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets(
