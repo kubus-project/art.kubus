@@ -11,6 +11,7 @@ import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/home/desktop_home_opening.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
@@ -198,6 +199,56 @@ void main() {
         unorderedEquals(ProgrammeCoverKind.values));
     expect(tester.takeException(), isNull);
   });
+  for (final width in const [960.0, 1024.0, 1100.0, 1440.0, 1920.0, 2560.0]) {
+    testWidgets('desktop Home at $width gives every ranked list its room',
+        (tester) async {
+      final rails = _Rails()
+        ..featuredLoading = false
+        ..homeRails = [
+          for (final kind in PromotionEntityType.values)
+            HomeRail(entityType: kind, rail: kind.name, label: '', items: [
+              for (var i = 0; i < 4; i++)
+                HomeRailItem(
+                    id: '${kind.name}-$i',
+                    entityType: kind,
+                    title: 'Example ${kind.name} $i',
+                    stats: const {},
+                    promotion: const PromotionMetadata(),
+                    raw: const {})
+            ])
+        ];
+      final prior = FlutterError.onError;
+      final errors = await pumpProductSurface(tester,
+          child: qaShellHost(const DesktopHomeScreen()),
+          locale: const Locale('sl'),
+          size: Size(width, 6000),
+          extraProviders: [
+            ChangeNotifierProvider<PromotionProvider>.value(value: rails)
+          ]);
+      FlutterError.onError = prior;
+      expect(errors, isEmpty);
+      final page =
+          KubusGrid.forWidth(tester.getSize(find.byType(HomeFlow)).width);
+      expect(
+          find.descendant(
+              of: find.byType(HomeReading), matching: find.byType(HomeReading)),
+          findsNothing,
+          reason: 'the page margin is set once');
+      final lists = find.byType(HomeGallery);
+      expect(lists, findsNWidgets(PromotionEntityType.values.length));
+      for (final list in lists.evaluate()) {
+        final box = tester.getRect(find.byWidget(list.widget));
+        final left = tester.getRect(find.byType(HomeFlow)).left;
+        final title = (list.widget as HomeGallery).title;
+        expect(box.width, greaterThanOrEqualTo(320), reason: title);
+        expect(box.left - left, greaterThanOrEqualTo(page.readingX - .5),
+            reason: '$title keeps the margin');
+        expect(
+            box.right - left, lessThanOrEqualTo(page.width - page.gutter + .5),
+            reason: '$title keeps the margin');
+      }
+    });
+  }
   for (final width in [320.0, 390.0, 820.0]) {
     for (final scale in [1.0, 2.0]) {
       testWidgets(

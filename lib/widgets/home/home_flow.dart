@@ -636,6 +636,8 @@ class _HomeFlowState extends State<HomeFlow> {
           return id == 'labs' ? KubusSpace.s34 : KubusSpace.s55;
         }
 
+        // These lists come without a margin: this page sets it, once, around
+        // one list or around the grid neighbouring lists share.
         const directoryIds = <String>{
           'profile',
           'institution',
@@ -688,12 +690,14 @@ class _HomeFlowState extends State<HomeFlow> {
                           HomeHeading(widget.shortcutsTitle),
                           for (final action in shortcuts) action.child,
                         ]))
-                  : section.id == 'programme'
-                      ? KeyedSubtree(
-                          key: _programmeTargetKey,
-                          child: section.child,
-                        )
-                      : section.child));
+                  : directoryIds.contains(section.id)
+                      ? HomeReading(section.child)
+                      : section.id == 'programme'
+                          ? KeyedSubtree(
+                              key: _programmeTargetKey,
+                              child: section.child,
+                            )
+                          : section.child));
           index++;
         }
         if (widget.refresh != null) {

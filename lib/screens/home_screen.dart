@@ -695,8 +695,11 @@ class _HomeScreenState extends State<HomeScreen> {
     void gallery(PromotionEntityType kind, String title) {
       final list = groups[kind];
       if (list != null) {
-        section(kind.name, title,
-            HomeReading(railResults(HomeGallery(title, list))));
+        section(
+            kind.name,
+            title,
+            // HomeFlow sets the margin: neighbouring lists share one grid.
+            railResults(HomeGallery(title, list)));
       }
     }
 
@@ -835,11 +838,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ]) {
         final items = groups[kind];
         if (items != null && items.isNotEmpty) {
-          section(
-              kind.name,
-              title,
-              HomeReading(
-                  railResults(HomeGallery(title, items, compact: true))));
+          section(kind.name, title,
+              railResults(HomeGallery(title, items, compact: true)));
         }
       }
     }
