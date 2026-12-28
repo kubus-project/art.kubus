@@ -136,4 +136,41 @@ void main() {
     }
     tester.view.reset();
   });
+
+  testWidgets('a long name moves the controls below at 1.3 text scale',
+      (tester) async {
+    const size = Size(360, 800);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const name = 'MittelmeerMosaikStudio';
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: MediaQuery(
+        data: const MediaQueryData(
+          size: size,
+          textScaler: TextScaler.linear(1.3),
+        ),
+        child: Scaffold(
+          body: HomeHeader(
+            name: name,
+            greeting: '',
+            unread: 0,
+            account: () {},
+            search: () {},
+            notifications: () {},
+            settings: () {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    final nameRect = tester.getRect(find.text(name));
+    final firstControl = tester.getRect(find.byType(HomeSquare).first);
+    expect(firstControl.top, greaterThanOrEqualTo(nameRect.bottom));
+    expect(tester.takeException(), isNull);
+  });
 }

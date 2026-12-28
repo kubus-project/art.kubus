@@ -11,6 +11,35 @@ import '../../support/qa_font_loader.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(QaFontLoader.ensureLoaded);
+  for (final locale in ['en', 'sl']) {
+    for (final width in [320.0, 360.0, 390.0]) {
+      for (final count in [0, 177, 1024]) {
+        testWidgets('Nearby and $count stay on one line, $locale $width',
+            (tester) async {
+          tester.view.physicalSize = Size(width, 200);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(MaterialApp(
+              locale: Locale(locale),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                  body: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: MapNearbyPeek(count: count, expand: () {})))));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          final word = find.text(locale == 'sl' ? 'V bližini' : 'Nearby');
+          final paragraph = tester.renderObject<RenderParagraph>(word);
+          expect(paragraph.size.width,
+              greaterThanOrEqualTo(paragraph.getMaxIntrinsicWidth(1000)),
+              reason: 'the word is whole');
+          expect(tester.getCenter(find.text('$count')).dy,
+              moreOrLessEquals(tester.getCenter(word).dy, epsilon: 1));
+        });
+      }
+    }
+  }
   for (final desktop in [false, true]) {
     testWidgets('map search has no inner outline, desktop=$desktop',
         (tester) async {

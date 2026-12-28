@@ -10,29 +10,61 @@ import 'package:flutter_test/flutter_test.dart';
 
 Widget _wrapCard({
   required bool expanded,
+  double overallProgress = 0.5,
   KubusDiscoveryExpansionDirection direction =
       KubusDiscoveryExpansionDirection.downward,
   List<Widget> taskRows = const [Text('Task A')],
   VoidCallback? onToggleExpanded,
+  bool compactWhenCollapsed = false,
+  String? compactProgressLabel,
 }) {
   return MaterialApp(
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     home: Scaffold(
       body: KubusDiscoveryCard(
-        overallProgress: 0.5,
+        overallProgress: overallProgress,
         expanded: expanded,
         taskRows: taskRows,
         expansionDirection: direction,
         onToggleExpanded: onToggleExpanded ?? () {},
         titleStyle: const TextStyle(fontSize: 14),
         percentStyle: const TextStyle(fontSize: 12),
+        compactWhenCollapsed: compactWhenCollapsed,
+        compactProgressLabel: compactProgressLabel,
       ),
     ),
   );
 }
 
 void main() {
+  testWidgets('closed discovery path keeps its count without repeating percent',
+      (tester) async {
+    await tester.pumpWidget(_wrapCard(
+      expanded: false,
+      overallProgress: 0,
+      compactWhenCollapsed: true,
+      compactProgressLabel: '0/52',
+    ));
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(
+        tester.element(find.byType(KubusDiscoveryPathCard)))!;
+
+    expect(find.textContaining('0/52'), findsOneWidget);
+    expect(find.text(l10n.commonPercentComplete(0)), findsNothing);
+
+    await tester.pumpWidget(_wrapCard(
+      expanded: true,
+      overallProgress: 0,
+      compactWhenCollapsed: true,
+      compactProgressLabel: '0/52',
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.mapDiscoveryPathTitle), findsOneWidget);
+    expect(find.text('0/52'), findsNothing);
+    expect(find.text(l10n.commonPercentComplete(0)), findsNothing);
+  });
+
   testWidgets('discovery sits on a square offset with solid progress tiles',
       (tester) async {
     for (final expanded in [false, true]) {
@@ -45,6 +77,29 @@ void main() {
       expect(find.descendant(of: path, matching: find.byType(KubusOffsetBlock)),
           findsOneWidget);
     }
+  });
+  // The spoken node covers the whole card, so a walk with a screen reader on
+  // cannot see that only the arrow answers a finger. These taps are real ones.
+  testWidgets('the words of the card open and close it, its rows do not',
+      (tester) async {
+    var toggles = 0;
+    await tester.pumpWidget(
+        _wrapCard(expanded: false, onToggleExpanded: () => toggles++));
+    final card = tester.getRect(find.byType(KubusDiscoveryPathCard));
+    await tester.tapAt(card.centerLeft + const Offset(4, 0));
+    expect(toggles, 1, reason: 'closed, every part of the card opens it');
+    await tester.tap(find.byType(KubusMapChromeIconButton));
+    expect(toggles, 2, reason: 'the arrow answers once');
+
+    await tester.pumpWidget(
+        _wrapCard(expanded: true, onToggleExpanded: () => toggles++));
+    await tester.pumpAndSettle();
+    await tester.tapAt(
+        tester.getTopLeft(find.byType(KubusMapChromeIconButton)) +
+            const Offset(-24, 24));
+    expect(toggles, 3, reason: 'the heading closes it');
+    await tester.tap(find.text('Task A'), warnIfMissed: false);
+    expect(toggles, 3);
   });
   testWidgets('KubusDiscoveryCard renders task rows and toggle chip callbacks',
       (tester) async {

@@ -258,9 +258,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
             CommunityPostMediaCarousel(
               mediaUrls: media,
               squareCorners: true,
-              onOpenMedia: () => Navigator.push(
+              onOpenMedia: (selection) => CommunityPostNavigation.openPost(
                 context,
-                MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
+                post,
+                media: selection,
               ),
             ),
           if (hasWords)
@@ -380,14 +381,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     return CommunityPostCard(
       post: post,
       accentColor: themeProvider.accentColor,
-      onOpenPostDetail: (target) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => PostDetailScreen(post: target),
-          ),
-        );
-      },
+      onOpenPostDetail: (target) =>
+          CommunityPostNavigation.openPost(context, target),
+      onOpenPostMedia: (target, selection) =>
+          CommunityPostNavigation.openPost(context, target, media: selection),
       onOpenProfileIdentity: (identity) =>
           openProfileIdentity(context, identity),
       onToggleLike: () => _toggleLike(index),

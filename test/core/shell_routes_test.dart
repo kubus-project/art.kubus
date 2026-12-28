@@ -484,6 +484,18 @@ void main() {
       expect(initializer, greaterThan(scheduled));
     });
 
+    test('reports, marketplace and governance open inside the shell', () {
+      for (final (path, kind) in [
+        ('/reports', AppDestination.ordinary),
+        ('/marketplace', AppDestination.marketplace),
+        ('/governance', AppDestination.governance),
+      ]) {
+        final destination = ShellRoutes.coldShellDestination(Uri.parse(path));
+        expect(destination?.kind, kind, reason: path);
+        expect(destination?.uri.path, path);
+      }
+    });
+
     test('a bare /messages cold load is also initialised first', () {
       expect(ShellRoutes.coldShellDestination(Uri.parse('/messages'))?.kind,
           AppDestination.messages);

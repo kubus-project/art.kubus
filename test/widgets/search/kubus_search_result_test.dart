@@ -1,4 +1,6 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -49,6 +51,58 @@ void main() {
     expect(result.authorRoles.isVerified, isTrue);
     // A bare envelope isArtist does not describe the author.
     expect(result.authorRoles.isArtist, isFalse);
+  });
+
+  test('a posterless post film has no preview image candidate', () {
+    const result = KubusSearchResult(
+      label: 'A film post',
+      kind: KubusSearchResultKind.post,
+      id: 'post-film',
+      data: <String, dynamic>{
+        'mediaUrls': <String>['https://example.test/clip.mp4'],
+        'imageUrls': <String>['https://example.test/clip.mp4'],
+      },
+    );
+
+    expect(result.previewImageUrl, isNull);
+    expect(result.hasPostVideo, isTrue);
+  });
+
+  test('an empty post title uses the current locale', () {
+    const result = KubusSearchResult(
+      label: 'Post',
+      kind: KubusSearchResultKind.post,
+      data: <String, dynamic>{'emptyPostTitle': true},
+    );
+
+    expect(
+      result.displayLabel(lookupAppLocalizations(const Locale('en'))),
+      'Post',
+    );
+    expect(
+      result.displayLabel(lookupAppLocalizations(const Locale('sl'))),
+      'Objava',
+    );
+  });
+
+  test('nested author identity stays separate from post text', () {
+    const result = KubusSearchResult(
+      label: 'Words from the post',
+      kind: KubusSearchResultKind.post,
+      id: 'post-author',
+      data: <String, dynamic>{
+        'author': <String, dynamic>{
+          'id': 'user-42',
+          'displayName': 'Ana Artist',
+          'avatarUrl': 'https://example.test/ana.jpg',
+        },
+      },
+    );
+
+    expect(result.authorName, 'Ana Artist');
+    expect(result.authorUserId, 'user-42');
+    expect(result.avatarUrl, 'https://example.test/ana.jpg');
+    expect(result.dataString(const <String>['author']), isNull);
   });
 
   test('walletSeed falls back to profile id when wallet fields are absent', () {

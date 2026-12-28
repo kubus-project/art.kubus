@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 import '../l10n/app_localizations.dart';
 import '../models/pending_action_intent.dart';
 
@@ -5,8 +7,8 @@ import '../models/pending_action_intent.dart';
 ///
 /// The wording always names the concrete benefit of the action the visitor
 /// just attempted ("Save this artwork to your collection"), never a generic
-/// "sign-in required" demand. Actions we cannot describe specifically fall back
-/// to a benefit-framed generic line rather than a requirement.
+/// "sign-in required" demand. An action without a line of its own is named by
+/// its label.
 class ActivationCopy {
   const ActivationCopy._();
 
@@ -58,11 +60,17 @@ class ActivationCopy {
       case PendingActionType.supportContact:
       case PendingActionType.supportBug:
       case PendingActionType.supportReply:
-        return l10n.activationGateGenericTitle(fallbackActionLabel);
       case null:
-        return l10n.activationGateGenericTitle(fallbackActionLabel);
+        return _sentence(fallbackActionLabel);
     }
   }
+
+  /// The action itself, as the other titles name it; the body speaks of the
+  /// account.
+  static String _sentence(String action) => action.isEmpty
+      ? action
+      : action.characters.first.toUpperCase() +
+          action.characters.skip(1).toString();
 
   static String gateBody(AppLocalizations l10n) => l10n.activationGateBody;
 

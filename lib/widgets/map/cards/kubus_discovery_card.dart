@@ -36,7 +36,7 @@ class KubusDiscoveryCard extends StatelessWidget {
     required this.taskRows,
     required this.onToggleExpanded,
     required this.titleStyle,
-    required this.percentStyle,
+    this.percentStyle,
     this.glassPadding = const EdgeInsets.all(KubusSpacing.md),
     this.constraints,
     this.enableMouseRegion = false,
@@ -114,6 +114,7 @@ class KubusDiscoveryCard extends StatelessWidget {
       expansionDirection: expansionDirection,
       compactWhenCollapsed: compactWhenCollapsed,
       compactProgressLabel: compactProgressLabel,
+      onToggle: onToggleExpanded,
       toggleButton: KubusMapChromeIconButton(
         icon: chevronIcon,
         tooltip: expanded ? l10n.commonCollapse : l10n.commonExpand,

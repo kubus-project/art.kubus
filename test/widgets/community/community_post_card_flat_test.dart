@@ -112,6 +112,7 @@ Future<_Calls> _pump(
   KubusColorRoles roles = KubusColorRoles.light,
   Brightness brightness = Brightness.light,
   bool reducedMotion = false,
+  bool flatPostDetail = false,
 }) async {
   final calls = _Calls();
   tester.view.physicalSize = size;
@@ -147,6 +148,7 @@ Future<_Calls> _pump(
               post: post,
               accentColor: roles.active,
               flatFeed: true,
+              flatPostDetail: flatPostDetail,
               onOpenPostDetail: (p) => calls.log.add('detail:${p.id}'),
               onOpenProfileIdentity: (i) => calls.log.add('profile:${i.label}'),
               onToggleLike: () => calls.log.add('like'),
@@ -288,6 +290,26 @@ void expectSquareAvatar(WidgetTester tester, Finder avatar) {
 }
 
 void main() {
+  testWidgets('detail caption and photograph do not open the same post',
+      (tester) async {
+    final calls = await _pump(
+      tester,
+      _post(
+        content: 'A caption in the post detail.',
+        media: const ['https://example.test/uploads/detail.jpg'],
+      ),
+      flatPostDetail: true,
+    );
+
+    await tester.tap(find.text('A caption in the post detail.'));
+    await tester.pump();
+    expect(calls.log, isEmpty);
+
+    await tester.tap(find.byType(PageView));
+    await tester.pump();
+    expect(calls.log, isEmpty);
+  });
+
   group('the flat Feed post', () {
     testWidgets('the author avatar is a square, not a rounded square', (
       tester,

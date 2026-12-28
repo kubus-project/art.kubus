@@ -127,6 +127,69 @@ void main() {
     expect(controller.isLastPage, isTrue);
   });
 
+  test('a failed refresh preserves the posts that were already read', () async {
+    final controller = _controller(<Object>[
+      _posts('known', 3),
+      StateError('temporary refresh failure'),
+    ]);
+    addTearDown(controller.dispose);
+
+    await controller.loadPosts();
+    expect(controller.postsReadSucceeded, isTrue);
+    expect(controller.postsReadCount, 3);
+
+    await controller.loadPosts();
+
+    expect(controller.posts.map((post) => post.id), <String>[
+      'known-0',
+      'known-1',
+      'known-2',
+    ]);
+    expect(controller.postsError, isNotNull);
+    expect(controller.postsLoadFailed, isTrue);
+    expect(controller.postsRefreshFailed, isTrue);
+  });
+
+  test('a failed further page is not a failed refresh', () async {
+    final controller = _controller(<Object>[
+      _posts('first', 20),
+      StateError('temporary failure'),
+    ]);
+    addTearDown(controller.dispose);
+
+    await controller.loadPosts();
+    await controller.loadMorePosts();
+
+    expect(controller.postsError, isNotNull);
+    expect(controller.postsRefreshFailed, isFalse);
+  });
+
+  test('a full page is not the whole list, a short one is', () async {
+    final controller = _controller(<Object>[
+      _posts('first', 20),
+      _posts('second', 5),
+    ]);
+    addTearDown(controller.dispose);
+
+    await controller.loadPosts();
+    expect(controller.postsReadAll, isFalse);
+    await controller.loadMorePosts();
+    expect(controller.postsReadCount, 25);
+    expect(controller.postsReadAll, isTrue);
+  });
+
+  test('a successful empty read is recorded as empty', () async {
+    final controller = _controller(<Object>[<CommunityPost>[]]);
+    addTearDown(controller.dispose);
+
+    await controller.loadPosts();
+
+    expect(controller.postsReadSucceeded, isTrue);
+    expect(controller.postsReadCount, 0);
+    expect(controller.posts, isEmpty);
+    expect(controller.postsError, isNull);
+  });
+
   test('profile posts skip a full ID-dropped page and show page two', () async {
     final api = _ProfilePostsApi(<Object>[
       const _RawProfilePostsPage(<CommunityPost>[], rawCount: 20),

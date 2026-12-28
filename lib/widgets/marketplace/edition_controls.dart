@@ -72,15 +72,27 @@ class EditionFilter {
 
     int newest(MarketplaceArtworkEntry a, MarketplaceArtworkEntry b) =>
         compareCollectibleDatesNewestFirst(a.sortTimestamp, b.sortTimestamp);
-    int left(MarketplaceArtworkEntry e) =>
-        (e.totalSupply ?? 0) - (e.mintedCount ?? 0);
+    int? left(MarketplaceArtworkEntry e) =>
+        e.totalSupply == null || e.mintedCount == null
+            ? null
+            : e.totalSupply! - e.mintedCount!;
     found.sort(switch (order) {
       EditionOrder.newest => newest,
       EditionOrder.title => (a, b) =>
           a.title.toLowerCase().compareTo(b.title.toLowerCase()),
       EditionOrder.supply => (a, b) =>
           (b.totalSupply ?? 0).compareTo(a.totalSupply ?? 0),
-      EditionOrder.fewestLeft => (a, b) => left(a).compareTo(left(b)),
+      EditionOrder.fewestLeft => (a, b) {
+          final aLeft = left(a);
+          final bLeft = left(b);
+          if (aLeft == null || bLeft == null) {
+            if (aLeft == null && bLeft != null) return 1;
+            if (aLeft != null && bLeft == null) return -1;
+            return newest(a, b);
+          }
+          final comparison = aLeft.compareTo(bLeft);
+          return comparison != 0 ? comparison : newest(a, b);
+        },
       EditionOrder.listedFirst => (a, b) {
           final listed = (b.isListed ? 1 : 0).compareTo(a.isListed ? 1 : 0);
           return listed != 0 ? listed : newest(a, b);

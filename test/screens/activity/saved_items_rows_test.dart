@@ -102,6 +102,21 @@ class _Kinds extends SavedItemsProvider {
   DateTime? get mostRecentSave => _savedAt;
 }
 
+class _PosterlessFilmPost extends _Kinds {
+  _PosterlessFilmPost() : super([SavedItemType.communityPost]);
+
+  @override
+  List<SavedItemRecord> get savedPostItems => [
+        SavedItemRecord(
+          type: SavedItemType.communityPost,
+          id: 'film-post',
+          savedAt: _savedAt,
+          title: 'Short film',
+          imageUrl: 'https://example.test/clip.mp4',
+        ),
+      ];
+}
+
 enum _Lookup { pending, gone, broken, found }
 
 class _Events extends EventsProvider {
@@ -188,6 +203,35 @@ void main() {
       expect(find.textContaining('Saved artworks'), findsNothing);
     });
   }
+
+  testWidgets('a saved posterless post uses the film glyph, not its video URL',
+      (tester) async {
+    final provider = _PosterlessFilmPost();
+    addTearDown(provider.dispose);
+    await pumpProductSurface(
+      tester,
+      child: const SavedItemsScreen(),
+      size: const Size(390, 1800),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
+      ],
+    );
+
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.video,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate((widget) {
+        if (widget is! Image) return false;
+        final image = widget.image;
+        return image is NetworkImage && image.url.endsWith('.mp4');
+      }),
+      findsNothing,
+    );
+  });
 
   testWidgets('the desktop wall has one Load more for every kind',
       (tester) async {

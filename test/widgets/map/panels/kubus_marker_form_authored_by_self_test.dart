@@ -4,11 +4,14 @@ import 'dart:typed_data';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/map_marker_subject.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/utils/map_marker_subject_loader.dart';
 import 'package:art_kubus/widgets/common/kubus_check_square.dart';
+import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
+import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/map/panels/kubus_create_marker_panel.dart';
 import 'package:art_kubus/widgets/map/panels/marker_composer.dart';
@@ -85,6 +88,10 @@ Future<void> _open(
   required ProfileProvider? profile,
   required List<MapMarkerFormResult> submitted,
   Future<void> Function()? persist,
+  String? nearbyRecordTitle,
+  VoidCallback? onOpenNearbyRecord,
+  MarkerFormLeave? leave,
+  VoidCallback? onCancel,
 }) async {
   tester.view.physicalSize = const Size(900, 2400);
   tester.view.devicePixelRatio = 1;
@@ -116,11 +123,14 @@ Future<void> _open(
             initialPosition: const LatLng(46.05, 14.5),
             initialSubjectType: MarkerSubjectType.streetArt,
             allowedSubjectTypes: const {MarkerSubjectType.streetArt},
+            nearbyRecordTitle: nearbyRecordTitle,
+            onOpenNearbyRecord: onOpenNearbyRecord,
             onSubmit: (result) async {
               submitted.add(result);
               await persist?.call();
             },
-            onCancel: () {},
+            onCancel: onCancel ?? () {},
+            leave: leave,
           ),
         ),
       ),
@@ -179,6 +189,109 @@ bool _artistReadOnly(WidgetTester tester) => tester
     .readOnly;
 
 void main() {
+  testWidgets('desktop create form keeps adding and offers the nearby record',
+      (tester) async {
+    var opens = 0;
+    await _open(
+      tester,
+      profile: null,
+      submitted: [],
+      nearbyRecordTitle: 'Gallery by the river',
+      onOpenNearbyRecord: () => opens++,
+    );
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(MarkerComposer)))!;
+    final offer = l10n.mapMarkerNearbyExisting('Gallery by the river');
+    expect(find.text(offer), findsOneWidget);
+    expect(find.text(l10n.mapMarkerAdd), findsOneWidget);
+    await tester.tap(find.text(offer));
+    await tester.pumpAndSettle();
+    expect(opens, 1);
+  });
+
+  testWidgets('the nearby record asks before it takes what was written',
+      (tester) async {
+    var opens = 0;
+    await _open(
+      tester,
+      profile: null,
+      submitted: [],
+      nearbyRecordTitle: 'Gallery by the river',
+      onOpenNearbyRecord: () => opens++,
+    );
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(MarkerComposer)))!;
+    final offer =
+        find.text(l10n.mapMarkerNearbyExisting('Gallery by the river'));
+    await tester.enterText(find.byType(TextFormField).first, 'My own words');
+    await tester.pumpAndSettle();
+    await tester.tap(offer);
+    await tester.pumpAndSettle();
+    expect(opens, 0);
+    await tester.tap(find.text(l10n.creatorKeepEditing));
+    await tester.pumpAndSettle();
+    expect(opens, 0);
+    expect(find.text('My own words'), findsWidgets);
+    await tester.tap(offer);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.creatorLeave));
+    await tester.pumpAndSettle();
+    expect(opens, 1);
+  });
+
+  testWidgets(
+      'a nearby record is a quiet, tappable offer within the place form',
+      (tester) async {
+    final title = TextEditingController();
+    final description = TextEditingController();
+    final category = TextEditingController();
+    final radius = TextEditingController(text: '50');
+    addTearDown(title.dispose);
+    addTearDown(description.dispose);
+    addTearDown(category.dispose);
+    addTearDown(radius.dispose);
+    var opens = 0;
+
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: MarkerComposer(
+          formKey: GlobalKey<FormState>(),
+          subject: MarkerSubjectType.misc,
+          types: const <MarkerSubjectType>{MarkerSubjectType.misc},
+          changeSubject: (_) {},
+          layer: ArtMarkerType.other,
+          layers: const <ArtMarkerType>{ArtMarkerType.other},
+          changeLayer: (_) {},
+          title: title,
+          description: description,
+          category: category,
+          link: const SizedBox.shrink(),
+          placement: const SizedBox(height: 144),
+          coordinates: '46.05, 14.50',
+          radius: radius,
+          flags: const [],
+          submit: () {},
+          submitLabel: 'Add',
+          nearbyRecordTitle: 'Gallery by the river',
+          onOpenNearbyRecord: () => opens++,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(MarkerComposer)))!;
+    final offer = l10n.mapMarkerNearbyExisting('Gallery by the river');
+    expect(find.text(offer), findsOneWidget);
+    await tester.ensureVisible(find.text(offer));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(offer));
+    expect(opens, 1);
+  });
+
   KubusPressable createAction(WidgetTester tester) =>
       tester.widget<KubusPressable>(find.ancestor(
         of: find.text(_l10n.mapMarkerAdd),
@@ -229,6 +342,237 @@ void main() {
     expect(requests, hasLength(2));
     expect(requests.last.title, requests.first.title);
     expect(requests.last.coverImageBytes, requests.first.coverImageBytes);
+  });
+
+  testWidgets('the panel asks on its close and on the holder\'s Back',
+      (tester) async {
+    final leave = MarkerFormLeave();
+    var closed = 0;
+    await _open(tester,
+        profile: null, submitted: [], leave: leave, onCancel: () => closed++);
+    // Nothing written: nothing asked.
+    expect(await leave.mayLeave(), isTrue);
+
+    final fields = tester
+        .widgetList<TextFormField>(find.byType(TextFormField))
+        .map((field) => field.controller!)
+        .toList();
+    expect(fields, isNotEmpty);
+    // A changed category alone counts, and so does every other field.
+    for (final field in fields) {
+      final before = field.text;
+      field.text = '${before}1';
+      final answer = leave.mayLeave();
+      await tester.pumpAndSettle();
+      expect(find.text(_l10n.creatorLeaveTitle), findsOneWidget);
+      await tester.tap(find.text(_l10n.creatorKeepEditing));
+      await tester.pumpAndSettle();
+      expect(await answer, isFalse);
+      field.text = before;
+    }
+    expect(await leave.mayLeave(), isTrue);
+
+    fields.first.text = 'My own words';
+    // Asked twice, one question and one answer.
+    final answers = [leave.mayLeave(), leave.mayLeave()];
+    await tester.pumpAndSettle();
+    expect(find.text(_l10n.creatorLeaveTitle), findsOneWidget);
+    await tester.tap(find.text(_l10n.creatorLeave));
+    await tester.pumpAndSettle();
+    expect(await Future.wait(answers), [true, true]);
+
+    await tester.tap(find.byTooltip(_l10n.commonClose));
+    await tester.pumpAndSettle();
+    expect(closed, 0);
+    await tester.tap(find.text(_l10n.creatorLeave));
+    await tester.pumpAndSettle();
+    expect(closed, 1);
+  });
+
+  testWidgets('another subject keeps what was written and fills the rest',
+      (tester) async {
+    tester.view.physicalSize = const Size(900, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final leave = MarkerFormLeave();
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: KubusCreateMarkerPanel(
+          subjectData: const MarkerSubjectData(
+              artworks: [],
+              exhibitions: [],
+              institutions: [],
+              events: [],
+              delegates: []),
+          onRefreshSubjects: ({bool force = false}) async => null,
+          initialPosition: const LatLng(46.05, 14.5),
+          initialSubjectType: MarkerSubjectType.streetArt,
+          allowedSubjectTypes: const {
+            MarkerSubjectType.streetArt,
+            MarkerSubjectType.misc,
+          },
+          onSubmit: (_) async {},
+          onCancel: () {},
+          leave: leave,
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 100));
+    TextEditingController category() =>
+        tester.widget<MarkerComposer>(find.byType(MarkerComposer)).category;
+    void choose(MarkerSubjectType type) => tester
+        .widget<MarkerComposer>(find.byType(MarkerComposer))
+        .changeSubject(type);
+
+    expect(category().text, MarkerSubjectType.streetArt.defaultCategory);
+    choose(MarkerSubjectType.misc);
+    await tester.pump();
+    expect(category().text, MarkerSubjectType.misc.defaultCategory);
+    // Written by hand, even where it reads like another kind's own name.
+    category().text = MarkerSubjectType.misc.defaultCategory;
+    choose(MarkerSubjectType.streetArt);
+    await tester.pump();
+    expect(category().text, MarkerSubjectType.streetArt.defaultCategory);
+    category().text = MarkerSubjectType.misc.defaultCategory;
+    choose(MarkerSubjectType.misc);
+    choose(MarkerSubjectType.streetArt);
+    await tester.pump();
+    expect(category().text, MarkerSubjectType.misc.defaultCategory);
+    choose(MarkerSubjectType.misc);
+    await tester.pump();
+    category().text = 'Paste-up';
+    await tester.enterText(_field(_l10n.commonTitle), 'My own words');
+    choose(MarkerSubjectType.streetArt);
+    await tester.pump();
+    expect(category().text, 'Paste-up');
+    expect(find.text('My own words'), findsWidgets);
+  });
+
+  testWidgets('the panel holds the desktop layout while something is written',
+      (tester) async {
+    await _open(tester, profile: null, submitted: []);
+    expect(CreatorUnsavedGuard.isHolding, isFalse);
+    await tester.enterText(_field(_l10n.commonTitle), 'Fox');
+    await tester.pump();
+    expect(CreatorUnsavedGuard.isHolding, isTrue);
+    // Another place of the shell loses nothing, so its route is not blocked.
+    final route = ModalRoute.of(tester.element(find.byType(MarkerComposer)));
+    expect(CreatorUnsavedGuard.blocks(route), isFalse);
+    expect(route!.popDisposition, isNot(RoutePopDisposition.doNotPop));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(CreatorUnsavedGuard.isHolding, isFalse);
+  });
+
+  testWidgets('a failed write keeps the phone sheet and says why on it',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    FilePicker.platform = _PickedCover();
+    await tester.pumpWidget(const MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(),
+    ));
+    var writes = 0;
+    var write = Completer<bool?>();
+    final result = MapMarkerDialog.show(
+      context: tester.element(find.byType(Scaffold)),
+      subjectData: const MarkerSubjectData(
+          artworks: [],
+          exhibitions: [],
+          institutions: [],
+          events: [],
+          delegates: []),
+      onRefreshSubjects: ({bool force = false}) async => null,
+      initialPosition: const LatLng(46.05, 14.5),
+      initialSubjectType: MarkerSubjectType.streetArt,
+      allowedSubjectTypes: const {MarkerSubjectType.streetArt},
+      persist: (form, notices) async {
+        writes++;
+        final saved = await write.future;
+        if (saved != true) {
+          notices.showKubusSnackBar(const SnackBar(content: Text('No line.')));
+        }
+        return saved;
+      },
+    );
+    await tester.pumpAndSettle();
+    await _fillRequired(tester);
+    await tester.enterText(
+        _field(_l10n.mapMarkerDialogArtistNameLabel), 'Somebody else');
+    await _submit(tester);
+    // While it is being written nothing in the form changes.
+    expect(writes, 1);
+    expect(tester.testTextInput.hasAnyClients, isFalse);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text(_l10n.creatorStillSaving), findsOneWidget);
+    write.complete(false);
+    await tester.pumpAndSettle();
+    final sheet = find.byType(MapMarkerDialog);
+    expect(sheet, findsOneWidget);
+    expect(find.text('No line.').hitTestable(), findsOneWidget);
+    expect(find.text('Fox'), findsWidgets);
+    write = Completer<bool?>()..complete(true);
+    await _submit(tester);
+    await tester.pumpAndSettle();
+    expect(writes, 2);
+    expect(sheet, findsNothing);
+    expect((await result)?.title, 'Fox');
+  });
+
+  testWidgets('the phone sheet asks before Back or its close takes the words',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(),
+    ));
+    void show() => unawaited(MapMarkerDialog.show(
+          context: tester.element(find.byType(Scaffold).first),
+          subjectData: const MarkerSubjectData(
+              artworks: [],
+              exhibitions: [],
+              institutions: [],
+              events: [],
+              delegates: []),
+          onRefreshSubjects: ({bool force = false}) async => null,
+          initialPosition: const LatLng(46.05, 14.5),
+          initialSubjectType: MarkerSubjectType.streetArt,
+          allowedSubjectTypes: const {MarkerSubjectType.streetArt},
+        ));
+    final sheet = find.byType(MapMarkerDialog);
+
+    // Untouched, it just goes.
+    show();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+
+    show();
+    await tester.pumpAndSettle();
+    await tester.enterText(_field(_l10n.commonTitle), 'Fox');
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text(_l10n.creatorLeaveTitle), findsOneWidget);
+    await tester.tap(find.text(_l10n.creatorKeepEditing));
+    await tester.pumpAndSettle();
+    expect(sheet, findsOneWidget);
+    expect(find.text('Fox'), findsWidgets);
+    await tester.tap(find.byTooltip(_l10n.commonClose));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(_l10n.creatorLeave));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
   });
 
   testWidgets('phone create stays disabled while the sheet closes',
@@ -291,7 +635,7 @@ void main() {
       initialPosition: const LatLng(46.05, 14.5),
       initialSubjectType: MarkerSubjectType.streetArt,
       allowedSubjectTypes: const {MarkerSubjectType.streetArt},
-      beforeSubmit: () async {
+      beforeSubmit: (_) async {
         signatureChecks++;
         return false;
       },

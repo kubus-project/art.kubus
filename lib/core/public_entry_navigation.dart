@@ -58,6 +58,97 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   ShellRouteNavigation? _shellRouteNavigation;
 
   final List<_PageAddress> _pages = <_PageAddress>[];
+  final List<_BackStep> _backSteps = <_BackStep>[];
+
+  /// The place the shell shows, by name. The places share one address, so the
+  /// browser entry remembers it for a reload. `first` is the place Back
+  /// returns to in the end; null before the visitor's first touch. `below` is
+  /// the place under one that lies over another (the own profile on desktop).
+  ShellPlaceNames? shellPlace;
+  ShellPlaceNames? _reloadedPlace;
+
+  /// [shellPlace] as it is written into the browser entry.
+  Map<String, Object?> get shellPlaceState => <String, Object?>{
+        if (shellPlace case final place?) ...<String, Object?>{
+          'place': place.name,
+          if (place.first != null) 'firstPlace': place.first,
+          if (place.below != null) 'belowPlace': place.below,
+        },
+      };
+
+  /// Keeps the place a reloaded browser entry was written with.
+  void rememberReloadedPlace(Object? entryState) {
+    _reloadedPlace = null;
+    if (entryState is! Map) return;
+    final name = entryState['place'],
+        first = entryState['firstPlace'],
+        below = entryState['belowPlace'];
+    if (name is! String) return;
+    _reloadedPlace = (
+      name: name,
+      first: first is String ? first : null,
+      below: below is String ? below : null,
+    );
+  }
+
+  /// Opens a place of the shell on screen by its name, for the browser's
+  /// Forward. The shell that is laid out sets it.
+  void Function(String name)? openShellPlace;
+
+  /// The place a reloaded entry stood on, once.
+  ShellPlaceNames? takeReloadedPlace() {
+    final place = _reloadedPlace;
+    _reloadedPlace = null;
+    return place;
+  }
+
+  /// Something a page opens inside itself that Back closes first (a panel over
+  /// the map, a settings page over its list) and that has no address of its
+  /// own. The browser gets one step for it, so its Back closes it too.
+  /// Tell a change with [visibilityChanged]. [takesBack] is for a page that
+  /// answers Back itself through a `PopScope`: every scope of a route hears a
+  /// Back, so the others ask [backIsTakenOn] and stay quiet.
+  Object claimBackStep(
+    Route<dynamic>? claimedOn,
+    bool Function() isOpen, {
+    bool Function()? takesBack,
+  }) {
+    // A page taken away without closing its steps leaves none behind.
+    _backSteps.removeWhere((step) => switch (step.route) {
+          final route? when !identical(route, claimedOn) =>
+            step.wasActive && !route.isActive,
+          _ => false,
+        });
+    final step = _BackStep(claimedOn, isOpen, takesBack);
+    _backSteps.add(step);
+    return step;
+  }
+
+  /// A shell that goes away takes its place and its way of opening one along,
+  /// unless another shell has already put its own there.
+  void releaseShellPlace(void Function(String name) opener) {
+    if (openShellPlace != opener) return;
+    openShellPlace = null;
+    shellPlace = null;
+  }
+
+  void releaseBackStep(Object? token) {
+    if (_backSteps.remove(token)) notifyListeners();
+  }
+
+  /// How many such steps stand open on [route].
+  int openBackStepsOn(Route<dynamic> route) => _backSteps
+      .where((step) => identical(step.route, route) && step.isOpen())
+      .length;
+
+  bool backIsTakenOn(Route<dynamic>? route) => _backSteps.any((step) =>
+      identical(step.route, route) && (step.takesBack?.call() ?? false));
+
+  /// The route whose screen names the address now: a record or a page that
+  /// claimed it. Null while the address is only a route's name.
+  Route<dynamic>? get visibleAddressRoute =>
+      _topVisibleClaim?.route ??
+      (_topPage?.address() == null ? null : _topPage?.route);
 
   /// A page's own address while it is the page on screen, where it shows more
   /// than its route names (an open thread in Messages). [restore] is asked
@@ -530,6 +621,10 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
     clock = DateTime.now;
     _claims.clear();
     _pages.clear();
+    _backSteps.clear();
+    shellPlace = null;
+    openShellPlace = null;
+    _reloadedPlace = null;
     _entry = null;
     _shellReturn = null;
     _startupBrowserRoute = null;
@@ -558,6 +653,48 @@ class _Entry {
 
   bool matches(ShareEntityType candidateType, String candidateId) =>
       candidateType == type && candidateId == entityId;
+}
+
+/// The names of the place on screen, the first one and the one beneath.
+typedef ShellPlaceNames = ({String name, String? first, String? below});
+
+class _BackStep {
+  _BackStep(this.route, this.isOpen, [this.takesBack])
+      : wasActive = route?.isActive ?? false;
+
+  final Route<dynamic>? route;
+  final bool Function() isOpen;
+  final bool Function()? takesBack;
+
+  /// The route stood in a Navigator when the step was claimed.
+  final bool wasActive;
+}
+
+/// A [LocalHistoryEntry] the browser's Back knows about as well.
+class BackStepEntry extends LocalHistoryEntry {
+  BackStepEntry._({super.onRemove, super.impliesAppBarDismissal});
+
+  /// Opens the step on [route]. [onRemove] runs once, however it closes.
+  factory BackStepEntry.open(
+    ModalRoute<dynamic> route, {
+    required void Function(BackStepEntry entry) onRemove,
+    bool impliesAppBarDismissal = true,
+  }) {
+    final navigation = PublicEntryNavigation.instance;
+    Object? token;
+    late final BackStepEntry entry;
+    entry = BackStepEntry._(
+      impliesAppBarDismissal: impliesAppBarDismissal,
+      onRemove: () {
+        navigation.releaseBackStep(token);
+        onRemove(entry);
+      },
+    );
+    token = navigation.claimBackStep(route, () => route.isActive);
+    route.addLocalHistoryEntry(entry);
+    navigation.visibilityChanged();
+    return entry;
+  }
 }
 
 class _PageAddress {

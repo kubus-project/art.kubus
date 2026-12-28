@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../../community/community_interactions.dart';
 import '../../providers/community_interactions_provider.dart';
 import '../../models/profile_package.dart';
 import '../../providers/profile_package_controller.dart';
@@ -16,13 +15,13 @@ import '../../providers/themeprovider.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/community_post_navigation.dart';
 import '../../widgets/community/community_post_card.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/home/home_parts.dart' show HomeMessage;
 import '../../widgets/inline_loading.dart';
 import '../desktop/desktop_shell_scope.dart';
-import 'post_detail_screen.dart';
 
 /// The complete post history of one profile.
 ///
@@ -131,24 +130,14 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
     );
   }
 
-  void _openPost(CommunityPost post) {
-    final shellScope = DesktopShellScope.of(context);
-    if (widget.embedded && shellScope != null) {
-      shellScope.pushScreen(PostDetailScreen(post: post));
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => PostDetailScreen(post: post),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
     final accent = context.watch<ThemeProvider>().accentColor;
+    // A like or a save on a row shows at once.
+    context.watch<CommunityInteractionsProvider?>();
+    context.watch<SavedItemsProvider?>();
     final posts = _controller.posts;
     final name = (widget.displayName ?? _controller.user?.name ?? '').trim();
     final titleStyle = KubusTypography.content(
@@ -251,10 +240,29 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
                     );
                   }
                   if (index <= posts.length) {
+                    final post = posts[index - 1];
                     return CommunityPostCard(
-                      post: posts[index - 1],
+                      post: post,
                       accentColor: accent,
-                      onOpenPostDetail: _openPost,
+                      onOpenPostDetail: (target) =>
+                          CommunityPostNavigation.openPost(context, target),
+                      onOpenPostMedia: (target, media) =>
+                          CommunityPostNavigation.openPost(
+                        context,
+                        target,
+                        media: media,
+                      ),
+                      onToggleLike: () =>
+                          CommunityPostNavigation.like(context, post),
+                      onOpenComments: () =>
+                          CommunityPostNavigation.comment(context, post),
+                      onRepost: () =>
+                          CommunityPostNavigation.repost(context, post),
+                      onShare: () =>
+                          CommunityPostNavigation.share(context, post),
+                      onToggleBookmark: () =>
+                          CommunityPostNavigation.bookmark(context, post),
+                      profileRow: true,
                       flatFeed: !embedded,
                       desktopFeed: embedded,
                     );
@@ -286,7 +294,9 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
                           ),
                           child: HomeMessage(
                             l10n.commonDidNotLoad,
-                            retry: _loadMore,
+                            retry: _controller.postsRefreshFailed
+                                ? () => unawaited(_loadPosts())
+                                : _loadMore,
                           ),
                         ),
                       ),

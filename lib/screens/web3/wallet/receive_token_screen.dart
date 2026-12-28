@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:kubus_web3_runtime/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../../widgets/common/kubus_copy.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/token_identity_rules.dart';
 import '../../../utils/wallet_transfer.dart';
@@ -400,7 +400,10 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
     );
   }
 
-  void _copyAddress(String? walletAddress, {bool request = false}) {
+  Future<void> _copyAddress(
+    String? walletAddress, {
+    bool request = false,
+  }) async {
     final l10n = AppLocalizations.of(context)!;
     if (walletAddress == null || walletAddress.isEmpty) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -413,7 +416,8 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
       );
       return;
     }
-    Clipboard.setData(ClipboardData(text: walletAddress));
+    if (!await copyOrShow(context, walletAddress)) return;
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showKubusSnackBar(
       SnackBar(
         content: Text(request

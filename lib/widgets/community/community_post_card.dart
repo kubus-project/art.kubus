@@ -17,6 +17,7 @@ import '../../utils/kubus_distance_format.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../../utils/profile_package_prefetcher.dart';
+import '../../utils/community_post_navigation.dart';
 import '../identity/kubus_identity_avatar.dart';
 import '../profile_identity_summary.dart';
 import 'community_post_caption.dart';
@@ -46,6 +47,9 @@ class CommunityPostCard extends StatelessWidget {
     required this.onOpenPostDetail,
     this.onOpenAuthorProfile,
     this.onOpenProfileIdentity,
+    this.onOpenPostMedia,
+    this.initialMediaIndex = 0,
+    this.initialMediaUrl,
     this.onToggleLike,
     this.onOpenComments,
     this.onRepost,
@@ -101,6 +105,38 @@ class CommunityPostCard extends StatelessWidget {
   final ValueChanged<CommunityPost> onOpenPostDetail;
   final VoidCallback? onOpenAuthorProfile;
   final ValueChanged<ProfileIdentityData>? onOpenProfileIdentity;
+  final void Function(CommunityPost, CommunityPostMediaSelection)?
+      onOpenPostMedia;
+  final int initialMediaIndex;
+  final String? initialMediaUrl;
+
+  ValueChanged<CommunityPostMediaSelection>? mediaOpeningFor(
+    BuildContext context,
+    CommunityPost target,
+  ) {
+    if (flatPostDetail || desktopPostOpening) return null;
+    return (selection) {
+      final openSelectedMedia = onOpenPostMedia;
+      if (openSelectedMedia != null) {
+        openSelectedMedia(target, selection);
+      } else {
+        onOpenPostDetail(target);
+      }
+    };
+  }
+
+  ValueChanged<CommunityPostMediaSelection>? quotedMediaOpeningFor(
+    BuildContext context,
+    CommunityPost target,
+  ) =>
+      (selection) {
+        final openSelectedMedia = onOpenPostMedia;
+        if (openSelectedMedia != null) {
+          openSelectedMedia(target, selection);
+        } else {
+          onOpenPostDetail(target);
+        }
+      };
 
   final VoidCallback? onToggleLike;
   final VoidCallback? onOpenComments;
@@ -445,7 +481,8 @@ class CommunityPostCard extends StatelessWidget {
                         key: ValueKey<String>('media-${post.id}'),
                         mediaUrls: communityPostMediaUrls(post),
                         stageAspectRatio: 4 / 5,
-                        onOpenMedia: () => onOpenPostDetail(post),
+                        onOpenMedia: mediaOpeningFor(context, post),
+                        initialIndex: initialMediaIndex,
                       ),
                     ],
                     if (post.postType == 'repost' &&
@@ -505,6 +542,10 @@ class CommunityPostCard extends StatelessWidget {
                         flat: homePanel,
                         accentColor: accentColor,
                         onOpenPostDetail: onOpenPostDetail,
+                        onOpenPostMedia: quotedMediaOpeningFor(
+                          context,
+                          post.originalPost!,
+                        ),
                         onOpenProfileIdentity: onOpenProfileIdentity,
                       ),
                     ] else ...[
@@ -524,7 +565,8 @@ class CommunityPostCard extends StatelessWidget {
                             groupFeed && constraints.maxWidth > 600
                                 ? 4 / 5
                                 : kCommunityMediaStageAspect,
-                        onOpenMedia: () => onOpenPostDetail(post),
+                        onOpenMedia: mediaOpeningFor(context, post),
+                        initialIndex: initialMediaIndex,
                       ),
                     ],
                     if (post.postType != 'repost') ...[
@@ -532,11 +574,21 @@ class CommunityPostCard extends StatelessWidget {
                         post: post,
                         flat: homePanel,
                         accentColor: accentColor,
-                        onTagTap: onTagTap,
-                        onMentionTap: onMentionTap,
-                        onOpenLocation: onOpenLocation,
-                        onOpenGroup: onOpenGroup,
-                        onOpenSubject: onOpenSubject,
+                        onTagTap: onTagTap ??
+                            (tag) =>
+                                CommunityPostNavigation.openTag(context, tag),
+                        onMentionTap: onMentionTap ??
+                            (mention) => CommunityPostNavigation.openMention(
+                                context, mention),
+                        onOpenLocation: onOpenLocation ??
+                            (location) => CommunityPostNavigation.openLocation(
+                                context, location),
+                        onOpenGroup: onOpenGroup ??
+                            (group) => CommunityPostNavigation.openGroup(
+                                context, group),
+                        onOpenSubject: onOpenSubject ??
+                            (preview) => CommunityPostNavigation.openSubject(
+                                context, preview),
                       ),
                     ],
                     const SizedBox(height: KubusSpacing.sm),

@@ -8,6 +8,7 @@ import '../services/telemetry/optional_analytics_consent.dart';
 import '../services/telemetry/telemetry_service.dart';
 import '../utils/kubus_family_tokens.dart';
 import 'common/kubus_offset_block.dart';
+import 'map_overlay_blocker.dart';
 import 'navigation/kubus_island.dart';
 
 /// Asks for the optional analytics choice when none is recorded.
@@ -213,7 +214,9 @@ class _AnalyticsConsentCard extends StatelessWidget {
             container: true,
             liveRegion: true,
             label: l10n.analyticsConsentPromptSemanticsLabel,
-            child: DecoratedBox(
+            // The card stands over the map, which would take the tap as well.
+            child: MapOverlayBlocker(
+                child: DecoratedBox(
               decoration: BoxDecoration(boxShadow: [
                 BoxShadow(offset: Offset(depth, depth), color: colors.offset),
               ]),
@@ -261,7 +264,7 @@ class _AnalyticsConsentCard extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
+            )),
           ),
         ),
       ),

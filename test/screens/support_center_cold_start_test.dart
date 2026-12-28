@@ -27,7 +27,7 @@ const _authToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
     'eyJleHAiOjQ3MzM4NTYwMDAsIndhbGxldEFkZHJlc3MiOiJXYWxsZXRUZXN0MTExMTExMTExMTExMTExMTExMTExMTExMTExMSJ9.'
     'signature';
 
-const _gateTitle = 'Create a free account to send a support request';
+const _gateTitle = 'Send a support request';
 
 BackendApiService get api => BackendApiService();
 

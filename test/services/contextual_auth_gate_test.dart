@@ -851,7 +851,7 @@ void main() {
     await tester.tap(find.text('claim'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Create a free account to claim'), findsOneWidget);
+    expect(find.text('Claim'), findsOneWidget);
     expect(pendingActions.pending, isNull);
     expect(await const PendingActionService().read(), isNull);
 

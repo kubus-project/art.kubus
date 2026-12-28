@@ -17,6 +17,7 @@ import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
+import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:flutter/material.dart';
@@ -408,8 +409,8 @@ void main() {
       await tester.tap(target);
       expect((_pushedScreen! as desktop.UserProfileScreen).userId, _account);
     }
-    final picture =
-        find.descendant(of: entry, matching: find.byType(HomePhoto));
+    final picture = find.descendant(
+        of: entry, matching: find.byType(CommunityPostMediaCarousel));
     expect(tester.getSize(picture), const Size.square(55));
     for (final point in [
       tester.getCenter(picture),

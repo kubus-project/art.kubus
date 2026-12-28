@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../config/config.dart';
 import '../features/map/map_view_mode_prefs.dart';
@@ -124,6 +125,16 @@ class ArtMapView extends StatefulWidget {
   /// Increment this value when the parent wants the shared map view to run the
   /// web resize recovery path after route/tab/overlay visibility changes.
   final int webResizeRecoveryToken;
+
+  /// Whether a tap on the map belongs to somebody else: something is open in
+  /// front of it, it is only a picture of a place inside a button, or its own
+  /// Retry stands over it.
+  static bool yieldsTaps({
+    required bool routeIsCurrent,
+    required bool takesTapsOrGestures,
+    required bool styleFailed,
+  }) =>
+      !routeIsCurrent || !takesTapsOrGestures || styleFailed;
 
   /// Test-only helper used by widget/service tests to validate the style-ready
   /// gating logic.
@@ -913,6 +924,21 @@ class _ArtMapViewState extends State<ArtMapView> {
                       },
                 trackCameraPosition: true,
               ),
+              // On the web the map is a layer of the page and takes every tap
+              // that nothing in front of it catches, also through a dialog, a
+              // sheet or a menu. Always in the tree, so nothing after it moves.
+              Positioned.fill(
+                key: const ValueKey<String>('art_map_view_tap_shield'),
+                child: PointerInterceptor(
+                  intercepting: kIsWeb &&
+                      ArtMapView.yieldsTaps(
+                        routeIsCurrent: ModalRoute.isCurrentOf(context) ?? true,
+                        takesTapsOrGestures: _takesTapsOrGestures,
+                        styleFailed: _styleFailed,
+                      ),
+                  child: const SizedBox.expand(),
+                ),
+              ),
               if (ArtMapView.shouldShowWebGLRecoveryOverlayForTest(
                 webGLRecovering: _webGLRecovering,
                 styleFailed: _styleFailed,
@@ -999,6 +1025,14 @@ class _ArtMapViewState extends State<ArtMapView> {
       },
     );
   }
+
+  bool get _takesTapsOrGestures =>
+      widget.onMapClick != null ||
+      widget.onMapLongClick != null ||
+      widget.rotateGesturesEnabled ||
+      widget.scrollGesturesEnabled ||
+      widget.zoomGesturesEnabled ||
+      widget.tiltGesturesEnabled;
 
   Color _mapLoadingBackdropColor() {
     return ArtMapView.mapLoadingBackdropColorForTest(

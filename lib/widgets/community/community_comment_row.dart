@@ -126,6 +126,7 @@ class CommunityCommentRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: metaStyle,
                   ),
+                  minTapHeight: 44,
                 ),
               ),
             if (onEdit != null || onDelete != null)

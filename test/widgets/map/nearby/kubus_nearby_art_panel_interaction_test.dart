@@ -7,7 +7,9 @@ import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/public_venue_projection.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel.dart';
+import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_header.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_states.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +33,72 @@ void main() {
 
     expect(bounds.minExtent, 0.85);
     expect(bounds.snapSizes, <double>[0.85]);
+  });
+
+  test(
+      'nearby middle stop includes the header and one and a half rows with gap',
+      () {
+    final bounds = KubusNearbyArtSheetExtentBounds(
+      availableHeight: 541,
+      headerHeight: 70,
+      expandedHeaderHeight: 190,
+      firstRowHeight: 72,
+    );
+
+    expect(bounds.middleExtent, closeTo((190 + 72 * 1.5 + 13) / 541, 0.0001));
+    expect(bounds.snapSizes, hasLength(3));
+    expect(bounds.snapSizes.last, KubusNearbyArtSheetExtentBounds.maxExtent);
+    expect(bounds.middleExtent, lessThanOrEqualTo(bounds.snapSizes.last));
+  });
+
+  testWidgets(
+      '360 phone gets the compact Nearby header and its title is tappable',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(360, 669);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var collapses = 0;
+    const titleKey = ValueKey<String>('nearby-title');
+
+    await tester.pumpWidget(_buildApp(SizedBox(
+      width: 360,
+      child: KubusNearbyArtPanelHeader(
+        layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+        titleKey: titleKey,
+        measurementKey: null,
+        artworkCount: 3,
+        countKnown: true,
+        discoveryProgress: null,
+        viewportScope: false,
+        radiusKm: 2,
+        useGrid: false,
+        sort: KubusNearbyArtSort.nearest,
+        accentColor: Colors.blue,
+        onClose: null,
+        onRadiusTap: () {},
+        onExpand: () => collapses++,
+        onToggleGrid: () {},
+        onSortChanged: (_) {},
+      ),
+    )));
+    await tester.pumpAndSettle();
+
+    final header = find.byType(KubusNearbyArtPanelHeader);
+    expect(tester.getSize(header).height, 190);
+    final title = tester.getRect(find.byKey(titleKey));
+    for (final point in <Offset>[
+      title.topLeft + const Offset(2, 2),
+      // On the number in the word's corner.
+      title.topLeft + const Offset(30, 20),
+      title.topRight + const Offset(-2, 2),
+    ]) {
+      await tester.tapAt(point);
+    }
+    expect(collapses, 3);
+    // Spoken once, with the word it stands on.
+    expect(find.bySemanticsLabel(RegExp('^Collapse')), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets(
@@ -749,6 +817,185 @@ void main() {
     expect(tester.element(find.text('Nearby Artwork')), same(row));
   });
 
+  testWidgets('Nearby withholds an intermediate count and keeps a settled one',
+      (tester) async {
+    final controller = NearbyArtController(map: _FakeNearbyMapDelegate());
+    final artwork = _artwork();
+    final marker = _marker(artworkId: artwork.id);
+    Widget panel({
+      required MapMarkerRead read,
+      required bool countKnown,
+      int? displayCount,
+      required bool resultsLoading,
+    }) =>
+        _buildApp(SizedBox(
+          width: 360,
+          height: 640,
+          child: KubusNearbyArtPanel(
+            controller: controller,
+            layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+            artworks: <Artwork>[artwork],
+            markers: <ArtMarker>[marker],
+            basePosition: const LatLng(46.0569, 14.5058),
+            markerRead: read,
+            viewportScope: false,
+            radiusKm: 2,
+            countKnown: countKnown,
+            displayCount: displayCount,
+            resultsLoading: resultsLoading,
+          ),
+        ));
+
+    await tester.pumpWidget(panel(
+      read: MapMarkerRead.reading,
+      countKnown: false,
+      resultsLoading: true,
+    ));
+    await tester.pump(const Duration(milliseconds: 350));
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(KubusNearbyArtPanel)))!;
+    final one = l10n.mapNearRadiusCount(
+      1,
+      l10n.commonDistanceKm('2'),
+    );
+    expect(find.text(one), findsNothing);
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is KubusSquareTitle && w.title == l10n.mapNearTitle),
+        findsOneWidget);
+
+    await tester.pumpWidget(panel(
+      read: MapMarkerRead.done,
+      countKnown: true,
+      displayCount: 1,
+      resultsLoading: false,
+    ));
+    await tester.pump();
+    expect(find.text(one), findsOneWidget);
+
+    await tester.pumpWidget(panel(
+      read: MapMarkerRead.reading,
+      countKnown: true,
+      displayCount: 9,
+      resultsLoading: true,
+    ));
+    await tester.pump();
+    final nine = l10n.mapNearRadiusCount(
+      9,
+      l10n.commonDistanceKm('2'),
+    );
+    expect(find.text(nine), findsOneWidget);
+    expect(find.text(one), findsNothing);
+  });
+
+  testWidgets('Grid and Most viewed are absent without works', (tester) async {
+    final controller = NearbyArtController(map: _FakeNearbyMapDelegate());
+    const markerId = 'a8de5833-288e-4d5a-8d0a-328b54aa218d';
+    const institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+    final venue = PublicVenueProjection.fromJson({
+      'markerId': markerId,
+      'institutionId': institutionId,
+      'name': 'Venue',
+      'lat': 46.05,
+      'lng': 14.5,
+      'items': [
+        {
+          'id': 'b6efce55-ed20-494a-a40f-67cbe051c8c8',
+          'type': 'event',
+          'title': 'A programme',
+          'startsAt': '2026-12-13T14:00:00Z',
+        },
+      ],
+    }, expectedInstitutionId: institutionId)!;
+    await tester.pumpWidget(_buildApp(SizedBox(
+      width: 360,
+      height: 640,
+      child: KubusNearbyArtPanel(
+        controller: controller,
+        layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+        artworks: const <Artwork>[],
+        markers: <ArtMarker>[_venueMarker(markerId)],
+        programmeVenues: <PublicVenueProjection>[venue],
+        basePosition: const LatLng(46.05, 14.5),
+        viewportScope: true,
+        radiusKm: 2,
+      ),
+    )));
+    await tester.pumpAndSettle();
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(KubusNearbyArtPanel)))!;
+    expect(find.text('A programme'), findsOneWidget);
+    expect(find.byTooltip(l10n.mapShowGridViewTooltip), findsNothing);
+    expect(find.byTooltip(l10n.mapSortResultsTooltip), findsNothing);
+    expect(find.text(l10n.mapSortMostViewed), findsNothing);
+  });
+
+  testWidgets(
+      'Most viewed falls back to Nearest after the filter removes works',
+      (tester) async {
+    final controller = NearbyArtController(map: _FakeNearbyMapDelegate());
+    final artwork = _artwork(viewsCount: 20);
+    final marker = _marker(artworkId: artwork.id);
+    const markerId = 'a8de5833-288e-4d5a-8d0a-328b54aa218d';
+    const institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+    final venue = PublicVenueProjection.fromJson({
+      'markerId': markerId,
+      'institutionId': institutionId,
+      'name': 'Venue',
+      'lat': 46.05,
+      'lng': 14.5,
+      'items': [
+        {
+          'id': 'b6efce55-ed20-494a-a40f-67cbe051c8c8',
+          'type': 'event',
+          'title': 'A programme',
+          'startsAt': '2026-12-13T14:00:00Z',
+        },
+      ],
+    }, expectedInstitutionId: institutionId)!;
+    final filters = KubusMapFilterState.defaults();
+    Widget panel(
+            {required List<Artwork> works,
+            required KubusMapFilterState state}) =>
+        _buildApp(SizedBox(
+          width: 360,
+          height: 640,
+          child: KubusNearbyArtPanel(
+            controller: controller,
+            layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+            artworks: works,
+            markers: <ArtMarker>[marker, _venueMarker(markerId)],
+            programmeVenues: <PublicVenueProjection>[venue],
+            basePosition: const LatLng(46.05, 14.5),
+            filterState: state,
+            viewportScope: true,
+            radiusKm: 2,
+          ),
+        ));
+
+    await tester.pumpWidget(panel(works: <Artwork>[artwork], state: filters));
+    await tester.pumpAndSettle();
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(KubusNearbyArtPanel)))!;
+    await tester.tap(find.byTooltip(l10n.mapSortResultsTooltip));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.mapSortMostViewed));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Nearby Artwork')).dy,
+        lessThan(tester.getTopLeft(find.text('A programme')).dy));
+
+    final noWorks = filters.withContentLayerVisibility(
+      ArtMarkerType.artwork,
+      visible: false,
+    );
+    await tester.pumpWidget(panel(works: const <Artwork>[], state: noWorks));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip(l10n.mapSortResultsTooltip), findsNothing);
+    expect(find.byTooltip(l10n.mapShowGridViewTooltip), findsNothing);
+    expect(find.text(l10n.mapSortMostViewed), findsNothing);
+  });
+
   testWidgets('Newest orders programme dates around a work date',
       (tester) async {
     const nearMarkerId = '00000000-0000-4000-8000-000000000001';
@@ -966,7 +1213,11 @@ void _expectHeaderFits(
       lessThanOrEqualTo(viewport.height - reservedBottom + 0.5));
 }
 
-Artwork _artwork({String id = 'art-1', String title = 'Nearby Artwork'}) {
+Artwork _artwork({
+  String id = 'art-1',
+  String title = 'Nearby Artwork',
+  int? viewsCount,
+}) {
   return Artwork(
     id: id,
     title: title,
@@ -976,6 +1227,7 @@ Artwork _artwork({String id = 'art-1', String title = 'Nearby Artwork'}) {
     rewards: 8,
     createdAt: DateTime(2024, 1, 1),
     category: 'public_art',
+    viewsCount: viewsCount,
   );
 }
 

@@ -202,6 +202,9 @@ class ProfileOwnerPracticeBlock extends StatelessWidget {
   final String emptyBioTitle;
   final Widget? socialLinks;
 
+  /// The room after a status that may have nothing to say; it goes with it.
+  static const EdgeInsets statusGap = EdgeInsets.only(right: KubusSpace.s21);
+
   /// Owner-only status widgets (email badge, activity line, wallet address),
   /// shown as one quiet wrapped line.
   final List<Widget> status;
@@ -244,8 +247,7 @@ class ProfileOwnerPracticeBlock extends StatelessWidget {
         if (status.isNotEmpty) ...[
           const SizedBox(height: KubusSpace.s13),
           Wrap(
-            spacing: KubusSpace.s21,
-            runSpacing: KubusSpace.s13,
+            runSpacing: KubusSpace.s8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: status,
           ),

@@ -1,18 +1,22 @@
 import 'dart:async';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/community/community_post_text_limits.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/widgets/community/community_repost_flow.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-CommunityPost _post() => CommunityPost(
+CommunityPost _post({List<String> mediaUrls = const <String>[]}) =>
+    CommunityPost(
       id: 'original-post',
       authorName: 'Ada Kralj',
       content: 'A work worth a closer look.',
+      mediaUrls: mediaUrls,
       timestamp: DateTime.utc(2026, 12, 20),
     );
 
@@ -43,6 +47,7 @@ class _ScriptedInteractions extends CommunityInteractionsProvider {
 Future<void> _open(
   WidgetTester tester,
   _ScriptedInteractions interactions, {
+  CommunityPost? post,
   void Function(CommunityPost repost, String? content)? onSent,
 }) async {
   await tester.pumpWidget(
@@ -57,7 +62,7 @@ Future<void> _open(
             body: TextButton(
               onPressed: () => showCommunityWriteRepost(
                 context,
-                post: _post(),
+                post: post ?? _post(),
                 onSent: onSent ?? (_, __) {},
               ),
               child: const Text('Write repost'),
@@ -78,6 +83,68 @@ Finder _repostButton() =>
     find.byKey(const ValueKey<String>('community_composer_submit'));
 
 void main() {
+  testWidgets('a posterless film in a repost draft shows the film glyph',
+      (tester) async {
+    final interactions = _ScriptedInteractions()
+      ..run = (post, content) async => _repost(post);
+    await _open(
+      tester,
+      interactions,
+      post: _post(mediaUrls: const ['https://example.test/clip.mp4']),
+    );
+
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.video,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate((widget) {
+        if (widget is! Image) return false;
+        final image = widget.image;
+        return image is NetworkImage && image.url.endsWith('.mp4');
+      }),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a mixed repost preview keeps its still and remaining count',
+      (tester) async {
+    final interactions = _ScriptedInteractions()
+      ..run = (post, content) async => _repost(post);
+    await _open(
+      tester,
+      interactions,
+      post: _post(mediaUrls: const <String>[
+        'https://example.test/clip.mp4',
+        'https://example.test/frame.jpg',
+      ]),
+    );
+
+    expect(
+        find.text('+1'),
+        AppConfig.isFeatureEnabled('communityMultiMedia')
+            ? findsOneWidget
+            : findsNothing);
+    expect(
+      find.byWidgetPredicate((widget) {
+        if (widget is! Image) return false;
+        final image = widget.image;
+        return image is NetworkImage && image.url.endsWith('/frame.jpg');
+      }),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate((widget) {
+        if (widget is! Image) return false;
+        final image = widget.image;
+        return image is NetworkImage && image.url.endsWith('.mp4');
+      }),
+      findsNothing,
+    );
+  });
+
   testWidgets('a failed send keeps the text and offers an inline retry',
       (tester) async {
     final interactions = _ScriptedInteractions();

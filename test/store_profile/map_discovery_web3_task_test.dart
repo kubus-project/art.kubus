@@ -31,6 +31,13 @@ void main() {
       isCompleted: false,
       lastUpdated: DateTime(2026),
     );
+    final visibleLong = TaskProgress(
+      taskId: 'visit_museums',
+      completed: 0,
+      total: 50,
+      isCompleted: false,
+      lastUpdated: DateTime(2026),
+    );
 
     for (final l10n in <AppLocalizations>[
       AppLocalizationsEn(),
@@ -38,8 +45,7 @@ void main() {
     ]) {
       final builtLabels = <String>[];
       final widget = KubusMapDiscoveryCardHelpers.build(
-        activeProgress: [visible, hidden],
-        overallProgress: 0.2,
+        activeProgress: [visible, visibleLong, hidden],
         expanded: true,
         onToggleExpanded: () {},
         buildTaskRow: (progress) {
@@ -50,15 +56,15 @@ void main() {
           return Text(label);
         },
         titleStyle: null,
-        percentStyle: null,
         glassPadding: EdgeInsets.zero,
       );
 
       expect(widget, isA<KubusDiscoveryCard>());
       final card = widget as KubusDiscoveryCard;
-      expect(card.taskRows, hasLength(1));
-      expect(card.compactProgressLabel, '1/2');
-      expect(builtLabels, ['Visible task']);
+      expect(card.taskRows, hasLength(2));
+      expect(card.compactProgressLabel, '1/52');
+      expect(card.overallProgress, closeTo(1 / 52, 0.0001));
+      expect(builtLabels, ['Visible task', 'Visible task']);
       expect(builtLabels, isNot(contains(l10n.mapTaskNameWeb3Patron)));
     }
   });

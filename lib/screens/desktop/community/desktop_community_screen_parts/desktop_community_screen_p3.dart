@@ -10,6 +10,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       post: post,
       accentColor: KubusFamilyColors.of(context).active,
       onOpenPostDetail: _openPostDetail,
+      onOpenPostMedia: (target, media) => _openPostDetail(target, media: media),
       onOpenProfileIdentity: (identity) =>
           openProfileIdentity(context, identity),
       onToggleLike: () => _togglePostLike(post),

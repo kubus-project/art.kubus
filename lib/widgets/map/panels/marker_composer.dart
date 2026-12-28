@@ -84,6 +84,8 @@ class MarkerComposer extends StatelessWidget {
       this.variant,
       this.extra,
       this.manual,
+      this.nearbyRecordTitle,
+      this.onOpenNearbyRecord,
       this.showHeader = true,
       this.pinnedHere = false,
       this.draggable = false,
@@ -104,6 +106,8 @@ class MarkerComposer extends StatelessWidget {
   final VoidCallback? close, onDelete;
   final Widget? cover, extra, manual;
   final Widget? variant;
+  final String? nearbyRecordTitle;
+  final VoidCallback? onOpenNearbyRecord;
   final bool showHeader, pinnedHere, draggable;
   final bool scrollable;
 
@@ -255,6 +259,24 @@ class MarkerComposer extends StatelessWidget {
         const SizedBox(height: 13),
         Text(draggable ? l.mapMarkerDrag(coordinates) : coordinates,
             style: t.small),
+        if (nearbyRecordTitle != null && onOpenNearbyRecord != null) ...[
+          const SizedBox(height: 5),
+          KubusPressable(
+              label: l.mapMarkerNearbyExisting(nearbyRecordTitle!),
+              onPressed: onOpenNearbyRecord,
+              child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    l.mapMarkerNearbyExisting(nearbyRecordTitle!),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.small.copyWith(
+                      color: c.secondary,
+                      decoration: TextDecoration.underline,
+                      decorationColor: c.secondary,
+                    ),
+                  ))),
+        ],
         const SizedBox(height: 21),
         _label(context, l.mapMarkerRange),
         ValueListenableBuilder(

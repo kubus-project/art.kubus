@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_family_brand.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_square_button.dart';
 import '../home/home_parts.dart';
@@ -466,66 +468,69 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
 
         return SizedBox.expand(
           key: InteractiveTutorialOverlay.overlayRootKey,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                child: Listener(
-                  key: InteractiveTutorialOverlay.modalPointerGateKey,
-                  behavior: HitTestBehavior.opaque,
-                  onPointerDown: (_) {},
-                  onPointerMove: (_) {},
-                  onPointerUp: (_) {},
-                  onPointerCancel: (_) {},
-                  onPointerSignal: (_) {},
-                  child: CustomPaint(
-                    painter: _CoachMarkPainter(
-                      highlightRect: highlightRect,
-                      color: Colors.black.withValues(alpha: 0.55),
-                      accent: KubusFamilyColors.of(context).ink,
+          // The guide lies over the map, which would take its taps on the web.
+          child: PointerInterceptor(
+              intercepting: kIsWeb,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: Listener(
+                      key: InteractiveTutorialOverlay.modalPointerGateKey,
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: (_) {},
+                      onPointerMove: (_) {},
+                      onPointerUp: (_) {},
+                      onPointerCancel: (_) {},
+                      onPointerSignal: (_) {},
+                      child: CustomPaint(
+                        painter: _CoachMarkPainter(
+                          highlightRect: highlightRect,
+                          color: Colors.black.withValues(alpha: 0.55),
+                          accent: KubusFamilyColors.of(context).ink,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-              if (shouldHandleTargetTap)
-                Positioned.fromRect(
-                  rect: highlightRect,
-                  child: GestureDetector(
-                    key: InteractiveTutorialOverlay.highlightTapRegionKey,
-                    behavior: HitTestBehavior.translucent,
-                    onTap: handleTargetTap,
-                    child: const SizedBox.expand(),
+                  if (shouldHandleTargetTap)
+                    Positioned.fromRect(
+                      rect: highlightRect,
+                      child: GestureDetector(
+                        key: InteractiveTutorialOverlay.highlightTapRegionKey,
+                        behavior: HitTestBehavior.translucent,
+                        onTap: handleTargetTap,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  CustomSingleChildLayout(
+                    delegate: _TutorialCardLayout(
+                      targetRect: highlightRect,
+                      topInset: media.padding.top + 14,
+                      // The card ends on the line where the page content ends, so it
+                      // covers the Nearby control whole instead of leaving a sliver.
+                      bottomInset: math.max(islandBottomClearance, 14.0),
+                      leftInset: islandLeftClearance,
+                      offsetDepth: KubusOffsetBlock.depthOf(context),
+                      alignRightEdge: step.tooltipAlignToTargetRightEdge,
+                    ),
+                    child: KeyedSubtree(
+                      key: InteractiveTutorialOverlay.tooltipKey,
+                      child: _TutorialTooltipCard(
+                        title: step.title,
+                        body: step.body,
+                        stepLabel: stepLabel,
+                        skipLabel: widget.skipLabel,
+                        backLabel: widget.backLabel,
+                        nextLabel: isLast ? widget.doneLabel : widget.nextLabel,
+                        showBack: widget.currentIndex > 0,
+                        onSkip: handleSkipTap,
+                        onBack: handleBackTap,
+                        onNext: handleNextTap,
+                      ),
+                    ),
                   ),
-                ),
-              CustomSingleChildLayout(
-                delegate: _TutorialCardLayout(
-                  targetRect: highlightRect,
-                  topInset: media.padding.top + 14,
-                  // The card ends on the line where the page content ends, so it
-                  // covers the Nearby control whole instead of leaving a sliver.
-                  bottomInset: math.max(islandBottomClearance, 14.0),
-                  leftInset: islandLeftClearance,
-                  offsetDepth: KubusOffsetBlock.depthOf(context),
-                  alignRightEdge: step.tooltipAlignToTargetRightEdge,
-                ),
-                child: KeyedSubtree(
-                  key: InteractiveTutorialOverlay.tooltipKey,
-                  child: _TutorialTooltipCard(
-                    title: step.title,
-                    body: step.body,
-                    stepLabel: stepLabel,
-                    skipLabel: widget.skipLabel,
-                    backLabel: widget.backLabel,
-                    nextLabel: isLast ? widget.doneLabel : widget.nextLabel,
-                    showBack: widget.currentIndex > 0,
-                    onSkip: handleSkipTap,
-                    onBack: handleBackTap,
-                    onNext: handleNextTap,
-                  ),
-                ),
-              ),
-            ],
-          ),
+                ],
+              )),
         );
       },
     );
@@ -646,13 +651,15 @@ class _TutorialTooltipCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,
                   children: [
-                    Expanded(child: Text(title, style: type.rowTitle)),
+                    Expanded(
+                        child:
+                            KubusFamilyBrandText(title, style: type.rowTitle)),
                     const SizedBox(width: 13),
                     Text(stepLabel, style: type.small),
                   ],
                 ),
                 const SizedBox(height: 13),
-                Text(body, style: type.body),
+                KubusFamilyBrandText(body, style: type.body),
                 const SizedBox(height: 21),
                 Wrap(
                   spacing: 13,

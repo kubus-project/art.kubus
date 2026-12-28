@@ -35,12 +35,17 @@ class KubusNearbyArtPanel extends StatefulWidget {
     required this.markers,
     required this.basePosition,
     this.markerRead = MapMarkerRead.done,
+    this.countKnown,
+    this.displayCount,
+    this.resultsLoading,
     this.onRetry,
     this.location,
     required this.viewportScope,
     required this.radiusKm,
     this.titleKey,
     this.headerMeasurementKey,
+    this.expandedHeaderKey,
+    this.firstRowKey,
     this.collapsedHeight,
     this.discoveryProgress,
     this.onClose,
@@ -64,6 +69,9 @@ class KubusNearbyArtPanel extends StatefulWidget {
 
   /// The state of the marker read the list is drawn from.
   final MapMarkerRead markerRead;
+  final bool? countKnown;
+  final int? displayCount;
+  final bool? resultsLoading;
 
   /// Repeats a failed marker read.
   final VoidCallback? onRetry;
@@ -72,6 +80,8 @@ class KubusNearbyArtPanel extends StatefulWidget {
   final double radiusKm;
   final Key? titleKey;
   final Key? headerMeasurementKey;
+  final Key? expandedHeaderKey;
+  final Key? firstRowKey;
 
   /// How tall the lowered sheet stands: its bar grows with what it says, and
   /// it stays the bar at that height.
@@ -111,6 +121,16 @@ class _KubusNearbyArtPanelState extends State<KubusNearbyArtPanel> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant KubusNearbyArtPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.filterState != widget.filterState ||
+        oldWidget.searchQuery != widget.searchQuery) {
+      _sort = KubusNearbyArtSort.nearest;
+    }
+    if (widget.artworks.length < 2) _useGrid = false;
+  }
+
   void _setInteracting(bool value) {
     widget.onInteractingChanged?.call(value);
   }
@@ -126,12 +146,17 @@ class _KubusNearbyArtPanelState extends State<KubusNearbyArtPanel> {
       markers: widget.markers,
       basePosition: widget.basePosition,
       markerRead: widget.markerRead,
+      countKnown: widget.countKnown,
+      displayCount: widget.displayCount,
+      resultsLoading: widget.resultsLoading,
       onRetry: widget.onRetry,
       location: widget.location,
       viewportScope: widget.viewportScope,
       radiusKm: widget.radiusKm,
       titleKey: widget.titleKey,
       headerMeasurementKey: widget.headerMeasurementKey,
+      expandedHeaderKey: widget.expandedHeaderKey,
+      firstRowKey: widget.firstRowKey,
       collapsedHeight: widget.collapsedHeight,
       discoveryProgress: widget.discoveryProgress,
       sort: _sort,

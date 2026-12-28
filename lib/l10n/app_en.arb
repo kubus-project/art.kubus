@@ -596,16 +596,8 @@
   "activationGateAddMarkerTitle": "Add a place to the map",
   "activationGateClaimMarkerTitle": "Claim this place",
   "activationGateClaimInstitutionTitle": "Claim this institution",
-  "activationGateGenericTitle": "Create a free account to {action}",
-  "@activationGateGenericTitle": {
-    "placeholders": {
-      "action": {
-        "type": "String"
-      }
-    }
-  },
   "activationGateBody": "Create a free account to save artworks, follow artists and return to places you want to visit.",
-  "activationGateKeepBrowsingHint": "The public map stays open. An account only adds your own collection.",
+  "activationGateKeepBrowsingHint": "The public map stays open.",
   "activationGateContinueWithGoogle": "Continue with Google",
   "activationGateContinueWithEmail": "Continue with email",
   "activationGateNotNow": "Not now",
@@ -2136,6 +2128,13 @@
   },
   "mapLayersTitle": "Map layers",
   "mapDiscoveryPathTitle": "Discovery path",
+  "mapTaskProgressCount": "{completed} of {total}",
+  "@mapTaskProgressCount": {
+    "placeholders": {
+      "completed": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
   "mapDiscoveryPathIdleSubtitle": "Explore nearby art",
   "mapDiscoveryPathIdleHint": "Start a route from the map",
   "mapShowListViewTooltip": "Show list view",
@@ -2152,11 +2151,11 @@
   "mapToolsTitle": "Map tools",
   "mapAttributionsTitle": "Map attributions",
   "mapZoomInTooltip": "Zoom in",
-  "mapIsometricViewEnableTooltip": "Enable isometric view",
+  "mapIsometricViewEnableTooltip": "Tilt the map",
   "@mapIsometricViewEnableTooltip": {
     "description": "Tooltip for the Isometric View toggle when it is currently OFF (enables isometric view)."
   },
-  "mapIsometricViewDisableTooltip": "Disable isometric view",
+  "mapIsometricViewDisableTooltip": "Flatten the map",
   "@mapIsometricViewDisableTooltip": {
     "description": "Tooltip for the Isometric View toggle when it is currently ON (disables isometric view)."
   },
@@ -2232,6 +2231,10 @@
   "@mapTutorialStepRecenterBody": {
     "description": "Body text for the recenter step of the interactive map tutorial (mobile)."
   },
+  "mapTutorialStepFamilyBody": "Pull this bar down, or tap it, to visit the other kubus sites.",
+  "@mapTutorialStepFamilyBody": {
+    "description": "Body text for the last step of the phone map guide: the bar at the top edge opens the family header."
+  },
   "mapTutorialStepSearchTitle": "Search",
   "@mapTutorialStepSearchTitle": {
     "description": "Title for the search step of the interactive map tutorial (desktop)."
@@ -2253,6 +2256,14 @@
   "mapNoLinkedArtworkForMarker": "No linked artwork found for this marker yet.",
   "mapCreateMarkerHereTooltip": "Create marker here",
   "mapMarkerDuplicateToast": "A marker already exists here.",
+  "mapMarkerNearbyExisting": "Already on the map: {title}",
+  "@mapMarkerNearbyExisting": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "mapDistanceHere": "Here",
   "mapDistanceAwaySuffix": " away",
   "commonGetDirections": "Get directions",
@@ -3070,6 +3081,7 @@
     }
   },
   "walletHomeAddressCopiedToast": "Address copied to clipboard!",
+  "walletCopyUnavailableToast": "Could not copy. Select the text to copy it.",
   "walletHomeActionSend": "Send",
   "walletHomeActionReceive": "Receive",
   "walletHomeActionSwap": "Swap",
@@ -4152,7 +4164,7 @@
     }
   },
   "marketplaceConnectWalletDescription": "Connect a wallet to see your editions.",
-  "marketplaceTrendingTab": "Trending",
+  "marketplaceTrendingTab": "Recent",
   "marketplaceListNftForSaleTitle": "Offer for sale",
   "marketplacePriceKub8Label": "Price (KUB8)",
   "marketplaceDetailCollectionLabel": "Collection",
@@ -4338,7 +4350,7 @@
       "count": {}
     }
   },
-  "communityPostRepostsCount": "{count, plural, =1{1 repost} other{{count} reposts}}",
+  "communityPostRepostsCount": "{count, plural, =1{1 share} other{{count} shares}}",
   "@communityPostRepostsCount": {
     "placeholders": {
       "count": {}
@@ -4817,10 +4829,6 @@
   "communityMediaVideoUnavailable": "This video cannot be played here.",
   "@communityMediaVideoUnavailable": {
     "description": "0.8.2 community media"
-  },
-  "communityMediaVideoPreviewUnavailable": "Preview unavailable",
-  "@communityMediaVideoPreviewUnavailable": {
-    "description": "0.8.2 community video poster: shown on a video that has no still preview"
   },
   "communityMediaVideoReplay": "Replay video",
   "@communityMediaVideoReplay": {

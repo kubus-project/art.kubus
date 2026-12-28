@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../community/community_post_media.dart';
 import '../../models/event.dart' show EventScheduleTime;
 import '../../models/profile_identity_data.dart';
 import '../../utils/app_color_utils.dart';
@@ -39,6 +40,11 @@ class KubusSearchResult {
   final IconData? iconOverride;
   final Map<String, dynamic> data;
 
+  String displayLabel(AppLocalizations l10n) =>
+      kind == KubusSearchResultKind.post && data['emptyPostTitle'] == true
+          ? l10n.commonPost
+          : label;
+
   /// An event's day and place: "Jan 30, 2027 · Klimt-Villa".
   String eventDetailText(AppLocalizations l10n) {
     final start = EventScheduleTime.wall(data['startsAt'],
@@ -53,10 +59,10 @@ class KubusSearchResult {
   String? dataString(Iterable<String> keys) {
     for (final key in keys) {
       final value = data[key];
-      if (value == null) continue;
+      if (value == null || value is Map) continue;
       if (value is Iterable) {
         for (final item in value) {
-          if (item == null) continue;
+          if (item == null || item is Map || item is Iterable) continue;
           final nestedText = item.toString().trim();
           if (nestedText.isNotEmpty) return nestedText;
         }
@@ -149,7 +155,8 @@ class KubusSearchResult {
         _ => ProfileIdentityRoles.none,
       };
 
-  String? get avatarUrl => dataString(const <String>[
+  String? get avatarUrl =>
+      dataString(const <String>[
         'avatarUrl',
         'avatar_url',
         'avatar',
@@ -159,38 +166,148 @@ class KubusSearchResult {
         'profile_image',
         'authorAvatar',
         'author_avatar',
+      ]) ??
+      _authorString(const <String>[
+        'avatarUrl',
+        'avatar_url',
+        'profileImageUrl',
+        'profile_image_url',
+        'profileImage',
+        'profile_image',
       ]);
 
-  String? get previewImageUrl => dataString(const <String>[
-        'imageUrl',
-        'image_url',
-        'image',
-        'coverImageUrl',
-        'cover_image_url',
-        'coverImage',
-        'cover_image',
-        'coverUrl',
-        'cover_url',
-        'thumbnailUrl',
-        'thumbnail_url',
-        'thumbnail',
-        'previewUrl',
-        'preview_url',
-        'preview',
-        'hero',
-        'banner',
-        'mediaUrl',
-        'media_url',
-        'artworkImage',
-        'artwork_image',
-        'artworkImageUrl',
-        'artwork_image_url',
-        'imageUrls',
-        'image_urls',
-        'images',
-        'coverImages',
-        'cover_images',
+  String? get authorName =>
+      _authorString(const <String>[
+        'displayName',
+        'display_name',
+        'name',
+        'username',
+      ]) ??
+      dataString(const <String>['authorName', 'author_name']);
+
+  String? get authorUserId =>
+      _authorString(const <String>[
+        'userId',
+        'user_id',
+        'profileId',
+        'profile_id',
+        'id',
+      ]) ??
+      dataString(const <String>[
+        'authorUserId',
+        'author_user_id',
+        'authorId',
+        'author_id',
       ]);
+
+  String? _authorString(Iterable<String> keys) {
+    final author = data['author'];
+    if (author is! Map) return null;
+    for (final key in keys) {
+      final value = author[key];
+      if (value == null || value is Map || value is Iterable) continue;
+      final text = value.toString().trim();
+      if (text.isNotEmpty) return text;
+    }
+    return null;
+  }
+
+  bool get hasPostVideo {
+    if (kind != KubusSearchResultKind.post) return false;
+    return _postMediaReferences().any(communityMediaUrlIsVideo);
+  }
+
+  List<String> _postMediaReferences() {
+    final references = <String>[];
+    const keys = <String>[
+      'imageUrl',
+      'image_url',
+      'image',
+      'mediaUrl',
+      'media_url',
+      'videoUrl',
+      'video_url',
+      'mediaUrls',
+      'media_urls',
+      'imageUrls',
+      'image_urls',
+      'images',
+      'coverImageUrl',
+      'cover_image_url',
+      'coverUrl',
+      'cover_url',
+      'thumbnailUrl',
+      'thumbnail_url',
+      'thumbnail',
+      'previewUrl',
+      'preview_url',
+      'preview',
+      'hero',
+      'banner',
+      'artworkImage',
+      'artwork_image',
+      'artworkImageUrl',
+      'artwork_image_url',
+    ];
+    for (final key in keys) {
+      final value = data[key];
+      if (value is String) {
+        if (value.trim().isNotEmpty) references.add(value.trim());
+      } else if (value is Iterable) {
+        for (final item in value) {
+          if (item is String && item.trim().isNotEmpty) {
+            references.add(item.trim());
+          }
+        }
+      }
+    }
+    return references;
+  }
+
+  String? get previewImageUrl {
+    if (kind == KubusSearchResultKind.post) {
+      final ownStill = communityMediaPreviewStill(_postMediaReferences());
+      if (ownStill != null) return ownStill;
+      final artwork = data['artwork'];
+      if (artwork is Map) {
+        return communityMediaPreviewStill(<String?>[
+          artwork['imageUrl']?.toString(),
+          artwork['image_url']?.toString(),
+        ]);
+      }
+      return null;
+    }
+    return dataString(const <String>[
+      'imageUrl',
+      'image_url',
+      'image',
+      'coverImageUrl',
+      'cover_image_url',
+      'coverImage',
+      'cover_image',
+      'coverUrl',
+      'cover_url',
+      'thumbnailUrl',
+      'thumbnail_url',
+      'thumbnail',
+      'previewUrl',
+      'preview_url',
+      'preview',
+      'hero',
+      'banner',
+      'mediaUrl',
+      'media_url',
+      'artworkImage',
+      'artwork_image',
+      'artworkImageUrl',
+      'artwork_image_url',
+      'imageUrls',
+      'image_urls',
+      'images',
+      'coverImages',
+      'cover_images',
+    ]);
+  }
 
   String get stableKey {
     final lat = position?.latitude.toStringAsFixed(5) ?? '';

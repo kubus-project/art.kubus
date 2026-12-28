@@ -318,6 +318,7 @@ class _ConversationScreenState extends State<ConversationScreen>
   String? _draftId;
   bool _isSending = false;
   int _conversationEpoch = 0;
+  final Map<String, int> _attachmentImageRetryCounts = <String, int>{};
 
   @override
   void initState() {
@@ -3010,10 +3011,7 @@ class _ConversationScreenState extends State<ConversationScreen>
             attachment['name'] ??
             l10n.messagesAttachmentDefaultFilename)
         .toString();
-    final contentType =
-        (attachment['contentType'] ?? attachment['content_type'] ?? '')
-            .toString()
-            .toLowerCase();
+    final kind = classifyMessageAttachment(attachment);
     final sizeLabel = attachment['size']?.toString();
     if (Uri.tryParse(url)?.path.startsWith('/api/messages/') == true) {
       return PrivateMessageAttachment(
@@ -3022,31 +3020,35 @@ class _ConversationScreenState extends State<ConversationScreen>
         filename: fileName,
         mimeType: (attachment['mimeType'] ??
                 attachment['contentType'] ??
+                attachment['content_type'] ??
                 'application/octet-stream')
-            .toString(),
+            .toString()
+            .trim()
+            .toLowerCase(),
+        kind: kind,
       );
     }
 
-    final isImage = contentType.startsWith('image/') ||
-        url.endsWith('.png') ||
-        url.endsWith('.jpg') ||
-        url.endsWith('.jpeg') ||
-        url.endsWith('.webp') ||
-        url.endsWith('.gif');
-    final isVideo = contentType.startsWith('video/') ||
-        url.endsWith('.mp4') ||
-        url.endsWith('.mov') ||
-        url.endsWith('.webm') ||
-        url.endsWith('.avi');
+    final isImage = kind == MessageAttachmentKind.image;
+    final isVideo = kind == MessageAttachmentKind.video;
 
     Future<void> open() async {
       try {
         final uri = Uri.parse(url);
-        if (await canLaunchUrl(uri)) {
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (!await canLaunchUrl(uri) ||
+            !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
+              content: Text(l10n.messagesAttachmentUnavailable),
+            ));
+          }
         }
-      } catch (e) {
-        debugPrint('Failed to open attachment: $e');
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
+            content: Text(l10n.messagesAttachmentUnavailable),
+          ));
+        }
       }
     }
 
@@ -3087,6 +3089,8 @@ class _ConversationScreenState extends State<ConversationScreen>
               constraints: const BoxConstraints(maxHeight: 400),
               child: Image.network(
                 url,
+                key: ValueKey<String>(
+                    'message-attachment:$url:${_attachmentImageRetryCounts[url] ?? 0}'),
                 width: double.infinity,
                 fit: BoxFit.cover,
                 loadingBuilder: (context, child, loadingProgress) {
@@ -3116,6 +3120,13 @@ class _ConversationScreenState extends State<ConversationScreen>
                       const SizedBox(height: KubusSpace.s8),
                       Text(l10n.messagesAttachmentFailedToLoadImage,
                           textAlign: TextAlign.center, style: type.small),
+                      TextButton(
+                        onPressed: () => setState(() {
+                          _attachmentImageRetryCounts[url] =
+                              (_attachmentImageRetryCounts[url] ?? 0) + 1;
+                        }),
+                        child: Text(l10n.commonRetry),
+                      ),
                     ],
                   ),
                 ),
@@ -3142,9 +3153,8 @@ class _ConversationScreenState extends State<ConversationScreen>
           name,
           const SizedBox(height: KubusSpace.s8),
           isVideo
-              ? action(KubusGlyph.play, l10n.messagesAttachmentPlayVideoButton)
-              : action(
-                  KubusGlyph.download, l10n.messagesAttachmentDownloadButton),
+              ? action(KubusGlyph.play, l10n.commonOpen)
+              : action(KubusGlyph.external, l10n.commonOpen),
         ],
       ),
     );

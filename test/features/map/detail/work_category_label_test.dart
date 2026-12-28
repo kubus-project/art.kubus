@@ -30,6 +30,17 @@ const _verifiedBust = <String, dynamic>{
 };
 
 void main() {
+  test('authored category labels start with a capital letter in both locales',
+      () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    final sl = lookupAppLocalizations(const Locale('sl'));
+
+    expect(mapCategoryLabel(en, 'mosaic'), 'Mosaic');
+    expect(mapCategoryLabel(en, 'gallery'), 'Gallery');
+    expect(mapCategoryLabel(sl, 'mosaic'), sl.markerWorkMosaic);
+    expect(mapCategoryLabel(sl, 'gallery'), sl.institutionDetailKindGallery);
+  });
+
   final en = lookupAppLocalizations(const Locale('en'));
   final sl = lookupAppLocalizations(const Locale('sl'));
 

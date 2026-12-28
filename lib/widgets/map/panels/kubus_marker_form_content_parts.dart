@@ -9,6 +9,7 @@ import '../../../utils/kubus_family_tokens.dart';
 import '../../art_map_view.dart';
 import '../../authored_by_self_toggle.dart';
 import '../../common/kubus_icon.dart';
+import '../../map_overlay_blocker.dart';
 import '../map_family_chrome.dart';
 import 'marker_composer.dart';
 
@@ -180,10 +181,18 @@ class MarkerCoordinates extends StatelessWidget {
 /// the centre of its independent draft camera until the form is submitted.
 class MarkerPlacement extends StatefulWidget {
   const MarkerPlacement(
-      {super.key, required this.position, required this.type, this.move});
+      {super.key,
+      required this.position,
+      required this.type,
+      this.move,
+      this.locked = false});
   final LatLng position;
   final MarkerSubjectType type;
   final ValueChanged<LatLng>? move;
+
+  /// The place is being sent: the map takes no more gestures and what it still
+  /// reports is not taken over.
+  final bool locked;
   @override
   State<MarkerPlacement> createState() => _MarkerPlacementState();
 }
@@ -228,13 +237,17 @@ class _MarkerPlacementState extends State<MarkerPlacement> {
                   final point = _pending;
                   _pending = null;
                   if (point != null &&
+                      !widget.locked &&
                       markerCoordinateText(point) !=
                           markerCoordinateText(widget.position)) {
                     _committed = markerCoordinateText(point);
                     widget.move!(point);
                   }
                 },
-                onMapClick: (_, p) => widget.move!(p)),
+                onMapClick: (_, p) {
+                  if (!widget.locked) widget.move!(p);
+                }),
+          if (widget.locked) const MapOverlayBlocker(child: SizedBox.expand()),
           IgnorePointer(
               child: Center(child: MarkerMiniature(widget.type, width: 48)))
         ]));

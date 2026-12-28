@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/kubus_family_tokens.dart';
 import '../home/home_parts.dart';
+import '../navigation/kubus_island.dart';
 import 'kubus_family_brand.dart';
 
 /// A successful empty read: one open cube, one sentence and one action.
@@ -39,8 +40,41 @@ class KubusEmptyState extends StatelessWidget {
           final view = View.of(context);
           final desktop = view.physicalSize.width / view.devicePixelRatio >=
               KubusGrid.desktopFrom;
-          final scale = MediaQuery.textScalerOf(context).scale(1);
-          final cubeSize = desktop ? desktopCube : phoneCube;
+          final media = MediaQuery.of(context);
+          final scale = media.textScaler.scale(1);
+          var cubeSize = desktop ? desktopCube : phoneCube;
+          if (!desktop && media.size.height <= 720 && scale <= 1) {
+            final copyStyle = KubusFamilyType.of(context).body.copyWith(
+                  fontSize: 19,
+                  color: KubusFamilyColors.of(context).ink,
+                );
+            final copyPainter = TextPainter(
+              text: TextSpan(text: message, style: copyStyle),
+              textDirection: Directionality.of(context),
+              textScaler: media.textScaler,
+            )..layout(
+                maxWidth: constraints.maxWidth.isFinite
+                    ? constraints.maxWidth
+                    : media.size.width,
+              );
+            final pageTop = media.padding.top +
+                KubusSpace.s8 +
+                KubusSpace.s13 +
+                KubusSpace.s89 +
+                KubusSpace.s55 +
+                KubusSpace.s8;
+            final actionHeight = actionLabel != null && onAction != null
+                ? KubusSpace.s21 + 55
+                : 0.0;
+            final fixedHeight =
+                KubusSpace.s34 * 2 + copyPainter.height + actionHeight;
+            copyPainter.dispose();
+            final availableCube = media.size.height -
+                pageTop -
+                KubusIslandMetrics.contentClearance(context) -
+                fixedHeight;
+            cubeSize = availableCube.clamp(89.0, phoneCube).toDouble();
+          }
           final beside = desktop && constraints.maxWidth >= 800 && scale < 1.5;
           final colors = KubusFamilyColors.of(context);
           final inkWidth = cubeSize * math.sqrt(3) / 2.12;

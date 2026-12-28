@@ -2151,6 +2151,67 @@ void main() {
     });
   });
 
+  testWidgets('on Community itself Back closes the inline composer first',
+      (tester) async {
+    try {
+      final l = await openCommunity(tester, pushed: false);
+      hubOf(tester).requestComposerOpen();
+      await _settle(tester);
+      await tester.enterText(inlineWords(l), 'Half a thought');
+      await tester.pump();
+      await _systemBack(tester);
+      await _settle(tester);
+      expect(find.byType(DesktopCommunityScreen), findsOneWidget);
+      expect(find.text(l.creatorLeaveTitle), findsNothing);
+      expect(inlineWords(l), findsNothing);
+      hubOf(tester).requestComposerOpen();
+      await _settle(tester);
+      expect(tester.widget<TextField>(inlineWords(l)).controller!.text,
+          'Half a thought');
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('Back takes the covering composer and leaves the inline one',
+      (tester) async {
+    try {
+      final l = await openCommunity(tester, pushed: false);
+      hubOf(tester).requestComposerOpen();
+      await _settle(tester);
+      expect(inlineWords(l), findsOneWidget);
+      final covering = find.byType(CommunityComposerSurface);
+      await tapAndSettle(tester, find.byTooltip(l.communityFabNewPost));
+      expect(covering, findsOneWidget);
+      await _systemBack(tester);
+      await _settle(tester);
+      expect(covering, findsNothing);
+      expect(inlineWords(l), findsOneWidget);
+      await _systemBack(tester);
+      await _settle(tester);
+      expect(inlineWords(l), findsNothing);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('with the last picture taken out Back leaves a pushed page',
+      (tester) async {
+    await withPhoto(tester, () async {
+      final l = await openInline(tester);
+      await tapAndSettle(
+          tester, find.byTooltip(l.communityComposerMediaAddPhotos).first);
+      final tray = tester.widget<CommunityComposerMediaTray>(
+          find.byType(CommunityComposerMediaTray).first);
+      expect(tray.controller.isNotEmpty, isTrue);
+      tray.controller.remove(tray.controller.items.first.id);
+      await _settle(tester);
+      await _systemBack(tester);
+      await _settle(tester);
+      expect(find.byType(DesktopCommunityScreen), findsNothing);
+    });
+  });
+
   testWidgets('a place survives Back on a pushed page, so it is not asked',
       (tester) async {
     try {

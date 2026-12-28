@@ -119,6 +119,39 @@ void main() {
     expect(errors, 2);
   });
 
+  test('a marker written without an answer is found by the second try',
+      () async {
+    final own = <String, Object?>{
+      ...markerJson(),
+      'metadata': {'clientNonce': 'nonce-1'},
+    };
+    var writes = 0;
+    BackendApiService().setAuthTokenForTesting('synthetic-token');
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.method == 'POST') writes++;
+      return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': [own],
+          }),
+          200,
+          headers: const {'content-type': 'application/json'});
+    }));
+    Future<ArtMarker?> send(String nonce) =>
+        MapMarkerService.createForTest().createMarker(
+          location: const LatLng(46.0569, 14.5058),
+          title: 'Fox',
+          description: '',
+          type: ArtMarkerType.streetArt,
+          artworkId: artworkId,
+          metadata: {'clientNonce': nonce},
+        );
+    expect((await send('nonce-1'))?.id, markerId);
+    // Somebody else's marker for that work is still refused.
+    expect(await send('nonce-2'), isNull);
+    expect(writes, 0);
+  });
+
   test(
     'radius and bounds caches do not expose markers in IPFS fallback',
     () async {

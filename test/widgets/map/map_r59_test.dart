@@ -86,8 +86,11 @@ KubusMarkerOverlayCard _card({
   List<String> actions = const ['like', 'comments', 'save', 'share'],
   int stack = 1,
   Map<String, dynamic> metadata = const {},
+  ArtMarkerType type = ArtMarkerType.artwork,
+  String? distanceText,
+  VoidCallback? onTitleTap,
 }) {
-  final marker = _marker(metadata: metadata);
+  final marker = _marker(type: type, metadata: metadata);
   return KubusMarkerOverlayCard(
     marker: marker,
     baseColor: Colors.orange,
@@ -96,6 +99,8 @@ KubusMarkerOverlayCard _card({
     onClose: () {},
     onPrimaryAction: () {},
     primaryActionLabel: 'View details',
+    distanceText: distanceText,
+    onTitleTap: onTitleTap,
     stackCount: stack,
     onNextStacked: () {},
     onPreviousStacked: () {},
@@ -596,7 +601,49 @@ void main() {
     expect(detail.locationLabel, isNull);
   });
 
-  testWidgets('11: a long task name takes the width, the percent under it',
+  testWidgets('32: marker kind stays whole and title target fills its column',
+      (tester) async {
+    var titleTaps = 0;
+    await _pumpCard(
+      tester,
+      _card(
+        type: ArtMarkerType.institution,
+        metadata: const {'subjectCategory': 'Institution'},
+        distanceText: '28 m',
+        onTitleTap: () => titleTaps++,
+      ),
+      180,
+    );
+
+    final kind = tester.getRect(find.text('Institution'));
+    final distance = tester.getRect(find.text('28 m'));
+    final titleTarget = tester.getRect(
+      find.byKey(const ValueKey<String>('marker_overlay.titleTarget')),
+    );
+    final close = tester.getRect(find.byTooltip('Close'));
+    expect(kind.bottom, lessThanOrEqualTo(distance.top));
+    expect(titleTarget.height, greaterThanOrEqualTo(44));
+    expect(titleTarget.right, lessThanOrEqualTo(close.left));
+
+    // On a card where the title is shorter than its column, a finger beside
+    // the words still opens the work.
+    await _pumpCard(
+      tester,
+      _card(distanceText: '28 m', onTitleTap: () => titleTaps++),
+      320,
+    );
+    final wide = tester.getRect(
+      find.byKey(const ValueKey<String>('marker_overlay.titleTarget')),
+    );
+    expect(
+      wide.width,
+      greaterThan(tester.getRect(find.text('Morning wall')).width),
+    );
+    await tester.tapAt(wide.topRight + const Offset(-3, 22));
+    expect(titleTaps, 1);
+  });
+
+  testWidgets('11: a long task name takes the width, its count sits below',
       (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
@@ -619,8 +666,8 @@ void main() {
     await tester.pumpAndSettle();
     final name = find.text(
         lookupAppLocalizations(const Locale('sl')).mapTaskNameDiscoverLocalArt);
-    final percent = find.textContaining('%');
-    expect(tester.getRect(percent).top,
+    final count = find.text('1 od 5');
+    expect(tester.getRect(count).top,
         greaterThanOrEqualTo(tester.getRect(name).bottom));
   });
   testWidgets('18: what is typed in the panel outlives a change of height',

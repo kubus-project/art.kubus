@@ -54,6 +54,16 @@ Future<void> signInForPlace(BuildContext context, KubusPlace place) async {
   }
 }
 
+/// Opens a place in whichever shell stands: the desktop's own, or the phone's.
+Future<void> openKubusPlace(BuildContext context, KubusPlace place) async {
+  final shell = DesktopShellRegistry.instance.context;
+  final open = shell == null || !shell.mounted
+      ? null
+      : DesktopShellScope.of(shell)?.openPlace;
+  if (open != null) return open(place);
+  await openPlaceOnPhone(context, place);
+}
+
 /// Opens a place from the phone island, from a tab or from a page over it.
 Future<void> openPlaceOnPhone(BuildContext context, KubusPlace place) async {
   if (!AppConfig.allowsDestination(place.route ?? place.name)) return;

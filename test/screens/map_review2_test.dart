@@ -20,6 +20,9 @@ import 'package:art_kubus/widgets/map/discovery/kubus_discovery_path_card.dart';
 import 'package:art_kubus/services/walking_location_service.dart';
 import 'package:art_kubus/features/map/navigation/walking_navigation_models.dart';
 import 'package:art_kubus/features/map/shared/map_spatial_framing.dart';
+import 'package:art_kubus/features/map/controller/map_target_coordinator.dart';
+import 'package:art_kubus/features/map/navigation/map_shell_request.dart'
+    show MapShellReceiver;
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
@@ -333,7 +336,9 @@ Widget _wrapWithProviders({
           value: pendingActionProvider,
         ),
       ChangeNotifierProvider(create: (_) => WalkingNavigationProvider()),
-      ChangeNotifierProvider(create: (_) => ArtworkProvider()),
+      ChangeNotifierProvider(
+          create: (_) => ArtworkProvider()
+            ..debugSetArtworkReadStateForTesting(hasLoaded: true)),
       ChangeNotifierProvider(create: (_) => TaskProvider()),
       ChangeNotifierProvider<WalletProvider>.value(value: wallet),
       ChangeNotifierProvider(create: (_) => StreetArtClaimsProvider()),
@@ -615,6 +620,56 @@ void main() {
     );
     return (profile, pending, wallet);
   }
+
+  testWidgets('a request for the desktop map asks before a place is dropped',
+      (tester) async {
+    installMapReadFixture();
+    addTearDown(
+        () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+    addTearDown(AccountSessionFixture.end);
+    final (profile, pending, wallet) =
+        await signedInMapFixture('map-request-form');
+    addTearDown(pending.dispose);
+    addTearDown(wallet.dispose);
+    await _completedAddMarkerEntry(profile, pendingActions: pending);
+    await mount(
+      tester,
+      phone: false,
+      profileProvider: profile,
+      pendingActionProvider: pending,
+      walletProvider: wallet,
+    );
+    final form = find.byType(KubusCreateMarkerPanel);
+    await _pumpUntilMapForm(tester, form);
+    final words =
+        find.descendant(of: form, matching: find.byType(TextFormField)).first;
+    await tester.enterText(words, 'My own words');
+    await tester.pump(const Duration(milliseconds: 100));
+    final l10n = AppLocalizations.of(tester.element(form))!;
+    void request() =>
+        (tester.state(find.byType(DesktopMapScreen)) as MapShellReceiver)
+            .receiveMapRequest(const MapShellRequest(
+                MapTargetIntent(preferredPosition: LatLng(46.06, 14.51))));
+
+    request();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text(l10n.creatorLeaveTitle), findsOneWidget);
+    await tester.tap(find.text(l10n.creatorKeepEditing));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(form, findsOneWidget);
+    expect(find.text('My own words'), findsWidgets);
+
+    request();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text(l10n.creatorLeave));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(form, findsNothing);
+    expect(find.text(l10n.creatorLeaveTitle), findsNothing);
+    expect(tester.takeException(), isNull);
+    await _closeMapWithForm(tester);
+  });
 
   for (final phone in <bool>[true, false]) {
     final mapName = phone ? 'phone' : 'desktop';

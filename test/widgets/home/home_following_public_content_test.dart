@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
@@ -11,6 +12,8 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/community/community_post_video_slide.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/home/home_programme.dart';
@@ -214,6 +217,99 @@ void main() {
         findsNothing);
     expect(find.descendant(of: section, matching: find.text('20')),
         findsOneWidget);
+  });
+
+  testWidgets(
+      'a posterless following post shows a film glyph, not a film image',
+      (tester) async {
+    api.setHttpClient(MockClient((request) async => _json({
+          'success': true,
+          if (request.url.path == _eventsPath)
+            'events': <Object>[]
+          else
+            'data': [
+              {
+                ..._postJson('film', 'Short film'),
+                'mediaUrls': ['https://example.test/clip.mp4'],
+              },
+            ],
+          'pagination': {'nextCursor': null},
+        })));
+    signInProvider();
+    await _pumpHome(tester, provider: provider, stories: stories());
+
+    final section = find.byType(HomeFollowingSection);
+    expect(
+      find.descendant(
+        of: section,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.video,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: section,
+        matching: find.byWidgetPredicate((widget) {
+          if (widget is! Image) return false;
+          final image = widget.image;
+          return image is NetworkImage && image.url.endsWith('.mp4');
+        }),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a mixed following post shows its still and media count',
+      (tester) async {
+    api.setHttpClient(MockClient((request) async => _json({
+          'success': true,
+          if (request.url.path == _eventsPath)
+            'events': <Object>[]
+          else
+            'data': [
+              {
+                ..._postJson('mixed', 'A mixed post'),
+                'mediaUrls': [
+                  'https://example.test/clip.mp4',
+                  'https://example.test/frame.jpg',
+                ],
+              },
+            ],
+          'pagination': {'nextCursor': null},
+        })));
+    signInProvider();
+    await _pumpHome(tester, provider: provider, stories: stories());
+
+    final section = find.byType(HomeFollowingSection);
+    expect(
+        find.descendant(of: section, matching: find.text('+1')),
+        AppConfig.isFeatureEnabled('communityMultiMedia')
+            ? findsOneWidget
+            : findsNothing);
+    expect(
+      find.descendant(
+        of: section,
+        matching: find.byWidgetPredicate((widget) {
+          if (widget is! Image) return false;
+          final image = widget.image;
+          return image is NetworkImage && image.url.endsWith('/frame.jpg');
+        }),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: section,
+        matching: find.byWidgetPredicate((widget) {
+          if (widget is! Image) return false;
+          final image = widget.image;
+          return image is NetworkImage && image.url.endsWith('.mp4');
+        }),
+      ),
+      findsNothing,
+    );
   });
 
   for (final width in [320.0, 390.0, 1440.0]) {
@@ -570,6 +666,43 @@ void main() {
     await tester.pump();
     expect(provider.posts.items.map((post) => post.id), ['blocked', 'visible']);
     expect(find.text('Blocked post'), findsOneWidget);
+  });
+
+  testWidgets('a public post shows its author, its film and its words',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    api.setHttpClient(MockClient(
+        (request) async => _json({'success': true, 'data': <Object>[]})));
+    provider = HomeFollowingProvider(api: api)..initialize();
+    const film = 'https://example.invalid/uploads/film-1080x1920.mp4';
+    const words = 'art has an address.';
+    await _pumpHome(
+      tester,
+      provider: provider,
+      stories: _PublicStories(
+        events: Future.value((rows: <KubusEvent>[], hasMore: false)),
+        posts: Future.value([
+          _post('film', words)
+              .copyWith(imageUrl: film, mediaUrls: const [film]),
+          _post('words', 'Only words'),
+        ]),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+
+    Finder inFeed(Finder inner) =>
+        find.descendant(of: find.byType(HomeFeed), matching: inner);
+    expect(inFeed(find.byType(CommunityPostVideoSlide)), findsOneWidget,
+        reason: 'a film is played, never asked for as a photograph');
+    expect(inFeed(find.byType(HomePhoto)), findsNothing);
+    expect(inFeed(find.byType(HomeIdentityPortrait)), findsNWidgets(2),
+        reason: 'each post shows who wrote it');
+    expect(
+        inFeed(find.textContaining(words, findRichText: true)), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('HomeFeed drops id-less posts before assigning row keys',

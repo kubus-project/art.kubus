@@ -540,16 +540,8 @@
   "activationGateAddMarkerTitle": "Dodaj kraj na zemljevid",
   "activationGateClaimMarkerTitle": "Vloži zahtevek za ta kraj",
   "activationGateClaimInstitutionTitle": "Prevzemi profil te institucije",
-  "activationGateGenericTitle": "Ustvari brezplačen račun za dejanje »{action}«",
-  "@activationGateGenericTitle": {
-    "placeholders": {
-      "action": {
-        "type": "String"
-      }
-    }
-  },
   "activationGateBody": "Ustvari brezplačen račun, da shraniš umetnine, spremljaš umetnike in se vrneš na kraje, ki jih želiš obiskati.",
-  "activationGateKeepBrowsingHint": "Javni zemljevid ostane odprt. Račun doda samo tvojo zbirko.",
+  "activationGateKeepBrowsingHint": "Javni zemljevid ostane odprt.",
   "activationGateContinueWithGoogle": "Nadaljuj z Google",
   "activationGateContinueWithEmail": "Nadaljuj z e-pošto",
   "activationGateNotNow": "Ne zdaj",
@@ -1981,6 +1973,13 @@
   },
   "mapLayersTitle": "Sloji zemljevida",
   "mapDiscoveryPathTitle": "Pot odkrivanja",
+  "mapTaskProgressCount": "{completed} od {total}",
+  "@mapTaskProgressCount": {
+    "placeholders": {
+      "completed": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
   "mapDiscoveryPathIdleSubtitle": "Razišči bližnjo umetnost",
   "mapDiscoveryPathIdleHint": "Začni pot na zemljevidu",
   "mapShowListViewTooltip": "Prikaži seznam",
@@ -1997,11 +1996,11 @@
   "mapToolsTitle": "Orodja zemljevida",
   "mapAttributionsTitle": "Avtorstvo zemljevida",
   "mapZoomInTooltip": "Približaj",
-  "mapIsometricViewEnableTooltip": "Vklopi izometrični pogled",
+  "mapIsometricViewEnableTooltip": "Nagni zemljevid",
   "@mapIsometricViewEnableTooltip": {
     "description": "Namig (tooltip) za preklop izometričnega pogleda, ko je trenutno IZKLOPLJEN."
   },
-  "mapIsometricViewDisableTooltip": "Izklopi izometrični pogled",
+  "mapIsometricViewDisableTooltip": "Zravnaj zemljevid",
   "@mapIsometricViewDisableTooltip": {
     "description": "Namig (tooltip) za preklop izometričnega pogleda, ko je trenutno VKLOPLJEN."
   },
@@ -2077,6 +2076,10 @@
   "@mapTutorialStepRecenterBody": {
     "description": "Opis koraka za ponovni center (mobilno) v interaktivnem vodiču po zemljevidu."
   },
+  "mapTutorialStepFamilyBody": "Povleci to črtico navzdol ali se je dotakni za druge strani kubus.",
+  "@mapTutorialStepFamilyBody": {
+    "description": "Opis zadnjega koraka vodiča po zemljevidu na telefonu: črtica na vrhu odpre glavo družine."
+  },
   "mapTutorialStepSearchTitle": "Iskanje",
   "@mapTutorialStepSearchTitle": {
     "description": "Naslov koraka o iskanju (namizno) v interaktivnem vodiču po zemljevidu."
@@ -2098,6 +2101,14 @@
   "mapNoLinkedArtworkForMarker": "Za ta označevalec še ni povezane umetnine.",
   "mapCreateMarkerHereTooltip": "Ustvari označevalec tukaj",
   "mapMarkerDuplicateToast": "Na tej lokaciji že obstaja označevalec.",
+  "mapMarkerNearbyExisting": "Že na zemljevidu: {title}",
+  "@mapMarkerNearbyExisting": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "mapDistanceHere": "Tukaj",
   "mapDistanceAwaySuffix": " stran",
   "commonGetDirections": "Navodila za pot",
@@ -2894,6 +2905,7 @@
     }
   },
   "walletHomeAddressCopiedToast": "Naslov kopiran v odložišče!",
+  "walletCopyUnavailableToast": "Kopiranje ni uspelo. Označi besedilo in ga kopiraj.",
   "walletHomeActionSend": "Pošlji",
   "walletHomeActionReceive": "Prejmi",
   "walletHomeActionSwap": "Zamenjaj",
@@ -3694,7 +3706,7 @@
     }
   },
   "marketplaceConnectWalletDescription": "Poveži denarnico, da vidiš svoje izdaje.",
-  "marketplaceTrendingTab": "V trendu",
+  "marketplaceTrendingTab": "Zadnje",
   "marketplaceListNftForSaleTitle": "Ponudi naprodaj",
   "marketplacePriceKub8Label": "Cena (KUB8)",
   "marketplaceDetailCollectionLabel": "Zbirka",
@@ -3872,7 +3884,7 @@
       "count": {}
     }
   },
-  "communityPostRepostsCount": "{count, plural, one{{count} ponovna objava} two{{count} ponovni objavi} few{{count} ponovne objave} other{{count} ponovnih objav}}",
+  "communityPostRepostsCount": "{count, plural, one{{count} delitev} two{{count} delitvi} few{{count} delitve} other{{count} delitev}}",
   "@communityPostRepostsCount": {
     "placeholders": {
       "count": {}
@@ -4335,10 +4347,6 @@
   "communityMediaVideoUnavailable": "Tega videa tukaj ni mogoče predvajati.",
   "@communityMediaVideoUnavailable": {
     "description": "0.8.2 community media"
-  },
-  "communityMediaVideoPreviewUnavailable": "Predogled ni na voljo",
-  "@communityMediaVideoPreviewUnavailable": {
-    "description": "0.8.2 community video poster: shown on a video that has no still preview"
   },
   "communityMediaVideoReplay": "Ponovno predvajaj video",
   "@communityMediaVideoReplay": {

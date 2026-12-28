@@ -161,6 +161,9 @@ void main() {
       ),
       findsOneWidget,
     );
+    // The sentence comes with its way out, not with another try.
+    expect(find.text('Restore wallet'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
   });
 
   testWidgets('a missing wallet stops before any signer request', (

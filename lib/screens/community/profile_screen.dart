@@ -10,6 +10,7 @@ import '../../widgets/profile/profile_cover_field.dart';
 import '../../widgets/profile/profile_owner_roles.dart';
 import '../../widgets/profile/profile_owner_identity.dart';
 import '../../widgets/home/home_parts.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_offset_block.dart';
 import '../../widgets/community/community_post_media_carousel.dart';
@@ -33,7 +34,6 @@ import '../../providers/saved_items_provider.dart';
 import '../../providers/community_interactions_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/profile_package_service.dart';
-import '../../services/stored_wallet_address.dart';
 import '../../services/account_identity.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
@@ -81,6 +81,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final GlobalKey _figuresKey = GlobalKey(debugLabel: 'owner profile figures');
   Future<List<CommunityPost>>? _postsFuture;
   String _postsScope = '';
+  int _postsReadCount = 0;
+  bool _postsReadSucceeded = false;
   bool _didScheduleDataFetch = false;
   bool _artistDataRequested = false;
   bool _artistDataLoading = false;
@@ -139,7 +141,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!_didScheduleDataFetch) {
       _didScheduleDataFetch = true;
       _postsScope = _currentPostsScope;
-      _postsFuture = _loadUserPosts();
+      _postsFuture = _loadUserPosts()..ignore();
       // Trigger a background refresh of aggregated stats (followers/following/posts)
       // so the counts on the profile header update shortly after open.
       try {
@@ -527,8 +529,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ? _buildSocialLinks(user!.social)
           : null,
       status: [
-        const EmailVerificationStatusBadge(),
+        const EmailVerificationStatusBadge(
+            padding: ProfileOwnerPracticeBlock.statusGap),
         UserActivityStatusLine(
+          padding: ProfileOwnerPracticeBlock.statusGap,
           walletAddress: wallet,
           textAlign: TextAlign.start,
           textStyle: ownerSmall,
@@ -663,6 +667,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }) {
     final currentProfile = profileProvider.currentUser;
     final walletAddress = currentProfile?.walletAddress;
+    final wallet = (walletAddress ?? '').trim();
     final authorKey = ArtworkAuthorKey.resolve(
       walletAddress: walletAddress,
       accountId: currentProfile?.accountId,
@@ -670,22 +675,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     return ProfileOwnerStatistics(
       includeWorks: includeWorks,
-      postsCount: profileProvider.knownPostsCount,
+      postsCount: _postsReadSucceeded
+          ? ownerPostsTotal(_postsReadCount, profileProvider.knownPostsCount,
+              complete: _postsReadCount < ownerPostsPageSize)
+          : profileProvider.knownPostsCount,
       followersCount: profileProvider.knownFollowersCount,
       followingCount: profileProvider.knownFollowingCount,
       worksCount: _knownOwnerArtworkCount(profileProvider, walletAddress),
       collectionsCount: profileProvider.knownCollectionsCount,
-      onFollowers: (walletAddress ?? '').trim().isEmpty
+      // The server finds both lists by wallet only: for an account without one
+      // they would open empty beside a figure that says otherwise.
+      onFollowers: wallet.isEmpty
           ? null
           : () => ProfileScreenMethods.showFollowers(
                 context,
-                walletAddress: walletAddress,
+                walletAddress: wallet,
               ),
-      onFollowing: (walletAddress ?? '').trim().isEmpty
+      onFollowing: wallet.isEmpty
           ? null
           : () => ProfileScreenMethods.showFollowing(
                 context,
-                walletAddress: walletAddress,
+                walletAddress: wallet,
               ),
       onWorks: authorKey == null
           ? null
@@ -705,11 +715,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final verificationProvider =
         Provider.of<AccountVerificationProvider>(context, listen: false);
     final taskProvider = context.read<TaskProvider>();
-    final wallet = await _resolveCurrentWallet();
+    final sameAccount = kubusSameAccount(context);
+    // The account's own wallet, never one left on the device by another.
+    final wallet = AppConfig.web3Enabled
+        ? (profileProvider.currentUser?.walletAddress ?? '').trim()
+        : '';
 
     if (!mounted) return;
     setState(() {
-      _postsFuture = _loadUserPosts();
+      _postsFuture = _loadUserPosts()..ignore();
       _artistDataRequested = false;
       _artistDataLoaded = false;
     });
@@ -723,14 +737,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
       AppConfig.debugPrint('ProfileScreen: achievements refresh failed: $e');
     }
 
-    if (wallet != null && wallet.isNotEmpty) {
+    // Somebody else may have come in meanwhile.
+    if (!mounted || !sameAccount()) return;
+    if (wallet.isNotEmpty) {
       try {
         await verificationProvider.refresh();
       } catch (e) {
         debugPrint('ProfileScreen: account verification refresh failed: $e');
       }
       try {
+        if (!mounted || !sameAccount()) return;
         await profileProvider.loadProfile(wallet);
+      } catch (e) {
+        debugPrint('ProfileScreen: profile reload failed: $e');
+      }
+    } else if (profileProvider.isSignedIn) {
+      try {
+        await profileProvider.loadAuthenticatedProfile();
       } catch (e) {
         debugPrint('ProfileScreen: profile reload failed: $e');
       }
@@ -768,20 +791,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<String?> _resolveCurrentWallet() async {
-    if (!AppConfig.web3Enabled) return null;
-    final profileProvider = Provider.of<ProfileProvider>(
-      context,
-      listen: false,
-    );
-    final wallet = profileProvider.currentUser?.walletAddress;
-    if (wallet != null && wallet.isNotEmpty) {
-      return wallet;
-    }
-    final prefs = await SharedPreferences.getInstance();
-    return StoredWalletAddress.read(prefs, const <String>['wallet_address']);
-  }
-
   String get _currentPostsAccountId =>
       _listenedProfileProvider?.currentUser?.accountId?.trim() ?? '';
 
@@ -797,28 +806,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (_postsScope == scope) return;
     setState(() {
       _postsScope = scope;
-      _postsFuture = _loadUserPosts();
+      _postsReadCount = 0;
+      _postsReadSucceeded = false;
+      _postsFuture = _loadUserPosts()..ignore();
     });
   }
 
+  // A failed read is shown where the posts stand; while another account loads
+  // nothing shows them, and then nobody hears it ([Future.ignore]).
   Future<List<CommunityPost>> _loadUserPosts() async {
     final api = BackendApiService();
-    final accountId = AppConfig.web3Enabled ? '' : _currentPostsAccountId;
+    // The account's own wallet, never one left on the device by another. An
+    // account without one has its posts under its account id.
+    final wallet = AppConfig.web3Enabled
+        ? (_listenedProfileProvider?.currentUser?.walletAddress ?? '').trim()
+        : '';
+    final accountId = wallet.isEmpty ? _currentPostsAccountId : '';
     final scope = _currentPostsScope;
     final epoch = api.authSessionEpoch;
-    final wallet = AppConfig.web3Enabled ? await _resolveCurrentWallet() : null;
     bool isCurrentAccount() =>
         epoch == api.authSessionEpoch && scope == _currentPostsScope;
-    if (!mounted ||
-        !isCurrentAccount() ||
-        (AppConfig.web3Enabled
-            ? (wallet == null || wallet.isEmpty)
-            : accountId.isEmpty)) {
-      return [];
-    }
+    if (!mounted || (wallet.isEmpty && accountId.isEmpty)) return [];
     try {
       final savedItemsProvider = context.read<SavedItemsProvider>();
-      final posts = AppConfig.web3Enabled
+      final posts = wallet.isNotEmpty
           ? await api.getCommunityPosts(
               page: 1, limit: 50, authorWallet: wallet)
           : await CommunityService.loadAccountPosts(accountId);
@@ -826,12 +837,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await CommunityService.loadSavedInteractions(
         posts,
         savedItemsProvider: savedItemsProvider,
-        isCurrentAccount: AppConfig.web3Enabled ? null : isCurrentAccount,
+        isCurrentAccount: wallet.isNotEmpty ? null : isCurrentAccount,
       );
       if (!mounted || !isCurrentAccount()) return [];
       context
           .read<CommunityInteractionsProvider>()
           .hydratePostsFromServer(posts);
+      if (mounted && isCurrentAccount()) {
+        setState(() {
+          _postsReadCount = posts.length;
+          _postsReadSucceeded = true;
+        });
+      }
       return posts;
     } catch (e) {
       if (!mounted || !isCurrentAccount()) return [];
@@ -849,13 +866,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final posts = snapshot.data ?? const <CommunityPost>[];
         return ProfilePostsPreviewBlock(
           posts: posts,
-          isLoading: snapshot.connectionState == ConnectionState.waiting,
+          isLoading: snapshot.connectionState == ConnectionState.waiting &&
+              posts.isEmpty,
           error: snapshot.hasError ? l10n.commonDidNotLoad : null,
-          totalCount: ownerPostsTotal(posts.length, profile.knownPostsCount),
+          totalCount: ownerPostsTotal(posts.length, profile.knownPostsCount,
+              complete: posts.length < ownerPostsPageSize),
           emptyText: l10n.profileNoPostsYetDescription,
           accentColor:
               Provider.of<ThemeProvider>(context, listen: false).accentColor,
-          onRetry: () async => setState(() => _postsFuture = _loadUserPosts()),
+          onRetry: () async =>
+              setState(() => _postsFuture = _loadUserPosts()..ignore()),
           onOpenPost: (post) => Navigator.push(
             context,
             MaterialPageRoute<void>(

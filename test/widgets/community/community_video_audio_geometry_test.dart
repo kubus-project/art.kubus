@@ -408,6 +408,7 @@ void main() {
             // Seek bar and buttons live inside the video's visible frame.
             final timeline =
                 tester.getRect(find.byType(CommunityVideoTimeline));
+            expect(timeline.height, closeTo(44, 0.01));
             expect(timeline.left, greaterThanOrEqualTo(frame.left));
             expect(timeline.right, lessThanOrEqualTo(frame.right));
             expect(timeline.width,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
@@ -46,6 +48,36 @@ void main() {
     expect(tabs.index, 0);
     expect(mapIntents.pending?.markerId, 'm1');
   });
+
+  // Opened from Home, a post or a person belongs to Home: Back returns there.
+  // Only a link from outside the app gets a tab chosen for it.
+  for (final (type, outside) in const [
+    (ShareEntityType.post, 2),
+    (ShareEntityType.profile, 2),
+    (ShareEntityType.event, 3),
+    (ShareEntityType.exhibition, 3),
+    (ShareEntityType.collection, 3),
+  ]) {
+    for (final fromOutside in const [false, true]) {
+      testWidgets(
+          '${type.name} ${fromOutside ? 'from outside chooses its tab' : 'opened in the app keeps the tab'}',
+          (tester) async {
+        final tabs = MainTabProvider()..setIndex(1);
+        await tester.pumpWidget(ChangeNotifierProvider.value(
+          value: tabs,
+          child: const MaterialApp(home: SizedBox.shrink()),
+        ));
+        final context = tester.element(find.byType(SizedBox).last);
+        // The page itself is not built: no frame follows.
+        unawaited(ShareDeepLinkNavigation.open(
+          context,
+          ShareDeepLinkTarget(type: type, id: 'x1'),
+          fromOutside: fromOutside,
+        ));
+        expect(tabs.index, fromOutside ? outside : 1);
+      });
+    }
+  }
 
   testWidgets('marker deep link uses desktop shell explore route',
       (tester) async {

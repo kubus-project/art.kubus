@@ -521,6 +521,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   ProfileFacts _buildProfileFacts(bool isPublicEntityView) {
     final profile = user!;
+    final wallet = profile.messagingWallet;
     final publicStats =
         _profileController.package?.publicStats ?? const <String, int>{};
     final authorKey = ArtworkAuthorKey.resolve(
@@ -538,11 +539,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         publicStats['publicStreetArtAdded'];
     final hasPublicWork = (worksCount != null && worksCount > 0) ||
         _documentedArtworks.isNotEmpty;
+    final storedPostsCount = publicStats['posts'] ??
+        (profile.postsCount > 0 ? profile.postsCount : null);
+    final postsCount = _profileController.postsReadSucceeded
+        ? ownerPostsTotal(_profileController.postsReadCount, storedPostsCount,
+            complete: _profileController.postsReadAll)
+        : storedPostsCount;
 
     return ProfileFacts(
       user: profile,
-      postsCount: publicStats['posts'] ??
-          (profile.postsCount > 0 ? profile.postsCount : null),
+      postsCount: postsCount,
       followersCount: publicStats['followers'] ??
           (profile.followersCount > 0 ? profile.followersCount : null),
       followingCount: publicStats['following'] ??
@@ -555,14 +561,19 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               worksCount != null ||
               publicStats.containsKey('authoredArtworks')),
       placeLabel: isPublicEntityView ? _publicEntryPlaceLabel() : null,
-      onFollowers: () => ProfileScreenMethods.showFollowers(
-        context,
-        walletAddress: profile.id,
-      ),
-      onFollowing: () => ProfileScreenMethods.showFollowing(
-        context,
-        walletAddress: profile.id,
-      ),
+      // The server finds both lists by wallet only.
+      onFollowers: wallet == null
+          ? null
+          : () => ProfileScreenMethods.showFollowers(
+                context,
+                walletAddress: wallet,
+              ),
+      onFollowing: wallet == null
+          ? null
+          : () => ProfileScreenMethods.showFollowing(
+                context,
+                walletAddress: wallet,
+              ),
       onWorks: authorKey == null
           ? null
           : () => ProfileScreenMethods.showArtworks(
@@ -1073,7 +1084,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       error: _profileController.postsLoadFailed
           ? l10n.commonDidNotLoad
           : _postsError,
-      totalCount: _buildProfileFacts(false).postsCount,
+      totalCount: ownerPostsTotal(
+        _profileController.postsReadCount,
+        _buildProfileFacts(false).postsCount,
+        complete: _profileController.postsReadAll,
+      ),
+      emptyText: l10n.profilePostsEmptySentence,
       accentColor: themeProvider.accentColor,
       onRetry: () async => _retryExtendedLoad(),
       onOpenPost: (target) =>

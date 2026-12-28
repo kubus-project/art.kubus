@@ -62,6 +62,7 @@ import '../../widgets/community/community_subject_picker.dart';
 import '../../widgets/public_entity_not_found_body.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../models/community_subject.dart';
+import '../../models/community_group.dart';
 import '../../utils/community_subject_navigation.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
@@ -109,6 +110,12 @@ class PostDetailScreen extends StatefulWidget
   final Future<List<Map<String, dynamic>>> Function(String postId)?
       postRepostsLoader;
   final PostDetailInitialAction? initialAction;
+  final int initialMediaIndex;
+  final String? initialMediaUrl;
+  final ValueChanged<String>? onTagTap;
+  final ValueChanged<String>? onMentionTap;
+  final ValueChanged<CommunityLocation>? onOpenLocation;
+  final ValueChanged<CommunityGroupReference>? onOpenGroup;
 
   const PostDetailScreen({
     super.key,
@@ -120,6 +127,12 @@ class PostDetailScreen extends StatefulWidget
     this.postLikesLoader,
     this.postRepostsLoader,
     this.initialAction,
+    this.initialMediaIndex = 0,
+    this.initialMediaUrl,
+    this.onTagTap,
+    this.onMentionTap,
+    this.onOpenLocation,
+    this.onOpenGroup,
   }) : assert(post != null || postId != null);
 
   @override
@@ -132,6 +145,62 @@ class PostDetailScreen extends StatefulWidget
       MaterialPageRoute(builder: (_) => PostDetailScreen(postId: postId)),
     );
   }
+
+  static void open(
+    BuildContext context,
+    CommunityPost post, {
+    PostDetailInitialAction? initialAction,
+    int initialMediaIndex = 0,
+    String? initialMediaUrl,
+    bool isPrivateGroupPost = false,
+    ValueChanged<String>? onTagTap,
+    ValueChanged<String>? onMentionTap,
+    ValueChanged<CommunityLocation>? onOpenLocation,
+    ValueChanged<CommunityGroupReference>? onOpenGroup,
+    VoidCallback? onClose,
+    VoidCallback? onPostDeleted,
+  }) {
+    final screen = PostDetailScreen(
+      post: post,
+      initialAction: initialAction,
+      initialMediaIndex: initialMediaIndex,
+      initialMediaUrl: initialMediaUrl,
+      isPrivateGroupPost: isPrivateGroupPost,
+      onTagTap: onTagTap,
+      onMentionTap: onMentionTap,
+      onOpenLocation: onOpenLocation,
+      onOpenGroup: onOpenGroup,
+      onClose: onClose,
+      onPostDeleted: onPostDeleted,
+    );
+    final shell = DesktopShellScope.of(context);
+    if (shell != null) {
+      shell.pushScreen(screen);
+      return;
+    }
+    unawaited(Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => screen),
+    ));
+  }
+
+  static void openAction(
+    BuildContext context,
+    CommunityPost post, {
+    required PostDetailInitialAction action,
+    ValueChanged<String>? onTagTap,
+    ValueChanged<String>? onMentionTap,
+    ValueChanged<CommunityLocation>? onOpenLocation,
+    ValueChanged<CommunityGroupReference>? onOpenGroup,
+  }) =>
+      open(
+        context,
+        post,
+        initialAction: action,
+        onTagTap: onTagTap,
+        onMentionTap: onMentionTap,
+        onOpenLocation: onOpenLocation,
+        onOpenGroup: onOpenGroup,
+      );
 }
 
 class _PostDetailScreenState extends State<PostDetailScreen> {
@@ -263,6 +332,16 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     } catch (_) {
       return null;
     }
+  }
+
+  int _selectedMediaIndex(List<String> mediaUrls) {
+    if (mediaUrls.isEmpty) return 0;
+    final selectedUrl = widget.initialMediaUrl?.trim();
+    if (selectedUrl != null && selectedUrl.isNotEmpty) {
+      final selected = mediaUrls.indexOf(selectedUrl);
+      if (selected >= 0) return selected;
+    }
+    return widget.initialMediaIndex.clamp(0, mediaUrls.length - 1).toInt();
   }
 
   /// True while a like confirmed on this post is in flight. The heart shows the
@@ -1693,6 +1772,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final postMediaUrls = currentPost == null
         ? const <String>[]
         : communityPostMediaUrls(currentPost);
+    final selectedMediaIndex = _selectedMediaIndex(postMediaUrls);
     final desktopMedia =
         desktopGrid && currentPost != null && postMediaUrls.isNotEmpty;
     final desktopGeometry = !desktopGrid
@@ -1710,6 +1790,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             externalPostRail: desktopGrid && !desktopMedia,
             desktopPostOpening: desktopMedia,
             flatPostDetail: true,
+            initialMediaIndex: selectedMediaIndex,
+            initialMediaUrl: widget.initialMediaUrl,
             leadingAuthorAction: !inlineBack
                 ? null
                 : hostBack != null
@@ -1748,6 +1830,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               subject: preview.ref,
               titleOverride: preview.title,
             ),
+            onTagTap: widget.onTagTap,
+            onMentionTap: widget.onMentionTap,
+            onOpenLocation: widget.onOpenLocation,
+            onOpenGroup: widget.onOpenGroup,
           );
     final replySection = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2607,6 +2693,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                   key: ValueKey<String>(
                                                       'media-${currentPost.id}'),
                                                   mediaUrls: postMediaUrls,
+                                                  initialIndex:
+                                                      selectedMediaIndex,
                                                   stageAspectRatio: 899 / 674,
                                                   squareCorners: true,
                                                   adaptVideoShape: false,
@@ -2620,7 +2708,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                       ArtworkWallDrawing(
                                                     recordId: currentPost.id,
                                                   ),
-                                                  onOpenMedia: () {},
                                                 ),
                                               ),
                                               initialAspectRatio: 899 / 674,

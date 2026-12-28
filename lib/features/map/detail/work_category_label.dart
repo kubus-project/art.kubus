@@ -17,8 +17,11 @@ typedef WorkCategory = ({String? label, bool verifiedImport, String? medium});
 /// Localize known category keys only. Unrecognized labels are authored text.
 String mapCategoryLabel(AppLocalizations l10n, String raw) {
   final label = raw.trim();
-  return switch (label.toLowerCase().replaceAll('_', ' ')) {
+  final normalized = label.toLowerCase().replaceAll('_', ' ');
+  final localized = switch (normalized) {
     'artwork' => l10n.commonArtwork,
+    'mosaic' => l10n.markerWorkMosaic,
+    'gallery' => l10n.institutionDetailKindGallery,
     'public art' => l10n.gallerySectionPublicArt,
     'street art' || 'streetart' || 'street-art' => l10n.mapMarkerTypeStreetArt,
     'sculpture' => l10n.eventCreatorCategorySculpture,
@@ -26,8 +29,12 @@ String mapCategoryLabel(AppLocalizations l10n, String raw) {
     'photography' => l10n.eventCreatorCategoryPhotography,
     'painting' => l10n.markerWorkPainting,
     'mural' => l10n.markerWorkMural,
-    _ => label,
+    _ => null,
   };
+  if (localized != null) return localized;
+  if (label.isEmpty) return label;
+  final runes = label.runes.toList(growable: false);
+  return '${String.fromCharCode(runes.first).toUpperCase()}${String.fromCharCodes(runes.skip(1))}';
 }
 
 String? localizedArtworkWorkCategory({

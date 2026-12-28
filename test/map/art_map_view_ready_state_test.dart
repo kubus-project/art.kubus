@@ -249,4 +249,19 @@ void main() {
     expect(recoveryDark, isNot(Colors.white));
     expect(recoveryDark.toARGB32() >> 24, 0xFF);
   });
+
+  test('the map yields its taps to whatever is open in front of it', () {
+    bool yields(
+            {bool current = true, bool takes = true, bool failed = false}) =>
+        ArtMapView.yieldsTaps(
+            routeIsCurrent: current,
+            takesTapsOrGestures: takes,
+            styleFailed: failed);
+    expect(yields(), isFalse, reason: 'the open map answers itself');
+    expect(yields(current: false), isTrue,
+        reason: 'a dialog, sheet or menu lies over it');
+    expect(yields(takes: false), isTrue,
+        reason: 'a map that is a picture inside a button');
+    expect(yields(failed: true), isTrue, reason: 'its Retry');
+  });
 }

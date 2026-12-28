@@ -15,6 +15,7 @@ import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsData;
@@ -1035,8 +1036,9 @@ void main() {
       final l = _l10n(tester, HomeFollowingSection);
       expect(find.text(l.homeFollowRepostOf('Studio Krog')), findsOneWidget);
       expect(find.text('The original words'), findsOneWidget);
-      final photo = tester.widget<HomePhoto>(find.byType(HomePhoto));
-      expect(photo.url, 'https://fixture.invalid/original.png');
+      final photo = tester.widget<CommunityPostMediaCarousel>(
+          find.byType(CommunityPostMediaCarousel));
+      expect(photo.mediaUrls, ['https://fixture.invalid/original.png']);
     });
 
     testWidgets("the reposter's own words win over the original's",
@@ -1059,8 +1061,9 @@ void main() {
               type: 'repost',
               image: 'https://fixture.invalid/own.png',
               original: original));
-      final photo = tester.widget<HomePhoto>(find.byType(HomePhoto));
-      expect(photo.url, 'https://fixture.invalid/own.png');
+      final photo = tester.widget<CommunityPostMediaCarousel>(
+          find.byType(CommunityPostMediaCarousel));
+      expect(photo.mediaUrls, ['https://fixture.invalid/own.png']);
     });
 
     testWidgets('an original without a usable author says only Repost',

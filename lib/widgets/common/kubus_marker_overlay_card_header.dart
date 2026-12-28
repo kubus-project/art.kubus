@@ -1,6 +1,69 @@
 part of 'kubus_marker_overlay_card.dart';
 
 extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
+  Widget _buildKindAndDistance({
+    required BuildContext context,
+    required Color baseColor,
+    required String? kind,
+    required String? distance,
+    required TextStyle style,
+  }) =>
+      LayoutBuilder(builder: (context, constraints) {
+        if (kind == null && (distance?.isEmpty ?? true)) {
+          return const SizedBox.shrink();
+        }
+        final textWidth = math.max(0.0, constraints.maxWidth - 21);
+        final scaler = MediaQuery.textScalerOf(context);
+        TextPainter measure(String text) => TextPainter(
+              text: TextSpan(text: text, style: style),
+              textDirection: Directionality.of(context),
+              textScaler: scaler,
+            )..layout(maxWidth: textWidth);
+        final kindMeasure = kind == null ? null : measure(kind);
+        final distanceMeasure =
+            distance == null || distance.isEmpty ? null : measure(distance);
+        final stackDistance = kindMeasure != null &&
+            distanceMeasure != null &&
+            (kindMeasure.maxIntrinsicWidth +
+                        8 +
+                        distanceMeasure.maxIntrinsicWidth >
+                    textWidth ||
+                kindMeasure.computeLineMetrics().length > 1);
+        kindMeasure?.dispose();
+        distanceMeasure?.dispose();
+
+        final kindRow = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ColoredBox(
+                color: baseColor, child: const SizedBox.square(dimension: 13)),
+            const SizedBox(width: 8),
+            if (kind != null)
+              Flexible(
+                child: Text(kind, style: style, softWrap: true),
+              )
+            else if (distanceMeasure != null && !stackDistance)
+              Text(distance!, maxLines: 1, style: style),
+            if (distanceMeasure != null && !stackDistance && kind != null)
+              Text(' · $distance', maxLines: 1, style: style),
+          ],
+        );
+        if (stackDistance) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              kindRow,
+              Padding(
+                padding: const EdgeInsets.only(left: 21, top: 1),
+                child: Text(distance!, maxLines: 1, style: style),
+              ),
+            ],
+          );
+        }
+        return kindRow;
+      });
+
   Widget _buildClose(AppLocalizations l10n) => FocusTraversalOrder(
         order: const NumericFocusOrder(1),
         child: _OverlayIconButton(
@@ -52,10 +115,7 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
     // The card's kind line is narrow: a long name has a short word here.
     final kind = longKind == null ? null : shortMapKind(l10n, longKind);
     final distance = distanceText?.trim();
-    final kindLine = [
-      if (kind != null) kind,
-      if (distance?.isNotEmpty ?? false) distance!
-    ].join(' · ');
+    final visibleDistance = (distance?.isEmpty ?? true) ? null : distance;
 
     final kindStyle = KubusFamilyType.of(context)
         .smallStrong
@@ -71,6 +131,32 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
           ),
     );
 
+    final kindRow = _buildKindAndDistance(
+      context: context,
+      baseColor: baseColor,
+      kind: kind,
+      distance: visibleDistance,
+      style: kindStyle,
+    );
+    final nameGroup = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (coverOverhang) ...[
+          ConstrainedBox(
+            constraints: const BoxConstraints(
+                minHeight: MarkerOverlayCardMetrics.kindHeight),
+            child: kindRow,
+          ),
+          const SizedBox(height: MarkerOverlayCardMetrics.kindGap),
+        ] else if (kind != null || visibleDistance != null) ...[
+          kindRow,
+          const SizedBox(height: KubusSpacing.xxs),
+        ],
+        titleWidget,
+      ],
+    );
+
     return Row(
       key: coverOverhang
           ? const ValueKey<String>('marker_overlay_title_group')
@@ -81,61 +167,6 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (coverOverhang)
-                SizedBox(
-                  height: MarkerOverlayCardMetrics.kindHeight +
-                      MarkerOverlayCardMetrics.kindGap,
-                  child: Align(
-                    alignment: AlignmentDirectional.topStart,
-                    child: kindLine.isEmpty
-                        ? null
-                        : Row(
-                            children: [
-                              ColoredBox(
-                                  color: baseColor,
-                                  child: const SizedBox.square(dimension: 13)),
-                              const SizedBox(width: 8),
-                              // A long kind gives way, the distance stays
-                              // whole.
-                              if (kind != null)
-                                Flexible(
-                                  child: Text(
-                                    kind,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: kindStyle,
-                                  ),
-                                ),
-                              if (distance?.isNotEmpty ?? false)
-                                Text(
-                                  kind == null ? distance! : ' · $distance',
-                                  maxLines: 1,
-                                  style: kindStyle,
-                                ),
-                            ],
-                          ),
-                  ),
-                )
-              else if (kindLine.isNotEmpty) ...[
-                // Large text: the line wraps, nothing is cut.
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(
-                          top: (MediaQuery.textScalerOf(context).scale(21) -
-                                  13) /
-                              2),
-                      child: ColoredBox(
-                          color: baseColor,
-                          child: const SizedBox.square(dimension: 13)),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(kindLine, style: kindStyle)),
-                  ],
-                ),
-                const SizedBox(height: KubusSpacing.xxs),
-              ],
               if (onTitleTap != null)
                 FocusTraversalOrder(
                   order: const NumericFocusOrder(0),
@@ -143,11 +174,17 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
                     focusNode: titleFocusNode,
                     onActivate: onTitleTap,
                     accent: baseColor,
-                    child: titleWidget,
+                    // Kind and name open together: one line of a name alone is
+                    // too low for a finger.
+                    child: SizedBox(
+                      key: const ValueKey<String>('marker_overlay.titleTarget'),
+                      width: double.infinity,
+                      child: nameGroup,
+                    ),
                   ),
                 )
               else
-                titleWidget,
+                nameGroup,
               if (showLinkedContext) ...[
                 if (!coverOverhang) const SizedBox(height: 4),
                 if (showLinkedTitle)

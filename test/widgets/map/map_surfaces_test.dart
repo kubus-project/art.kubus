@@ -186,11 +186,12 @@ void main() {
         textScale: 2));
     await tester.pumpAndSettle();
 
-    final kind = find.textContaining('Mural · 240 m');
+    final kind = find.text('Mural');
     final title = find.text(_longTitle * 2);
     final maker = find.text('Ana Novak');
     expect(kind, findsOneWidget);
-    expect(find.text('240 m'), findsNothing);
+    // The distance is whole, beside the kind or on the line under it.
+    expect(find.textContaining('240 m'), findsOneWidget);
     expect(tester.getTopLeft(kind).dy, lessThan(tester.getTopLeft(title).dy));
     expect(tester.getTopLeft(title).dy, lessThan(tester.getTopLeft(maker).dy));
     expect(tester.widget<Text>(title).maxLines, 4);

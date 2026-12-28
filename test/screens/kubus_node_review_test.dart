@@ -108,6 +108,31 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('3D capture, ')), findsNothing);
   });
 
+  testWidgets('partial storage omits unknown used and available figures',
+      (tester) async {
+    const snapshot = KubusNodeSnapshot(
+      status: <String, dynamic>{},
+      capabilities: <Map<String, dynamic>>[],
+      storage: <String, dynamic>{
+        'repoBytes': 524288000,
+        'storageMaxBytes': 1073741824,
+      },
+    );
+    await _pump(
+      tester,
+      FakeNode(snapshot: snapshot),
+      size: const Size(390, 1900),
+    );
+    final archive = find.byKey(const ValueKey<String>('cube:Archive'));
+    if (archive.evaluate().isNotEmpty) {
+      await tester.tap(archive);
+      await _settle(tester);
+    }
+    expect(find.text('Available'), findsNothing);
+    expect(find.byType(NodeSquareBar), findsNothing);
+    expect(find.textContaining('0 B'), findsNothing);
+  });
+
   test('the capture dialog draws no percentage the node did not report', () {
     final step = NodeStatePresentation.localJob(
         lookupAppLocalizations(const Locale('en')), 'running', null);

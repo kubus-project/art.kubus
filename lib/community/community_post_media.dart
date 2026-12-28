@@ -191,6 +191,35 @@ String _videoReferenceWithPoster(String url, String poster) {
 String? communityPostPreviewImageUrl(CommunityPost post) =>
     communityMediaPreviewStill(<String?>[post.imageUrl, ...post.mediaUrls]);
 
+/// Ordered media references for a compact preview. Keep the still chosen by
+/// [communityPostPreviewImageUrl] first, but preserve every stored item so the
+/// compact carousel can disclose the remaining count. A video's own poster
+/// stays associated with that video reference. With multi-media off the still
+/// stands alone.
+List<String> communityPostPreviewMediaUrls(
+  CommunityPost post, {
+  bool? multiMediaEnabled,
+}) {
+  final enabled =
+      multiMediaEnabled ?? AppConfig.isFeatureEnabled('communityMultiMedia');
+  final media = communityPostMediaUrls(post, multiMediaEnabled: enabled);
+  final still = communityPostPreviewImageUrl(post);
+  if (media.isEmpty || still == null) return media;
+  final firstVideoPoster = communityMediaUrlIsVideo(media.first)
+      ? communityMediaPosterReference(media.first)
+      : null;
+  if (still == firstVideoPoster) return media;
+  if (!enabled) return <String>[still];
+  final stillIndex = media.indexOf(still);
+  if (stillIndex == 0) return media;
+  if (stillIndex < 0) return <String>[still, ...media];
+  return <String>[
+    still,
+    ...media.take(stillIndex),
+    ...media.skip(stillIndex + 1),
+  ];
+}
+
 /// The still for an ordered list of stored media references: the one rule
 /// behind every picture-sized stand-in for a post, wherever its references come
 /// from (a [CommunityPost], or a search row's raw fields). See

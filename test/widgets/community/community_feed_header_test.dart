@@ -95,6 +95,19 @@ Future<List<int>> _pump(
 }
 
 void main() {
+  testWidgets('a guest composer has no empty portrait square', (tester) async {
+    await _pump(tester, width: 360);
+
+    expect(
+      find.byKey(const ValueKey<String>('community-feed-composer-portrait')),
+      findsNothing,
+    );
+    final header = find.byType(CommunityFeedHeader);
+    final l10n = AppLocalizations.of(tester.element(header))!;
+    final composer = find.bySemanticsLabel(l10n.communityFeedComposerEntry);
+    expect(tester.getSemantics(composer).flagsCollection.isButton, isTrue);
+  });
+
   group('the Feed title fits its approved square or fallback layout', () {
     for (final width in <double>[320, 360, 390]) {
       for (final locale in <Locale>[const Locale('en'), const Locale('sl')]) {

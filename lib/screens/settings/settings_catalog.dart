@@ -72,8 +72,8 @@ extension _SettingsCatalog on _SettingsScreenState {
             action: _showDataExportDialog,
             help: l.settingsDataExportTileSubtitle),
         _Entry('reports', l.moderationScreenTitle, KubusGlyph.document,
-            action: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => const MyReportsScreen())),
+            action: () =>
+                Navigator.of(context).pushNamed(MyReportsScreen.route),
             help: l.moderationEntrySubtitle),
         if (account && web3) _wallet(wallet, profile),
         if (account && AppConfig.isFeatureEnabled('availabilityNodes'))

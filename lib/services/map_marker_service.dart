@@ -1107,7 +1107,8 @@ class MapMarkerService {
     String? modelURL,
   }) async {
     _noteContributionStarted();
-    String? clientNonce;
+    // Known before the duplicate check: a second try finds its own marker.
+    String? clientNonce = metadata?['clientNonce']?.toString().trim();
     try {
       final normalizedArtworkId = artworkId?.trim() ?? '';
       if (normalizedArtworkId.isNotEmpty) {

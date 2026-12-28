@@ -93,6 +93,18 @@ class _MainAppState extends State<MainApp> {
         ShellRoutes.shouldDeferInitialMapForEntityEntry(initialTarget);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // A reload opens the place that was open, whatever the address names.
+      // The desktop shell takes it itself.
+      final reloaded = DesktopBreakpoints.isDesktop(context)
+          ? null
+          : PublicEntryNavigation.instance.takeReloadedPlace();
+      if (reloaded != null) {
+        final tab = _tabNamed(reloaded.name);
+        if (tab != null) {
+          _firstTab = _tabNamed(reloaded.first);
+          context.read<MainTabProvider>().setIndex(tab);
+        }
+      }
       final index = context.read<MainTabProvider>().currentIndex;
       _syncRefreshVisibility(index);
       _syncTelemetryForIndex(index);
@@ -352,6 +364,9 @@ class _MainAppState extends State<MainApp> {
       ..removeListener(_handlePublicEntryNavigationChanged)
       ..routeStack.removeListener(_handlePublicEntryNavigationChanged);
     CreatorUnsavedGuard.holding.removeListener(_handleCreatorHold);
+    PublicEntryNavigation.instance
+      ..releaseBackStep(_tabStep)
+      ..releaseShellPlace(_openPlaceNamed);
     _tabProvider?.removeListener(_handleTabProviderChanged);
     _tabProvider = null;
     _tutorialOverlayController.dispose();
@@ -414,6 +429,7 @@ class _MainAppState extends State<MainApp> {
     MobileShellRegistry.instance.register(context);
 
     final currentIndex = context.watch<MainTabProvider>().currentIndex;
+    _noteTab(currentIndex);
     final keyboardVisible = KeyboardInsetResolver.isKeyboardVisible(context);
 
     // Ensure the currently visible tab is mounted.
@@ -447,6 +463,9 @@ class _MainAppState extends State<MainApp> {
     // MapLibre. Only the paint changes for the web platform view.
     final shell = UserPersonaOnboardingGate(
       child: MobileShellExitScope(
+        onBack: _firstTab == null || currentIndex == _firstTab
+            ? null
+            : () => _handleNavTap(_firstTab!),
         child: KubusFamilyPull(
           map: currentIndex == 0,
           child: ColoredBox(
@@ -463,7 +482,10 @@ class _MainAppState extends State<MainApp> {
       controller: _tutorialOverlayController,
       child: Stack(
         children: [
-          shell,
+          Listener(
+            onPointerDown: (_) => _firstTab ??= _notedTab,
+            child: shell,
+          ),
           Positioned.fill(
             child: TutorialOverlayPresenter(
               controller: _tutorialOverlayController,
@@ -523,6 +545,8 @@ class _MainAppState extends State<MainApp> {
         context,
         target,
         ensureShell: ensureShell,
+        // The address the app was started with, never a press inside it.
+        fromOutside: true,
       );
     } finally {
       _resumeMapAfterEntityEntry();
@@ -616,9 +640,49 @@ class _MainAppState extends State<MainApp> {
     });
   }
 
+  /// The place that stood open at the visitor's first touch; before it, links
+  /// and the address still choose. Another place is one step for Back.
+  int? _firstTab;
+  int? _notedTab;
+  Object? _tabStep;
+
+  static int? _tabNamed(String? name) {
+    final tab = KubusPlace.main.indexWhere((place) => place.name == name);
+    return tab < 0 ? null : tab;
+  }
+
+  void _openPlaceNamed(String name) {
+    final tab = mounted ? _tabNamed(name) : null;
+    if (tab != null) _handleNavTap(tab);
+  }
+
+  void _noteTab(int index) {
+    _tabStep ??= PublicEntryNavigation.instance.claimBackStep(
+      ModalRoute.of(context),
+      () =>
+          mounted &&
+          _firstTab != null &&
+          !DesktopBreakpoints.isDesktop(context) &&
+          _notedTab != _firstTab,
+    );
+    final first = _firstTab;
+    PublicEntryNavigation.instance.openShellPlace = _openPlaceNamed;
+    PublicEntryNavigation.instance.shellPlace = (
+      name: KubusPlace.main[index].name,
+      first: first == null ? null : KubusPlace.main[first].name,
+      below: null,
+    );
+    if (_notedTab == index) return;
+    _notedTab = index;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) PublicEntryNavigation.instance.visibilityChanged();
+    });
+  }
+
   void _handleNavTap(int index) {
     final tabs = context.read<MainTabProvider>();
     if (tabs.currentIndex == index) return;
+    _firstTab ??= tabs.currentIndex;
 
     if (tabs.currentIndex == 0 && index != 0) {
       _tutorialOverlayController.deactivateOwner(
@@ -780,6 +844,7 @@ class _GuestAccountBody extends StatelessWidget {
     final signIn = KubusSquareButton(
       key: const Key('guest_account_sign_in'),
       label: l10n.commonSignIn,
+      minHeight: 55,
       onPressed: () => Navigator.of(
         context,
       ).push(
@@ -792,11 +857,10 @@ class _GuestAccountBody extends StatelessWidget {
     final create = KubusSquareButton(
       key: const Key('guest_account_create_account'),
       label: l10n.commonCreateAccount,
+      minHeight: 55,
       outlined: true,
       onPressed: () => Navigator.of(context).pushNamed('/register'),
     );
-    // Large text gives each action its own line, in reading order.
-    final stacked = MediaQuery.textScalerOf(context).scale(10) >= 15;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -825,21 +889,48 @@ class _GuestAccountBody extends StatelessWidget {
         const SizedBox(height: KubusSpace.s13),
         Text(l10n.activationGateBody, style: type.body),
         const SizedBox(height: KubusSpace.s21),
-        if (stacked) ...[
-          signIn,
-          const SizedBox(height: KubusSpace.s13),
-          create,
-        ] else
-          IntrinsicHeight(
-            child: Row(
+        LayoutBuilder(builder: (context, constraints) {
+          final buttonWidth = ((constraints.maxWidth - KubusSpace.s13) / 2)
+              .clamp(1.0, double.infinity)
+              .toDouble();
+          final textStyle = KubusTypography.content(
+            fontSize: 17,
+            height: 21 / 17,
+            fontWeight: FontWeight.w800,
+          );
+          bool wraps(String label) {
+            final painter = TextPainter(
+              text: TextSpan(text: label, style: textStyle),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+              maxLines: 1,
+            )..layout(
+                maxWidth:
+                    (buttonWidth - 26).clamp(1.0, double.infinity).toDouble(),
+              );
+            return painter.didExceedMaxLines;
+          }
+
+          final stacked =
+              wraps(l10n.commonSignIn) || wraps(l10n.commonCreateAccount);
+          if (stacked) {
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: signIn),
-                const SizedBox(width: KubusSpace.s13),
-                Expanded(child: create),
+                signIn,
+                const SizedBox(height: KubusSpace.s13),
+                create,
               ],
-            ),
-          ),
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: signIn),
+              const SizedBox(width: KubusSpace.s13),
+              Expanded(child: create),
+            ],
+          );
+        }),
         const SizedBox(height: KubusSpace.s13),
         Text(l10n.activationGateKeepBrowsingHint, style: type.small),
         const SizedBox(height: KubusSpace.s8),

@@ -676,6 +676,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
                 post,
                 themeProvider: themeProvider,
                 initialAction: route.initialAction,
+                media: route.media,
               );
         break;
     }
@@ -756,6 +757,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     CommunityPost post, {
     required ThemeProvider themeProvider,
     PostDetailInitialAction? initialAction,
+    CommunityPostMediaSelection? media,
   }) {
     return Container(
       key: ValueKey('post-pane-${post.id}'),
@@ -764,6 +766,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
       child: PostDetailScreen(
         post: post,
         initialAction: initialAction,
+        initialMediaIndex: media?.index ?? 0,
+        initialMediaUrl: media?.url,
         onClose: _popPane,
       ),
     );

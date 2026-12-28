@@ -102,7 +102,7 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await openGate(tester, action: null, target: null);
-    expect(find.text('Create a free account to like'), findsOneWidget);
+    expect(find.text('Like'), findsOneWidget);
     expect(find.text(kept), findsNothing);
   });
 

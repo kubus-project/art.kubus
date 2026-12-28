@@ -179,11 +179,28 @@ void main() {
       expect(_heading('Account'), findsOneWidget);
       expect(find.textContaining('—'), findsNothing);
       expect(
-        find.text(
-            'The public map stays open. An account only adds your own collection.'),
+        find.text('The public map stays open.'),
         findsOneWidget,
       );
       expect(errors, isEmpty);
+    });
+
+    testWidgets('360: wrapping labels stack at full width and 55 high',
+        (tester) async {
+      final errors = await pumpGuest(tester, size: const Size(360, 669));
+      final signIn = tester.getRect(
+        find.byKey(const Key('guest_account_sign_in')),
+      );
+      final create = tester.getRect(
+        find.byKey(const Key('guest_account_create_account')),
+      );
+      expect(signIn.width, closeTo(create.width, 0.1));
+      expect(signIn.height, closeTo(55, 0.01));
+      expect(create.height, closeTo(55, 0.01));
+      expect(create.top - signIn.bottom, closeTo(13, 0.01));
+      expect(create.left, signIn.left);
+      expect(errors, isEmpty);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('1440: title column and form column', (tester) async {
@@ -202,11 +219,7 @@ void main() {
 
     testWidgets('Slovene speaks to "ti" in two sentences', (tester) async {
       await pumpGuest(tester, locale: const Locale('sl'));
-      expect(
-        find.text(
-            'Javni zemljevid ostane odprt. Račun doda samo tvojo zbirko.'),
-        findsOneWidget,
-      );
+      expect(find.text('Javni zemljevid ostane odprt.'), findsOneWidget);
     });
 
     testWidgets('320 at text 2.0 has no overflow', (tester) async {

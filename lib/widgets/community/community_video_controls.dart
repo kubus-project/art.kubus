@@ -198,6 +198,10 @@ class _CommunityVideoPlayerSurfaceState
   /// spans the frame, whatever its shape.
   static const double _columnMinWidth = 232;
 
+  /// A narrow frame shorter than this keeps its buttons and leaves out the
+  /// timeline; full screen has it.
+  static const double _compactMinHeight = 233;
+
   /// The volume track needs a roomy row so the timeline keeps a usable length.
   static const double _sliderMinWidth = 480;
 
@@ -368,18 +372,20 @@ class _CommunityVideoPlayerSurfaceState
                 // The centre control gets the picture above the strip, so a
                 // short frame (an ultrawide clip on a phone) never has the
                 // strip sitting on top of its play button.
-                return Column(
-                  children: [
-                    Expanded(child: _buildCentre(context, value)),
-                    IgnorePointer(
-                      ignoring: !visible,
-                      child: AnimatedOpacity(
-                        duration: fade,
-                        opacity: visible ? 1 : 0,
-                        child: _buildStrip(context),
+                return LayoutBuilder(
+                  builder: (context, box) => Column(
+                    children: [
+                      Expanded(child: _buildCentre(context, value)),
+                      IgnorePointer(
+                        ignoring: !visible,
+                        child: AnimatedOpacity(
+                          duration: fade,
+                          opacity: visible ? 1 : 0,
+                          child: _buildStrip(context, box.maxHeight),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 );
               },
             ),
@@ -439,7 +445,7 @@ class _CommunityVideoPlayerSurfaceState
     return const SizedBox.shrink();
   }
 
-  Widget _buildStrip(BuildContext context) {
+  Widget _buildStrip(BuildContext context, double frameHeight) {
     final roles = KubusColorRoles.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -460,7 +466,8 @@ class _CommunityVideoPlayerSurfaceState
               policy: OrderedTraversalPolicy(),
               child: width >= _columnMinWidth
                   ? _stackedStrip(context, roomy: width >= _sliderMinWidth)
-                  : _compactColumn(context),
+                  : _compactColumn(context,
+                      buttonsOnly: frameHeight < _compactMinHeight),
             ),
           );
         },
@@ -526,20 +533,22 @@ class _CommunityVideoPlayerSurfaceState
         scrubPosition: _scrubPosition,
       );
 
-  Widget _compactColumn(BuildContext context) {
+  Widget _compactColumn(BuildContext context, {required bool buttonsOnly}) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
+        if (!buttonsOnly) ...[
+          Align(
             alignment: Alignment.centerLeft,
-            child: _timeLabel(),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: _timeLabel(),
+            ),
           ),
-        ),
-        _ordered(2, _timeline()),
+          _ordered(2, _timeline()),
+        ],
         // Wraps rather than overflows in a frame narrower than three targets.
         Wrap(
           alignment: WrapAlignment.spaceBetween,

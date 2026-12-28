@@ -4,6 +4,7 @@ import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/home/home_programme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -63,7 +64,13 @@ void main() {
     expect(find.text('Explore the community', skipOffstage: false),
         findsOneWidget);
     expect(find.text('Use my location'), findsOneWidget);
-    expect(find.text('On the map'), findsNothing);
+    // Without a location Near offers only that; the events have their own way
+    // to the map.
+    expect(
+        find.descendant(
+            of: find.byType(HomeProgramme), matching: find.text('On the map')),
+        findsOneWidget);
+    expect(find.text('On the map'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 30));
   });
