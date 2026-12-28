@@ -84,13 +84,13 @@ void main() {
 
     test('compact post previews put the selected still first and keep count',
         () {
-      final preview = communityPostPreviewMediaUrls(
-        _post(mediaUrls: const [
-          'https://example.test/clip.mp4',
-          'https://example.test/frame.jpg',
-          'https://example.test/frame.jpg',
-        ]),
-      );
+      final post = _post(mediaUrls: const [
+        'https://example.test/clip.mp4',
+        'https://example.test/frame.jpg',
+        'https://example.test/frame.jpg',
+      ]);
+      final preview =
+          communityPostPreviewMediaUrls(post, multiMediaEnabled: true);
 
       expect(preview, <String>[
         'https://example.test/frame.jpg',
@@ -98,6 +98,8 @@ void main() {
         'https://example.test/frame.jpg',
       ]);
       expect(preview, hasLength(3));
+      expect(communityPostPreviewMediaUrls(post, multiMediaEnabled: false),
+          ['https://example.test/frame.jpg']);
     });
   });
 

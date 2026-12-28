@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/community/community_post_text_limits.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -121,7 +122,11 @@ void main() {
       ]),
     );
 
-    expect(find.text('+1'), findsOneWidget);
+    expect(
+        find.text('+1'),
+        AppConfig.isFeatureEnabled('communityMultiMedia')
+            ? findsOneWidget
+            : findsNothing);
     expect(
       find.byWidgetPredicate((widget) {
         if (widget is! Image) return false;

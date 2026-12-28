@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
@@ -282,8 +283,11 @@ void main() {
     await _pumpHome(tester, provider: provider, stories: stories());
 
     final section = find.byType(HomeFollowingSection);
-    expect(find.descendant(of: section, matching: find.text('+1')),
-        findsOneWidget);
+    expect(
+        find.descendant(of: section, matching: find.text('+1')),
+        AppConfig.isFeatureEnabled('communityMultiMedia')
+            ? findsOneWidget
+            : findsNothing);
     expect(
       find.descendant(
         of: section,
