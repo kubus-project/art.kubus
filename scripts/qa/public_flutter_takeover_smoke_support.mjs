@@ -40,7 +40,8 @@ export function withoutFullyReadAnswers(failedRequests, requestedUrls, readToEnd
 // Runs in the page before the app: notes the address of every good answer whose body was read to its end.
 export function recordFullyReadAnswers() {
   const read = [];
-  const urls = new WeakMap();
+  const urls = new WeakMap(); // by body, so an answer is noted once, or never after a cancel
+  const bodies = new WeakMap(); // by reader
   globalThis.__kubusFullyReadAnswers = read;
   const nativeFetch = globalThis.fetch;
   globalThis.fetch = async function fetch(...args) {
@@ -51,22 +52,23 @@ export function recordFullyReadAnswers() {
   const nativeGetReader = ReadableStream.prototype.getReader;
   ReadableStream.prototype.getReader = function getReader(...args) {
     const reader = Reflect.apply(nativeGetReader, this, args);
-    if (urls.has(this)) urls.set(reader, urls.get(this));
+    bodies.set(reader, this);
     return reader;
   };
   const nativeRead = ReadableStreamDefaultReader.prototype.read;
   ReadableStreamDefaultReader.prototype.read = async function readChunk(...args) {
     const chunk = await Reflect.apply(nativeRead, this, args);
-    if (chunk.done && urls.has(this)) {
-      read.push(urls.get(this));
-      urls.delete(this);
+    const body = bodies.get(this);
+    if (chunk.done && urls.has(body)) {
+      read.push(urls.get(body));
+      urls.delete(body);
     }
     return chunk;
   };
   // A read still waiting when the app cancels also ends with done, but that answer was cut off.
   const nativeCancel = ReadableStreamDefaultReader.prototype.cancel;
   ReadableStreamDefaultReader.prototype.cancel = function cancel(...args) {
-    urls.delete(this);
+    urls.delete(bodies.get(this));
     return Reflect.apply(nativeCancel, this, args);
   };
 }

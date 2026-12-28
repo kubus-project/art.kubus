@@ -1087,11 +1087,14 @@ test('an answer counts as read only when its body ended before the reader was cl
     const whole = (await fetch('https://x/whole')).body.getReader();
     while (!(await whole.read()).done);
     await whole.cancel();
-    const cut = (await fetch('https://x/open')).body.getReader();
+    const { body } = await fetch('https://x/open');
+    const cut = body.getReader();
     await cut.read();
     const waiting = cut.read();
     await cut.cancel();
     assert.equal((await waiting).done, true);
+    cut.releaseLock();
+    assert.equal((await body.getReader().read()).done, true, 'opened again after the cancel');
     assert.deepEqual(globalThis.__kubusFullyReadAnswers, ['https://x/whole']);
   } finally {
     globalThis.fetch = kept.fetch;
