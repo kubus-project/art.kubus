@@ -123,6 +123,82 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final place in [KubusPlace.settings, KubusPlace.notifications]) {
+    testWidgets('Forward opens ${place.name} again after Back', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final links = DeepLinkProvider();
+      addTearDown(links.dispose);
+      final prior = FlutterError.onError;
+      await pumpProductSurface(
+        tester,
+        size: const Size(1440, 900),
+        extraProviders: [ChangeNotifierProvider.value(value: links)],
+        child: const DesktopShell(),
+      );
+      FlutterError.onError = prior;
+      final urls = PublicEntryNavigation.instance;
+      addTearDown(urls.resetForTest);
+      final route = ModalRoute.of(tester.element(find.byType(DesktopShell)))!;
+      final first = urls.shellPlace!.name;
+      tester
+          .widget<DesktopShellScope>(find.byType(DesktopShellScope))
+          .openPlace!(place);
+      await tester.pumpAndSettle();
+      // The browser entry remembers it, over the place it lies on.
+      expect(urls.shellPlace!.name, place.name);
+      expect(urls.shellPlace!.below, first);
+      expect(urls.openBackStepsOn(route), 1);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(urls.shellPlace!.name, first);
+      expect(urls.openBackStepsOn(route), 0);
+
+      urls.openShellPlace!(place.name);
+      await tester.pumpAndSettle();
+      expect(urls.shellPlace!.name, place.name);
+      expect(urls.openBackStepsOn(route), 1);
+      // Background reads each wait up to a second for their token.
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a reload keeps ${place.name} over the place below it',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final links = DeepLinkProvider();
+      addTearDown(links.dispose);
+      final urls = PublicEntryNavigation.instance;
+      addTearDown(urls.resetForTest);
+      urls.rememberReloadedPlace({
+        'place': place.name,
+        'firstPlace': 'community',
+        'belowPlace': 'community',
+      });
+      final prior = FlutterError.onError;
+      await pumpProductSurface(
+        tester,
+        size: const Size(1440, 900),
+        extraProviders: [ChangeNotifierProvider.value(value: links)],
+        child: const DesktopShell(),
+      );
+      FlutterError.onError = prior;
+      await tester.pumpAndSettle();
+      expect(urls.shellPlace,
+          (name: place.name, first: 'community', below: 'community'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(urls.shellPlace!.name, 'community');
+      // Background reads each wait up to a second for their token.
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('replace in shell keeps depth and Back reaches the prior page',
       (tester) async {
     SharedPreferences.setMockInitialValues({});

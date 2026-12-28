@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:art_kubus/features/map/controller/kubus_map_marker_creation_coordinator.dart';
@@ -442,19 +443,24 @@ void main() {
       },
     );
     final draft = form();
-    Future<KubusMapMarkerCreationOutcome> send(MapMarkerFormResult form) =>
-        coordinator.createMarker(
-          position: snappedPosition,
-          currentZoom: 16,
-          form: form,
-          walletAddress: 'wallet-1',
-          messages: messages,
-          ingestMarker: (_) {},
-          upsertArtwork: (_) {},
-          linkExhibitionMarkers: (_, __) async {},
-          linkExhibitionArtworks: (_, __) async {},
-          snapToVisibleGrid: (_, __) => snapped,
-        );
+    var account = 'first';
+    Future<KubusMapMarkerCreationOutcome> send(MapMarkerFormResult form) {
+      final sender = account;
+      return coordinator.createMarker(
+        position: snappedPosition,
+        currentZoom: 16,
+        form: form,
+        walletAddress: 'wallet-1',
+        messages: messages,
+        ingestMarker: (_) {},
+        upsertArtwork: (_) {},
+        linkExhibitionMarkers: (_, __) async {},
+        linkExhibitionArtworks: (_, __) async {},
+        snapToVisibleGrid: (_, __) => snapped,
+        isAccountCurrent: () => account == sender,
+      );
+    }
+
     expect((await send(draft)).succeeded, isFalse);
     // The map behind the form moved on; the place stays where it was sent.
     snapped = const LatLng(1, 1);
@@ -469,6 +475,81 @@ void main() {
     expect((await send(draft)).succeeded, isTrue);
     expect(works, 2);
     expect(nonces.toSet(), hasLength(2));
+    // A lost answer of one account is not taken up by the next.
+    account = 'account-a';
+    writes = 0;
+    expect((await send(draft)).succeeded, isFalse);
+    account = 'account-b';
+    expect((await send(draft)).succeeded, isTrue);
+    expect(works, 4);
+    expect(nonces.toSet(), hasLength(4));
+  });
+
+  test('a late answer of one account leaves the next one its own retry',
+      () async {
+    final late = Completer<ArtMarker?>();
+    final nonces = <String?>[];
+    final coordinator = KubusMapMarkerCreationCoordinator(
+      coverUploader: ({
+        required Uint8List fileBytes,
+        required String? fileName,
+        required String? fileType,
+        required String? walletAddress,
+        required String source,
+        required String debugLabel,
+      }) async =>
+          'https://cdn.example/cover.jpg',
+      artworkCreator: artworkCreator(artwork()),
+      markerPersister: ({
+        required LatLng location,
+        required String title,
+        required String description,
+        required ArtMarkerType type,
+        required String category,
+        required String? artworkId,
+        required Map<String, dynamic>? metadata,
+        required List<String> tags,
+        required bool isPublic,
+        required double scale,
+        required String? modelCID,
+        required String? modelURL,
+        required bool isActive,
+        required bool requiresProximity,
+        required double activationRadius,
+      }) {
+        nonces.add(metadata?['clientNonce'] as String?);
+        return nonces.length == 1 ? late.future : Future.value();
+      },
+    );
+    var account = 'a';
+    final draft = form();
+    Future<KubusMapMarkerCreationOutcome> send() {
+      final sender = account;
+      return coordinator.createMarker(
+        position: snappedPosition,
+        currentZoom: 16,
+        form: draft,
+        walletAddress: 'wallet-1',
+        messages: messages,
+        ingestMarker: (_) {},
+        upsertArtwork: (_) {},
+        linkExhibitionMarkers: (_, __) async {},
+        linkExhibitionArtworks: (_, __) async {},
+        snapToVisibleGrid: (_, __) => snappedPosition,
+        isAccountCurrent: () => account == sender,
+      );
+    }
+
+    final first = send();
+    await pumpEventQueue();
+    account = 'b';
+    expect((await send()).succeeded, isFalse);
+    late.complete(marker());
+    expect((await first).succeeded, isFalse);
+    expect((await send()).succeeded, isFalse);
+    expect(nonces, hasLength(3));
+    expect(nonces[1], isNot(nonces[0]));
+    expect(nonces[2], nonces[1]);
   });
 
   test('the creator declaration reaches the street-art artwork request',

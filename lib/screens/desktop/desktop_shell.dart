@@ -281,6 +281,20 @@ class _DesktopShellState extends State<DesktopShell> {
         _ => true,
       };
 
+  /// The place without a page of its own in the shell that lies over the main
+  /// one: the own profile and the rail's Settings, Saved and their kind.
+  KubusPlace? get _placeOver {
+    if (_screenStack.length != 1) return null;
+    if (_isSavedScreenActive()) return KubusPlace.saved;
+    if (_isInvitesScreenActive()) return KubusPlace.invites;
+    return switch (_screenStack.single.screen) {
+      ProfileScreen() => KubusPlace.profile,
+      DesktopSettingsScreen() => KubusPlace.settings,
+      HomeUpdatesScreen() => KubusPlace.notifications,
+      _ => null,
+    };
+  }
+
   void _notePlace() {
     final navigation = PublicEntryNavigation.instance;
     if (_backSteps.isEmpty) {
@@ -295,13 +309,11 @@ class _DesktopShellState extends State<DesktopShell> {
         .firstOrNull
         ?.name;
     final name = nameOf(_activeRoute);
-    // The own profile is a place of its own although it lies over another.
-    final onProfile =
-        _screenStack.length == 1 && _screenStack.single.screen is ProfileScreen;
+    final over = _placeOver;
     navigation.openShellPlace = _openPlaceNamed;
-    navigation.shellPlace = onProfile
+    navigation.shellPlace = over != null
         ? (
-            name: KubusPlace.profile.name,
+            name: over.name,
             first: nameOf(_firstRoute),
             below: name,
           )
@@ -353,8 +365,8 @@ class _DesktopShellState extends State<DesktopShell> {
     if (place == null || (!signedIn && place.needsAccount)) return null;
     if (place == KubusPlace.profile) return signedIn ? place : null;
     final route = place.route;
-    return route != null &&
-            AppConfig.allowsDestination(route) &&
+    if (route == null) return place;
+    return AppConfig.allowsDestination(route) &&
             Web3EntryGate.canOpenRoute(route)
         ? place
         : null;
@@ -372,13 +384,13 @@ class _DesktopShellState extends State<DesktopShell> {
     final place = _placeNamed(reloaded.name);
     if (place == null) return;
     final first = _placeNamed(reloaded.first)?.route;
-    if (place == KubusPlace.profile) {
+    if (place.route == null) {
       final below = _placeNamed(reloaded.below)?.route ?? first;
       if (below != null) {
         _firstRoute = first ?? below;
         if (below != _activeRoute) _goToRoute(below);
       }
-      return _showProfile();
+      return _goToPlace(place);
     }
     _firstRoute = first;
     if (place.route != _activeRoute) _goToRoute(place.route!);
