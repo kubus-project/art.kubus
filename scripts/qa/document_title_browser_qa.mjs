@@ -118,8 +118,9 @@ for (const browserName of BROWSERS) {
       if (!warmReload && local) await installStableNetworkStubs(page);
       const errors = [];
       // While our own reload closes the page, WebKit words its cut-off requests as page errors.
-      // Only that message, only until the new document arrives, is set aside.
+      // Only that message, only until the new document takes over, is set aside.
       let reloading = false;
+      page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) reloading = false; });
       page.on('pageerror', (e) => {
         const text = String((e && (e.stack || e.message)) || e).replace(/\s+/g, ' ');
         if (reloading && /^Fetch API cannot load \S+ due to access control checks\./.test(text)) return;

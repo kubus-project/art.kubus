@@ -12,6 +12,8 @@ import {
   isGuestRestoreConsoleError,
   parseTakeoverEventDetail,
   productionGuestRestoreUrl,
+  recordFullyReadAnswers,
+  withoutFullyReadAnswers,
 } from './public_flutter_takeover_smoke_support.mjs';
 import { resolveBuildMetadata } from '../../scripts/resolve_ci_build_metadata.mjs';
 
@@ -1056,4 +1058,45 @@ test('runtime smoke does not trigger the service-worker reload escape hatch', ()
   assert.match(smoke, /page\.goto\(`\$\{appUrl\}\/`/);
   assert.doesNotMatch(smoke, /page\.goto\([^\n]*clear_sw/);
   assert.doesNotMatch(smoke, /isExpectedRequestFailure/);
+});
+
+test('an aborted report is set aside only for an answer the page read to its end', () => {
+  const url = 'https://api.kubus.site/api/art-markers?limit=80';
+  const aborted = { url, error: 'net::ERR_ABORTED' };
+  const left = withoutFullyReadAnswers;
+  assert.deepEqual(left([aborted], [url], [url]), []);
+  assert.deepEqual(left([aborted, aborted], [url, url], [url, url]), []);
+  assert.deepEqual(left([aborted], [url], []), [aborted], 'a request that was cut off');
+  assert.deepEqual(left([aborted], [url, url], [url]), [aborted], 'one of two was cut off');
+  assert.deepEqual(left([aborted], [url], [`${url}&page=2`]), [aborted], 'another address');
+  const refused = { url, error: 'net::ERR_CONNECTION_REFUSED' };
+  assert.deepEqual(left([refused], [url], [url]), [refused], 'any other error');
+});
+
+test('an answer counts as read only when its body ended before the reader was closed', async () => {
+  const kept = { fetch: globalThis.fetch, getReader: ReadableStream.prototype.getReader };
+  const proto = ReadableStreamDefaultReader.prototype;
+  const { read, cancel } = proto;
+  const answer = (url, open) => {
+    const body = new ReadableStream({ start(c) { c.enqueue(new Uint8Array([1])); if (!open) c.close(); } });
+    return { ok: true, url, body };
+  };
+  globalThis.fetch = async (url) => answer(url, url.endsWith('open'));
+  try {
+    recordFullyReadAnswers();
+    const whole = (await fetch('https://x/whole')).body.getReader();
+    while (!(await whole.read()).done);
+    await whole.cancel();
+    const cut = (await fetch('https://x/open')).body.getReader();
+    await cut.read();
+    const waiting = cut.read();
+    await cut.cancel();
+    assert.equal((await waiting).done, true);
+    assert.deepEqual(globalThis.__kubusFullyReadAnswers, ['https://x/whole']);
+  } finally {
+    globalThis.fetch = kept.fetch;
+    ReadableStream.prototype.getReader = kept.getReader;
+    Object.assign(proto, { read, cancel });
+    delete globalThis.__kubusFullyReadAnswers;
+  }
 });
