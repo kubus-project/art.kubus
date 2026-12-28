@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../core/public_entry_navigation.dart';
 import '../widgets/inline_loading.dart';
 import '../widgets/empty_state_card.dart';
 import '../widgets/achievement/badge_board.dart';

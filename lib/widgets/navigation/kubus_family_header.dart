@@ -179,7 +179,7 @@ class KubusPullHandle extends StatelessWidget {
 /// Puts the visible handle of the family header on a phone screen, and lets the
 /// top edge of the screen be pulled down. The handle can also be pressed, and
 /// the open island lists the family too.
-class KubusFamilyPull extends StatelessWidget {
+class KubusFamilyPull extends StatefulWidget {
   const KubusFamilyPull({super.key, required this.child, this.map = false});
 
   final Widget child;
@@ -188,8 +188,20 @@ class KubusFamilyPull extends StatelessWidget {
   /// How far the top edge can be pulled from, under the phone's own status bar.
   static const double _strip = KubusSpace.s13;
 
+  /// The handle over [context]'s page, for the guide that explains it.
+  static GlobalKey? handleKeyOf(BuildContext context) =>
+      context.findAncestorStateOfType<_KubusFamilyPullState>()?._handleKey;
+
+  @override
+  State<KubusFamilyPull> createState() => _KubusFamilyPullState();
+}
+
+class _KubusFamilyPullState extends State<KubusFamilyPull> {
+  final GlobalKey _handleKey = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
+    const strip = KubusFamilyPull._strip;
     final l10n = AppLocalizations.of(context)!;
     final media = MediaQuery.of(context);
     final top = media.viewPadding.top;
@@ -201,21 +213,21 @@ class KubusFamilyPull extends StatelessWidget {
         Positioned.fill(
           child: MediaQuery(
             data: media.copyWith(
-              padding: media.padding.copyWith(top: top + _strip),
-              viewPadding: media.viewPadding.copyWith(top: top + _strip),
+              padding: media.padding.copyWith(top: top + strip),
+              viewPadding: media.viewPadding.copyWith(top: top + strip),
             ),
-            child: child,
+            child: widget.child,
           ),
         ),
         Positioned(
           top: 0,
           left: 0,
           right: 0,
-          height: top + _strip,
+          height: top + strip,
           child: IgnorePointer(
             child: ColoredBox(
               key: const Key('family_ground'),
-              color: map
+              color: widget.map
                   ? Colors.transparent
                   : KubusFamilyColors.of(context).ground,
             ),
@@ -237,6 +249,7 @@ class KubusFamilyPull extends StatelessWidget {
                   onPressed: open,
                   focusGap: -2,
                   child: SizedBox(
+                    key: _handleKey,
                     width: KubusSpace.s89,
                     height: 44,
                     child: const Align(
@@ -256,7 +269,7 @@ class KubusFamilyPull extends StatelessWidget {
           top: 0,
           left: 0,
           right: 0,
-          height: top + _strip,
+          height: top + strip,
           child: _PullStrip(onPull: open),
         ),
       ],

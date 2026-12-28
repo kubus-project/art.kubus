@@ -506,7 +506,8 @@ void main() {
       expect(platform.live, isEmpty, reason: 'the still shows before a player');
     });
 
-    testAutoplay('a video without a poster shows the unavailable preview label',
+    testAutoplay(
+        'a video without a poster shows the plain stage and its play button',
         (tester) async {
       final top = ValueNotifier<double>(_offsetFor(1));
       await tester.pumpWidget(
@@ -514,11 +515,12 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text(_l10n.communityMediaVideoPreviewUnavailable),
-          findsOneWidget);
+      expect(find.byTooltip(_l10n.communityMediaVideoPlay), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+      expect(find.byType(Text), findsNothing);
     });
 
-    testAutoplay('an unresolvable poster falls back to the unavailable label',
+    testAutoplay('an unresolvable poster falls back to the plain stage',
         (tester) async {
       final top = ValueNotifier<double>(_offsetFor(1));
       // An unsafe poster is refused at parse time, so the reference carries none.
@@ -529,8 +531,7 @@ void main() {
       await tester.pump();
 
       expect(find.byType(Image), findsNothing);
-      expect(find.text(_l10n.communityMediaVideoPreviewUnavailable),
-          findsOneWidget);
+      expect(find.byTooltip(_l10n.communityMediaVideoPlay), findsOneWidget);
     });
 
     testAutoplay('a poster that fails to load does not stop the clip playing',
@@ -541,9 +542,6 @@ void main() {
       // Test images fail to load with a 400, which takes the error path.
       await _advance(tester, 1500);
 
-      expect(
-          find.text(_l10n.communityMediaVideoPreviewUnavailable), findsNothing,
-          reason: 'the clip is playing over the poster area');
       expect(platform.playingNow.length, 1);
     });
   });

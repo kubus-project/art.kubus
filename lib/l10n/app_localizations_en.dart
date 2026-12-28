@@ -1065,17 +1065,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get activationGateClaimInstitutionTitle => 'Claim this institution';
 
   @override
-  String activationGateGenericTitle(String action) {
-    return 'Create a free account to $action';
-  }
-
-  @override
   String get activationGateBody =>
       'Create a free account to save artworks, follow artists and return to places you want to visit.';
 
   @override
-  String get activationGateKeepBrowsingHint =>
-      'The public map stays open. An account only adds your own collection.';
+  String get activationGateKeepBrowsingHint => 'The public map stays open.';
 
   @override
   String get activationGateContinueWithGoogle => 'Continue with Google';
@@ -5130,6 +5124,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapDiscoveryPathTitle => 'Discovery path';
 
   @override
+  String mapTaskProgressCount(int completed, int total) {
+    return '$completed of $total';
+  }
+
+  @override
   String get mapDiscoveryPathIdleSubtitle => 'Explore nearby art';
 
   @override
@@ -5183,10 +5182,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapZoomInTooltip => 'Zoom in';
 
   @override
-  String get mapIsometricViewEnableTooltip => 'Enable isometric view';
+  String get mapIsometricViewEnableTooltip => 'Tilt the map';
 
   @override
-  String get mapIsometricViewDisableTooltip => 'Disable isometric view';
+  String get mapIsometricViewDisableTooltip => 'Flatten the map';
 
   @override
   String get mapResetBearingTooltip => 'Point north';
@@ -5253,6 +5252,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tap to jump back to your location and keep following you.';
 
   @override
+  String get mapTutorialStepFamilyBody =>
+      'Pull this bar down, or tap it, to visit the other kubus sites.';
+
+  @override
   String get mapTutorialStepSearchTitle => 'Search';
 
   @override
@@ -5282,6 +5285,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapMarkerDuplicateToast => 'A marker already exists here.';
+
+  @override
+  String mapMarkerNearbyExisting(String title) {
+    return 'Already on the map: $title';
+  }
 
   @override
   String get mapDistanceHere => 'Here';
@@ -7133,6 +7141,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walletHomeAddressCopiedToast => 'Address copied to clipboard!';
+
+  @override
+  String get walletCopyUnavailableToast =>
+      'Could not copy. Select the text to copy it.';
 
   @override
   String get walletHomeActionSend => 'Send';
@@ -9795,7 +9807,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Connect a wallet to see your editions.';
 
   @override
-  String get marketplaceTrendingTab => 'Trending';
+  String get marketplaceTrendingTab => 'Recent';
 
   @override
   String get marketplaceListNftForSaleTitle => 'Offer for sale';
@@ -10189,8 +10201,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count reposts',
-      one: '1 repost',
+      other: '$count shares',
+      one: '1 share',
     );
     return '$_temp0';
   }
@@ -11022,9 +11034,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get communityMediaVideoUnavailable =>
       'This video cannot be played here.';
-
-  @override
-  String get communityMediaVideoPreviewUnavailable => 'Preview unavailable';
 
   @override
   String get communityMediaVideoReplay => 'Replay video';

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../screens/desktop/desktop_shell_registry.dart';
 import '../utils/kubus_color_roles.dart';
 import '../utils/kubus_family_tokens.dart';
 import 'common/kubus_offset_block.dart';
+import 'map_overlay_blocker.dart';
+import 'navigation/kubus_island.dart';
 import 'navigation/kubus_island_mount.dart';
 
 enum KubusSnackBarTone { neutral, success, warning, error }
@@ -15,6 +18,9 @@ class KubusSnackBars {
 
   static const Duration _motion = Duration(milliseconds: 180);
   static const double _wideWidth = 390;
+
+  /// Long enough to read the words and then reach the button.
+  static const Duration _withAction = Duration(seconds: 8);
 
   static Duration normalizeDuration(Duration duration) {
     const min = Duration(seconds: 3);
@@ -70,7 +76,7 @@ class KubusSnackBars {
   }
 
   /// [persist] keeps the notice until it is swiped away or replaced. A notice
-  /// with an action otherwise leaves after its duration, like any other.
+  /// with an action stays eight seconds, any other three to four.
   static SnackBar wrap(
     BuildContext context,
     SnackBar snackBar, {
@@ -85,9 +91,15 @@ class KubusSnackBars {
     if (ownPlace) {
       final width = MediaQuery.maybeSizeOf(context)?.width ?? 0;
       final grid = KubusGrid.forWidth(width);
-      final left =
-          width < KubusGrid.tabletFrom ? KubusSpace.s21 : grid.readingX;
-      final right = width - left - _wideWidth;
+      // In the desktop shell the notice starts beside the menu, not at the
+      // edge of the window.
+      final menu = DesktopShellRegistry.instance.context == null
+          ? 0.0
+          : KubusIslandMetrics.uprightInset(width);
+      final left = width < KubusGrid.tabletFrom
+          ? KubusSpace.s21
+          : (grid.readingX - menu).clamp(0.0, double.infinity);
+      final right = width - menu - left - _wideWidth;
       margin = EdgeInsets.only(
         left: left,
         right: right > KubusSpace.s21 ? right : KubusSpace.s21,
@@ -106,7 +118,9 @@ class KubusSnackBars {
 
     return SnackBar(
       content: content,
-      duration: normalizeDuration(snackBar.duration),
+      duration: snackBar.action == null
+          ? normalizeDuration(snackBar.duration)
+          : _withAction,
       persist: persist,
       behavior: SnackBarBehavior.floating,
       margin: margin,
@@ -214,7 +228,9 @@ class _KubusNotice extends StatelessWidget {
         curve: Curves.easeOutCubic,
         builder: (context, rise, child) =>
             Transform.translate(offset: Offset(0, rise), child: child),
-        child: DecoratedBox(
+        // Over the map its action would otherwise fall through to the map.
+        child: MapOverlayBlocker(
+            child: DecoratedBox(
           key: const ValueKey('kubus_notice'),
           decoration: BoxDecoration(boxShadow: [
             BoxShadow(
@@ -253,7 +269,7 @@ class _KubusNotice extends StatelessWidget {
                         ),
             ),
           ),
-        ),
+        )),
       ),
     );
   }

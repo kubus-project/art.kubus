@@ -483,6 +483,7 @@ void main() {
     addTearDown(provider.dispose);
     final post = _post(isLiked: false, isBookmarked: false);
     final pending = provider.togglePostLike(post);
+    expect(provider.isPostLikeUnderWay(post.id), isTrue);
     await api.started.future;
     expect(post.likeCount, 8);
     AccountIdentity.setAccountKey('');
@@ -490,6 +491,7 @@ void main() {
     final leaving = (post.isLiked, post.likeCount);
     api.result.completeError(StateError('refused'));
     await pending;
+    expect(provider.isPostLikeUnderWay(post.id), isFalse);
     expect(leaving, (false, 7));
     expect((post.isLiked, post.likeCount), (false, 7));
   });

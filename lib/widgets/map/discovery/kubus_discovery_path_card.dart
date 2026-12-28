@@ -31,6 +31,9 @@ class KubusDiscoveryPathCard extends StatelessWidget {
   /// button implementation.
   final Widget toggleButton;
 
+  /// Opens and closes the card from its whole heading, not only the arrow.
+  final VoidCallback? onToggle;
+
   final TextStyle? titleStyle;
   final TextStyle? percentStyle;
 
@@ -59,8 +62,9 @@ class KubusDiscoveryPathCard extends StatelessWidget {
     required this.expanded,
     required this.taskRows,
     required this.toggleButton,
+    this.onToggle,
     required this.titleStyle,
-    required this.percentStyle,
+    this.percentStyle,
     this.glassPadding = const EdgeInsets.all(KubusSpacing.md),
     this.constraints,
     this.enableMouseRegion = false,
@@ -107,12 +111,6 @@ class KubusDiscoveryPathCard extends StatelessWidget {
                 l10n.mapDiscoveryPathTitle,
                 style: titleStyle,
               ),
-              Text(
-                l10n.commonPercentComplete(
-                  (overallProgress * 100).round(),
-                ),
-                style: percentStyle,
-              ),
             ],
           ),
         ),
@@ -120,43 +118,80 @@ class KubusDiscoveryPathCard extends StatelessWidget {
       ],
     );
 
-    final compactProgress =
-        compactProgressLabel ?? '${(overallProgress * 100).round()}%';
+    final compactProgress = compactProgressLabel;
+    final compactWords = TextSpan(
+      text: l10n.mapDiscoveryPathTitle,
+      style: titleStyle,
+    );
+    final compactLine = TextSpan(
+      text: l10n.mapDiscoveryPathTitle,
+      style: titleStyle,
+      children: [
+        if (compactProgress != null)
+          TextSpan(text: ' · $compactProgress', style: percentStyle),
+      ],
+    );
+    const compactSquares = 26.0;
     final compactHeader = Row(
       children: [
-        InlineProgress(
-          progress: overallProgress,
-          rows: 2,
-          cols: 4,
-          tileSize: 5,
-          gap: 2,
-          color: colors.ink,
-          backgroundColor: colors.ground,
-          tileRadius: 0,
-          borderRadius: BorderRadius.zero,
-        ),
-        SizedBox(width: badgeGap),
         Expanded(
-          child: Text.rich(
-            TextSpan(
-              text: l10n.mapDiscoveryPathTitle,
-              style: titleStyle,
-              children: [
-                TextSpan(
-                  text: ' · $compactProgress',
-                  style: percentStyle,
+          child: LayoutBuilder(builder: (context, box) {
+            double width(TextSpan span) => TextPainter.computeWidth(
+                  text: TextSpan(
+                      style: DefaultTextStyle.of(context).style,
+                      children: [span]),
+                  textDirection: Directionality.of(context),
+                  textScaler: MediaQuery.textScalerOf(context),
+                  locale: Localizations.maybeLocaleOf(context),
+                ).ceilToDouble();
+            // The number is never cut: a narrow card says it in words without
+            // the squares, a narrower one shows it in the squares alone.
+            final line = width(compactLine);
+            final beside = box.maxWidth - compactSquares - badgeGap;
+            final squares = line <= beside || line > box.maxWidth;
+            return Row(children: [
+              if (squares) ...[
+                InlineProgress(
+                  progress: overallProgress,
+                  rows: 2,
+                  cols: 4,
+                  tileSize: 5,
+                  gap: 2,
+                  color: colors.ink,
+                  backgroundColor: colors.ground,
+                  tileRadius: 0,
+                  borderRadius: BorderRadius.zero,
                 ),
+                SizedBox(width: badgeGap),
               ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+              Expanded(
+                child: Text.rich(
+                  line > box.maxWidth ? compactWords : compactLine,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ]);
+          }),
         ),
         toggleButton,
       ],
     );
-    final header =
-        compactWhenCollapsed && !expanded ? compactHeader : fullHeader;
+    // The card already speaks as one control, so these taps add no second one.
+    Widget toggles(bool active, Widget child) => MouseRegion(
+          cursor: active && onToggle != null
+              ? SystemMouseCursors.click
+              : MouseCursor.defer,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: active ? onToggle : null,
+            child: child,
+          ),
+        );
+    // Open, the rows below the heading are not part of the control.
+    final header = toggles(expanded,
+        compactWhenCollapsed && !expanded ? compactHeader : fullHeader);
 
     // Stable, keyed expanded content. The rows are always built; collapsing is
     // handled by smoothly sizing the clipped area to zero instead of swapping
@@ -188,7 +223,7 @@ class KubusDiscoveryPathCard extends StatelessWidget {
     );
 
     Widget card = Semantics(
-      label: compactWhenCollapsed && !expanded
+      label: compactWhenCollapsed && !expanded && compactProgress != null
           ? '${l10n.mapDiscoveryPathTitle}, $compactProgress'
           : l10n.mapDiscoveryPathTitle,
       container: true,
@@ -197,21 +232,24 @@ class KubusDiscoveryPathCard extends StatelessWidget {
         curve: mapMotion.curve,
         constraints: constraints,
         child: KubusOffsetBlock(
-            child: buildKubusMapChromeSurface(
-          fill: colors.ground,
-          showRule: false,
-          context: context,
-          borderRadius: radius,
-          padding: glassPadding,
-          child: RepaintBoundary(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children:
-                  isUpward ? [expandedArea, header] : [header, expandedArea],
-            ),
-          ),
-        )),
+            child: toggles(
+                !expanded,
+                buildKubusMapChromeSurface(
+                  fill: colors.ground,
+                  showRule: false,
+                  context: context,
+                  borderRadius: radius,
+                  padding: glassPadding,
+                  child: RepaintBoundary(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: isUpward
+                          ? [expandedArea, header]
+                          : [header, expandedArea],
+                    ),
+                  ),
+                ))),
       ),
     );
 

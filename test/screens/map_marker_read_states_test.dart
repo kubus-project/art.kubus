@@ -56,7 +56,9 @@ Widget _wrapWithProviders({
   return MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => themes),
-      ChangeNotifierProvider(create: (_) => ArtworkProvider()),
+      ChangeNotifierProvider(
+          create: (_) => ArtworkProvider()
+            ..debugSetArtworkReadStateForTesting(hasLoaded: true)),
       ChangeNotifierProvider(create: (_) => TaskProvider()),
       ChangeNotifierProvider(create: (_) => WalletProvider()),
       ChangeNotifierProvider(create: (_) => MainTabProvider()),
@@ -222,7 +224,37 @@ void main() {
 
     state.debugSetLoadedMarkersForTest(<ArtMarker>[]);
     state.debugSetMarkerReadForTest();
+    // The count is taken after the frame that shows the read.
     await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(inPeek(find.text('0')), findsOneWidget);
+    await done(tester);
+  });
+
+  testWidgets('the count waits for the works, not for ever', (tester) async {
+    final state = await mount(tester, phone: true);
+    final works = (state.context as BuildContext).read<ArtworkProvider>();
+    final answer = Completer<http.Response>();
+    var asked = 0;
+    BackendApiService().setHttpClient(MockClient((request) {
+      if (request.url.path == '/api/artworks') asked++;
+      return answer.future;
+    }));
+    addTearDown(
+        () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+    works.debugSetArtworkReadStateForTesting(hasLoaded: false);
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[]);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(inPeek(find.text('0')), findsNothing);
+    // Nobody else reads the list after a sign-out, so the count asks for it.
+    expect(asked, 1);
+    // The list of works did not load: the places read are counted without it.
+    answer.complete(http.Response('', 400));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(works.artworksReadFailed, isTrue);
     expect(inPeek(find.text('0')), findsOneWidget);
     await done(tester);
   });
@@ -562,6 +594,8 @@ void main() {
         'taking the ${phone ? 'phone' : 'desktop'} map down with its tour open '
         'throws nothing', (tester) async {
       final state = await mount(tester, phone: phone);
+      // The lower bar has been measured: nothing rebuilds under the tour.
+      await tester.pump(const Duration(milliseconds: 500));
       await state.debugOpenTutorialForTest();
       await tester.pump();
       expect(state.debugTutorialShownForTest, isTrue);

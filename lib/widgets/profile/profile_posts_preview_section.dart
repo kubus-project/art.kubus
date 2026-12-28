@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
+import 'package:provider/provider.dart';
 
 import '../../community/community_interactions.dart';
 import '../../l10n/app_localizations.dart';
+import '../../providers/community_interactions_provider.dart';
+import '../../providers/saved_items_provider.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/community_post_navigation.dart';
 import '../common/programme_load_failure.dart';
 import '../community/community_post_card.dart';
 import '../home/home_parts.dart';
@@ -57,6 +61,9 @@ class ProfilePostsPreviewSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    // A like or a save on a row shows at once.
+    context.watch<CommunityInteractionsProvider?>();
+    context.watch<SavedItemsProvider?>();
     return LayoutBuilder(
       builder: (context, constraints) {
         final desktopPair = desktop && sideBySideDesktop;
@@ -109,6 +116,22 @@ class ProfilePostsPreviewSection extends StatelessWidget {
                     post: preview[i],
                     accentColor: accentColor,
                     onOpenPostDetail: onOpenPost,
+                    onOpenPostMedia: (post, media) =>
+                        CommunityPostNavigation.openPost(
+                      context,
+                      post,
+                      media: media,
+                    ),
+                    onToggleLike: () =>
+                        CommunityPostNavigation.like(context, preview[i]),
+                    onOpenComments: () =>
+                        CommunityPostNavigation.comment(context, preview[i]),
+                    onRepost: () =>
+                        CommunityPostNavigation.repost(context, preview[i]),
+                    onShare: () =>
+                        CommunityPostNavigation.share(context, preview[i]),
+                    onToggleBookmark: () =>
+                        CommunityPostNavigation.bookmark(context, preview[i]),
                     profileRow: true,
                   ),
             if (hasMore) ...[
@@ -140,6 +163,14 @@ class ProfilePostsPreviewSection extends StatelessWidget {
           post: post,
           accentColor: accentColor,
           onOpenPostDetail: onOpenPost,
+          onOpenPostMedia: (target, media) =>
+              CommunityPostNavigation.openPost(context, target, media: media),
+          onToggleLike: () => CommunityPostNavigation.like(context, post),
+          onOpenComments: () => CommunityPostNavigation.comment(context, post),
+          onRepost: () => CommunityPostNavigation.repost(context, post),
+          onShare: () => CommunityPostNavigation.share(context, post),
+          onToggleBookmark: () =>
+              CommunityPostNavigation.bookmark(context, post),
           profileRow: true,
         );
     Widget onEdge(Widget child, double width) =>

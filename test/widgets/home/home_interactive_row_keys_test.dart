@@ -65,4 +65,67 @@ void main() {
         find.byKey(const ValueKey<String>('update:update-1')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('cube:person-1')), findsOneWidget);
   });
+
+  testWidgets('Home All expands the same list and map has its own label',
+      (tester) async {
+    final events = [
+      for (var index = 0; index < 7; index++)
+        KubusEvent.fromJson({
+          'id': 'event-$index',
+          'title': 'Show $index',
+          'status': 'published',
+          'scheduleStatus': 'scheduled',
+          'timeZone': 'Europe/Ljubljana',
+          'startsAt': '2026-12-13T14:00',
+        }),
+    ];
+    var mapOpens = 0;
+    await tester.pumpWidget(_surface(HomeProgramme(
+      events,
+      (_) {},
+      now: DateTime(2026, 12, 13, 12),
+      more: () => mapOpens++,
+      hasMore: true,
+    )));
+    await tester.pumpAndSettle();
+
+    expect(find.text('All 7 events this week'), findsOneWidget);
+    expect(find.text('On the map'), findsOneWidget);
+    await tester.ensureVisible(find.text('All 7 events this week'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All 7 events this week'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey<String>('programme:event-6')),
+        findsOneWidget);
+    expect(find.text('On the map'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('On the map'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('On the map'));
+    expect(mapOpens, 1);
+  });
+
+  testWidgets('Home does not call an already visible short list All',
+      (tester) async {
+    final event = KubusEvent.fromJson({
+      'id': 'event-1',
+      'title': 'Show',
+      'status': 'published',
+      'scheduleStatus': 'scheduled',
+      'timeZone': 'Europe/Ljubljana',
+      'startsAt': '2026-12-13T14:00',
+    });
+    await tester.pumpWidget(_surface(HomeProgramme(
+      [event],
+      (_) {},
+      now: DateTime(2026, 12, 13, 12),
+      more: () {},
+      hasMore: true,
+    )));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Show'), findsOneWidget);
+    expect(find.text('On the map'), findsOneWidget);
+    expect(find.text('All'), findsNothing);
+  });
 }

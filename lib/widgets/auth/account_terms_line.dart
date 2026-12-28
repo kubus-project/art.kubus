@@ -66,6 +66,10 @@ class AccountTermsLine extends StatelessWidget {
               TextSelection(baseOffset: range.start, extentOffset: range.end),
             );
 
+        double targetWidthFor(double painted) => width <= _hitHeight
+            ? width
+            : painted.clamp(_hitHeight, width).toDouble();
+
         // Every line a link stands on answers for that link. The 44 px targets
         // reach over the neighbouring lines, so the words themselves go first.
         List<Widget> wordTargets() {
@@ -80,10 +84,17 @@ class AccountTermsLine extends StatelessWidget {
           return <Widget>[
             for (final (box, document) in links)
               Positioned(
-                left: box.left,
-                top: _verticalInset + box.top,
-                width: box.right - box.left,
-                height: box.bottom - box.top,
+                left: ((box.left +
+                            box.right -
+                            targetWidthFor(box.right - box.left)) /
+                        2)
+                    .clamp(0.0, width - targetWidthFor(box.right - box.left))
+                    .toDouble(),
+                top: (_verticalInset + (box.top + box.bottom - _hitHeight) / 2)
+                    .clamp(0.0, height - _hitHeight)
+                    .toDouble(),
+                width: targetWidthFor(box.right - box.left),
+                height: _hitHeight,
                 child: ExcludeSemantics(
                   child: MouseRegion(
                     cursor: SystemMouseCursors.click,
@@ -118,10 +129,12 @@ class AccountTermsLine extends StatelessWidget {
           final top = (centerY - _hitHeight / 2)
               .clamp(0.0, height - _hitHeight)
               .toDouble();
-          final targetWidth =
-              (right - left).clamp(1.0, width > 1 ? width : 1.0).toDouble();
+          final targetWidth = targetWidthFor(right - left);
+          final targetLeft = ((left + right - targetWidth) / 2)
+              .clamp(0.0, width - targetWidth)
+              .toDouble();
           return Positioned(
-            left: left,
+            left: targetLeft,
             top: top,
             width: targetWidth,
             height: _hitHeight,

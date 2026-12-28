@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../config/config.dart';
 import '../main_app.dart';
 import '../screens/activity/advanced_analytics_screen.dart';
+import '../screens/moderation/my_reports_screen.dart';
 import '../screens/settings_entry_screen.dart';
 import '../features/map/shared/map_entry_camera.dart';
 import '../services/share/share_deep_link_parser.dart';
@@ -42,6 +43,7 @@ class ShellRoutes {
       return AppDestination.resolve(notificationUpdatesRoutePath);
     }
     final destination = AppDestination.resolve(uri);
+    if (uri.path == MyReportsScreen.route) return destination;
     if (destination.kind == AppDestination.preparedScan) {
       return (destination.id?.length ?? 0) <= 128 ? destination : null;
     }
@@ -57,6 +59,8 @@ class ShellRoutes {
                 AppDestination.achievement,
                 AppDestination.invites,
                 AppDestination.help,
+                AppDestination.marketplace,
+                AppDestination.governance,
               }.contains(destination.kind)
           ? destination
           : null;

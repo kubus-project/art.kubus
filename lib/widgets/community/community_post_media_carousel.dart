@@ -8,8 +8,10 @@ import '../../community/community_post_media.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import '../common/kubus_focus_ring.dart';
+import '../common/kubus_icon.dart';
 import '../inline_loading.dart';
 import 'community_post_video_slide.dart';
 import '../common/kubus_stock_icon.dart';
@@ -84,6 +86,14 @@ class _CommunityMediaViewportScope extends InheritedWidget {
 /// Quoted posts show one compact preview at this proportion.
 const double kCommunityMediaCompactAspect = 16 / 9;
 
+@immutable
+class CommunityPostMediaSelection {
+  const CommunityPostMediaSelection({required this.index, required this.url});
+
+  final int index;
+  final String url;
+}
+
 /// An image whose shape is within this factor of the stage fills it (cover).
 /// Anything further from the stage shape is fitted whole (contain), so tall
 /// portraits and wide panoramas are not cropped away.
@@ -115,8 +125,10 @@ class CommunityPostMediaCarousel extends StatefulWidget {
     super.key,
     required this.mediaUrls,
     this.onOpenMedia,
+    this.initialIndex = 0,
     this.compact = false,
     this.stageAspectRatio = kCommunityMediaStageAspect,
+    this.compactAspectRatio = kCommunityMediaCompactAspect,
     this.squareCorners = false,
     this.adaptVideoShape = true,
     this.indicatorsOverStage = false,
@@ -126,11 +138,16 @@ class CommunityPostMediaCarousel extends StatefulWidget {
 
   final List<String> mediaUrls;
 
-  /// Called when an image is tapped. Video taps control playback instead.
-  final VoidCallback? onOpenMedia;
+  /// Called when an image is tapped with the selected item and its identity.
+  /// Video taps continue to control playback.
+  final ValueChanged<CommunityPostMediaSelection>? onOpenMedia;
+
+  /// The media to show when this carousel is first built.
+  final int initialIndex;
 
   final bool compact;
   final double stageAspectRatio;
+  final double compactAspectRatio;
 
   /// The flat phone Feed's look (contract 4.2 and 12): the stage, the position
   /// tag, the position marks, the arrows and the loading tiles have no radius,
@@ -156,7 +173,7 @@ class CommunityPostMediaCarousel extends StatefulWidget {
 
 class _CommunityPostMediaCarouselState
     extends State<CommunityPostMediaCarousel> {
-  final PageController _pages = PageController();
+  late final PageController _pages;
   final FocusNode _focusNode = FocusNode(debugLabel: 'community-media');
   final Map<int, _NaturalSizeProbe> _probes = <int, _NaturalSizeProbe>{};
   final Map<int, double> _naturalAspects = <int, double>{};
@@ -180,6 +197,8 @@ class _CommunityPostMediaCarouselState
   @override
   void initState() {
     super.initState();
+    _index = _clampedIndex(widget.initialIndex, widget.mediaUrls.length);
+    _pages = PageController(initialPage: _index);
     _captureVideoAspect();
     _probeImages();
     _probePosters();
@@ -193,13 +212,32 @@ class _CommunityPostMediaCarouselState
       _naturalAspects.clear();
       _captureVideoAspect();
       _probePosters();
-      _index = math.min(_index, math.max(0, widget.mediaUrls.length - 1));
+      _index = _clampedIndex(widget.initialIndex, widget.mediaUrls.length);
       _probeImages();
+      if (_pages.hasClients) _pages.jumpToPage(_index);
+    } else if (oldWidget.initialIndex != widget.initialIndex) {
+      _index = _clampedIndex(widget.initialIndex, widget.mediaUrls.length);
+      if (_pages.hasClients) _pages.jumpToPage(_index);
     } else if (oldWidget.compact != widget.compact) {
       // Switching layout changes whether a poster can be shown at all.
       _disposePosterProbes();
       _probePosters();
     }
+  }
+
+  int _clampedIndex(int index, int length) =>
+      length <= 0 ? 0 : index.clamp(0, length - 1).toInt();
+
+  void _openMediaAt(int index) {
+    if (widget.onOpenMedia == null ||
+        index < 0 ||
+        index >= widget.mediaUrls.length ||
+        communityMediaUrlIsVideo(widget.mediaUrls[index])) {
+      return;
+    }
+    widget.onOpenMedia!(
+      CommunityPostMediaSelection(index: index, url: widget.mediaUrls[index]),
+    );
   }
 
   void _captureVideoAspect() {
@@ -346,7 +384,7 @@ class _CommunityPostMediaCarouselState
         !communityMediaUrlIsVideo(widget.mediaUrls[_index]) &&
         (event.logicalKey == LogicalKeyboardKey.enter ||
             event.logicalKey == LogicalKeyboardKey.space)) {
-      widget.onOpenMedia!();
+      _openMediaAt(_index);
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
@@ -391,25 +429,43 @@ class _CommunityPostMediaCarouselState
     final extra = widget.mediaUrls.length - 1;
     final first = widget.mediaUrls.first;
     final preview = AspectRatio(
-      aspectRatio: kCommunityMediaCompactAspect,
+      aspectRatio: widget.compactAspectRatio,
       child: ClipRRect(
         borderRadius: widget.squareCorners
             ? BorderRadius.zero
             : BorderRadius.circular(KubusRadius.md),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: widget.onOpenMedia,
+          onTap: widget.onOpenMedia == null ? null : () => _openMediaAt(0),
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // A quoted preview shows a video's poster but never autoplays.
-              _buildSlide(
-                0,
-                first,
-                fit: BoxFit.cover,
-                onTap: widget.onOpenMedia,
-                autoplay: false,
-              ),
+              // A thumbnail names the film; a quote that opens its media keeps
+              // the film's own play control.
+              if (widget.onOpenMedia == null &&
+                  communityMediaUrlIsVideo(first) &&
+                  communityMediaPosterReference(first) == null)
+                ColoredBox(
+                  key: const ValueKey<String>('community-media-video-preview'),
+                  color: KubusFamilyColors.of(context).offset,
+                  child: Center(
+                    child: KubusIcon(
+                      KubusGlyph.video,
+                      color: KubusColorRoles.of(context).foregroundMuted,
+                      size: 24,
+                    ),
+                  ),
+                )
+              else
+                // A quoted preview shows a video's poster but never autoplays.
+                _buildSlide(
+                  0,
+                  first,
+                  fit: BoxFit.cover,
+                  onTap:
+                      widget.onOpenMedia == null ? null : () => _openMediaAt(0),
+                  autoplay: false,
+                ),
               if (extra > 0)
                 Positioned(
                   right: KubusSpacing.sm,
@@ -441,7 +497,7 @@ class _CommunityPostMediaCarouselState
     }
     return MergeSemantics(
       child: Semantics(
-        button: widget.onOpenMedia != null,
+        button: widget.onOpenMedia != null && !communityMediaUrlIsVideo(first),
         label: label,
         child: preview,
       ),
@@ -544,7 +600,9 @@ class _CommunityPostMediaCarouselState
                       index,
                       url,
                       fit: _fitFor(index),
-                      onTap: widget.onOpenMedia,
+                      onTap: widget.onOpenMedia == null
+                          ? null
+                          : () => _openMediaAt(index),
                       isActive: index == _index,
                     );
                     return widget.squareCorners

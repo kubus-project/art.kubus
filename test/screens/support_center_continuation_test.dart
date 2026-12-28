@@ -199,7 +199,7 @@ void main() {
     await tester.tap(find.text('Send request'));
     await settle(tester);
     expect(
-      find.text('Create a free account to send a support request'),
+      find.text('Send a support request'),
       findsOneWidget,
     );
     await tester.tap(find.text('Already have an account? Sign in'));

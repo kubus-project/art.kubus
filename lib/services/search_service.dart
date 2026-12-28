@@ -558,7 +558,7 @@ class SearchService {
     if (id == null || id.isEmpty) return null;
 
     final content =
-        _stringValue(map, const ['content', 'text', 'message']) ?? 'Post';
+        _stringValue(map, const ['content', 'text', 'message']) ?? '';
     final trimmedContent = content.trim();
     final author = _stringValue(
           map,
@@ -576,6 +576,7 @@ class SearchService {
       id: id,
       data: <String, dynamic>{
         ...Map<String, dynamic>.from(map),
+        'emptyPostTitle': trimmedContent.isEmpty,
         // A video-first post's still is its poster, never the clip itself.
         'imageUrl': communityMediaPreviewStill(<String?>[
               _stringValue(
@@ -652,7 +653,8 @@ class SearchService {
   KubusSearchResult? _communityPostResultFromPost(CommunityPost post) {
     final id = post.id.trim();
     if (id.isEmpty) return null;
-    final label = post.content.trim().isEmpty ? 'Post' : post.content.trim();
+    final emptyPostTitle = post.content.trim().isEmpty;
+    final label = emptyPostTitle ? 'Post' : post.content.trim();
     return KubusSearchResult(
       label: label,
       kind: KubusSearchResultKind.post,
@@ -661,6 +663,7 @@ class SearchService {
       data: <String, dynamic>{
         'postId': id,
         'authorName': post.authorName,
+        'emptyPostTitle': emptyPostTitle,
         // A video-first post's still is its poster, never the clip itself.
         if (communityPostPreviewImageUrl(post) case final still?)
           'imageUrl': still,
@@ -680,7 +683,7 @@ class SearchService {
     if (source is! Map) return null;
     for (final key in keys) {
       final value = source[key];
-      if (value == null) continue;
+      if (value == null || value is Map || value is Iterable) continue;
       final text = value.toString().trim();
       if (text.isNotEmpty) return text;
     }

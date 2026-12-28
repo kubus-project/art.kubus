@@ -317,19 +317,15 @@ extension _SettingsLayout on _SettingsScreenState {
   void _keepStep(bool open) {
     if (!mounted || open == (_history != null)) return;
     if (!open) return _dropStep();
-    late final LocalHistoryEntry entry;
-    entry = LocalHistoryEntry(
-        impliesAppBarDismissal: false,
-        onRemove: () {
-          if (_history != entry) return;
-          _history = null;
-          if (mounted) _applyState(() => _selected = null);
-          if (_scroll.hasClients) _scroll.jumpTo(0);
-        });
     final route = ModalRoute.of(context);
     if (route == null) return;
-    _history = entry;
-    route.addLocalHistoryEntry(entry);
+    final entry = _history = BackStepEntry.open(route,
+        impliesAppBarDismissal: false, onRemove: (entry) {
+      if (_history != entry) return;
+      _history = null;
+      if (mounted) _applyState(() => _selected = null);
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    });
     // The pressed row is gone with the list; Escape still has to reach here.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _history == entry && route.isCurrent && !_keys.hasFocus) {

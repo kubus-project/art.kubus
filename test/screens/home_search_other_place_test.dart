@@ -139,9 +139,9 @@ void main() {
         await _advance(t);
         await t.binding.handlePopRoute();
         await _advance(t);
-        expect(find.text(l.appExitConfirmBackHint), findsOneWidget);
-        await t.tap(_place('home'));
-        await _advance(t);
+        // The place the shell opened on comes before the way out of the app,
+        // and its search is not closed by a Back pressed elsewhere.
+        expect(find.text(l.appExitConfirmBackHint), findsNothing);
         _expectSearchKept(t);
         await t.binding.handlePopRoute();
         await _advance(t);
@@ -156,9 +156,8 @@ void main() {
     await _withSearch(t, 1440, (l) async {
       await t.tap(_place('community'));
       await _advance(t);
+      // Back returns to the place the visitor came from, as it was left.
       await t.binding.handlePopRoute();
-      await _advance(t);
-      await t.tap(_place('home'));
       await _advance(t);
       _expectSearchKept(t);
       await t.binding.handlePopRoute();

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../../models/profile_identity_data.dart';
 import '../../utils/avatar_media.dart';
 import '../avatar_widget.dart';
@@ -23,7 +24,10 @@ class KubusSearchResultPortrait extends StatelessWidget {
   final double size;
   final bool flat;
 
-  static ProfileIdentityData? identityFor(KubusSearchResult result) {
+  static ProfileIdentityData? identityFor(
+    KubusSearchResult result, {
+    String? fallbackLabel,
+  }) {
     if (result.kind == KubusSearchResultKind.institution) {
       final institutionId = (result.subjectId ?? result.id ?? '').trim();
       if (institutionId.isEmpty) return null;
@@ -41,17 +45,23 @@ class KubusSearchResultPortrait extends StatelessWidget {
     }
 
     final userId = result.dataString(const [
-      'userId',
-      'user_id',
-      'profileId',
-      'profile_id',
-      'authorId',
-      'author_id',
-    ]);
+          'userId',
+          'user_id',
+          'profileId',
+          'profile_id',
+          'authorId',
+          'author_id',
+        ]) ??
+        result.authorUserId;
     final avatar = AvatarMedia.generated(result.data) ? null : result.avatarUrl;
+    final displayName = result.kind == KubusSearchResultKind.post
+        ? (result.authorName?.trim().isNotEmpty == true
+            ? result.authorName!.trim()
+            : (fallbackLabel ?? 'Post'))
+        : result.label;
     return ProfileIdentityData.fromValues(
-      fallbackLabel: result.label,
-      displayName: result.label,
+      fallbackLabel: displayName,
+      displayName: displayName,
       userId: userId ??
           (result.kind == KubusSearchResultKind.profile ? result.id : null),
       wallet: result.walletSeed,
@@ -62,7 +72,14 @@ class KubusSearchResultPortrait extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final identity = identityFor(result);
+    final l10n = AppLocalizations.of(context);
+    final postFallback = l10n?.commonPost ?? 'Post';
+    final identity = identityFor(
+      result,
+      fallbackLabel: result.kind == KubusSearchResultKind.post
+          ? postFallback
+          : result.label,
+    );
     if (identity == null) {
       return SizedBox.square(dimension: size);
     }
@@ -99,10 +116,15 @@ class KubusSearchResultPortrait extends StatelessWidget {
     // Display labels are never identity or cache keys, even for an
     // anonymous result where the general display seed would be its name.
     final wallet = result.walletSeed?.trim() ?? '';
+    final displayName = result.kind == KubusSearchResultKind.post
+        ? (result.authorName?.trim().isNotEmpty == true
+            ? result.authorName!.trim()
+            : postFallback)
+        : result.label;
     return KubusIdentityAvatar(
       wallet: wallet,
       subjectId: identity.userId,
-      displayName: result.label,
+      displayName: displayName,
       avatarUrl: identity.avatarUrl,
       isArtist: identity.isArtist,
       isInstitution: identity.isInstitution,

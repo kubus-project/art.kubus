@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../../widgets/common/kubus_copy.dart';
 import '../../../widgets/inline_loading.dart';
-import 'package:flutter/services.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import '../../../config/config.dart';
@@ -1430,14 +1430,12 @@ class _WalletHomeState extends State<WalletHome>
     if (address == null || address.isEmpty) return;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
-    await Clipboard.setData(ClipboardData(text: address));
+    if (!await copyOrShow(context, address)) return;
     if (!mounted) return;
-    messenger.showKubusSnackBar(
-      SnackBar(
-        content: Text(l10n.walletHomeAddressCopiedToast),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    messenger.showKubusSnackBar(SnackBar(
+      content: Text(l10n.walletHomeAddressCopiedToast),
+      duration: const Duration(seconds: 2),
+    ));
   }
 
   /// The wallet's holdings, every token including KUB8 and SOL. It is its

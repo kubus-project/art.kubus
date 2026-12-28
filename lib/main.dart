@@ -6,8 +6,10 @@ import 'utils/activity_navigation.dart';
 import 'utils/notification_navigation.dart';
 import 'package:art_kubus/widgets/app_loading.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -87,6 +89,7 @@ import 'core/startup_trace.dart';
 import 'core/app_navigator.dart';
 import 'core/dialog_cover_observer.dart';
 import 'core/shell_routes.dart';
+import 'widgets/navigation/kubus_place.dart';
 import 'core/shell_entry_screen.dart';
 import 'core/url_strategy.dart';
 import 'core/deep_link_bootstrap_screen.dart';
@@ -110,6 +113,7 @@ import 'screens/spatial/spatial_library_screen.dart';
 import 'screens/settings/availability_node_operator_screen.dart';
 import 'screens/support_center_screen.dart';
 import 'screens/home_updates_screen.dart';
+import 'screens/moderation/my_reports_screen.dart';
 import 'screens/web3/promotions/promotion_checkout_return_screen.dart';
 // user_service initialization moved to profile and wallet flows.
 import 'services/guest_session_service.dart';
@@ -1046,6 +1050,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     reportShellForward: _reportVisibleBrowserShellUrl,
     reportShellBack: _reportVisibleBrowserShellBack,
     reportReplace: _reportVisibleBrowserReplace,
+    reportSteps: _reportBrowserSteps,
   );
   // The shared instance is what entity screens register their titles with.
   late final DocumentTitleObserver _documentTitleObserver = (() {
@@ -1068,6 +1073,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       _webRouteInformationProvider = StartupBrowserRouteInformationProvider(
     _webInitialRoute,
     history: _webHistory,
+    pageState: () => PublicEntryNavigation.instance.shellPlaceState,
   );
   final DialogCoverObserver _dialogCover = DialogCoverObserver();
   late final BrowserEntryRouterDelegate _webRouterDelegate =
@@ -1087,11 +1093,36 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     confirmLeave: CreatorUnsavedGuard.confirmLeave,
     history: _webHistory,
     stepBrowserBack: stepBrowserHistoryBack,
+    steps: _urlCoherenceObserver,
+    mayAddSteps: () => _visitorTouched,
   );
 
   Uri _webStartupUri() {
     final startupRoute = PublicEntryNavigation.instance.startupBrowserRoute;
     return startupRoute == null ? Uri.base : Uri.parse(startupRoute);
+  }
+
+  /// Set by the first touch, click or key; see [_noteVisitorTouch].
+  bool _visitorTouched = false;
+
+  void _noteVisitorPointer(PointerEvent event) {
+    if (event is PointerDownEvent) _noteVisitorTouch();
+  }
+
+  bool _noteVisitorKey(KeyEvent _) {
+    _noteVisitorTouch();
+    return false;
+  }
+
+  void _noteVisitorTouch() {
+    if (_visitorTouched) return;
+    _visitorTouched = true;
+    _urlCoherenceObserver.refresh();
+  }
+
+  void _reportBrowserSteps(String? address, int count) {
+    if (!kIsWeb || _webRouterDelegate.isRestoringRoute) return;
+    _webRouterDelegate.reportSteps(address, count);
   }
 
   void _reportVisibleBrowserUrl(String url) {
@@ -1143,6 +1174,23 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         .restorePageAddress(configuration.visibleUri)) {
       return;
     }
+    // A place with an address of its own (the wallet) opens in the shell that
+    // still stands, not as a page without one.
+    final place = configuration.place;
+    final openPlace = PublicEntryNavigation.instance.openShellPlace;
+    if (place != null &&
+        openPlace != null &&
+        configuration.desktopShell &&
+        !navigator.canPop() &&
+        KubusPlace.values.any((known) =>
+            known.name == place &&
+            known.route == configuration.visibleUri.path)) {
+      openPlace(place);
+      return;
+    }
+    // A shell built again opens the place this entry was written on.
+    PublicEntryNavigation.instance.rememberReloadedPlace(
+        configuration.entityType == null ? configuration.placeState : null);
     final route = _buildAppRoute(
       RouteSettings(name: configuration.visibleUri.toString()),
     );
@@ -1156,6 +1204,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         SettingsEntryScreen.securityRoute: (context) =>
             const SettingsEntryScreen(page: 'security'),
         '/ar': (context) => const ARScreen(),
+        MyReportsScreen.route: (context) => const MyReportsScreen(),
         // A localSpatialId argument opens straight to that capture, so the
         // "Saved" flow lands on the record it just created rather than on a
         // list the user then has to search.
@@ -1567,6 +1616,14 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (kIsWeb) {
+      GestureBinding.instance.pointerRouter.addGlobalRoute(_noteVisitorPointer);
+      HardwareKeyboard.instance.addHandler(_noteVisitorKey);
+      if (_webInitialRoute.entityType == null) {
+        PublicEntryNavigation.instance.rememberReloadedPlace(
+            unwrapEngineHistoryState(currentBrowserHistoryState()));
+      }
+    }
     _initNotificationRouting();
     // Android/iOS supply the launch URI during initial-route dispatch, after
     // initState. Waiting until the first frame for a bare launch gives that
@@ -1673,6 +1730,14 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       unawaited(_dispatchMessageNotificationRoute(navigator, destination));
       return;
     }
+    if (destination.uri.path == MyReportsScreen.route) {
+      final shell = DesktopShellRegistry.instance.context;
+      final scope = shell == null ? null : DesktopShellScope.of(shell);
+      if (scope != null) {
+        scope.pushScreen(const MyReportsScreen());
+        return;
+      }
+    }
     if (destination.kind == AppDestination.ordinary) {
       navigator.push(_buildAppRoute(
           RouteSettings(name: destination.uri.toString()),
@@ -1722,6 +1787,11 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _urlCoherenceObserver.dispose();
+    if (kIsWeb) {
+      GestureBinding.instance.pointerRouter
+          .removeGlobalRoute(_noteVisitorPointer);
+      HardwareKeyboard.instance.removeHandler(_noteVisitorKey);
+    }
     if (kIsWeb) {
       _webRouteInformationProvider.dispose();
       _webRouterDelegate.dispose();

@@ -263,6 +263,38 @@ void main() {
     }
   }
 
+  for (final (word, slant) in const [
+    ('Near', KubusSlant.rising),
+    ('Išči', KubusSlant.rising),
+    ('Občina', KubusSlant.falling),
+  ]) {
+    testWidgets('opening a page, ${slant.name} $word starts at its ink',
+        (tester) async {
+      final key = GlobalKey();
+      Future<double> above(bool startsAtInk) async {
+        await _pump(
+          tester,
+          RepaintBoundary(
+            key: key,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 50),
+              child: KubusSquareTitle(
+                  title: word, slant: slant, startsAtInk: startsAtInk),
+            ),
+          ),
+        );
+        return (await _painted(tester, key)).top - 50;
+      }
+
+      final before = await above(false);
+      final now = await above(true);
+      expect(now, greaterThanOrEqualTo(-1), reason: 'nothing is cut off');
+      // A small last letter is lower than a tall one.
+      expect(now, lessThan(34));
+      expect(now, lessThanOrEqualTo(before));
+    });
+  }
+
   testWidgets('a letter below the line gets 21 px more room', (tester) async {
     await _pump(tester, const KubusSquareTitle(title: 'Shows'));
     final plain = _render(tester);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../core/public_entry_navigation.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/artwork.dart';
 import '../../providers/artwork_provider.dart';
@@ -180,15 +181,14 @@ class _HomeSearchState extends State<HomeSearch> {
         held.remove();
         return;
       }
-      late final LocalHistoryEntry entry;
-      entry = LocalHistoryEntry(onRemove: () {
+      final route = _route;
+      if (route == null) return;
+      _history = BackStepEntry.open(route, onRemove: (entry) {
         // An entry this state has already let go of closes nothing.
         if (!identical(_history, entry)) return;
         _history = null;
         if (mounted) _close();
       });
-      _history = entry;
-      _route?.addLocalHistoryEntry(entry);
     });
   }
 

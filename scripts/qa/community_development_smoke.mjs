@@ -178,13 +178,15 @@ async function postDetailAuthor(page, post) {
   await page.getByRole('button', { name: 'Back', exact: true }).first().waitFor({ state: 'visible', timeout: 12_000 });
   const target = await page.waitForFunction(({ names, caption }) => {
     const label = (node) => (node.getAttribute('aria-label') || node.textContent || '').trim();
-    const buttons = 'flt-semantics[role="button"]';
     const groups = 'flt-semantics[role="group"]';
     for (const group of document.querySelectorAll(groups)) {
-      const rows = [...group.querySelectorAll(buttons)].filter((node) => node.closest(groups) === group);
+      // An opened post's own text is plain text: only the author is a button.
+      const rows = [...group.querySelectorAll('flt-semantics')].filter((node) => (
+        node.closest(groups) === group && !node.querySelector('flt-semantics')
+      ));
       const body = rows.findIndex((node) => label(node).replace(/\s+/gu, ' ').startsWith(caption));
       if (body < 1) continue;
-      const profile = rows.slice(0, body).find((node) => label(node).split('\n').some(
+      const profile = rows.slice(0, body).find((node) => node.getAttribute('role') === 'button' && label(node).split('\n').some(
         (part) => names.includes(part.trim().replace(/^@/u, '').replace(/\s+/gu, ' ').toLowerCase()),
       ));
       if (profile) return profile;

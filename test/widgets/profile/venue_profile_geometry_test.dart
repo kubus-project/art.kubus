@@ -30,8 +30,6 @@ void main() {
 
   // Width, left edge of the form column, width of one of the two actions.
   for (final (width, left, half) in const <(double, double, double)>[
-    (320, 21, 132.5),
-    (360, 21, 152.5),
     (430, 21, 187.5),
     (760, 21, 270.5),
     // Tablet text starts one third across the page (ruling R53).
@@ -46,6 +44,22 @@ void main() {
       expect(signIn.width, closeTo(half, 1));
       expect(key(tester, 'guest_account_create_account').left,
           closeTo(left + half + 13, 1));
+    });
+  }
+
+  // On a narrow phone each action has the whole column, one under the other.
+  for (final width in const <double>[320, 360]) {
+    testWidgets('guest actions at $width', (tester) async {
+      await pump(tester, const GuestAccountScreen(), Size(width, 900));
+      final signIn = key(tester, 'guest_account_sign_in');
+      final create = key(tester, 'guest_account_create_account');
+      for (final action in [signIn, create]) {
+        expect(action.left, closeTo(21, 1));
+        expect(action.width, closeTo(width - 42, 1));
+        expect(action.height, closeTo(55, 1));
+      }
+      expect(create.overlaps(signIn), isFalse);
+      expect(create.top - signIn.bottom, closeTo(13, 1));
     });
   }
 

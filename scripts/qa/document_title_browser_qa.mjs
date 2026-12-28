@@ -116,7 +116,16 @@ for (const browserName of BROWSERS) {
       const warmReload = browserName === 'webkit' && p === '/';
       const local = new URL(WEB).hostname === '127.0.0.1';
       if (!warmReload && local) await installStableNetworkStubs(page);
-      const errors = []; page.on('pageerror', (e) => errors.push(String((e && (e.stack || e.message)) || e).replace(/\s+/g, ' ').slice(0, 400)));
+      const errors = [];
+      // While our own reload closes the page, WebKit words its cut-off requests as page errors.
+      // Only that message, only until the new document takes over, is set aside.
+      let reloading = false;
+      page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) reloading = false; });
+      page.on('pageerror', (e) => {
+        const text = String((e && (e.stack || e.message)) || e).replace(/\s+/g, ' ');
+        if (reloading && /^Fetch API cannot load \S+ due to access control checks\./.test(text)) return;
+        errors.push(text.slice(0, 400));
+      });
       const fontRequests = []; page.on('request', (r) => { if (/fonts\.(googleapis|gstatic)\.com/.test(r.url())) fontRequests.push(r.url()); });
       await page.goto(WEB + p, { waitUntil: 'load' });
       const early = await page.title();
@@ -131,7 +140,9 @@ for (const browserName of BROWSERS) {
         let hits = local ? await cacheHits() : 0;
         // Keep the same profile and engine process across the Safari regression sequence.
         for (let reload = 0; reload < 2; reload++) {
+          reloading = true;
           const response = await page.reload({ waitUntil: 'domcontentloaded' });
+          reloading = false;
           if (!response?.ok()) throw Error('WebKit reload did not return an app document');
           await waitForUsableFrame(page);
           if (local) {

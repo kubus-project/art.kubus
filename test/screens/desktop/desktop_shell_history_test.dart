@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/providers/deep_link_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:art_kubus/services/share/share_types.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -12,6 +15,190 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/product_surface_harness.dart';
 
 void main() {
+  testWidgets('Back returns to the place the visitor came from, once',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final links = DeepLinkProvider();
+    addTearDown(links.dispose);
+    final prior = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      extraProviders: [ChangeNotifierProvider.value(value: links)],
+      child: const DesktopShell(),
+    );
+    FlutterError.onError = prior;
+    final urls = PublicEntryNavigation.instance;
+    addTearDown(urls.resetForTest);
+    final route = ModalRoute.of(tester.element(find.byType(DesktopShell)))!;
+    DesktopShellScope shell() =>
+        tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+    final first = urls.shellPlace!.name;
+    expect(urls.openBackStepsOn(route), 0);
+
+    for (final place in [KubusPlace.community, KubusPlace.home]) {
+      if (place.name == first) continue;
+      shell().openPlace!(place);
+      await tester.pumpAndSettle();
+      expect(urls.shellPlace, (name: place.name, first: first, below: null));
+      expect(urls.openBackStepsOn(route), 1, reason: 'one step, not two');
+    }
+    shell().pushScreen(const Text('a pushed page'));
+    await tester.pumpAndSettle();
+    expect(urls.openBackStepsOn(route), 2);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('a pushed page'), findsNothing);
+    expect(urls.shellPlace!.name, isNot(first));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(urls.shellPlace!.name, first);
+    expect(urls.openBackStepsOn(route), 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('what stands on the place is asked before Back leaves it',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final links = DeepLinkProvider();
+    addTearDown(links.dispose);
+    final prior = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      extraProviders: [ChangeNotifierProvider.value(value: links)],
+      child: const DesktopShell(),
+    );
+    FlutterError.onError = prior;
+    final urls = PublicEntryNavigation.instance;
+    addTearDown(urls.resetForTest);
+    DesktopShellScope shell() =>
+        tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+    final first = urls.shellPlace!.name;
+    final other =
+        first == KubusPlace.home.name ? KubusPlace.community : KubusPlace.home;
+    shell().openPlace!(other);
+    await tester.pumpAndSettle();
+    var answer = Completer<bool>();
+    final owner = Object();
+    shell().holdDeparture!(owner, () => answer.future);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(urls.shellPlace!.name, other.name, reason: 'the question stands');
+    answer.complete(false);
+    await tester.pumpAndSettle();
+    expect(urls.shellPlace!.name, other.name);
+
+    answer = Completer<bool>();
+    await tester.binding.handlePopRoute();
+    answer.complete(true);
+    await tester.pumpAndSettle();
+    expect(urls.shellPlace!.name, first);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a reload opens only what a press would open', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final links = DeepLinkProvider();
+    addTearDown(links.dispose);
+    final urls = PublicEntryNavigation.instance;
+    addTearDown(urls.resetForTest);
+    urls.rememberReloadedPlace(
+        {'place': KubusPlace.studio.name, 'firstPlace': 'community'});
+    final prior = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      extraProviders: [ChangeNotifierProvider.value(value: links)],
+      child: const DesktopShell(),
+    );
+    FlutterError.onError = prior;
+    await tester.pumpAndSettle();
+    expect(urls.shellPlace!.name, isNot(KubusPlace.studio.name));
+    urls.openShellPlace!(KubusPlace.community.name);
+    await tester.pumpAndSettle();
+    expect(urls.shellPlace!.name, KubusPlace.community.name);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final place in [KubusPlace.settings, KubusPlace.notifications]) {
+    testWidgets('Forward opens ${place.name} again after Back', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final links = DeepLinkProvider();
+      addTearDown(links.dispose);
+      final prior = FlutterError.onError;
+      await pumpProductSurface(
+        tester,
+        size: const Size(1440, 900),
+        extraProviders: [ChangeNotifierProvider.value(value: links)],
+        child: const DesktopShell(),
+      );
+      FlutterError.onError = prior;
+      final urls = PublicEntryNavigation.instance;
+      addTearDown(urls.resetForTest);
+      final route = ModalRoute.of(tester.element(find.byType(DesktopShell)))!;
+      final first = urls.shellPlace!.name;
+      tester
+          .widget<DesktopShellScope>(find.byType(DesktopShellScope))
+          .openPlace!(place);
+      await tester.pumpAndSettle();
+      // The browser entry remembers it, over the place it lies on.
+      expect(urls.shellPlace!.name, place.name);
+      expect(urls.shellPlace!.below, first);
+      expect(urls.openBackStepsOn(route), 1);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(urls.shellPlace!.name, first);
+      expect(urls.openBackStepsOn(route), 0);
+
+      urls.openShellPlace!(place.name);
+      await tester.pumpAndSettle();
+      expect(urls.shellPlace!.name, place.name);
+      expect(urls.openBackStepsOn(route), 1);
+      // Background reads each wait up to a second for their token.
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a reload keeps ${place.name} over the place below it',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final links = DeepLinkProvider();
+      addTearDown(links.dispose);
+      final urls = PublicEntryNavigation.instance;
+      addTearDown(urls.resetForTest);
+      urls.rememberReloadedPlace({
+        'place': place.name,
+        'firstPlace': 'community',
+        'belowPlace': 'community',
+      });
+      final prior = FlutterError.onError;
+      await pumpProductSurface(
+        tester,
+        size: const Size(1440, 900),
+        extraProviders: [ChangeNotifierProvider.value(value: links)],
+        child: const DesktopShell(),
+      );
+      FlutterError.onError = prior;
+      await tester.pumpAndSettle();
+      expect(urls.shellPlace,
+          (name: place.name, first: 'community', below: 'community'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(urls.shellPlace!.name, 'community');
+      // Background reads each wait up to a second for their token.
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('replace in shell keeps depth and Back reaches the prior page',
       (tester) async {
     SharedPreferences.setMockInitialValues({});

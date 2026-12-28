@@ -85,6 +85,8 @@ abstract final class _UnsentNotes {
 class MyReportsScreen extends StatefulWidget implements KubusIslandAware {
   const MyReportsScreen({super.key, this.service});
 
+  static const String route = '/reports';
+
   final ContentReportService? service;
 
   @visibleForTesting
@@ -373,27 +375,44 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
     final type = KubusFamilyType.of(context);
     if (_loading) return const [KubusPageLoading()];
     final error = _error;
+    final children = <Widget>[];
     if (error != null) {
-      return [
-        Text(
-          error == ModerationActionOutcome.signInRequired
-              ? l10n.moderationSignInRequired
-              : l10n.moderationLoadFailed,
-          style: type.body,
-        ),
-        if (error != ModerationActionOutcome.signInRequired)
+      children.add(Text(
+        error == ModerationActionOutcome.signInRequired
+            ? l10n.moderationSignInRequired
+            : l10n.moderationLoadFailed,
+        style: type.body,
+      ));
+      if (error == ModerationActionOutcome.signInRequired) {
+        children.add(Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: KubusFlatLink(
+            label: l10n.commonSignIn,
+            onPressed: () => Navigator.of(context).pushNamed(
+              '/sign-in',
+              arguments: <String, Object?>{
+                'redirectRoute': MyReportsScreen.route,
+              },
+            ),
+          ),
+        ));
+      } else {
+        children.add(
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: KubusFlatLink(label: l10n.commonRetry, onPressed: _load),
           ),
-      ];
+        );
+      }
     }
     final decisions = _overview.decisions;
     final reports = _overview.reports;
+    if (error != null && decisions.isEmpty && reports.isEmpty) return children;
     if (decisions.isEmpty && reports.isEmpty) {
-      return [Text(l10n.reportsNothing, style: type.body)];
+      children.add(Text(l10n.reportsNothing, style: type.body));
+      return children;
     }
-    return [
+    children.addAll([
       _heading(l10n.moderationDecisionsHeading),
       if (decisions.isEmpty)
         Padding(
@@ -407,7 +426,8 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
         Text(l10n.moderationNoReports, style: type.small)
       else
         for (final report in reports) _reportEntry(l10n, report),
-    ];
+    ]);
+    return children;
   }
 
   @override

@@ -178,7 +178,7 @@ void main() {
 
     await tester.tap(find.text('New post'));
     await tester.pumpAndSettle();
-    expect(find.text('Create a free account to write a post'), findsOneWidget);
+    expect(find.text('Write a post'), findsOneWidget);
     await tester.tap(find.text('Continue with email'));
     await tester.pumpAndSettle();
     expect(find.text('Create your profile'), findsOneWidget);
@@ -202,7 +202,7 @@ void main() {
     await tester.tap(find.text('New post'));
     await _drain(tester);
     await tester.pumpAndSettle();
-    expect(find.text('Create a free account to write a post'), findsNothing);
+    expect(find.text('Write a post'), findsNothing);
     expect(_resumed, hasLength(1));
   });
 
@@ -213,7 +213,8 @@ void main() {
 
     await tester.tap(find.text('Start a chat'));
     await tester.pumpAndSettle();
-    expect(find.text('Create a free account to start a chat'), findsOneWidget);
+    // The button under the sheet and the sheet's own title.
+    expect(find.text('Start a chat'), findsNWidgets(2));
     await tester.tap(find.text('Continue with email'));
     await tester.pumpAndSettle();
     expect(find.text('Create your profile'), findsOneWidget);
@@ -233,6 +234,8 @@ void main() {
     await tester.tap(find.text('Start a chat'));
     await _drain(tester);
     await tester.pumpAndSettle();
-    expect(find.text('Create a free account to start a chat'), findsNothing);
+    // Only the button itself, no sheet over it.
+    expect(find.text('Start a chat'), findsOneWidget);
+    expect(find.text('Continue with email'), findsNothing);
   });
 }

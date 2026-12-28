@@ -8,6 +8,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/community/community_post_caption.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/community_video_autoplay.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
@@ -80,6 +81,26 @@ void main() {
       );
       expect(communityPostMediaUrls(_post()), isEmpty);
     });
+
+    test('compact post previews put the selected still first and keep count',
+        () {
+      final post = _post(mediaUrls: const [
+        'https://example.test/clip.mp4',
+        'https://example.test/frame.jpg',
+        'https://example.test/frame.jpg',
+      ]);
+      final preview =
+          communityPostPreviewMediaUrls(post, multiMediaEnabled: true);
+
+      expect(preview, <String>[
+        'https://example.test/frame.jpg',
+        'https://example.test/clip.mp4',
+        'https://example.test/frame.jpg',
+      ]);
+      expect(preview, hasLength(3));
+      expect(communityPostPreviewMediaUrls(post, multiMediaEnabled: false),
+          ['https://example.test/frame.jpg']);
+    });
   });
 
   group('carousel', () {
@@ -149,7 +170,7 @@ void main() {
       await tester.pumpWidget(_harness(
         CommunityPostMediaCarousel(
           mediaUrls: _images,
-          onOpenMedia: () => opened++,
+          onOpenMedia: (_) => opened++,
         ),
       ));
       await tester.pump();
@@ -161,6 +182,63 @@ void main() {
       await tester.tap(find.byType(PageView));
       await tester.pump();
       expect(opened, 1);
+    });
+
+    testWidgets('opens the selected media with its identity and index',
+        (tester) async {
+      CommunityPostMediaSelection? opened;
+      await tester.pumpWidget(_harness(
+        CommunityPostMediaCarousel(
+          mediaUrls: _images,
+          initialIndex: 2,
+          onOpenMedia: (selection) => opened = selection,
+        ),
+      ));
+      await tester.pump();
+
+      expect(find.text('3 / 3'), findsOneWidget);
+      await tester.tap(find.byType(PageView));
+      await tester.pump();
+
+      expect(opened?.index, 2);
+      expect(opened?.url, _images[2]);
+    });
+
+    testWidgets('a compact posterless film uses the film glyph',
+        (tester) async {
+      await tester.pumpWidget(_harness(
+        const CommunityPostMediaCarousel(
+          mediaUrls: <String>['https://example.test/clip.mp4'],
+          compact: true,
+        ),
+      ));
+
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.video,
+        ),
+        findsOneWidget,
+      );
+      expect(
+          find.byKey(const ValueKey<String>('community-media-video-preview')),
+          findsOneWidget);
+    });
+
+    testWidgets('a quoted posterless film can be played where it stands',
+        (tester) async {
+      await tester.pumpWidget(_harness(
+        CommunityPostMediaCarousel(
+          mediaUrls: const <String>['https://example.test/clip.mp4'],
+          compact: true,
+          onOpenMedia: (_) {},
+        ),
+      ));
+      await tester.pump();
+
+      expect(find.byTooltip(_l10n.communityMediaVideoPlay), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey<String>('community-media-video-preview')),
+          findsNothing);
     });
 
     testWidgets(
@@ -222,7 +300,7 @@ void main() {
         CommunityPostMediaCarousel(
           mediaUrls: _images,
           compact: true,
-          onOpenMedia: () => opened++,
+          onOpenMedia: (_) => opened++,
         ),
       ));
       await tester.pump();

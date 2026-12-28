@@ -1,9 +1,12 @@
 import { chromium, firefox, request } from 'playwright';
 import {
+  isAbort,
   isExpectedGuestRestore,
   isGuestRestoreConsoleError,
   parseTakeoverEventDetail,
   productionGuestRestoreUrl,
+  recordFullyReadAnswers,
+  withoutFullyReadAnswers,
 } from './public_flutter_takeover_smoke_support.mjs';
 
 // Optional SSH SOCKS egress (see open_smoke_ssh_egress.sh): when set, both the
@@ -198,10 +201,6 @@ function isQuietDownload(request) {
   return request.resourceType() === 'fetch' && QUIET_DOWNLOAD.test(new URL(request.url()).pathname);
 }
 
-function isAbort(errorText) {
-  return /abort|cancel/i.test(errorText || '');
-}
-
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -251,10 +250,12 @@ async function verifyBrowser(
   const guestRestoreChecks = [];
   let homeRailsRequests = 0;
   const mainBundleRequests = [];
+  const requestedUrls = [];
   // The quiet download answers for itself: a broken address must fail here even though a tap would still open the app.
   const quietResponses = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
+    requestedUrls.push(request.url());
     if (request.method() === 'GET' && url.pathname === '/api/public/home-rails') {
       homeRailsRequests += 1;
     }
@@ -298,6 +299,7 @@ async function verifyBrowser(
       failedRequests.push({ url: request.url(), error: request.failure()?.errorText });
     }
   });
+  await page.addInitScript(recordFullyReadAnswers);
   await page.addInitScript(() => {
     globalThis.__kubusTakeoverSmokeEvents = [];
     for (const name of ['kubus:public-entity-route-parsed', 'kubus:public-entity-ready']) {
@@ -432,7 +434,14 @@ async function verifyBrowser(
     });
     const consoleErrorMessages = criticalConsoleErrors.map(({ text }) => text);
     ensure(consoleErrorMessages.length === 0, `${browserLabel} console errors: ${consoleErrorMessages.join(' | ')}; HTTP failures: ${JSON.stringify(httpFailures)}`);
-    ensure(failedRequests.length === 0, `${browserLabel} failed requests: ${JSON.stringify(failedRequests)}`);
+    // The page's list is read first, so a failure that arrives meanwhile is judged too.
+    const judgeFailures = async () => {
+      const readToEnd = await page.evaluate(() => globalThis.__kubusFullyReadAnswers);
+      return withoutFullyReadAnswers(failedRequests, requestedUrls, readToEnd);
+    };
+    let unexplained = await judgeFailures();
+    if (unexplained.length) unexplained = await judgeFailures(); // The answer may have ended after the first look.
+    ensure(unexplained.length === 0, `${browserLabel} failed requests: ${JSON.stringify(unexplained)}`);
     // Someone already in the app gets it back after a reload, at the same address and without a tap.
     await page.reload({ waitUntil: 'commit' });
     await page.waitForFunction(() => document.documentElement.classList.contains('kubus-takeover-complete'), null,

@@ -15,6 +15,7 @@ import '../../../providers/profile_provider.dart';
 import '../../../utils/authored_by_self.dart';
 import '../../../utils/marker_subject_utils.dart';
 import '../../../utils/map_marker_subject_loader.dart';
+import '../../creator/flat/unsaved_guard.dart';
 import '../../home/home_parts.dart';
 import '../../map_marker_dialog.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -25,6 +26,17 @@ import 'marker_composer.dart';
 ///
 /// Used by both [MapMarkerDialog] (mobile dialog/sheet) and
 /// [KubusCreateMarkerPanel] (desktop sidebar).
+/// Lets whoever holds the form ask it before taking it away: false when the
+/// person stays with what they wrote.
+class MarkerFormLeave {
+  Future<bool> Function()? _ask;
+
+  Future<bool> mayLeave() => _ask?.call() ?? Future<bool>.value(true);
+
+  /// A form stands open.
+  bool get isOpen => _ask != null;
+}
+
 class KubusMarkerFormContent extends StatefulWidget {
   final MarkerSubjectData subjectData;
   final Future<MarkerSubjectData?> Function({bool force}) onRefreshSubjects;
@@ -35,12 +47,20 @@ class KubusMarkerFormContent extends StatefulWidget {
   final MarkerSubjectType initialSubjectType;
   final Set<MarkerSubjectType>? allowedSubjectTypes;
   final Set<String> blockedArtworkIds;
+  final String? nearbyRecordTitle;
+  final VoidCallback? onOpenNearbyRecord;
   final Future<void> Function(MapMarkerFormResult) onSubmit;
   final VoidCallback onCancel;
 
   /// When true, the header row (title, refresh, close) is rendered by this
   /// widget. Set to false when the parent already provides its own header.
   final bool showHeader;
+
+  /// For a holder with a Back of its own, such as the desktop map.
+  final MarkerFormLeave? leave;
+
+  /// The form is all its route shows, so it answers that route's own Back.
+  final bool ownsRoute;
 
   const KubusMarkerFormContent({
     super.key,
@@ -53,9 +73,13 @@ class KubusMarkerFormContent extends StatefulWidget {
     this.initialSubjectType = MarkerSubjectType.artwork,
     this.allowedSubjectTypes,
     this.blockedArtworkIds = const {},
+    this.nearbyRecordTitle,
+    this.onOpenNearbyRecord,
     required this.onSubmit,
     required this.onCancel,
     this.showHeader = true,
+    this.leave,
+    this.ownsRoute = false,
   });
 
   @override
@@ -80,7 +104,8 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
   bool _active = true;
   bool _nearby = true;
   bool _submitting = false;
-  final _radius = TextEditingController(text: '50');
+  static const _initialRadius = '50';
+  final _radius = TextEditingController(text: _initialRadius);
   Uint8List? _coverImageBytes;
   String? _coverImageFileName;
   String? _coverImageFileType;
@@ -93,6 +118,9 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
   final _imageLicenseController = TextEditingController();
   late final TextEditingController _latController;
   late final TextEditingController _lngController;
+  late final String _initialLat;
+  late final String _initialLng;
+  bool _subjectPicked = false;
   final _formKey = GlobalKey<FormState>();
   bool _authoredBySelf = false;
 
@@ -102,6 +130,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
   @override
   void initState() {
     super.initState();
+    widget.leave?._ask = _mayLeave;
     final defaultTypes = Set<MarkerSubjectType>.from(MarkerSubjectType.values);
     _allowedMarkerTypes = Set<ArtMarkerType>.from(ArtMarkerType.values);
     if (!AppConfig.isFeatureEnabled('streetArtMarkers')) {
@@ -119,11 +148,12 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
         _resolveInitialSubjectType(widget.initialSubjectType);
     _selectedMarkerType = _selectedSubjectType.defaultMarkerType;
     _isCommunity = _isStreetArtSelection();
-    _categoryController.text = _selectedSubjectType.defaultCategory;
+    _fill(_categoryController, _selectedSubjectType.defaultCategory);
     _latController = TextEditingController(
-        text: widget.initialPosition.latitude.toStringAsFixed(6));
+        text: _initialLat = widget.initialPosition.latitude.toStringAsFixed(6));
     _lngController = TextEditingController(
-        text: widget.initialPosition.longitude.toStringAsFixed(6));
+        text: _initialLng =
+            widget.initialPosition.longitude.toStringAsFixed(6));
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduleRefresh(force: true);
@@ -143,8 +173,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
       _selectedSubject = options?.firstOrNull;
       _selectedArAsset =
           _resolveDefaultAsset(_selectedSubjectType, _selectedSubject);
-      _titleController.text = _selectedSubject?.title ?? '';
-      _descriptionController.text = _selectedSubject?.subtitle ?? '';
+      _fillFromSubject();
     } else {
       // Rebind translated options without replacing the user's draft or AR choice.
       final selectedId = _selectedSubject?.id;
@@ -155,8 +184,93 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
     }
   }
 
+  /// Whether the person has put something in that the form did not fill itself.
+  bool get _hasOwnInput {
+    return _coverImageBytes != null ||
+        _isEdited(_titleController) ||
+        _isEdited(_descriptionController) ||
+        _isEdited(_categoryController) ||
+        _radius.text.trim() != _initialRadius ||
+        _latController.text.trim() != _initialLat ||
+        _lngController.text.trim() != _initialLng ||
+        _subjectPicked ||
+        _selectedSubjectType !=
+            _resolveInitialSubjectType(widget.initialSubjectType) ||
+        _selectedMarkerType != _selectedSubjectType.defaultMarkerType ||
+        _selectedArAsset?.id !=
+            _resolveDefaultAsset(_selectedSubjectType, _selectedSubject)?.id ||
+        _isCommunity != _isStreetArtSelection() ||
+        !_isPublic ||
+        !_active ||
+        !_nearby ||
+        _artistNameController.text.trim().isNotEmpty ||
+        _imageAuthorController.text.trim().isNotEmpty ||
+        _imageLicenseController.text.trim().isNotEmpty;
+  }
+
+  // What the form itself put into a field; anything else is the person's.
+  final Map<TextEditingController, String> _filled = {};
+
+  bool _isEdited(TextEditingController field) =>
+      field.text.trim() != (_filled[field] ?? '').trim();
+
+  void _fill(TextEditingController field, String value) {
+    if (_isEdited(field)) return;
+    field.text = value;
+    _filled[field] = value;
+  }
+
+  void _fillFromSubject() {
+    final subject = _selectedSubject;
+    _fill(_titleController, subject?.title ?? '');
+    _fill(
+        _descriptionController,
+        subject == null || subject.subtitle.isNotEmpty
+            ? subject?.subtitle ?? ''
+            : AppLocalizations.of(context)!
+                .mapMarkerDialogMarkerForTitle(subject.title));
+  }
+
+  // The leave question while it stands; whoever asks meanwhile gets its answer.
+  Future<bool>? _leaving;
+
+  Future<bool> _mayLeave() =>
+      _leaving ??= _askToLeave().whenComplete(() => _leaving = null);
+
+  Future<bool> _askToLeave() async {
+    if (_submitting) {
+      ScaffoldMessenger.maybeOf(context)?.showKubusSnackBar(SnackBar(
+          content: Text(AppLocalizations.of(context)!.creatorStillSaving)));
+      return false;
+    }
+    return !_hasOwnInput || await CreatorUnsavedGuard.askToLeave(context);
+  }
+
+  // Every field a person types in: what they hold decides on the question.
+  late final Listenable _typed = Listenable.merge([
+    _titleController,
+    _descriptionController,
+    _categoryController,
+    _radius,
+    _artistNameController,
+    _imageAuthorController,
+    _imageLicenseController,
+    _latController,
+    _lngController,
+  ]);
+
+  Future<void> _openNearbyRecord() async {
+    if (_submitting) return;
+    if (await _mayLeave() && mounted) widget.onOpenNearbyRecord?.call();
+  }
+
+  Future<void> _cancel() async {
+    if (await _mayLeave() && mounted) widget.onCancel();
+  }
+
   @override
   void dispose() {
+    if (widget.leave?._ask == _mayLeave) widget.leave?._ask = null;
     _radius.dispose();
     _titleController.dispose();
     _descriptionController.dispose();
@@ -252,6 +366,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
                 .any((option) => option.id == _selectedSubject!.id)) {
           _selectedSubject =
               currentOptions.isNotEmpty ? currentOptions.first : null;
+          _fillFromSubject();
         }
 
         if (_selectedSubjectType == MarkerSubjectType.artwork) {
@@ -285,10 +400,11 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
       )) {
         _isCommunity = true;
       }
-      _categoryController.text = type.defaultCategory;
+      _fill(_categoryController, type.defaultCategory);
 
       final options = _subjectOptionsByType[_selectedSubjectType] ?? [];
       _selectedSubject = options.isNotEmpty ? options.first : null;
+      _fillFromSubject();
       _selectedArAsset =
           _resolveDefaultAsset(_selectedSubjectType, _selectedSubject);
     });
@@ -371,10 +487,10 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
     final street = _isStreetArtSelection();
     final position = markerCoordinates(
         _latController, _lngController, widget.initialPosition);
-    return MarkerComposer(
+    final composer = MarkerComposer(
         formKey: _formKey,
         showHeader: widget.showHeader,
-        close: widget.onCancel,
+        close: widget.ownsRoute ? widget.onCancel : _cancel,
         pinnedHere: widget.mapCenter == null &&
             markerCoordinateText(position) ==
                 markerCoordinateText(widget.initialPosition),
@@ -426,13 +542,9 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
                         subtitle: (v) => v.subtitle,
                         change: (value) {
                           setState(() {
+                            _subjectPicked = true;
                             _selectedSubject = value;
-                            _titleController.text = value.title;
-                            _descriptionController.text = value
-                                    .subtitle.isNotEmpty
-                                ? value.subtitle
-                                : AppLocalizations.of(context)!
-                                    .mapMarkerDialogMarkerForTitle(value.title);
+                            _fillFromSubject();
                             if (_selectedSubjectType ==
                                 MarkerSubjectType.artwork) {
                               _selectedArAsset = findArtworkById(
@@ -486,6 +598,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
         placement: MarkerPlacement(
             position: position,
             type: _selectedSubjectType,
+            locked: _submitting,
             move: widget.allowManualPosition
                 ? (point) => setState(() {
                       _latController.text = point.latitude.toStringAsFixed(6);
@@ -494,6 +607,9 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
                 : null),
         draggable: widget.allowManualPosition,
         coordinates: markerCoordinateText(position),
+        nearbyRecordTitle: widget.nearbyRecordTitle,
+        onOpenNearbyRecord:
+            widget.onOpenNearbyRecord == null ? null : _openNearbyRecord,
         manual: widget.allowManualPosition
             ? MarkerCoordinates(
                 lat: _latController,
@@ -525,6 +641,20 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
             requireNearby: (v) => setState(() => _nearby = v)),
         submitLabel: l.mapMarkerAdd,
         submit: _submitting ? null : _submit);
+    return ListenableBuilder(
+      listenable: _typed,
+      builder: (context, child) => CreatorUnsavedGuard(
+        dirty: _hasOwnInput,
+        busy: _submitting,
+        holdsRoute: widget.ownsRoute,
+        child: child!,
+      ),
+      // What is being sent no longer changes.
+      child: ExcludeFocus(
+        excluding: _submitting,
+        child: AbsorbPointer(absorbing: _submitting, child: composer),
+      ),
+    );
   }
 
   /// Display name of the signed-in profile, or null for a guest or a profile

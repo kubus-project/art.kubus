@@ -1073,17 +1073,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'Prevzemi profil te institucije';
 
   @override
-  String activationGateGenericTitle(String action) {
-    return 'Ustvari brezplačen račun za dejanje »$action«';
-  }
-
-  @override
   String get activationGateBody =>
       'Ustvari brezplačen račun, da shraniš umetnine, spremljaš umetnike in se vrneš na kraje, ki jih želiš obiskati.';
 
   @override
-  String get activationGateKeepBrowsingHint =>
-      'Javni zemljevid ostane odprt. Račun doda samo tvojo zbirko.';
+  String get activationGateKeepBrowsingHint => 'Javni zemljevid ostane odprt.';
 
   @override
   String get activationGateContinueWithGoogle => 'Nadaljuj z Google';
@@ -5178,6 +5172,11 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mapDiscoveryPathTitle => 'Pot odkrivanja';
 
   @override
+  String mapTaskProgressCount(int completed, int total) {
+    return '$completed od $total';
+  }
+
+  @override
   String get mapDiscoveryPathIdleSubtitle => 'Razišči bližnjo umetnost';
 
   @override
@@ -5231,10 +5230,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mapZoomInTooltip => 'Približaj';
 
   @override
-  String get mapIsometricViewEnableTooltip => 'Vklopi izometrični pogled';
+  String get mapIsometricViewEnableTooltip => 'Nagni zemljevid';
 
   @override
-  String get mapIsometricViewDisableTooltip => 'Izklopi izometrični pogled';
+  String get mapIsometricViewDisableTooltip => 'Zravnaj zemljevid';
 
   @override
   String get mapResetBearingTooltip => 'Usmeri na sever';
@@ -5301,6 +5300,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Tapni za vrnitev na tvojo lokacijo in nadaljevanje sledenja.';
 
   @override
+  String get mapTutorialStepFamilyBody =>
+      'Povleci to črtico navzdol ali se je dotakni za druge strani kubus.';
+
+  @override
   String get mapTutorialStepSearchTitle => 'Iskanje';
 
   @override
@@ -5331,6 +5334,11 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get mapMarkerDuplicateToast =>
       'Na tej lokaciji že obstaja označevalec.';
+
+  @override
+  String mapMarkerNearbyExisting(String title) {
+    return 'Že na zemljevidu: $title';
+  }
 
   @override
   String get mapDistanceHere => 'Tukaj';
@@ -7207,6 +7215,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletHomeAddressCopiedToast => 'Naslov kopiran v odložišče!';
+
+  @override
+  String get walletCopyUnavailableToast =>
+      'Kopiranje ni uspelo. Označi besedilo in ga kopiraj.';
 
   @override
   String get walletHomeActionSend => 'Pošlji';
@@ -9897,7 +9909,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Poveži denarnico, da vidiš svoje izdaje.';
 
   @override
-  String get marketplaceTrendingTab => 'V trendu';
+  String get marketplaceTrendingTab => 'Zadnje';
 
   @override
   String get marketplaceListNftForSaleTitle => 'Ponudi naprodaj';
@@ -10303,10 +10315,10 @@ class AppLocalizationsSl extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count ponovnih objav',
-      few: '$count ponovne objave',
-      two: '$count ponovni objavi',
-      one: '$count ponovna objava',
+      other: '$count delitev',
+      few: '$count delitve',
+      two: '$count delitvi',
+      one: '$count delitev',
     );
     return '$_temp0';
   }
@@ -11151,9 +11163,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get communityMediaVideoUnavailable =>
       'Tega videa tukaj ni mogoče predvajati.';
-
-  @override
-  String get communityMediaVideoPreviewUnavailable => 'Predogled ni na voljo';
 
   @override
   String get communityMediaVideoReplay => 'Ponovno predvajaj video';

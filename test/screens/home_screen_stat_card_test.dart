@@ -291,6 +291,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('DEVNET'));
     expect(copies, 1);
+    expect(
+      find.descendant(
+        of: find.byType(HomeWallet),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.copy,
+        ),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
   test(

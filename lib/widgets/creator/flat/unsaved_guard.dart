@@ -21,6 +21,7 @@ class CreatorUnsavedGuard extends StatefulWidget {
     this.onLeft,
     this.onKept,
     this.holdsPop = true,
+    this.holdsRoute = true,
   });
 
   /// There is input that leaving would lose.
@@ -34,6 +35,11 @@ class CreatorUnsavedGuard extends StatefulWidget {
   /// False while Back only takes a step inside the page. The guard then lets
   /// system Back be handled there, and still asks before the page is left.
   final bool holdsPop;
+
+  /// False for a panel in a place that keeps it: going to another place loses
+  /// nothing and its holder answers Back. Only what would replace the whole
+  /// layout (a narrower window, the browser's Forward) still minds it.
+  final bool holdsRoute;
 
   /// The person left, by either a clean Back or a confirmed one. The caller
   /// drops its draft here.
@@ -58,7 +64,9 @@ class CreatorUnsavedGuard extends StatefulWidget {
       route != null &&
       _mounted.any(
         (guard) =>
-            guard._route == route && (guard.widget.dirty || guard.widget.busy),
+            guard.widget.holdsRoute &&
+            guard._route == route &&
+            (guard.widget.dirty || guard.widget.busy),
       );
 
   /// Whether the desktop layout must stay: a creator has had something to
@@ -277,15 +285,16 @@ class _CreatorUnsavedGuardState extends State<CreatorUnsavedGuard> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop:
-            !widget.holdsPop || (!widget.busy && (_leaving || !widget.dirty)),
+        canPop: !widget.holdsRoute ||
+            !widget.holdsPop ||
+            (!widget.busy && (_leaving || !widget.dirty)),
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) {
             // A confirmed leave reports through the post-frame callback.
             if (!_leaving) widget.onLeft?.call();
             return;
           }
-          if (widget.holdsPop) _refused();
+          if (widget.holdsRoute && widget.holdsPop) _refused();
         },
         child: widget.child,
       );

@@ -401,7 +401,7 @@ class KubusSizes {
   static const double mediaTimelineHandle = 12.0;
 
   /// Vertical hit area of the timeline, so a thin track is easy to grab.
-  static const double mediaTimelineHitHeight = 32.0;
+  static const double mediaTimelineHitHeight = 44.0;
 
   /// Width of the desktop volume track.
   static const double mediaVolumeTrackWidth = 72.0;

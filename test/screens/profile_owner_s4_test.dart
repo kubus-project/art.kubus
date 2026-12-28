@@ -229,6 +229,35 @@ void main() {
     }
   });
 
+  testWidgets('a visitor gets no people link for an account without a wallet',
+      (tester) async {
+    for (final (surface, size) in <(ProfileSurface, Size)>[
+      (ProfileSurface.mobilePublic, const Size(390, 2400)),
+      (ProfileSurface.desktopPublic, const Size(1440, 2400)),
+    ]) {
+      for (final walletless in <bool>[false, true]) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await pumpProfileSurface(
+          tester,
+          surface: surface,
+          user: ProfileFixtures.user(
+            id: walletless
+                ? '10000000-0000-4000-8000-000000000096'
+                : ProfileFixtures.wallet,
+            isArtist: true,
+          ),
+          publicStats: const <String, int>{'followers': 12, 'following': 3},
+          size: size,
+        );
+        final figures = tester.widget<ProfileFactsStatistics>(
+          find.byType(ProfileFactsStatistics),
+        );
+        expect(figures.facts!.onFollowers, walletless ? isNull : isNotNull);
+        expect(figures.facts!.onFollowing, walletless ? isNull : isNotNull);
+      }
+    }
+  });
+
   for (final isArtist in [false, true]) {
     testWidgets(
         'desktop Posts take the first column when nothing stands there '

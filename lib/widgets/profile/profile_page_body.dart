@@ -1215,10 +1215,18 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
   }
 }
 
-/// The owner's post count for the preview: the server's figure where it is
-/// larger than what was read. No post read is no post, whatever a count says.
-int ownerPostsTotal(int read, int? known) =>
-    read == 0 || known == null || known < read ? read : known;
+/// How many posts a profile has: the server's figure where it is larger than
+/// what was read. No post read is no post, whatever a count says. A page that
+/// may have more behind it is not a total: without a figure that covers it
+/// there is none.
+int? ownerPostsTotal(int read, int? known, {required bool complete}) {
+  if (read == 0) return 0;
+  if (known != null && known >= read) return known;
+  return complete ? read : null;
+}
+
+/// The owner's pages read their posts in one page of this many.
+const int ownerPostsPageSize = 50;
 
 /// The content of the shared More sheet; the screen keeps authorization and
 /// the actions and supplies only callbacks.

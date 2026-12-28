@@ -517,7 +517,8 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
     );
   }
 
-  void _openPostDetail(CommunityPost post) {
+  void _openPostDetail(CommunityPost post,
+      {CommunityPostMediaSelection? media}) {
     // Avoid stacking duplicate instances of the same post detail
     final existingIndex = _paneStack.lastIndexWhere(
       (route) =>
@@ -531,7 +532,7 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
       if (existingIndex != -1) {
         _paneStack.removeAt(existingIndex);
       }
-      _paneStack.add(_PaneRoute.post(post));
+      _paneStack.add(_PaneRoute.post(post, media: media));
     });
   }
 

@@ -4,13 +4,19 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 
+import '../core/public_entry_navigation.dart';
 import 'kubus_snackbar.dart';
 
 class MobileShellExitScope extends StatefulWidget {
   const MobileShellExitScope({
     super.key,
     required this.child,
+    this.onBack,
   });
+
+  /// Another place than the first one is open: Back returns to that one before
+  /// it leaves the app.
+  final VoidCallback? onBack;
 
   final Widget child;
 
@@ -34,8 +40,20 @@ class _MobileShellExitScopeState extends State<MobileShellExitScope> {
   void _handleBlockedExit() {
     if (!mounted) return;
     // Something open on this page (the Home search) closes first.
-    if (ModalRoute.of(context)?.willHandlePopInternally ?? false) {
+    final route = ModalRoute.of(context);
+    if (route?.willHandlePopInternally ?? false) {
       Navigator.of(context).pop();
+      return;
+    }
+    // The map closes its own panel with this same Back.
+    if (PublicEntryNavigation.instance.backIsTakenOn(route)) return;
+    final onBack = widget.onBack;
+    if (onBack != null) {
+      // Every scope of this route hears the same Back: the place changes once
+      // they have, or the map shown again would close its panel with it too.
+      scheduleMicrotask(() {
+        if (mounted) onBack();
+      });
       return;
     }
 
@@ -63,10 +81,10 @@ class _MobileShellExitScopeState extends State<MobileShellExitScope> {
 
   @override
   Widget build(BuildContext context) {
-    // Only Android leaves the app on Back.
+    // Only Android leaves the app on Back; the browser has its own steps.
     final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     return PopScope(
-      canPop: !android || _allowExit,
+      canPop: widget.onBack == null && (!android || _allowExit),
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
         _handleBlockedExit();

@@ -81,7 +81,17 @@ class MapMarkerDialog extends StatelessWidget {
   final MarkerSubjectType initialSubjectType;
   final Set<MarkerSubjectType>? allowedSubjectTypes;
   final Set<String> blockedArtworkIds;
-  final Future<bool> Function()? beforeSubmit;
+
+  /// Asked before the write. The messenger is the sheet's own: a notice of the
+  /// page below would stand behind it.
+  final Future<bool> Function(ScaffoldMessengerState)? beforeSubmit;
+
+  /// Writes the place while the sheet still stands, so what was filled in
+  /// survives a failed write. The sheet leaves only on true.
+  final Future<bool?> Function(MapMarkerFormResult, ScaffoldMessengerState)?
+      persist;
+  final String? nearbyRecordTitle;
+  final VoidCallback? onOpenNearbyRecord;
 
   const MapMarkerDialog({
     super.key,
@@ -95,6 +105,9 @@ class MapMarkerDialog extends StatelessWidget {
     this.allowedSubjectTypes,
     this.blockedArtworkIds = const {},
     this.beforeSubmit,
+    this.persist,
+    this.nearbyRecordTitle,
+    this.onOpenNearbyRecord,
   });
 
   static Future<MapMarkerFormResult?> show({
@@ -109,7 +122,11 @@ class MapMarkerDialog extends StatelessWidget {
     MarkerSubjectType initialSubjectType = MarkerSubjectType.artwork,
     Set<MarkerSubjectType>? allowedSubjectTypes,
     Set<String> blockedArtworkIds = const {},
-    Future<bool> Function()? beforeSubmit,
+    Future<bool> Function(ScaffoldMessengerState)? beforeSubmit,
+    Future<bool?> Function(MapMarkerFormResult, ScaffoldMessengerState)?
+        persist,
+    String? nearbyRecordTitle,
+    VoidCallback? onOpenNearbyRecord,
   }) async {
     final releaseLargeCanvas = holdLargeCanvasForMarkerPlacement(
       isWeb: kIsWeb,
@@ -146,6 +163,9 @@ class MapMarkerDialog extends StatelessWidget {
                 allowedSubjectTypes: allowedSubjectTypes,
                 blockedArtworkIds: blockedArtworkIds,
                 beforeSubmit: beforeSubmit,
+                persist: persist,
+                nearbyRecordTitle: nearbyRecordTitle,
+                onOpenNearbyRecord: onOpenNearbyRecord,
               ));
     } finally {
       releaseLargeCanvas?.call();
@@ -158,28 +178,47 @@ class MapMarkerDialog extends StatelessWidget {
     final gap = KubusIslandMetrics.contentClearance(context);
     return Padding(
         padding: EdgeInsets.only(bottom: inset > gap ? inset : gap),
-        child: Material(
-            color: KubusFamilyColors.of(context).ground,
-            child: KubusMarkerFormContent(
-              subjectData: subjectData,
-              onRefreshSubjects: onRefreshSubjects,
-              initialPosition: initialPosition,
-              allowManualPosition: allowManualPosition,
-              mapCenter: mapCenter,
-              onUseMapCenter: onUseMapCenter,
-              initialSubjectType: initialSubjectType,
-              allowedSubjectTypes: allowedSubjectTypes,
-              blockedArtworkIds: blockedArtworkIds,
-              onSubmit: (result) async {
-                if (beforeSubmit != null && !await beforeSubmit!()) return;
-                if (!context.mounted) return;
-                // The caller persists the draft after pop. Keep the form
-                // disabled until the sheet has left the navigator.
-                final route = ModalRoute.of(context);
-                Navigator.of(context).pop(result);
-                await route?.completed;
-              },
-              onCancel: () => Navigator.of(context).maybePop(),
-            )));
+        child: ScaffoldMessenger(
+            child: Scaffold(
+                backgroundColor: KubusFamilyColors.of(context).ground,
+                resizeToAvoidBottomInset: false,
+                body: Builder(builder: _form))));
   }
+
+  Widget _form(BuildContext context) => KubusMarkerFormContent(
+        subjectData: subjectData,
+        onRefreshSubjects: onRefreshSubjects,
+        initialPosition: initialPosition,
+        allowManualPosition: allowManualPosition,
+        mapCenter: mapCenter,
+        onUseMapCenter: onUseMapCenter,
+        initialSubjectType: initialSubjectType,
+        allowedSubjectTypes: allowedSubjectTypes,
+        blockedArtworkIds: blockedArtworkIds,
+        nearbyRecordTitle: nearbyRecordTitle,
+        onOpenNearbyRecord: onOpenNearbyRecord == null
+            ? null
+            : () {
+                onOpenNearbyRecord!();
+                Navigator.of(context).pop();
+              },
+        onSubmit: (result) async {
+          final messenger = ScaffoldMessenger.of(context);
+          if (beforeSubmit != null && !await beforeSubmit!(messenger)) {
+            return;
+          }
+          if (!context.mounted) return;
+          if (persist != null && await persist!(result, messenger) != true) {
+            return;
+          }
+          if (!context.mounted) return;
+          // Keep the form disabled until the sheet has left the
+          // navigator.
+          final route = ModalRoute.of(context);
+          Navigator.of(context).pop(result);
+          await route?.completed;
+        },
+        ownsRoute: true,
+        onCancel: () => Navigator.of(context).maybePop(),
+      );
 }

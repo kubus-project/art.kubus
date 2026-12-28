@@ -10,6 +10,7 @@ import '../../../widgets/inline_loading.dart';
 import '../../../widgets/home/home_following_section.dart';
 import '../../../widgets/home/home_parts.dart' show HomeMessage;
 import 'package:provider/provider.dart';
+import '../../../core/public_entry_navigation.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../providers/themeprovider.dart';
 import '../../../providers/profile_provider.dart';
@@ -132,12 +133,14 @@ class DesktopCommunityScreen extends StatefulWidget
   const DesktopCommunityScreen({
     super.key,
     this.now = DateTime.now,
+    this.initialSearchQuery,
     this.onSuggestionsLoadForTesting,
     this.onFollowingReadForTesting,
     this.onFollowActionForTesting,
   });
 
   final DateTime Function() now;
+  final String? initialSearchQuery;
   @visibleForTesting
   final ValueChanged<Future<void>>? onSuggestionsLoadForTesting;
   @visibleForTesting
@@ -274,7 +277,13 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     } else if (_paneStack.isNotEmpty) {
       _popPane();
     } else if (_composerMedia.isNotEmpty) {
-      unawaited(_leaveWithPictures());
+      // On the place itself Back only closes the composer; a pushed page goes.
+      unawaited(DesktopShellScope.read(context)?.canPop ?? false
+          ? _leaveWithPictures()
+          : _closeComposer());
+    } else if (_isComposerExpanded) {
+      // The words and the place stay in the shared draft.
+      setState(() => _isComposerExpanded = false);
     }
   }
 
@@ -284,6 +293,44 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     // The next frame lets the pop through.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) popDesktopShellAware(context);
+    });
+  }
+
+  // The tray takes pictures out by itself; Back must know when none is left.
+  bool _hadComposerMedia = false;
+  void _onComposerMedia() {
+    if (!mounted || _hadComposerMedia == _composerMedia.isNotEmpty) return;
+    setState(() => _hadComposerMedia = _composerMedia.isNotEmpty);
+  }
+
+  Object? _backStep;
+  bool _composeStepShown = false;
+
+  /// What a Back closes here first: the covering composer, the pictures of the
+  /// inline one, or the inline one itself. A pushed page is left at once
+  /// instead, as nothing written is lost with it.
+  bool get _composerHoldsBack =>
+      _showComposeDialog ||
+      _composerMedia.isNotEmpty ||
+      (_isComposerExpanded &&
+          !(DesktopShellScope.read(context)?.canPop ?? false));
+
+  /// The written post is a step for the browser's Back; the panes are the
+  /// shell's rail step. This page answers Back for both.
+  void _syncBackStep() {
+    final navigation = PublicEntryNavigation.instance;
+    _backStep ??= navigation.claimBackStep(
+      ModalRoute.of(context),
+      () => mounted && _composerHoldsBack,
+      takesBack: () =>
+          mounted &&
+          !(DesktopShellScope.read(context)?.isCovered ?? false) &&
+          (_holdsBack || _composerHoldsBack || _paneStack.isNotEmpty),
+    );
+    if (_composeStepShown == _composerHoldsBack) return;
+    _composeStepShown = _composerHoldsBack;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) navigation.visibilityChanged();
     });
   }
 
@@ -322,6 +369,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   void initState() {
     super.initState();
     _followOutbox.addListener(_onSuggestedFollowOutboxChanged);
+    _composerMedia.addListener(_onComposerMedia);
     var isSignedIn = false;
     try {
       isSignedIn = context.read<ProfileProvider>().isSignedIn;
@@ -405,6 +453,14 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       ),
     );
     _communitySearchController.addListener(_handleSearchControllerChanged);
+    final initialSearchQuery = widget.initialSearchQuery?.trim() ?? '';
+    if (initialSearchQuery.isNotEmpty) {
+      _searchOpen = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _communitySearchController.setQuery(context, initialSearchQuery);
+      });
+    }
 
     // Load community feed data first; sidebar/profile work is deferred until
     // the active feed has had a chance to render.
@@ -449,6 +505,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       WidgetsBinding.instance
           .addPostFrameCallback((_) => report?.call(this, null));
     }
+    PublicEntryNavigation.instance.releaseBackStep(_backStep);
     _backHoldTimer?.cancel();
     _composerFocus.dispose();
     _sidebarStartup?.cancel();
@@ -469,7 +526,9 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       controller.dispose();
     }
     _composeController.dispose();
-    _composerMedia.dispose();
+    _composerMedia
+      ..removeListener(_onComposerMedia)
+      ..dispose();
     super.dispose();
   }
 
@@ -485,18 +544,14 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     final themeProvider = Provider.of<ThemeProvider>(context);
     hub.showDirectory();
     _syncRailStep();
+    _syncBackStep();
 
     final screen = PopScope(
-      // A pushed page also holds its place while the inline composer has
-      // pictures: they go with the page, a place stays in the shared draft.
+      // The open inline composer holds Back as well.
       // Under a pushed page Back belongs to that page, not to what is open
       // here.
       canPop: (DesktopShellScope.of(context)?.isCovered ?? false) ||
-          (!_holdsBack &&
-              _paneStack.isEmpty &&
-              !_showComposeDialog &&
-              !(_composerMedia.isNotEmpty &&
-                  (DesktopShellScope.of(context)?.canPop ?? false))),
+          (!_holdsBack && _paneStack.isEmpty && !_composerHoldsBack),
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _stepBack();
       },
@@ -548,9 +603,10 @@ class _PaneRoute {
   const _PaneRoute.tag(this.tag)
       : type = _PaneViewType.tagFeed,
         post = null,
+        media = null,
         initialAction = null;
 
-  const _PaneRoute.post(this.post, {this.initialAction})
+  const _PaneRoute.post(this.post, {this.initialAction, this.media})
       : type = _PaneViewType.postDetail,
         tag = null;
 
@@ -558,6 +614,9 @@ class _PaneRoute {
   final String? tag;
   final CommunityPost? post;
   final PostDetailInitialAction? initialAction;
+
+  /// The picture the reader tapped, which the opened post shows first.
+  final CommunityPostMediaSelection? media;
 
   String get viewKey {
     switch (type) {

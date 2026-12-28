@@ -1,21 +1,27 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/place_navigation.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../providers/wallet_provider.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
 import '../../../widgets/kubus_snackbar.dart';
+import '../../../widgets/navigation/kubus_place.dart';
 
 /// Establishes the wallet-signed backend session before a marker form opens
 /// or submits. [isAccountCurrent] lets a multi-step caller keep the account
 /// identity it captured before its first await; [editing] words a missing
-/// wallet for a place that already stands.
+/// wallet for a place that already stands. [messenger] says a failure on the
+/// form's own sheet, which covers the page below it.
 Future<bool> ensureMarkerSignerReady(
   BuildContext context, {
   bool Function()? isAccountCurrent,
   bool editing = false,
   VoidCallback? onRetry,
+  ScaffoldMessengerState? messenger,
 }) async {
   if (!context.mounted) return false;
   final sameAccount = kubusSameAccount(context);
@@ -25,20 +31,35 @@ Future<bool> ensureMarkerSignerReady(
   if (!flowIsCurrent()) return false;
   final wallet = context.read<WalletProvider>();
   final walletAddress = (wallet.currentWalletAddress ?? '').trim();
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final notices = messenger ?? ScaffoldMessenger.maybeOf(context);
   final l10n = AppLocalizations.of(context)!;
 
-  void showFailure(String message, KubusSnackBarTone tone) {
+  // Trying again helps nobody without a wallet here: the way out is the wallet
+  // page. An edited place keeps its form, so it only says what is missing.
+  SnackBarAction? walletAction(String label) => editing || messenger != null
+      ? null
+      : SnackBarAction(
+          label: label,
+          onPressed: () {
+            if (flowIsCurrent()) {
+              unawaited(openKubusPlace(context, KubusPlace.wallet));
+            }
+          },
+        );
+
+  void showFailure(String message, KubusSnackBarTone tone,
+      {SnackBarAction? action}) {
     if (!flowIsCurrent()) return;
-    messenger?.showKubusSnackBar(
+    notices?.showKubusSnackBar(
       SnackBar(
         content: Text(message),
-        action: onRetry == null
-            ? null
-            : SnackBarAction(
-                label: l10n.commonRetry,
-                onPressed: onRetry,
-              ),
+        action: action ??
+            (onRetry == null
+                ? null
+                : SnackBarAction(
+                    label: l10n.commonRetry,
+                    onPressed: onRetry,
+                  )),
       ),
       tone: tone,
     );
@@ -49,13 +70,15 @@ Future<bool> ensureMarkerSignerReady(
         editing
             ? l10n.mapMarkerEditWalletRequired
             : l10n.mapMarkerCreateWalletRequired,
-        KubusSnackBarTone.warning);
+        KubusSnackBarTone.warning,
+        action: walletAction(l10n.walletPromptSetUpAction));
     return false;
   }
   if (!wallet.canTransact) {
     showFailure(
         editing ? l10n.mapMarkerEditWalletNotHere : l10n.mapMarkerWalletNotHere,
-        KubusSnackBarTone.warning);
+        KubusSnackBarTone.warning,
+        action: walletAction(l10n.walletHomeRestoreWalletAction));
     return false;
   }
 

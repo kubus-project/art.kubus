@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:latlong2/latlong.dart';
+import '../widgets/common/kubus_copy.dart';
 import '../widgets/home/home_labs.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/home_following_provider.dart';
@@ -9,7 +10,6 @@ import '../utils/artwork_media_resolver.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/web3provider.dart';
 import '../providers/navigation_provider.dart';
@@ -713,6 +713,7 @@ class _HomeScreenState extends State<HomeScreen> {
             'near',
             l.homeBoardNear,
             HomeChapter(l.homeBoardNear, notLoaded(),
+                opens: true,
                 link: HomeLink(l.homeBoardOnMap, () => _action('map'),
                     icon: KubusGlyph.map)));
       } else if (!nearOut) {
@@ -744,7 +745,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 HomeOpeningShown.of(context) ? besideOpening : stair,
                 _retryProgrammeEvents,
                 _event,
-                more: () => _action('map'),
+                // Near follows with the same link when it is on the page.
+                more: user == null || nearOut ? () => _action('map') : null,
                 headingFocusNode: _programmeHeadingFocusNode,
               ),
             ),
@@ -932,7 +934,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _copyWalletAddress(String walletAddress) async {
     if (walletAddress.trim().isEmpty) return;
-    await Clipboard.setData(ClipboardData(text: walletAddress.trim()));
+    if (!await copyOrShow(context, walletAddress.trim())) return;
     if (!mounted) return;
     final l10n = AppLocalizations.of(context)!;
     ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -1211,6 +1213,7 @@ class _HomeNearChapterState extends State<_HomeNearChapter> {
       if (mounted) widget.onRead(read, error);
     });
     return HomeChapter(
+        opens: widget.guest,
         l.homeBoardNear,
         widget.notice != null && near.isNotEmpty
             ? Column(

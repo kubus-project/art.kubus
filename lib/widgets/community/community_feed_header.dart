@@ -465,22 +465,24 @@ class CommunityFeedComposerEntry extends StatelessWidget {
             : null,
         // Paint the border inside the field's inset.
         padding: desktop
-            ? const EdgeInsets.symmetric(
-                horizontal: KubusSpace.s8 - KubusSizes.hairline)
+            ? EdgeInsets.symmetric(
+                horizontal:
+                    (composerAvatar == null ? KubusSpace.s13 : KubusSpace.s8) -
+                        KubusSizes.hairline)
             : null,
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            SizedBox(
-              width: 34,
-              height: 34,
-              child: composerAvatar ??
-                  ColoredBox(
-                    color: roles.foregroundSubtle.withValues(alpha: 0.55),
-                  ),
-            ),
-            SizedBox(width: desktop ? 13 : KubusSpacing.sm),
+            if (composerAvatar != null) ...[
+              SizedBox(
+                key: const ValueKey<String>('community-feed-composer-portrait'),
+                width: 34,
+                height: 34,
+                child: composerAvatar,
+              ),
+              SizedBox(width: desktop ? 13 : KubusSpacing.sm),
+            ],
             Expanded(
               child: Text(
                 composerLabel,

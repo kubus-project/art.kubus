@@ -1089,6 +1089,9 @@ class MapMarkerService {
 
   Stream<String> get onMarkerDeleted => _markerDeletedController.stream;
 
+  /// Submissions sent without a marker coming back.
+  final Set<String> _unansweredNonces = <String>{};
+
   Future<ArtMarker?> createMarker({
     required LatLng location,
     required String title,
@@ -1107,34 +1110,68 @@ class MapMarkerService {
     String? modelURL,
   }) async {
     _noteContributionStarted();
-    String? clientNonce;
-    try {
-      final normalizedArtworkId = artworkId?.trim() ?? '';
-      if (normalizedArtworkId.isNotEmpty) {
-        final alreadyHasMarker = _cachedMarkers.any(
-          (marker) => (marker.artworkId ?? '').trim() == normalizedArtworkId,
-        );
-        if (alreadyHasMarker) {
-          throw StateError(
-            'Marker already exists for artwork $normalizedArtworkId',
-          );
-        }
+    // Known before the duplicate check: a second try finds its own marker.
+    String? clientNonce = metadata?['clientNonce']?.toString().trim();
+    Map<String, dynamic>? payload;
+    var repeated = false;
 
-        final nearby = await fetchMarkers(
-          latitude: location.latitude,
-          longitude: location.longitude,
-          radiusKm: 25,
+    // A repeated submission is answered with the marker its first try wrote.
+    // Options changed in between are saved before it counts as created.
+    Future<ArtMarker> publish(ArtMarker marker) async {
+      var created = marker;
+      final sent = payload;
+      if (repeated && sent != null) {
+        final wanted = marker.copyWith(
+          type: type,
+          artworkId: (artworkId ?? '').trim().isEmpty ? null : artworkId,
+          isPublic: isPublic,
+          isActive: isActive,
+          requiresProximity: requiresProximity,
+          activationRadius: activationRadius,
         );
-        final remoteHasMarker = nearby.any(
-          (marker) => (marker.artworkId ?? '').trim() == normalizedArtworkId,
-        );
-        if (remoteHasMarker) {
-          throw StateError(
-            'Marker already exists for artwork $normalizedArtworkId',
-          );
+        if (wanted.type != marker.type ||
+            wanted.artworkId != marker.artworkId ||
+            wanted.isPublic != marker.isPublic ||
+            wanted.isActive != marker.isActive ||
+            wanted.requiresProximity != marker.requiresProximity ||
+            wanted.activationRadius != marker.activationRadius) {
+          // Title and text are the same as before and may have been tidied.
+          created = await _backendApi.updateArtMarkerRecord(marker.id, {
+                for (final key in const [
+                  'type',
+                  'markerType',
+                  'artworkId',
+                  'metadata',
+                  'isPublic',
+                  'isActive',
+                  'requiresProximity',
+                  'activationRadius',
+                ])
+                  if (sent.containsKey(key)) key: sent[key],
+              }) ??
+              (throw StateError('Changed options were not confirmed'));
         }
       }
+      _unansweredNonces.remove(clientNonce);
+      _cachedMarkers.removeWhere((m) => m.id == created.id);
+      _cachedMarkers.add(created);
+      notifyMarkerUpserted(created);
+      unawaited(_trackStreetArtAchievements(created));
+      _noteContributionPublished();
+      return created;
+    }
 
+    Future<ArtMarker?> recover(String nonce) async {
+      for (final marker in await _backendApi.getMyArtMarkers()) {
+        if ((marker.metadata?['clientNonce'] ?? '').toString() == nonce) {
+          _log('MapMarkerService: recovered created marker ${marker.id}');
+          return publish(marker);
+        }
+      }
+      return null;
+    }
+
+    try {
       String? normalizeModelCid(String? cid) {
         final raw = (cid ?? '').trim();
         if (raw.isEmpty) return null;
@@ -1171,7 +1208,7 @@ class MapMarkerService {
         () => DateTime.now().millisecondsSinceEpoch,
       );
 
-      final payload = <String, dynamic>{
+      final body = <String, dynamic>{
         'name': title,
         'description': description,
         'category': category,
@@ -1192,31 +1229,41 @@ class MapMarkerService {
         if (activationRadius != null) 'activationRadius': activationRadius,
       };
 
-      final created = await _backendApi.createArtMarkerRecord(payload);
-      if (created != null) {
-        _cachedMarkers.removeWhere((m) => m.id == created.id);
-        _cachedMarkers.add(created);
-        notifyMarkerUpserted(created);
-        unawaited(_trackStreetArtAchievements(created));
-        _noteContributionPublished();
-        return created;
+      payload = body;
+      repeated = !_unansweredNonces.add(clientNonce);
+
+      final normalizedArtworkId = artworkId?.trim() ?? '';
+      if (normalizedArtworkId.isNotEmpty) {
+        final alreadyHasMarker = _cachedMarkers.any(
+          (marker) => (marker.artworkId ?? '').trim() == normalizedArtworkId,
+        );
+        if (alreadyHasMarker) {
+          throw StateError(
+            'Marker already exists for artwork $normalizedArtworkId',
+          );
+        }
+
+        final nearby = await fetchMarkers(
+          latitude: location.latitude,
+          longitude: location.longitude,
+          radiusKm: 25,
+        );
+        final remoteHasMarker = nearby.any(
+          (marker) => (marker.artworkId ?? '').trim() == normalizedArtworkId,
+        );
+        if (remoteHasMarker) {
+          throw StateError(
+            'Marker already exists for artwork $normalizedArtworkId',
+          );
+        }
       }
 
-      final String nonce = clientNonce;
+      final created = await _backendApi.createArtMarkerRecord(body);
+      if (created != null) return await publish(created);
+
       try {
-        final mine = await _backendApi.getMyArtMarkers();
-        for (final marker in mine) {
-          if ((marker.metadata?['clientNonce'] ?? '').toString() == nonce) {
-            _cachedMarkers.removeWhere((m) => m.id == marker.id);
-            _cachedMarkers.add(marker);
-            notifyMarkerUpserted(marker);
-            unawaited(_trackStreetArtAchievements(marker));
-            _noteContributionPublished();
-            _log(
-                'MapMarkerService: recovered created marker via nonce ${marker.id}');
-            return marker;
-          }
-        }
+        final recovered = await recover(clientNonce);
+        if (recovered != null) return recovered;
       } catch (e) {
         _log('MapMarkerService: nonce recovery failed: $e');
       }
@@ -1225,19 +1272,8 @@ class MapMarkerService {
       final nonce = clientNonce;
       if (nonce != null && nonce.isNotEmpty) {
         try {
-          final mine = await _backendApi.getMyArtMarkers();
-          for (final marker in mine) {
-            if ((marker.metadata?['clientNonce'] ?? '').toString() == nonce) {
-              _cachedMarkers.removeWhere((m) => m.id == marker.id);
-              _cachedMarkers.add(marker);
-              notifyMarkerUpserted(marker);
-              unawaited(_trackStreetArtAchievements(marker));
-              _noteContributionPublished();
-              _log(
-                  'MapMarkerService: recovered created marker after error ${marker.id}');
-              return marker;
-            }
-          }
+          final recovered = await recover(nonce);
+          if (recovered != null) return recovered;
         } catch (e) {
           _log('MapMarkerService: nonce recovery after error failed: $e');
         }
